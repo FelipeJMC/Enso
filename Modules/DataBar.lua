@@ -56,6 +56,19 @@ end
 
 local GUILD_MAX_LINES = 30
 
+-- Mensaje del día: en combate o con el chat bloqueado (encuentros, M+)
+-- leerlo da ADDON_ACTION_BLOCKED; ahí se usa el último leído
+local guildMOTD
+local function GuildMOTD()
+	local locked = InCombatLockdown()
+		or (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown())
+	if not locked and GetGuildRosterMOTD then
+		local ok, m = pcall(GetGuildRosterMOTD)
+		if ok and type(m) == "string" then guildMOTD = m end
+	end
+	return guildMOTD
+end
+
 local function GuildTooltip()
 	if not IsInGuild() then
 		GameTooltip:AddLine(L["Sin hermandad"], 1, 1, 1)
@@ -64,7 +77,7 @@ local function GuildTooltip()
 	local gname = GetGuildInfo("player")
 	local total, online = GetNumGuildMembers()
 	GameTooltip:AddDoubleLine(gname or L["Hermandad"], string.format("%d / %d", online or 0, total or 0), 0.45, 0.85, 1, 1, 1, 1)
-	local motd = GetGuildRosterMOTD and GetGuildRosterMOTD()
+	local motd = GuildMOTD()
 	if motd and motd ~= "" then GameTooltip:AddLine(motd, 0.6, 0.6, 0.6, true) end
 	GameTooltip:AddLine(" ")
 	local list = {}
