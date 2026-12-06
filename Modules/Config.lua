@@ -1040,7 +1040,7 @@ function CF:BuildGeneral(p)
 	end
 	local function TS(k) return function(v) HUI.db.tooltip = HUI.db.tooltip or {} HUI.db.tooltip[k] = v end end
 	local ttCursor = Choice(p, { { true, "TOOLTIP: CURSOR" }, { false, L["TOOLTIP: FIJO TT-1"] } }, 136,
-		TO("cursor", true), TS("cursor"))
+		TO("cursor", false), TS("cursor"))
 	ttCursor:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -136)
 	local ttIds = Choice(p, { { true, L["TOOLTIP: CON IDS"] }, { false, L["TOOLTIP: SIN IDS"] } }, 136,
 		TO("ids", true), TS("ids"))
@@ -2677,6 +2677,347 @@ function CF:RefreshConsumables()
 end
 
 ---------------------------------------------------------------------------
+-- MOUNTS: monturas del botón MOUNT de CX-1, por tipo
+---------------------------------------------------------------------------
+local MT_COLS, MT_ROWS, MT_ROW_H = 2, 11, 26
+local MT_COL_W = (CW - 8) / MT_COLS
+
+function CF:BuildMounts(p)
+	local function CX() return HUI.modules.Console end
+	local function Cfg() local cx = CX() return cx and cx.MountCfg and cx:MountCfg() or {} end
+	self.mtTab, self.mtFilter, self.mtOffset = "ground", "ALL", 0
+
+	Section(p, L["MOUNT · MONTURAS DE CX-1"], 0)
+	local n1 = Label(p, L["El botón MOUNT de CX-1 elige al azar entre las que marques: ACUÁTICAS si nadas, VOLADORAS donde se puede volar y TERRESTRES en el resto."], 8)
+	n1:SetPoint("TOPLEFT", 0, -20)
+	n1:SetWidth(CW)
+	n1:SetJustifyH("LEFT")
+	local n2 = Label(p, L["Si un tipo no tiene ninguna marcada usa otro; sin ninguna, tus favoritas de Blizzard."], 8)
+	n2:SetPoint("TOPLEFT", 0, -34)
+	n2:SetWidth(CW)
+	n2:SetJustifyH("LEFT")
+	local ml = Label(p, L["USAR"])
+	ml:SetPoint("TOPLEFT", 0, -62)
+	self.mtMode = Choice(p, { { "SEL", L["MI SELECCIÓN"] }, { "FAV", L["FAVORITAS DE BLIZZARD"] } }, 150,
+		function() return Cfg().mode == "FAV" and "FAV" or "SEL" end,
+		function(v) Cfg().mode = v end)
+	self.mtMode:SetPoint("TOPLEFT", p, "TOPLEFT", 170, -58)
+
+	Section(p, L["MONTURAS"], -100)
+	if not (C_MountJournal and C_MountJournal.GetMountIDs) then
+		local na = Label(p, L["Este cliente no tiene diario de monturas."], 9, C.dim)
+		na:SetPoint("TOPLEFT", 0, -122)
+		self.mtNA = true
+		return
+	end
+	self.mtTabs = Choice(p, { { "ground", L["TERRESTRES"] }, { "fly", L["VOLADORAS"] }, { "water", L["ACUÁTICAS"] } }, 110,
+		function() return CF.mtTab end,
+		function(v) CF.mtTab = v CF.mtOffset = 0 CF:RefreshMounts(false) end)
+	self.mtTabs:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -122)
+	local count = HUI:CreateText(p, 8, C.dim, true)
+	count:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, -130)
+	count:SetJustifyH("RIGHT")
+	self.mtCount = count
+	local hint = HUI:CreateText(p, 8, C.dim, true)
+	hint:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, -160)
+	hint:SetJustifyH("RIGHT")
+	hint:SetText(L["Casilla: marcar · clic en el nombre: ver el modelo"])
+
+	local search = CreateFrame("EditBox", nil, p)
+	search:SetSize(300, 22)
+	search:SetPoint("TOPLEFT", 0, -154)
+	search:SetAutoFocus(false)
+	search:SetFont(M.font, HUI:FS(10), "")
+	search:SetTextColor(unpack(C.text))
+	search:SetTextInsets(8, 8, 0, 0)
+	search:SetMaxLetters(30)
+	HUI:CreateBackground(search, TRACK)
+	HUI:CreateBorder(search)
+	local ph = HUI:CreateText(search, 9, C.dim)
+	ph:SetPoint("LEFT", 8, 0)
+	ph:SetText(L["Buscar"])
+	search:SetScript("OnTextChanged", function(s)
+		ph:SetShown(s:GetText() == "")
+		CF.mtOffset = 0
+		CF:RefreshMounts(false)
+	end)
+	search:SetScript("OnEscapePressed", function(s) s:SetText("") s:ClearFocus() end)
+	search:SetScript("OnEnterPressed", function(s) s:ClearFocus() end)
+	search:SetScript("OnHide", function(s) s:ClearFocus() end)
+	self.mtSearch = search
+	self.mtFilt = Choice(p, { { "ALL", L["TODAS"] }, { "ON", L["MARCADAS"] } }, 90,
+		function() return CF.mtFilter end,
+		function(v) CF.mtFilter = v CF.mtOffset = 0 CF:RefreshMounts(false) end)
+	self.mtFilt:SetPoint("TOPLEFT", p, "TOPLEFT", 316, -153)
+
+	-- Lista en 2 columnas (con rueda)
+	local list = CreateFrame("Frame", nil, p)
+	list:SetSize(CW, MT_ROWS * MT_ROW_H + 6)
+	list:SetPoint("TOPLEFT", 0, -184)
+	HUI:CreateBackground(list, TRACK)
+	HUI:CreateBorder(list)
+	list:EnableMouseWheel(true)
+	list:SetScript("OnMouseWheel", function(_, delta)
+		local rows = math.ceil(#(CF.mtData or {}) / MT_COLS)
+		local max = math.max(0, rows - MT_ROWS) * MT_COLS
+		CF.mtOffset = math.max(0, math.min(max, (CF.mtOffset or 0) - delta * 2 * MT_COLS))
+		CF:RefreshMountList()
+	end)
+	local thumb = list:CreateTexture(nil, "OVERLAY")
+	thumb:SetColorTexture(C.dim[1], C.dim[2], C.dim[3], 0.8)
+	thumb:SetWidth(3)
+	list.thumb = thumb
+	self.mtList = list
+	self.mtRows = {}
+	for i = 1, MT_COLS * MT_ROWS do
+		local col, row = (i - 1) % MT_COLS, math.floor((i - 1) / MT_COLS)
+		local r = CreateFrame("Button", nil, list)
+		r:SetSize(MT_COL_W - 6, MT_ROW_H - 2)
+		r:SetPoint("TOPLEFT", 3 + col * MT_COL_W, -3 - row * MT_ROW_H)
+		r.bg = r:CreateTexture(nil, "BACKGROUND")
+		r.bg:SetAllPoints()
+		r.bg:SetColorTexture(1, 1, 1, 1)
+		r.bg:SetVertexColor(unpack(CLEAR))
+		-- Casilla = marcar · resto de la fila = ver el modelo (MV-1)
+		local box = CreateFrame("Button", nil, r)
+		box:SetSize(12, 12)
+		box:SetPoint("LEFT", 4, 0)
+		box:SetHitRectInsets(-5, -6, -6, -6)
+		HUI:CreateBackground(box, C.bg)
+		HUI:CreateBorder(box)
+		box.fill = box:CreateTexture(nil, "OVERLAY")
+		box.fill:SetPoint("TOPLEFT", 3, -3)
+		box.fill:SetPoint("BOTTOMRIGHT", -3, 3)
+		box.fill:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+		box:SetScript("OnClick", function()
+			local e = r.entry
+			if not e then return end
+			HUI:Sound("click")
+			local set = Cfg()[CF.mtTab]
+			set[e.id] = (not set[e.id]) or nil
+			CF:RefreshMounts(false)
+		end)
+		box:SetScript("OnEnter", function() r:GetScript("OnEnter")(r) end)
+		box:SetScript("OnLeave", function() r:GetScript("OnLeave")(r) end)
+		r.box = box
+		r.icon = r:CreateTexture(nil, "ARTWORK")
+		r.icon:SetSize(20, 20)
+		r.icon:SetPoint("LEFT", box, "RIGHT", 8, 0)
+		r.name = CCText(r, 9, C.text, MT_COL_W - 70)
+		r.name:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+		r:SetScript("OnClick", function(s)
+			if not s.entry then return end
+			HUI:Sound("click")
+			CF:MountPreview(s.entry)
+		end)
+		r:SetScript("OnEnter", function(s)
+			if CF.mtView ~= s.entry then s.bg:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 1) end
+		end)
+		r:SetScript("OnLeave", function(s)
+			if CF.mtView ~= s.entry then s.bg:SetVertexColor(unpack(CLEAR)) end
+		end)
+		self.mtRows[i] = r
+	end
+	self.mtEmpty = Label(list, L["Nada que mostrar."], 9, C.dim)
+	self.mtEmpty:SetPoint("CENTER")
+
+	-- Acciones sobre lo que se ve (pestaña + búsqueda + filtro)
+	local by = -184 - (MT_ROWS * MT_ROW_H + 6) - 10
+	local function Mark(pred, v)
+		local set = Cfg()[CF.mtTab]
+		for _, e in ipairs(CF.mtData or {}) do
+			if pred(e) then set[e.id] = v or nil end
+		end
+		CF:RefreshMounts(false)
+	end
+	local b1 = Button(p, L["MARCAR LAS FAVORITAS"], 200, 24, function() Mark(function(e) return e.fav end, true) end)
+	b1:SetPoint("TOPLEFT", 0, by)
+	local b2 = Button(p, L["MARCAR LAS VISIBLES"], 200, 24, function() Mark(function() return true end, true) end)
+	b2:SetPoint("TOPLEFT", 210, by)
+	local b3 = Button(p, L["DESMARCAR LAS VISIBLES"], 200, 24, function() Mark(function() return true end, false) end)
+	b3:SetPoint("TOPLEFT", 420, by)
+	self:BuildMountPreview(p)
+end
+
+-- MV-1: ventana al lado de HUB-1 con el modelo de la montura elegida
+-- (arrastrar = girar · rueda = acercar), su tipo, descripción y origen
+local MV_W, MV_MODEL_H = 270, 250
+function CF:BuildMountPreview(p)
+	local f = HUI:CreatePanel("HardwareUI_MountPreview", self.frame, { code = "MV-1", title = "Mount", width = MV_W, height = 420 })
+	f:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 8, 0)
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	f:EnableMouse(true)
+	f:Hide()
+	self.mvFrame = f
+
+	local well = CreateFrame("Frame", nil, f)
+	well:SetPoint("TOPLEFT", 8, -28)
+	well:SetPoint("TOPRIGHT", -8, -28)
+	well:SetHeight(MV_MODEL_H)
+	HUI:CreateBackground(well, TRACK)
+	HUI:CreateBorder(well)
+	local m = CreateFrame("PlayerModel", nil, well)
+	m:SetPoint("TOPLEFT", 2, -2)
+	m:SetPoint("BOTTOMRIGHT", -2, 2)
+	m.rot, m.zoom = 0.6, 1
+	m:EnableMouse(true)
+	m:EnableMouseWheel(true)
+	m:SetScript("OnMouseDown", function(s) s.dragX = GetCursorPosition() end)
+	m:SetScript("OnMouseUp", function(s) s.dragX = nil end)
+	m:SetScript("OnUpdate", function(s)
+		if not s.dragX then return end
+		local x = GetCursorPosition()
+		s.rot = s.rot + (x - s.dragX) / 80
+		s.dragX = x
+		s:SetFacing(s.rot)
+	end)
+	m:SetScript("OnMouseWheel", function(s, d)
+		s.zoom = math.max(0.4, math.min(2.5, s.zoom - d * 0.1))
+		pcall(s.SetCamDistanceScale, s, s.zoom)
+	end)
+	self.mvModel = m
+	local help = HUI:CreateText(well, 7, C.dim, true)
+	help:SetPoint("BOTTOM", 0, 5)
+	help:SetText(L["Arrastra para girar · rueda para acercar"])
+
+	local name = HUI:CreateText(f, 11, C.text, true)
+	name:SetPoint("TOPLEFT", well, "BOTTOMLEFT", 2, -10)
+	name:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+	name:SetJustifyH("LEFT")
+	self.mvName = name
+	local kind = HUI:CreateText(f, 8, C.accent, true)
+	kind:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+	self.mvKind = kind
+	local desc = HUI:CreateText(f, 8, C.text)
+	desc:SetPoint("TOPLEFT", kind, "BOTTOMLEFT", 0, -8)
+	desc:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+	desc:SetJustifyH("LEFT")
+	desc:SetWordWrap(true)
+	self.mvDesc = desc
+	local src = HUI:CreateText(f, 8, C.dim)
+	src:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -6)
+	src:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+	src:SetJustifyH("LEFT")
+	src:SetWordWrap(true)
+	self.mvSrc = src
+
+	local mark = Button(f, "", MV_W - 16, 24, function()
+		local e, cx = CF.mtView, HUI.modules.Console
+		if not (e and cx) then return end
+		local set = cx:MountCfg()[CF.mtTab]
+		set[e.id] = (not set[e.id]) or nil
+		CF:RefreshMounts(false)
+	end)
+	mark:SetPoint("BOTTOMLEFT", 8, 8)
+	self.mvMark = mark
+	local close = Button(f, "X", 18, 16, function() CF:MountPreview(nil) end)
+	close:SetPoint("TOPRIGHT", -6, -5)
+
+	-- Fuera de la página MOUNTS no se ve
+	p:HookScript("OnHide", function() CF:MountPreview(nil) end)
+end
+
+local MV_KIND = { ground = "TERRESTRES", fly = "VOLADORAS", water = "ACUÁTICAS" }
+
+function CF:MountPreview(e)
+	local f = self.mvFrame
+	if not f then return end
+	self.mtView = e
+	if not e then
+		f:Hide()
+		if self.mtRows then self:RefreshMountList() end
+		return
+	end
+	local J = C_MountJournal
+	local display, description, source = J.GetMountInfoExtraByID(e.id)
+	if not display and J.GetMountAllCreatureDisplayInfoByID then
+		local all = J.GetMountAllCreatureDisplayInfoByID(e.id)
+		display = all and all[1] and all[1].creatureDisplayID
+	end
+	local m = self.mvModel
+	m:ClearModel()
+	m.rot, m.zoom = 0.6, 1
+	if display then
+		m:SetDisplayInfo(display)
+		m:SetFacing(m.rot)
+		pcall(m.SetCamDistanceScale, m, m.zoom)
+	end
+	self.mvName:SetText(e.name)
+	local kinds = {}
+	for _, k in ipairs({ "ground", "fly", "water" }) do
+		if e[k] then kinds[#kinds + 1] = L[MV_KIND[k]] end
+	end
+	self.mvKind:SetText(table.concat(kinds, "  ·  "))
+	self.mvDesc:SetText(description or "")
+	self.mvSrc:SetText(source or "")
+	f:Show()
+	self:RefreshMountList()
+end
+
+function CF:RefreshMounts(rebuild)
+	local cx = HUI.modules.Console
+	if self.mtMode then self.mtMode:Refresh() end
+	if self.mtNA or not (cx and cx.MountCfg) then return end
+	if rebuild ~= false or not self.mtAll then self.mtAll = cx:OwnedMounts() end
+	self.mtTabs:Refresh()
+	self.mtFilt:Refresh()
+	local set = cx:MountCfg()[self.mtTab]
+	local q = Norm(self.mtSearch:GetText())
+	local data = {}
+	for _, e in ipairs(self.mtAll) do
+		if e[self.mtTab] and (q == "" or Norm(e.name):find(q, 1, true))
+			and (self.mtFilter ~= "ON" or set[e.id]) then
+			data[#data + 1] = e
+		end
+	end
+	self.mtData = data
+	local n = cx:MountCounts()
+	self.mtCount:SetText(string.format(L["MARCADAS: %d terrestres · %d voladoras · %d acuáticas"], n.ground, n.fly, n.water))
+	self:RefreshMountList()
+end
+
+function CF:RefreshMountList()
+	local data, list = self.mtData or {}, self.mtList
+	local per = MT_COLS * MT_ROWS
+	local rows = math.ceil(#data / MT_COLS)
+	local max = math.max(0, rows - MT_ROWS) * MT_COLS
+	self.mtOffset = math.max(0, math.min(max, self.mtOffset or 0))
+	local set = HUI.modules.Console:MountCfg()[self.mtTab]
+	for i, r in ipairs(self.mtRows) do
+		local e = data[self.mtOffset + i]
+		r.entry = e
+		r:SetShown(e ~= nil)
+		if e then
+			local on = set[e.id] and true or false
+			r.icon:SetTexture(e.icon)
+			r.icon:SetDesaturated(not on)
+			r.icon:SetAlpha(on and 1 or 0.6)
+			r.name:SetText(e.name)
+			r.name:SetTextColor(unpack(on and C.text or C.dim))
+			r.box.fill:SetShown(on)
+			r.bg:SetVertexColor(unpack(self.mtView == e and SEL or CLEAR))
+		end
+	end
+	if self.mvMark and self.mtView then
+		local on = set[self.mtView.id] and true or false
+		local tab = L[MV_KIND[self.mtTab]]
+		self.mvMark.text:SetText(string.format(on and L["DESMARCAR DE %s"] or L["MARCAR EN %s"], tab))
+	end
+	self.mtEmpty:SetShown(#data == 0)
+	if #data > per then
+		local h = list:GetHeight() - 6
+		local th = math.max(16, h * per / (rows * MT_COLS))
+		list.thumb:ClearAllPoints()
+		list.thumb:SetPoint("TOPRIGHT", list, "TOPRIGHT", -2, -3 - (h - th) * (self.mtOffset / max))
+		list.thumb:SetHeight(th)
+		list.thumb:Show()
+	else
+		list.thumb:Hide()
+	end
+end
+
+---------------------------------------------------------------------------
 -- UTILITIES: barras suaves, misiones, vendedor, cinemáticas
 ---------------------------------------------------------------------------
 function CF:BuildUtilities(p)
@@ -2996,7 +3337,7 @@ end
 ---------------------------------------------------------------------------
 local SECTIONS = {
 	{ "GENERAL", "settings" }, { "STYLE", "palette" }, { "CHAT", "message_circle" }, { "OBJECTIVES", "scroll_text" }, { "UNIT FRAMES", "square_user" },
-	{ "BARS", "layout_grid" }, { "CONSUMABLES", "heart_pulse" }, { "NAMEPLATES", "map_pin" }, { "BAGS", "backpack" }, { "KEYBINDS", "keyboard" }, { "CLICK CAST", "swords" }, { "MODULES", "layers" }, { "UTILITIES", "sparkles" }, { "PROFILES", "user" },
+	{ "BARS", "layout_grid" }, { "CONSUMABLES", "heart_pulse" }, { "MOUNTS", "tac_mount" }, { "NAMEPLATES", "map_pin" }, { "BAGS", "backpack" }, { "KEYBINDS", "keyboard" }, { "CLICK CAST", "swords" }, { "MODULES", "layers" }, { "UTILITIES", "sparkles" }, { "PROFILES", "user" },
 	{ "HELP", "book_open" },
 }
 
@@ -3004,7 +3345,7 @@ local SECTIONS = {
 local NAV_GROUPS = {
 	{ L["INTERFAZ"], { "GENERAL", "STYLE", "CHAT", "OBJECTIVES", "PROFILES" } },
 	{ "FRAMES", { "UNIT FRAMES", "NAMEPLATES", "BAGS" } },
-	{ L["BARRAS Y TECLAS"], { "BARS", "CONSUMABLES", "KEYBINDS", "CLICK CAST" } },
+	{ L["BARRAS Y TECLAS"], { "BARS", "CONSUMABLES", "MOUNTS", "KEYBINDS", "CLICK CAST" } },
 	{ "EXTRAS", { "MODULES", "UTILITIES", "HELP" } },
 }
 -- MK-1 (Mítica+) solo existe en Retail
@@ -3015,7 +3356,7 @@ end
 
 local BUILDERS = {
 	GENERAL = "BuildGeneral", STYLE = "BuildStyle", ["UNIT FRAMES"] = "BuildUnits",
-	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
+	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
 	OBJECTIVES = "BuildObjectives",
 }
@@ -3291,6 +3632,7 @@ function CF:Select(name)
 	elseif name == "BARS" then self:RefreshBars()
 	elseif name == "CHAT" then self:RefreshChat()
 	elseif name == "CONSUMABLES" then self:RefreshConsumables()
+	elseif name == "MOUNTS" then self:RefreshMounts()
 	elseif name == "UTILITIES" then self:RefreshUtilities()
 	elseif name == "NAMEPLATES" then self:RefreshPlates()
 	elseif name == "BAGS" then self:RefreshBags()

@@ -140,8 +140,102 @@ function Console:MountForm()
 	return name
 end
 
+---------------------------------------------------------------------------
+-- MOUNT: tu selección por tipo (HUB-1 > MOUNTS)
+---------------------------------------------------------------------------
+-- mountTypeID (GetMountInfoExtraByID) → TERRESTRE / VOLADORA / ACUÁTICA. Un
+-- tipo que no está en ninguna lista cuenta como terrestre y voladora.
+local GROUND_T = { [230] = true, [231] = true, [241] = true, [269] = true, [284] = true, [408] = true, [412] = true }
+local FLYING_T = { [242] = true, [247] = true, [248] = true, [398] = true, [402] = true, [407] = true,
+	[424] = true, [436] = true, [437] = true, [444] = true, [445] = true }
+local WATER_T  = { [231] = true, [232] = true, [254] = true, [407] = true, [412] = true }
+
+function Console:MountCfg()
+	local db = HUI.db
+	db.mounts = db.mounts or {}
+	local m = db.mounts
+	m.ground, m.fly, m.water = m.ground or {}, m.fly or {}, m.water or {}
+	return m
+end
+
+function Console:MountType(id)
+	local mt
+	if C_MountJournal.GetMountInfoExtraByID then
+		mt = select(5, C_MountJournal.GetMountInfoExtraByID(id))
+	end
+	local g, f, w = GROUND_T[mt], FLYING_T[mt], WATER_T[mt]
+	if not (g or f or w) then g, f = true, true end
+	return g and true or false, f and true or false, w and true or false
+end
+
+-- Tus monturas (conseguidas y de tu facción), por nombre:
+-- { id, spell, name, icon, fav, ground, fly, water }
+function Console:OwnedMounts()
+	local out = {}
+	if not (C_MountJournal and C_MountJournal.GetMountIDs) then return out end
+	for _, id in ipairs(C_MountJournal.GetMountIDs()) do
+		local name, spell, icon, _, _, _, fav, _, _, hide, collected = C_MountJournal.GetMountInfoByID(id)
+		if name and collected and not hide then
+			local g, f, w = self:MountType(id)
+			out[#out + 1] = { id = id, spell = spell, name = name, icon = icon, fav = fav, ground = g, fly = f, water = w }
+		end
+	end
+	table.sort(out, function(a, b) return a.name < b.name end)
+	return out
+end
+
+-- Cuántas hay marcadas de cada tipo (solo las que existen en este cliente)
+function Console:MountCounts()
+	local m, n = self:MountCfg(), { ground = 0, fly = 0, water = 0 }
+	if not (C_MountJournal and C_MountJournal.GetMountInfoByID) then return n end
+	for k in pairs(n) do
+		for id in pairs(m[k]) do
+			if C_MountJournal.GetMountInfoByID(id) then n[k] = n[k] + 1 end
+		end
+	end
+	return n
+end
+
+local function PickFrom(set)
+	local pool = {}
+	for id in pairs(set) do
+		local name, _, _, _, usable, _, _, _, _, _, collected = C_MountJournal.GetMountInfoByID(id)
+		if name and usable and collected then pool[#pool + 1] = id end
+	end
+	if #pool > 0 then return pool[math.random(#pool)] end
+end
+
+-- Nadando: acuática · donde se vuela: voladora · si no: terrestre. Si un tipo
+-- no tiene ninguna marcada (o ninguna sirve aquí) prueba los otros; sin
+-- ninguna, la favorita al azar de Blizzard. Montado: desmonta (no en vuelo).
+function Console:SummonMount()
+	if not (C_MountJournal and C_MountJournal.SummonByID) then return end
+	if IsMounted() then
+		if not (IsFlying and IsFlying()) then Dismount() end
+		return
+	end
+	local m, id = self:MountCfg(), nil
+	if m.mode ~= "FAV" then
+		local canFly = (IsFlyableArea and IsFlyableArea()) or (IsAdvancedFlyableArea and IsAdvancedFlyableArea())
+		local order
+		if IsSwimming and IsSwimming() then
+			order = canFly and { "water", "fly", "ground" } or { "water", "ground", "fly" }
+		elseif canFly then
+			order = { "fly", "ground" }
+		else
+			order = { "ground", "fly" }
+		end
+		for _, k in ipairs(order) do
+			id = PickFrom(m[k])
+			if id then break end
+		end
+	end
+	C_MountJournal.SummonByID(id or 0)
+end
+function HardwareUI_Mount() Console:SummonMount() end
+
 function Console:MountMacro(moving)
-	local mount = "/run if C_MountJournal and C_MountJournal.SummonByID then C_MountJournal.SummonByID(0) end"
+	local mount = "/run HardwareUI_Mount()"
 	local cast = FormCast(moving)
 	if not cast then return mount end
 	local stop = moving and "/stopmacro [nomounted]" or "/stopmacro [nomounted,indoors][nomounted,combat]"
@@ -270,7 +364,14 @@ function Console:Build()
 	-- (interior, combate o en movimiento) usa Lobo fantasma / Forma de viaje
 	-- (Forma felina en interiores); si no, la montura favorita aleatoria.
 	local k1 = CreateKey(left, "tac_mount", "MOUNT", nil, function()
-		GameTooltip:AddLine(L["Montura favorita aleatoria"], 1, 1, 1)
+		local n = Console:MountCounts()
+		if Console:MountCfg().mode ~= "FAV" and n.ground + n.fly + n.water > 0 then
+			GameTooltip:AddLine(L["Tu selección: acuática nadando, voladora donde se vuela, terrestre en el resto"], 1, 1, 1, true)
+			GameTooltip:AddLine(string.format(L["Marcadas: %d terrestres · %d voladoras · %d acuáticas"], n.ground, n.fly, n.water), 0.6, 0.6, 0.6)
+		else
+			GameTooltip:AddLine(L["Montura favorita aleatoria"], 1, 1, 1)
+		end
+		GameTooltip:AddLine(L["Elige las monturas en HUB-1 > MOUNTS"], 0.6, 0.6, 0.6)
 		local form = Console:MountForm()
 		if form then
 			GameTooltip:AddLine(L["Donde no se puede montar (interior, combate o en movimiento): "] .. form, 0.6, 0.6, 0.6, true)
@@ -729,12 +830,21 @@ function Console:UpdateXP()
 	if IsMaxLevel() then
 		for _, v in pairs(self.stat) do v:SetText("--") end
 		self.lvText:SetText("LV " .. lvl .. "  MAX")
-		return
+		return self:FitHeaderRule()
 	end
 	local cur, max = UnitXP("player"), UnitXPMax("player")
 	if max == 0 then max = 1 end
 	self.lvText:SetFormattedText("LV %d  %.1f%%", lvl, cur / max * 100)
+	self:FitHeaderRule()
 	self:UpdateStats()
+end
+
+-- La regla de la cabecera termina antes de LV / % (y de su subrayado)
+function Console:FitHeaderRule()
+	local panel, t = self.panel, self.lvText
+	if not (panel and t) then return end
+	panel.huiRuleReserve = PAD + math.ceil(t:GetStringWidth()) + 8 + 10
+	if panel.huiRuleFit then panel.huiRuleFit() end
 end
 
 -- Tooltip de experiencia (lo usa UF-1 al pasar el ratón por su nivel / XP):

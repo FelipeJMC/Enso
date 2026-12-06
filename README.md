@@ -127,6 +127,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | Código | Qué es |
 |---|---|
 | **CX-1** | Consola central: barras de acción (los botones reales de Blizzard), páginas, accesos de montura, piedra de hogar, mapa y bolsas, y una tira con XP/hora, tiempo para subir de nivel y sesión. |
+| **MOUNT de CX-1** | En **HUB-1 › MOUNTS** marcas tus monturas en tres pestañas, **TERRESTRES**, **VOLADORAS** y **ACUÁTICAS** (con buscador y «marcar las favoritas»); al hacer clic en una se abre **MV-1** al lado con su modelo 3D para reconocerla. El botón MOUNT elige al azar una acuática si nadas, una voladora donde se puede volar y una terrestre en el resto; si un tipo está vacío usa otro, y sin ninguna marcada, tus favoritas de Blizzard. Chamán y druida siguen usando su forma donde no se puede montar. |
 | **Diseños de CX-1** | **CLÁSICO**, **A · COMPACTA** y **B · GRANDE** (en A y B el minimapa entra en la consola). Al cambiar de diseño el resto de paneles se reordena solo: cada diseño recuerda sus posiciones y la primera vez aplica tu distribución (o **SOLO SUBIR**: tus posiciones, desplazando lo que hay encima de la consola). Un Ctrl+Z lo deshace. |
 | **Layouts «HardwareUI» (Edit Mode)** | Un diseño de cuenta del Edit Mode por cada diseño de CX-1 (**HardwareUI Clasico**, **HardwareUI A**, **HardwareUI B**); al cambiar de diseño se activa el suyo. Colocan lo que sigue siendo de Blizzard junto a tus paneles: Cooldown Manager entre UF-1 y UF-2, barra de encuentro, seguimiento de misiones (OT-1: bajo el minimapa en CLÁSICO, bajo los debuffs en A/B), debuffs bajo los buffs, chat encima de IP-1, talking head y asiento de vehículo; barras 1-8 a 12 iconos. Lo que muevas a mano en el Edit Mode se respeta; **VOLVER A MI LAYOUT** reactiva el tuyo. |
 | **IP-1 abajo** | La barra de datos va pegada al borde inferior, de lado a lado: a la izquierda tus profesiones, rendimiento, amigos, hermandad y oro; la hora en el centro; a la derecha nivel de objeto, durabilidad, volumen, especialización, posición y el micromenú. Todo lo de abajo se apoya encima y arriba queda despejado. HUB-1 › BARS › IP-1 permite volver a dejarla arriba. |
@@ -150,7 +151,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **BK-1** | Banco propio del personaje y de banda. |
 | **CP-1 / CP-2** | Panel de personaje e inspección: nivel de objeto, conjunto de tier, prioridad de estadísticas, conjuntos, títulos, monedas, reputación y alts. Con el addon *ClassCodex* instalado, añade la pestaña **CODEX** (guía de clase, talentos, equipo). |
 | **ST-1** | Qué lleva cada personaje (bolsas, banco, equipado, correo, banda), en el tooltip y con `/hui buscar`. |
-| **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles al entrar en instancia. |
+| **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles; RM-1 solo aparece en mazmorras (también M+) y bandas. |
 | **LT-1 · LR-1 · FD-1** | Ventana de botín, tiradas de grupo y registro de botín con oro por hora. |
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**YC-1**). |
 | **Profesiones (en IP-1)** | Las dos principales con su barra de progreso; al pasar el ratón se despliegan las secundarias (cocina, pesca, arqueología). Clic: abrir la profesión (pesca: pescar); clic derecho: su segunda habilidad. Sin IP-1 vuelven al panel PR-1. Habilidad necesaria en los nodos de recolección (Forever). |
@@ -166,7 +167,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **PA-1** | Menú de mascota: un solo botón que despliega todas las habilidades de mascota que conoces (cazador: llamar mascota 1-5, revivir, aliviar, retirar, alimentar, domesticar…; también brujo, caballero de la muerte y mago). Funciona en combate y se cierra al lanzar una; ahorra una barra entera. |
 | **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. |
 | **OT-1** | Seguimiento de misiones. |
-| **TT-1** | Tooltips con color de clase o reacción, hermandad y objetivo. |
+| **TT-1** | Tooltips con color de clase o reacción, hermandad y objetivo. Salen en su soporte fijo (movible); junto al cursor es opcional. |
 | **BF-1** | Bufos del jugador. |
 | **SK-1** | Ventanas de Blizzard con el aspecto de la UI (menú del juego, mapa y más). |
 | **QA-1** | Misiones automáticas: aceptar y entregar. Teclas para diálogos (ESPACIO acepta o continúa). |

@@ -10,8 +10,8 @@
 --   ████████████████████░░░░░░░░░      · barra de vida fina debajo
 --                                      · materiales: PROFESIÓN que los usa
 --
--- Anclaje: unidades del mundo junto al cursor; el resto en el soporte TT-1
--- (movible con MOVE). Midnight: todo lo que lee datos va protegido contra
+-- Anclaje: todo en el soporte TT-1 (movible con MOVE); unidades del mundo
+-- junto al cursor solo con TOOLTIP: CURSOR. Midnight: todo lo que lee datos va protegido contra
 -- valores SECRETOS (nunca se comparan ni se opera con ellos).
 
 local _, ns = ...
@@ -501,8 +501,10 @@ function TT:CreateAnchor()
 
 	hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tt, parent)
 		if tt ~= GameTooltip or tt:IsForbidden() then return end
-		-- Unidades del mundo (sin marco propietario) → junto al cursor
-		if Opt("cursor") ~= false and (parent == UIParent or parent == WorldFrame) then
+		-- Unidades del mundo y placas (sin marco propietario): en TT-1 como
+		-- todo; junto al cursor solo con TOOLTIP: CURSOR (si no, parecía un
+		-- recuadro colgando bajo la placa)
+		if Opt("cursor") == true and (parent == UIParent or parent == WorldFrame) then
 			tt:SetOwner(parent, "ANCHOR_CURSOR_RIGHT", 24, -24)
 		else
 			tt:ClearAllPoints()

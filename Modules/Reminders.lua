@@ -4,8 +4,8 @@
 --  [frasco][comida][runa][arma][int]
 --   FRASCO COMIDA  RUNA  ARMA   INT
 --
--- Aparece SOLO si te falta algo y estás en una mazmorra / banda / gesta (o en
--- un aviso de listo, o siempre si lo eliges). Clic en el icono = usarlo:
+-- Aparece SOLO si te falta algo y estás en una mazmorra (también M+) o una
+-- banda (o siempre si lo eliges). Clic en el icono = usarlo:
 --   · consumibles: el recomendado por ClassCodex si lo llevas, si no el que
 --     encuentre en tus bolsas (arma: se aplica a la mano principal)
 --   · bufos de banda: si eres tú quien lo da, lo lanzas; si no, avisa de quién
@@ -312,10 +312,11 @@ local function ShouldShow()
 	local mode = Opt("mode", "instance")
 	if mode == "off" then return false end
 	if RM.test then return true end
-	if RM.readyUntil and GetTime() < RM.readyUntil then return true end
 	if mode == "always" then return true end
+	-- Solo mazmorras (también M+) y bandas: ni gestas, ni profundidades, ni
+	-- mundo abierto; el aviso de listo tampoco lo saca fuera de ellas
 	local inInst, t = IsInInstance()
-	return inInst and (t == "party" or t == "raid" or t == "scenario")
+	return inInst and (t == "party" or t == "raid") or false
 end
 
 function RM:Update()

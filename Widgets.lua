@@ -363,11 +363,14 @@ local function TitleRule(self, f, from, side)
 	if side == "LEFT" then r:SetPoint("RIGHT", from, "LEFT", -8, 0)
 	else r:SetPoint("LEFT", from, "RIGHT", 8, 0) end
 	local function Fit()
-		local w = (f:GetWidth() or 0) - self:HeaderWidth(f) - 2
+		-- huiRuleReserve: hueco a la derecha para textos propios de la
+		-- cabecera (p. ej. LV y % de CX-1), así la regla no pasa por debajo
+		local w = (f:GetWidth() or 0) - self:HeaderWidth(f) - 2 - (f.huiRuleReserve or 0)
 		r:SetWidth(math.max(1, w))
 		r.huiTiny = w < 12
 		ShowDeco(r)
 	end
+	f.huiRuleFit = Fit
 	f:HookScript("OnSizeChanged", Fit)
 	Fit()
 	return r
