@@ -1,0 +1,80 @@
+## Interface: 120105, 16001
+## Title: |cffff2a1aHardware|rUI
+## Notes: Hardware / console style interface. Type /hui to see the commands.
+## Notes-esES: Interfaz estilo hardware / consola. Escribe /hui para ver los comandos.
+## Notes-esMX: Interfaz estilo hardware / consola. Escribe /hui para ver los comandos.
+## Version: 0.1.0
+## SavedVariables: HardwareUIDB
+## SavedVariablesPerCharacter: HardwareUICharDB
+## AddonCompartmentFunc: HardwareUI_OnAddonCompartmentClick
+## IconTexture: Interface\AddOns\HardwareUI\Media\logo_icon.tga
+
+Locale.lua
+Core.lua
+Data\ReagentsForever.lua
+Widgets.lua
+Style.lua
+CastBar.lua
+Auras.lua
+Slant.lua
+
+Modules\DataBar.lua
+Modules\Menu.lua
+Modules\Chat.lua
+Modules\FriendToast.lua
+Modules\Objectives.lua
+Modules\UnitFrames.lua
+Modules\Console.lua
+Modules\ActionBars.lua
+Modules\Nameplates.lua
+Modules\Party.lua
+Modules\Cooldowns.lua
+Modules\Extras.lua
+Modules\Raid.lua
+Modules\Minimap.lua
+Modules\Loot.lua
+Modules\LootRoll.lua
+Modules\MirrorTimer.lua
+Modules\DamageMeter.lua
+Modules\Meter.lua
+Modules\Tooltip.lua
+Modules\Buffs.lua
+Modules\Bags.lua
+Modules\Inventory.lua
+Modules\Bank.lua
+Modules\Character.lua
+Modules\CharacterPages.lua
+Modules\Codex.lua
+Modules\Stock.lua
+Modules\Consumables.lua
+Modules\Quests.lua
+Modules\Known.lua
+Modules\Merchant.lua
+Modules\Scenes.lua
+Modules\Reminders.lua
+Modules\Threat.lua
+Modules\Fishing.lua
+Modules\Mythic.lua
+Modules\Skyriding.lua
+Modules\RaidCDs.lua
+Modules\QoL.lua
+Modules\Professions.lua
+Modules\MountBar.lua
+Modules\Camp.lua
+Modules\Skins.lua
+Modules\Ammo.lua
+Modules\Drawer.lua
+Modules\Arcade.lua
+Modules\Swing.lua
+Modules\Uprank.lua
+Modules\Gather.lua
+Modules\LootFeed.lua
+Modules\LevelUp.lua
+Modules\Stance.lua
+Modules\DialogKeys.lua
+Modules\Quickdraw.lua
+Modules\CombatText.lua
+Modules\ClickCast.lua
+Modules\Config.lua
+Modules\Arrange.lua
+Modules\Unlock.lua

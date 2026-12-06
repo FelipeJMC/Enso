@@ -1,0 +1,468 @@
+-- HardwareUI · RD-1 Banda (hasta 20) y RD-2 Banda (21 a 40)
+--
+--  ┌ MEMBER 1 ⛨ ┐ ┌ MEMBER 6 ┐ ...      columnas = grupos de banda
+--  │ ██████████ │ │ ███████░ │
+--
+-- Usa SecureGroupHeaderTemplate (plantilla segura de Blizzard): el juego crea,
+-- ordena y reasigna los botones de los miembros, también en combate. Nosotros
+-- solo les damos aspecto y los actualizamos.
+--
+-- Visible solo en banda: RD-1 hasta 20 jugadores, RD-2 a partir de 21.
+-- Midnight: UnitInRange es secreto → SetAlphaFromBoolean.
+-- Tamaño de cada miembro (RD-1 y RD-2 por separado) en HUB-1 > UNIT FRAMES;
+-- se aplica en vivo fuera de combate (en combate, al salir).
+
+local _, ns = ...
+local HUI = ns.HUI
+local L = ns.L
+local C, M = HUI.colors, HUI.media
+
+local RD = HUI:NewModule("Raid")
+
+local W, H, GAP = 96, 36, 4 -- medidas por defecto
+-- Medidas de cada cabecera: key = "20" (RD-1) o "40" (RD-2)
+local function Dims(key)
+	local c = HUI.db.raid or {}
+	return c["w" .. key] or W, c["h" .. key] or H
+end
+local COLUMNS = { ["20"] = 4, ["40"] = 8 }
+-- Alto de la barra de recurso de banda (HUI.db.raid.pwHeight; 0 = sin ella)
+local function PwH()
+	local c = HUI.db.raid or {}
+	return c.pwHeight or 2
+end
+local function PlaceBars(b)
+	local pw = PwH()
+	local up = pw > 0 and (pw + 1) or 0
+	b.power:SetShown(pw > 0)
+	b.power:SetHeight(math.max(1, pw))
+	b.hp:ClearAllPoints()
+	b.hp:SetPoint("BOTTOMLEFT", 5, 5 + up)
+	b.hp:SetPoint("BOTTOMRIGHT", -5, 5 + up)
+end
+local ROLE_ICON = { TANK = "shield", HEALER = "heart_pulse", DAMAGER = "swords" }
+local OUT_OF_RANGE = 0.4
+
+local hidden = CreateFrame("Frame")
+hidden:Hide()
+
+local skinned = setmetatable({}, { __mode = "k" })
+
+---------------------------------------------------------------------------
+-- Aspecto de un miembro (sirve también para la vista previa de prueba)
+---------------------------------------------------------------------------
+local function Style(b)
+	if skinned[b] then return end
+	HUI:CreateBackground(b)
+	HUI:CreateBorder(b)
+	b.name = HUI:CreateText(b, 9, C.text, true)
+	b.name:SetPoint("TOPLEFT", 5, -5)
+	b.name:SetWidth(math.max(20, (b:GetWidth() or W) - 24))
+	b.name:SetJustifyH("LEFT")
+	b.role = HUI:CreateIcon(b, "swords", 9, C.dim, "OVERLAY")
+	b.role:SetPoint("TOPRIGHT", -5, -5)
+	b.status = HUI:CreateText(b, 8, C.dim, true)
+	b.status:SetPoint("RIGHT", b.role, "LEFT", -3, 0)
+	b.hp = CreateFrame("StatusBar", nil, b)
+	b.hp:SetHeight(8)
+	b.hp:SetStatusBarTexture(HUI:BarTex())
+	-- Recurso (maná, ira, energía...) bajo la vida
+	b.power = HUI:CreatePowerBar(b)
+	b.power:SetPoint("BOTTOMLEFT", 5, 5)
+	b.power:SetPoint("BOTTOMRIGHT", -5, 5)
+	PlaceBars(b)
+	local bg = b.hp:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(unpack(C.bgHi))
+	HUI:InsetTrack(b.hp)
+	-- Hecho solo cuando ya tiene fondo, textos y barra: si algo de lo opcional
+	-- falla, el miembro se sigue viendo
+	skinned[b] = true
+	if not b.isPreview then
+		local ok, err = pcall(HUI.AttachPrediction, HUI, b.hp)
+		if not ok then RD.lastError = "prediction: " .. tostring(err) end
+		RD:AddScripts(b)
+		ok, err = pcall(RD.AddDispel, RD, b)
+		if not ok then RD.lastError = "dispel: " .. tostring(err) end
+	end
+end
+
+-- Debuffs que puedes disipar (contenedor de Blizzard). Se crea fuera de combate.
+local pendingDispel = {}
+function RD:AddDispel(b)
+	if b.dispel then return end
+	if InCombatLockdown() then pendingDispel[b] = true return end
+	pendingDispel[b] = nil
+	b.dispel = HUI:CreateAuraContainer(b, { filter = "HARMFUL|RAID", size = 13, max = 3, perLine = 3,
+		growLeft = true, debuff = true })
+	if b.dispel then
+		b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -16)
+		local u = b:GetAttribute("unit")
+		if u then pcall(b.dispel.SetUnit, b.dispel, u) pcall(b.dispel.SetEnabled, b.dispel, true) end
+	end
+end
+
+-- Los scripts de un botón protegido no se pueden asignar en combate:
+-- si un miembro entra a mitad de pelea, se añaden al salir de combate.
+local pendingScripts = {}
+function RD:AddScripts(b)
+	if InCombatLockdown() then pendingScripts[b] = true return end
+	pendingScripts[b] = nil
+	do
+		b:SetScript("OnEnter", function(self)
+			local u = self:GetAttribute("unit")
+			if not u then return end
+			GameTooltip_SetDefaultAnchor(GameTooltip, self)
+			GameTooltip:SetUnit(u)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		ClickCastFrames = ClickCastFrames or {}
+		ClickCastFrames[b] = true
+	end
+end
+
+function RD:FlushScripts()
+	for b in pairs(pendingScripts) do self:AddScripts(b) end
+	for b in pairs(pendingDispel) do self:AddDispel(b) end
+end
+
+local function UpdateMember(b)
+	local u = b:GetAttribute("unit")
+	if not u or not UnitExists(u) then return end
+	b.name:SetText(HUI:SafeUpper(UnitName(u)))
+	b.hp:SetMinMaxValues(0, UnitHealthMax(u))
+	HUI:SetBar(b.hp, UnitHealth(u), u)
+	HUI:UpdatePrediction(b.hp, u)
+
+	local dead = HUI:SafeBool(UnitIsDeadOrGhost, u)
+	local offline = not HUI:SafeBool(UnitIsConnected, u)
+	b.status:SetText(dead and "DEAD" or offline and "OFF" or "")
+	if dead or offline then
+		b.hp:SetStatusBarColor(0.4, 0.4, 0.4)
+	else
+		local _, class = UnitClass(u)
+		local c = class and RAID_CLASS_COLORS[class]
+		if c then b.hp:SetStatusBarColor(c.r, c.g, c.b) else b.hp:SetStatusBarColor(unpack(C.led)) end
+	end
+
+	if b.power:IsShown() then HUI:UpdatePowerBar(b.power, u) end
+
+	local ok, role = pcall(UnitGroupRolesAssigned, u)
+	local okI, icon = pcall(function() return ROLE_ICON[role] end)
+	icon = ok and okI and icon or nil
+	b.role:SetShown(icon ~= nil)
+	if icon then b.role:SetTexture(HUI:IconPath(icon)) end
+
+	-- Borde rojo si es tu objetivo
+	local isTarget = HUI:SafeBool(UnitIsUnit, u, "target")
+	for _, line in ipairs(b.huiBorder) do
+		line:SetVertexColor(unpack(isTarget and C.accent or C.border))
+	end
+end
+
+---------------------------------------------------------------------------
+-- Cabeceras seguras
+---------------------------------------------------------------------------
+-- Se ejecuta en entorno seguro al crear cada botón
+local function InitConfig(w, h)
+	return string.format([[
+		self:SetWidth(%d)
+		self:SetHeight(%d)
+		self:SetAttribute("*type1", "target")
+		self:SetAttribute("*type2", "togglemenu")
+		self:RegisterForClicks("AnyUp")
+	]], w, h)
+end
+
+local function CreateHeader(name, columns, visibility, key)
+	local h = CreateFrame("Frame", name, UIParent, "SecureGroupHeaderTemplate")
+	h:SetFrameStrata("LOW")
+	h:SetAttribute("template", "SecureUnitButtonTemplate")
+	h.sizeKey = key
+	h:SetAttribute("initialConfigFunction", InitConfig(Dims(key)))
+	h:SetAttribute("showRaid", true)
+	h:SetAttribute("showParty", false)
+	h:SetAttribute("showPlayer", true)
+	h:SetAttribute("showSolo", false)
+	h:SetAttribute("groupBy", "GROUP")
+	h:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
+	h:SetAttribute("groupFilter", "1,2,3,4,5,6,7,8")
+	h:SetAttribute("point", "TOP")
+	h:SetAttribute("yOffset", -GAP)
+	h:SetAttribute("unitsPerColumn", 5)
+	h:SetAttribute("maxColumns", columns)
+	h:SetAttribute("columnSpacing", GAP)
+	h:SetAttribute("columnAnchorPoint", "LEFT")
+	RegisterStateDriver(h, "visibility", visibility)
+	return h
+end
+
+-- Soporte movible (la cabecera se ancla dentro)
+local function CreateHolder(key, label, columns, default)
+	local holder = CreateFrame("Frame", "HardwareUI_" .. key, UIParent)
+	local w, h = Dims(key:sub(-2))
+	holder:SetSize(columns * (w + GAP) - GAP, 5 * (h + GAP) - GAP)
+	HUI:MakeMovable(holder, key, default, { mouseOnlyUnlocked = true, label = label })
+	return holder
+end
+
+function RD:ScanChildren()
+	self.byUnit = {}
+	for _, h in ipairs(self.headers) do
+		local i = 1
+		local base = h:GetName() .. "UnitButton"
+		local b = h:GetAttribute("child" .. i) or _G[base .. i]
+		while b do
+			local ok, err = pcall(Style, b)
+			if not ok then RD.lastError = "style: " .. tostring(err) end
+			local u = b:GetAttribute("unit")
+			if u and skinned[b] then
+				-- La cabecera reasigna unidades: el contenedor sigue al miembro
+				if b.dispel and b.dispelUnit ~= u then
+					b.dispelUnit = u
+					pcall(b.dispel.SetUnit, b.dispel, u)
+					pcall(b.dispel.SetEnabled, b.dispel, true)
+					pcall(b.dispel.UpdateAllAuras, b.dispel)
+				end
+				self.byUnit[u] = self.byUnit[u] or {}
+				table.insert(self.byUnit[u], b)
+				local okU, errU = pcall(UpdateMember, b)
+				if not okU then RD.lastError = "update: " .. tostring(errU) end
+			end
+			i = i + 1
+			b = h:GetAttribute("child" .. i) or _G[base .. i]
+		end
+	end
+	self:ApplyFonts()
+end
+
+-- LETRA BANDA (HUB-1): miembros de las dos cabeceras y la vista previa
+function RD:ApplyFonts()
+	local mult = HUI.db.raid and HUI.db.raid.font or 1
+	for _, h in ipairs(self.headers or {}) do HUI:ApplyFontScale(h, mult) end
+	if self.preview then HUI:ApplyFontScale(self.preview, mult) end
+end
+
+function RD:Build()
+	self.holder20 = CreateHolder("raid20", L["RD-1  ·  RAID (HASTA 20)"], 4, { "TOPLEFT", "TOPLEFT", 20, -260 })
+	self.holder40 = CreateHolder("raid40", L["RD-2  ·  RAID (21 A 40)"], 8, { "BOTTOMLEFT", "BOTTOMLEFT", 20, 300 })
+
+	local h20 = CreateHeader("HardwareUI_Raid20Header", 4, "[petbattle] hide; [@raid21,exists] hide; [group:raid] show; hide", "20")
+	h20:SetPoint("TOPLEFT", self.holder20, "TOPLEFT")
+	local h40 = CreateHeader("HardwareUI_Raid40Header", 8, "[petbattle] hide; [@raid21,exists] show; hide", "40")
+	h40:SetPoint("TOPLEFT", self.holder40, "TOPLEFT")
+	self.headers = { h20, h40 }
+	-- Las cabeceras cuelgan de UIParent: siguen la escala de su soporte
+	-- (rueda del modo edición o ESCALA RD-1 / RD-2 de HUB-1)
+	for _, pair in ipairs({ { self.holder20, h20 }, { self.holder40, h40 } }) do
+		local holder, hd = pair[1], pair[2]
+		hd:SetScale(holder:GetScale())
+		hooksecurefunc(holder, "SetScale", function(_, sc)
+			if InCombatLockdown() then RD.pendingScale = true return end
+			hd:SetScale(sc)
+		end)
+	end
+
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "UNIT_HEALTH", "UNIT_MAXHEALTH",
+		"UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_NAME_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_TARGET_CHANGED",
+		"PLAYER_REGEN_ENABLED", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED")
+	HUI:SafeRegister(ev, "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER")
+	ev:SetScript("OnEvent", function(_, event, unit)
+		if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_ROLES_ASSIGNED" then
+			-- La cabecera reasigna botones justo después: esperamos un instante
+			C_Timer.After(0.1, function() RD:ScanChildren() end)
+		elseif event == "PLAYER_REGEN_ENABLED" then
+			RD:FlushScripts()
+			if RD.pendingSize then RD:ApplySize() end
+			if RD.pendingScale then
+				RD.pendingScale = false
+				RD.headers[1]:SetScale(RD.holder20:GetScale())
+				RD.headers[2]:SetScale(RD.holder40:GetScale())
+			end
+		elseif event == "PLAYER_TARGET_CHANGED" then
+			for _, list in pairs(RD.byUnit or {}) do for _, b in ipairs(list) do pcall(UpdateMember, b) end end
+		elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
+			-- Solo la barra de recurso (llega muy a menudo)
+			local list = unit and RD.byUnit and RD.byUnit[unit]
+			if list then
+				for _, b in ipairs(list) do
+					if b.power and b.power:IsShown() then pcall(HUI.UpdatePowerBar, HUI, b.power, unit) end
+				end
+			end
+		else
+			local list = unit and RD.byUnit and RD.byUnit[unit]
+			if list then for _, b in ipairs(list) do pcall(UpdateMember, b) end end
+		end
+	end)
+
+	-- Alcance (secreto → SetAlphaFromBoolean)
+	C_Timer.NewTicker(0.5, function()
+		for u, list in pairs(RD.byUnit or {}) do
+			for _, b in ipairs(list) do
+				if UnitExists(u) and b.SetAlphaFromBoolean and not HUI:SafeBool(UnitIsUnit, u, "player") then
+					b:SetAlphaFromBoolean(UnitInRange(u), 1, OUT_OF_RANGE)
+				else
+					b:SetAlpha(1)
+				end
+			end
+		end
+	end)
+
+	if HUI.db.raid.hideBlizzard then
+		for _, f in ipairs({ CompactRaidFrameContainer, CompactRaidFrameManager }) do
+			if type(f) == "table" and f.SetParent then f:SetParent(hidden) end
+		end
+	end
+	self:ScanChildren()
+end
+
+---------------------------------------------------------------------------
+-- Tamaño en vivo (HUB-1): los botones son seguros → solo fuera de combate
+---------------------------------------------------------------------------
+function RD:ApplySize()
+	if not self.headers then return end
+	if InCombatLockdown() then self.pendingSize = true return end
+	self.pendingSize = false
+	for _, hd in ipairs(self.headers) do
+		local key = hd.sizeKey
+		local w, h = Dims(key)
+		hd:SetAttribute("initialConfigFunction", InitConfig(w, h))
+		local i = 1
+		local base = hd:GetName() .. "UnitButton"
+		local b = hd:GetAttribute("child" .. i) or _G[base .. i]
+		while b do
+			b:SetSize(w, h)
+			if b.name then b.name:SetWidth(math.max(20, w - 24)) end
+			if b.power then PlaceBars(b) end
+			i = i + 1
+			b = hd:GetAttribute("child" .. i) or _G[base .. i]
+		end
+		local holder = key == "20" and self.holder20 or self.holder40
+		holder:SetSize(COLUMNS[key] * (w + GAP) - GAP, 5 * (h + GAP) - GAP)
+		-- Cambiar un atributo hace que la cabecera recoloque a los miembros
+		hd:SetAttribute("yOffset", -GAP)
+	end
+	if self.preview then
+		local w, h = Dims("20")
+		for i, b in ipairs(self.preview.members) do
+			b:SetSize(w, h)
+			b.name:SetWidth(math.max(20, w - 24))
+			PlaceBars(b)
+			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", col * (w + GAP), -row * (h + GAP))
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- /hui test raid: vista previa con 20 miembros ficticios (marcos no seguros)
+---------------------------------------------------------------------------
+local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK",
+	"MONK", "DRUID", "DEMONHUNTER", "DEATHKNIGHT", "EVOKER" }
+
+function RD:TogglePreview()
+	if not self.preview then
+		local p = CreateFrame("Frame", nil, self.holder20)
+		p:SetAllPoints()
+		p:SetFrameLevel(self.holder20:GetFrameLevel() + 5)
+		p.members = {}
+		for i = 1, 20 do
+			local b = CreateFrame("Frame", nil, p)
+			b.isPreview = true
+			local pw, ph = Dims("20")
+			b:SetSize(pw, ph)
+			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
+			b:SetPoint("TOPLEFT", col * (pw + GAP), -row * (ph + GAP))
+			p.members[i] = b
+			Style(b)
+			b.name:SetText("MEMBER " .. i)
+			local role = (i % 5 == 1) and "TANK" or (i % 5 == 2) and "HEALER" or "DAMAGER"
+			b.role:SetTexture(HUI:IconPath(ROLE_ICON[role]))
+			local c = RAID_CLASS_COLORS[CLASSES[(i - 1) % #CLASSES + 1]]
+			b.hp:SetMinMaxValues(0, 1)
+			if i == 9 or i == 17 then
+				b.hp:SetValue(0)
+				b.status:SetText("DEAD")
+			else
+				b.hp:SetValue(0.3 + ((i * 37) % 70) / 100)
+				b.hp:SetStatusBarColor(c.r, c.g, c.b)
+				local pc = PowerBarColor[(i % 4 == 0) and "RAGE" or (i % 4 == 1) and "ENERGY" or "MANA"]
+				b.power:SetMinMaxValues(0, 1)
+				b.power:SetValue(0.25 + ((i * 53) % 70) / 100)
+				if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+			end
+			if i == 6 or i == 14 then b:SetAlpha(OUT_OF_RANGE) end
+		end
+		self.preview = p
+		p:Hide()
+		self:ApplyFonts()
+	end
+	self.preview:SetShown(not self.preview:IsShown())
+	HUI:Print(L["Vista previa de banda "] .. (self.preview:IsShown() and L["ACTIVADA (repite para salir)."] or "desactivada."))
+end
+
+HUI:RegisterTest("raid", function() RD:TogglePreview() end)
+
+---------------------------------------------------------------------------
+-- /hui raid: diagnóstico de las cabeceras de banda (chat + HUI.db.debug.raid)
+---------------------------------------------------------------------------
+function RD:Debug()
+	local d = { time = date("%H:%M:%S"), inRaid = IsInRaid(), members = GetNumGroupMembers(),
+		combat = InCombatLockdown(), built = self.headers ~= nil, lastError = self.lastError,
+		blizzard = CompactRaidFrameContainer and CompactRaidFrameContainer:IsVisible() or false }
+	for i, h in ipairs(self.headers or {}) do
+		local e = { shown = h:IsShown(), visible = h:IsVisible(), alpha = h:GetEffectiveAlpha(),
+			w = math.floor(h:GetWidth() or 0), h = math.floor(h:GetHeight() or 0),
+			left = h:GetLeft() and math.floor(h:GetLeft()), top = h:GetTop() and math.floor(h:GetTop()),
+			kids = 0, kidsShown = 0, styled = 0, units = {} }
+		local n = 1
+		local base = h:GetName() .. "UnitButton"
+		local b = h:GetAttribute("child" .. n) or _G[base .. n]
+		while b do
+			e.kids = e.kids + 1
+			if b:IsShown() then e.kidsShown = e.kidsShown + 1 end
+			if skinned[b] then e.styled = e.styled + 1 end
+			if n <= 3 then
+				e.units[n] = string.format("%s %dx%d a%.2f", tostring(b:GetAttribute("unit")),
+					math.floor(b:GetWidth() or 0), math.floor(b:GetHeight() or 0), b:GetEffectiveAlpha())
+			end
+			n = n + 1
+			b = h:GetAttribute("child" .. n) or _G[base .. n]
+		end
+		d["header" .. i] = e
+	end
+	return d
+end
+
+HUI:RegisterCommand("raid", L["diagnóstico de los marcos de banda (RD-1 / RD-2)"], function()
+	local d = RD:Debug()
+	HUI.db.debug = HUI.db.debug or {}
+	HUI.db.debug.raid = d
+	local function YN(v) return v and L["SÍ"] or "NO" end
+	HUI:Print(string.format(L["Banda: %s · miembros %d · combate %s · Blizzard visible %s"],
+		YN(d.inRaid), d.members or 0, YN(d.combat), YN(d.blizzard)))
+	for i = 1, 2 do
+		local e = d["header" .. i]
+		if e then
+			HUI:Print(string.format("RD-%d: %s %s · %dx%d · %s/%s · %d/%d/%d · %s", i,
+				L["visible"], YN(e.visible), e.w, e.h, tostring(e.left), tostring(e.top),
+				e.kids, e.kidsShown, e.styled, e.units[1] or "-"))
+		end
+	end
+	if d.lastError then HUI:Print("|cffff5555" .. tostring(d.lastError) .. "|r") end
+	if not d.built then HUI:Print(L["Las cabeceras de banda no se crearon (¿módulo desactivado?)."]) end
+end)
+
+function RD:Enable()
+	if InCombatLockdown() then
+		local f = CreateFrame("Frame")
+		f:RegisterEvent("PLAYER_REGEN_ENABLED")
+		f:SetScript("OnEvent", function(self) self:UnregisterAllEvents() RD:Build() end)
+		return
+	end
+	self:Build()
+end

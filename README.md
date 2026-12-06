@@ -1,0 +1,295 @@
+<p align="center">
+  <img src="docs/logo.png" alt="HardwareUI" width="720">
+</p>
+
+<p align="center">
+  <b>Interfaz completa para World of Warcraft con estética de hardware táctico:</b><br>
+  paneles grises, bordes de 1 px, LED y códigos de panel (UF-1, CX-1, BG-1…), con un único color de acento.
+</p>
+
+<p align="center">
+  Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
+</p>
+
+---
+
+## Índice
+
+- [Qué es](#qué-es)
+- [Instalación paso a paso](#instalación-paso-a-paso)
+- [Primeros pasos](#primeros-pasos)
+- [Qué incluye](#qué-incluye)
+- [Comandos](#comandos)
+- [Atajos de teclado](#atajos-de-teclado)
+- [Actualizar y desinstalar](#actualizar-y-desinstalar)
+- [Preguntas frecuentes](#preguntas-frecuentes)
+- [Para desarrolladores](#para-desarrolladores)
+- [Créditos y licencias](#créditos-y-licencias)
+
+---
+
+## Qué es
+
+HardwareUI sustituye o reviste casi toda la interfaz del juego: marcos de unidad, barras de acción, bolsas, banco, chat, minimapa, tooltips, placas de nombre, grupo y banda, personaje, botín y mucho más. Todo comparte el mismo lenguaje visual. Cada panel lleva un **LED de estado** y un **código** (p. ej. `UF-1`, `CX-1`), igual que los módulos de un equipo electrónico.
+
+- **Un único addon, sin dependencias.** No necesita librerías ni otros addons.
+- **El mismo código en Retail y en WoW Forever.** El addon detecta el juego y activa solo lo que existe en cada cliente.
+- **Respeta lo de Blizzard.** Cuando es posible, *adopta* los botones y ventanas reales de Blizzard en lugar de imitarlos, así siguen funcionando los atajos, el arrastrar y soltar, los cooldowns y la seguridad en combate.
+- **Todo es opcional.** Cada módulo se activa o desactiva por separado en el panel de configuración.
+- **Arte propio.** Texturas, iconos tácticos, blasones de clase, dragones de rango, sonidos y logo están hechos para este proyecto.
+
+---
+
+## Instalación paso a paso
+
+### Requisitos
+
+- World of Warcraft **Retail** (Midnight, interfaz 12.x) y/o **WoW Forever**.
+- Nada más: no hace falta ningún gestor de addons.
+
+### Opción A · Descargar el ZIP (la más sencilla)
+
+1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
+2. En esta página de GitHub pulsa el botón verde **`Code`** y luego **`Download ZIP`**.
+3. **Descomprime** el archivo descargado. Obtendrás una carpeta llamada **`HardwareUI-main`**.
+4. **Cámbiale el nombre a `HardwareUI`** (exactamente así: sin `-main`, con mayúsculas en la H y en UI).
+   > ⚠️ Si la carpeta no se llama `HardwareUI`, el juego no carga el addon.
+5. Abre la carpeta de addons de tu juego:
+
+   | Juego | Carpeta (Windows, instalación por defecto) |
+   |---|---|
+   | Retail | `C:\Program Files (x86)\World of Warcraft\_retail_\Interface\AddOns\` |
+   | WoW Forever | `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\` |
+
+   Si no sabes dónde está el juego: abre **Battle.net**, elige World of Warcraft, pulsa el **engranaje** junto a «Jugar» y luego **Mostrar en el explorador**. Si la carpeta `Interface\AddOns` no existe, créala.
+6. **Mueve la carpeta `HardwareUI`** dentro de `AddOns`. Debe quedar así:
+
+   ```
+   _retail_\Interface\AddOns\HardwareUI\HardwareUI.toc
+   _retail_\Interface\AddOns\HardwareUI\Core.lua
+   _retail_\Interface\AddOns\HardwareUI\Modules\...
+   ```
+
+   > ⚠️ Comprueba que **no** quede una carpeta dentro de otra (`AddOns\HardwareUI\HardwareUI\...`). El archivo `HardwareUI.toc` debe estar directamente dentro de `AddOns\HardwareUI\`.
+7. Si juegas en los dos clientes, **copia la misma carpeta** también en el `AddOns` del otro juego.
+8. **Abre el juego.** En la pantalla de selección de personaje pulsa **`AddOns`** (abajo a la izquierda), comprueba que **HardwareUI** está marcado y, si aparece, activa **«Cargar addons desactualizados»**.
+9. Entra con tu personaje. Verás el mensaje de HardwareUI en el chat y la nueva interfaz.
+
+### Opción B · Con Git (para actualizar con un comando)
+
+```bash
+cd "C:/Program Files (x86)/World of Warcraft/_retail_/Interface/AddOns"
+git clone https://github.com/FelipeJMC/HardwareUI.git HardwareUI
+```
+
+Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y reinicia el juego.
+
+---
+
+## Primeros pasos
+
+1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración.
+   También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
+2. En **STYLE** elige paleta, color de acento, escala y fuente.
+3. En **MODULES** activa o desactiva los módulos que quieras usar.
+4. Para **mover paneles** escribe **`/hui unlock`** (o pulsa **MOVE** en la consola). Aparece **UM-1**, con rejilla, imán, deshacer y distribuciones listas (CENTRADA, SANADOR, FOCO). Al terminar pulsa **LOCK**.
+5. En **Edit Mode** de Blizzard pon todas las barras de acción en **12 botones** y déjalas activadas en las opciones de barras. HardwareUI usa esos botones reales dentro de la consola CX-1.
+
+> 💡 Algunas opciones piden `/reload`. Cambios de archivos (actualizaciones del addon, texturas nuevas) requieren **reiniciar el juego** por completo.
+
+---
+
+## Qué incluye
+
+### Aspecto (STYLE)
+
+- Aspecto **TACTICAL / TÁCTIL**: paneles planos, borde de 1 px, cabecera con LED cuadrado y etiqueta de código.
+- Paletas oscuras: **GUNMETAL**, **CARBON**, **GRAPHITE**, **DARK**, **MONO**.
+- Acento: **naranja**, rojo, amarillo, verde, azul, morado o cobre.
+- Fuentes **Chakra Petch** y **Rajdhani** (incluidas, licencia OFL), escala de fuente y de toda la UI.
+- Texturas de barra propias: soft, bevel, brushed, lines, grain.
+
+### Marcos de unidad
+
+| Código | Qué es |
+|---|---|
+| **UF-1 / UF-2** | Jugador y objetivo. Estilo **ROMBO** (retrato o icono de clase en rombo, vida y recurso en cuña con degradado) o **TACTICAL**. Línea de conexión entre ambos, vida en número o porcentaje, sanación entrante y absorciones, recurso de clase (combos, runas, esencia…), experiencia, auras y barra de lanzamiento propias. |
+| Blasón y dragón | En estilo ROMBO, **blasón de clase** alrededor del rombo de los jugadores y **dragón de rango** para PNJ raros (plata), élite (oro), raros élite (plata → oro) y jefes (rojo, 3 cuernos), con o sin ala. |
+| **UF-3** | Foco. |
+| ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). |
+| **PF-1** | Grupo compacto. |
+| **RD-1 / RD-2** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. |
+| Placas de nombre | Estilo «nav tape»: regla de distancia en tu objetivo, vida punteada, nivel y clasificación en color, quién tiene el aggro. |
+| Barras de lanzamiento | Propias para UF-1 y UF-2, con el icono del hechizo en rombo y aviso de interrupción. |
+
+### Acción y combate
+
+| Código | Qué es |
+|---|---|
+| **CX-1** | Consola central: barras de acción (los botones reales de Blizzard), páginas, accesos de montura, piedra de hogar, mapa y bolsas, y una tira con XP/hora, tiempo para subir de nivel y sesión. |
+| **QD-1** | *Quickdraw*: anillo de acciones con una tecla (mantén, apunta a un rombo, suelta). |
+| **CLICK CAST** | Hechizos, macros o acciones asignados a botones del ratón o teclas sobre los marcos. |
+| Cooldown Manager | Aspecto de la UI para el gestor de cooldowns de Blizzard (Retail). |
+| **DM-1** | Medidor de daño propio sobre la API de Blizzard (Retail). |
+| **CT-1** | Texto de combate propio: daño y curas recibidas, evitados, entrar y salir de combate. |
+| **CB-1 / EX-1** | Temporizador de combate; habilidad de zona y botón extra. |
+| **BR-1** | Resurrecciones en combate y Ansia de sangre en banda (Retail). |
+| **MK-1** | Temporizador de Mítica+ con cofres y enemigos (Retail). |
+| **VG-1** | Vigor del vuelo dinámico (Retail). |
+| **TH-1 · SW-1 · AS-1 · AM-1** | Amenaza, golpe y disparo automático, aspecto o forma y venenos, y munición (Forever). |
+| **MR-1** | Respiración, fatiga y fingir muerte. |
+
+### Objetos y personaje
+
+| Código | Qué es |
+|---|---|
+| **BG-1** | Bolsa propia: todas las bolsas en una ventana, categorías, búsqueda, ordenar y objetos nuevos. |
+| **BK-1** | Banco propio del personaje y de banda. |
+| **CP-1 / CP-2** | Panel de personaje e inspección: nivel de objeto, conjunto de tier, prioridad de estadísticas, conjuntos, títulos, monedas, reputación y alts. Con el addon *ClassCodex* instalado, añade la pestaña **CODEX** (guía de clase, talentos, equipo). |
+| **ST-1** | Qué lleva cada personaje (bolsas, banco, equipado, correo, banda), en el tooltip y con `/hui buscar`. |
+| **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles al entrar en instancia. |
+| **LT-1 · LR-1 · FD-1** | Ventana de botín, tiradas de grupo y registro de botín con oro por hora. |
+| Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**YC-1**). |
+| **PR-1** | Profesiones con su progreso; habilidad necesaria en los nodos de recolección (Forever). |
+| **MT-1** | Monturas de utilidad (subasta y vendedor) a un clic. |
+
+### Navegación y mundo
+
+| Código | Qué es |
+|---|---|
+| **IP-1** | Barra superior de datos: hora, FPS y latencia, oro, especialización y posición. |
+| **NV-1** | Minimapa cuadrado con la zona y botón de aplicaciones. |
+| **MN-1** | Micromenú en panel propio. |
+| **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. |
+| **OT-1** | Seguimiento de misiones. |
+| **TT-1** | Tooltips con color de clase o reacción, hermandad y objetivo. |
+| **BF-1** | Bufos del jugador. |
+| **SK-1** | Ventanas de Blizzard con el aspecto de la UI (menú del juego, mapa y más). |
+| **QA-1** | Misiones automáticas: aceptar y entregar. Teclas para diálogos (ESPACIO acepta o continúa). |
+| Escenas | Saltar las cinemáticas ya vistas y control de la cabeza parlante. |
+| **FT-1** | Aviso de amigos conectados. |
+| Subida de nivel | Aviso con las estadísticas ganadas. |
+
+### Utilidades
+
+| Código | Qué es |
+|---|---|
+| **HUB-1** | Panel de configuración de todo el addon. |
+| **UM-1** | Modo mover: rejilla, imán, deshacer, escala y opacidad por panel, distribuciones y perfiles A / B / C. |
+| **DR-1** | *Drawer*: calendario y recordatorios, temporizador, volumen, CPU y memoria. |
+| **AR-1** | Arcade: minijuegos en pantalla LCD para las esperas. |
+| **CM-1** | Campamento en un clic (Forever). |
+| Pesca | Doble clic derecho para pescar con la caña equipada (Forever). |
+| Rangos | Cambio automático de rangos de hechizo en las barras al aprender uno nuevo (Forever). |
+| Correo | Botón **ALTS** para enviar a tus personajes con un clic. |
+
+---
+
+## Comandos
+
+Todos empiezan por **`/hui`**. Escribe solo `/hui` para abrir la configuración.
+
+| Comando | Qué hace |
+|---|---|
+| `/hui` · `/hui config` | Abrir HUB-1 (configuración) |
+| `/hui unlock` · `/hui lock` · `/hui reset` | Mover paneles · fijarlos · restablecer posiciones |
+| `/hui kb` | Modo rápido para asignar teclas a las barras |
+| `/hui click` | Configurar *click cast* |
+| `/hui qd` | Rellenar el anillo Quickdraw |
+| `/hui bags` · `/hui char` · `/hui drawer` · `/hui arcade` | Abrir BG-1, CP-1, DR-1 o AR-1 |
+| `/hui buscar <texto>` | Buscar un objeto en todos tus personajes |
+| `/hui chat` | Crear las pestañas Party / Whisper / Guild / Loot |
+| `/hui chatfont` | Alternar la fuente del chat entre la UI y Blizzard |
+| `/hui np` · `/hui np aggro` | Activar o desactivar las placas · mostrar quién tiene el aggro |
+| `/hui cdm centrar` | Centrar el Cooldown Manager sobre UF-1 / UF-2 |
+| `/hui ct` · `/hui ct on` | Probar el texto de combate · activar el del juego (CT-1 lo necesita) |
+| `/hui loot test · gph · reset` | Registro de botín: prueba, oro por hora, reiniciar |
+| `/hui recordatorios instancia · siempre · off · prueba` | Recordatorios RM-1 |
+| `/hui raid instancia · siempre · off` | BR-1 (resurrecciones y ansia) |
+| `/hui toast on · off` | Aviso de amigos |
+| `/hui test <party · boss · …>` | Modos de prueba para ver los marcos sin grupo |
+| `/hui banco cols N` | Columnas de BK-1 (8 a 20) |
+| `/hui consumibles reset` · `/hui monturas reset` | Restablecer CN-1 o MT-1 |
+| `/hui ammo <ámbar> <rojo>` · `/hui swing test` · `/hui pesca` · `/hui campamento` | Utilidades de Forever |
+| `/hui perf` | Medir el uso de CPU del addon |
+
+---
+
+## Atajos de teclado
+
+En **Opciones del juego › Atajos de teclado › HardwareUI** puedes asignar teclas para:
+
+- abrir la configuración (HUB-1);
+- modo mover (UM-1);
+- Drawer (DR-1) y aplicaciones;
+- copiar el chat;
+- teletransportes;
+- asignación rápida de teclas;
+- campamento (CM-1, Forever);
+- anillo Quickdraw (QD-1).
+
+---
+
+## Actualizar y desinstalar
+
+**Actualizar**
+1. Cierra el juego.
+2. Descarga el ZIP nuevo (o usa `git pull`).
+3. Sustituye la carpeta `AddOns\HardwareUI` por la nueva. **No borres** la carpeta `WTF`, donde está tu configuración.
+4. Abre el juego.
+
+**Desinstalar**
+1. Cierra el juego y borra la carpeta `Interface\AddOns\HardwareUI`.
+2. Opcional: borra también `HardwareUI.lua` en `WTF\Account\<cuenta>\SavedVariables\` para eliminar la configuración guardada.
+
+---
+
+## Preguntas frecuentes
+
+**El addon no aparece en la lista de AddOns.**
+La carpeta no se llama exactamente `HardwareUI`, o quedó una carpeta dentro de otra. Revisa el paso 6 de la instalación.
+
+**Aparece como «desactualizado».**
+Activa «Cargar addons desactualizados» en la lista de AddOns.
+
+**Faltan botones en la consola CX-1.**
+Pon todas las barras en **12 botones** en Edit Mode y actívalas en las opciones de barras de acción de Blizzard.
+
+**Veo cuadrados verdes o texturas vacías.**
+Se añadieron archivos nuevos con el juego abierto. Reinicia el cliente por completo; `/reload` no carga texturas nuevas.
+
+**¿Puedo usarlo con otros addons de interfaz (ElvUI, etc.)?**
+No se recomienda: HardwareUI ya sustituye esas partes y ambos addons pelearían por los mismos marcos. Puedes desactivar en **MODULES** cualquier parte que quieras dejar a otro addon.
+
+---
+
+## Para desarrolladores
+
+```
+HardwareUI/
+├── HardwareUI.toc        Interfaz Retail 120105 y Forever 16001
+├── Core.lua              Arranque, base de datos, comandos /hui
+├── Locale.lua            Textos (español base, inglés para enUS/enGB)
+├── Widgets.lua · Style.lua · CastBar.lua · Auras.lua · Slant.lua
+├── Data/                 Datos de reactivos de Forever
+├── Modules/              Un archivo por módulo (UF, consola, bolsas…)
+├── Media/                Fuentes, iconos, texturas, sonidos, logo
+├── tools/ · Tools/       Generadores de arte (Python + SVG → TGA)
+└── sync_forever.sh       Copia el addon de _retail_ a _forever_
+```
+
+- **Textos:** cada texto visible se escribe en español como `L["…"]` y lleva su traducción inglesa en `Locale.lua`.
+- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow.
+- **Comprobar sintaxis:** `luac5.1 -p archivo.lua`.
+
+---
+
+## Créditos y licencias
+
+- **HardwareUI** (código y arte propio): licencia [MIT](LICENSE) © 2026 Felipe Morales Candia.
+- **Chakra Petch:** © The Chakra Petch Project Authors, [SIL Open Font License 1.1](Media/Fonts/OFL.txt).
+- **Rajdhani:** © Indian Type Foundry, [SIL Open Font License 1.1](Media/Fonts/Rajdhani-OFL.txt).
+- **Iconos base:** [Lucide](https://lucide.dev), licencia [ISC](Media/Icons/LICENSE-lucide.txt).
+- **CODEX** solo lee en tiempo de ejecución los datos del addon *ClassCodex* (MIT) si lo tienes instalado; no incluye su código.
+
+World of Warcraft y Blizzard Entertainment son marcas de Blizzard Entertainment, Inc. HardwareUI es un proyecto de aficionado sin relación con Blizzard.

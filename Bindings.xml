@@ -1,0 +1,12 @@
+<Bindings>
+	<!-- Atajos de HardwareUI: aparecen en Opciones > Atajos > AddOns y en HUB-1 > KEYBINDS -->
+	<Binding name="HARDWAREUI_CONFIG" header="HARDWAREUI" category="ADDONS">HardwareUI:BindingAction("CONFIG")</Binding>
+	<Binding name="HARDWAREUI_MOVE" category="ADDONS">HardwareUI:BindingAction("MOVE")</Binding>
+	<Binding name="HARDWAREUI_DRAWER" category="ADDONS">HardwareUI:BindingAction("DRAWER")</Binding>
+	<Binding name="HARDWAREUI_APPS" category="ADDONS">HardwareUI:BindingAction("APPS")</Binding>
+	<Binding name="HARDWAREUI_CHATCOPY" category="ADDONS">HardwareUI:BindingAction("CHATCOPY")</Binding>
+	<Binding name="HARDWAREUI_TELEPORTS" category="ADDONS">HardwareUI:BindingAction("TELEPORTS")</Binding>
+	<Binding name="HARDWAREUI_QUICKBIND" category="ADDONS">HardwareUI:BindingAction("QUICKBIND")</Binding>
+	<Binding name="CLICK HardwareUI_CampButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK HardwareUI_Quickdraw:LeftButton" category="ADDONS"/>
+</Bindings>

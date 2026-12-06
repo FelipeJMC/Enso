@@ -1,0 +1,445 @@
+-- HardwareUI · Estilo: temas, color de acento, fuentes y escalas
+--
+-- Se aplica al cargar el addon (ADDON_LOADED), ANTES de construir los paneles.
+-- Los colores se modifican "en el sitio" (mismas tablas) porque los módulos
+-- guardan referencias a HUI.colors.*; sustituir las tablas rompería eso.
+--
+-- db.style = { theme, accent, font, fontScale, uiScale, health }
+
+local _, ns = ...
+local HUI = ns.HUI
+local L = ns.L
+
+local FONT_PATH = [[Interface\AddOns\HardwareUI\Media\Fonts\]]
+
+-- Fuente FIJA: Chakra Petch (OFL). La interfaz está diseñada con sus medidas;
+-- otras fuentes descuadraban los espacios. El tamaño de los textos sigue a la
+-- escala de cada panel (HardwareUI, UF, etc.), así que crecen con la UI.
+HUI.FONTS = {
+	{ key = "CHAKRA", fit = 1, name = "Chakra Petch",
+		regular = FONT_PATH .. "ChakraPetch-Medium.ttf", bold = FONT_PATH .. "ChakraPetch-SemiBold.ttf" },
+}
+
+-- Temas: valores de HUI.colors
+--   ink    = color de contraste para brillos/resaltados
+--   screen = "pantalla" oscura tras el texto que pinta Blizzard (chat)
+-- Solo temas oscuros: los claros (WHITE, PAPER) se quitaron el 2026-11-23.
+-- Desde el 2026-11-29 HardwareUI tiene UN solo aspecto: TACTICAL con el
+-- acabado TÁCTIL (las demás formas y acabados se retiraron). La paleta
+-- (DARK, GRAPHITE, CARBON, GUNMETAL) y el acento siguen siendo elegibles.
+local SCREEN = { 0.075, 0.075, 0.070, 0.94 }
+HUI.THEMES = {
+	{ key = "DARK", name = "DARK", colors = {
+		bg = { 0.090, 0.090, 0.085, 0.92 }, bgHi = { 0.140, 0.140, 0.130, 1 }, border = { 0.230, 0.230, 0.215, 1 },
+		text = { 0.933, 0.933, 0.925, 1 }, dim = { 0.540, 0.540, 0.530, 1 }, ledOff = { 0.30, 0.30, 0.28, 1 },
+		ink = { 1, 1, 1, 1 }, screen = SCREEN } },
+	{ key = "GRAPHITE", name = "GRAPHITE", colors = {
+		bg = { 0.165, 0.165, 0.155, 0.94 }, bgHi = { 0.225, 0.225, 0.210, 1 }, border = { 0.330, 0.330, 0.310, 1 },
+		text = { 0.950, 0.950, 0.940, 1 }, dim = { 0.620, 0.620, 0.600, 1 }, ledOff = { 0.38, 0.38, 0.36, 1 },
+		ink = { 1, 1, 1, 1 }, screen = SCREEN } },
+	-- CARBON: negro casi puro, bordes muy tenues: lo mínimo, el acento resalta
+	{ key = "CARBON", name = "CARBON", colors = {
+		bg = { 0.022, 0.022, 0.022, 0.95 }, bgHi = { 0.072, 0.072, 0.072, 1 }, border = { 0.145, 0.145, 0.145, 1 },
+		text = { 0.960, 0.960, 0.955, 1 }, dim = { 0.500, 0.500, 0.495, 1 }, ledOff = { 0.22, 0.22, 0.22, 1 },
+		ink = { 1, 1, 1, 1 }, screen = SCREEN } },
+	-- MONO: grises neutros, sin tinte (propuesta A del HUD monocromo: el
+	-- color lo pone el marco naranja)
+	{ key = "MONO", name = "MONO", colors = {
+		bg = { 0.102, 0.102, 0.102, 0.95 }, bgHi = { 0.149, 0.149, 0.149, 1 }, border = { 0.047, 0.047, 0.047, 1 },
+		text = { 0.929, 0.929, 0.929, 1 }, dim = { 0.549, 0.549, 0.549, 1 }, ledOff = { 0.30, 0.30, 0.30, 1 },
+		ink = { 1, 1, 1, 1 }, screen = SCREEN } },
+	-- GUNMETAL: grafito frío azulado (metal de arma, carcasa militar)
+	{ key = "GUNMETAL", name = "GUNMETAL", colors = {
+		bg = { 0.105, 0.120, 0.135, 0.94 }, bgHi = { 0.158, 0.176, 0.195, 1 }, border = { 0.255, 0.280, 0.305, 1 },
+		text = { 0.920, 0.940, 0.955, 1 }, dim = { 0.555, 0.595, 0.635, 1 }, ledOff = { 0.29, 0.32, 0.35, 1 },
+		ink = { 1, 1, 1, 1 }, screen = SCREEN } },
+}
+
+-- Colores de acento (los "puntos" de color del video)
+HUI.ACCENTS = {
+	{ key = "RED",    color = { 1.00, 0.165, 0.102, 1 } },
+	{ key = "ORANGE", color = { 1.00, 0.500, 0.100, 1 } },
+	{ key = "YELLOW", color = { 1.00, 0.820, 0.100, 1 } },
+	{ key = "GREEN",  color = { 0.24, 0.860, 0.350, 1 } },
+	{ key = "BLUE",   color = { 0.25, 0.550, 1.000, 1 } },
+	{ key = "PURPLE", color = { 0.66, 0.360, 1.000, 1 } },
+	-- COBRE: el naranja apagado del acabado TÁCTIL
+	{ key = "COPPER", color = { 0.85, 0.420, 0.200, 1 } },
+}
+
+-- Colores del MARCO (adornos de los temas de forma). ACCENT = color de acento.
+HUI.FRAME_COLORS = {
+	WHITE  = { 0.93, 0.93, 0.92, 1 }, GREEN = { 0.24, 0.86, 0.35, 1 }, AMBER  = { 1.00, 0.70, 0.15, 1 },
+	ORANGE = { 1.00, 0.50, 0.10, 1 },
+	BLUE   = { 0.30, 0.60, 1.00, 1 }, CYAN  = { 0.30, 0.90, 0.90, 1 }, RED    = { 1.00, 0.25, 0.20, 1 },
+	PURPLE = { 0.70, 0.45, 1.00, 1 }, METAL = { 0.56, 0.56, 0.54, 1 }, COPPER = { 0.80, 0.52, 0.33, 1 },
+}
+HUI.FRAME_COLOR_KEYS = { "WHITE", "GREEN", "AMBER", "ORANGE", "BLUE", "CYAN", "RED", "PURPLE", "METAL", "COPPER", "ACCENT" }
+HUI.HUD_COLORS = HUI.FRAME_COLORS -- nombre antiguo
+
+-- Color del marco de una sección (código de cabecera: "CX-1", "UF"...).
+-- Por sección (style.frameColors[code]) o el de todas (style.frameColor).
+-- AUTO = el propio del tema · OFF = sin marco (devuelve nil)
+function HUI:FrameColor(code)
+	local st = self.db and self.db.style or {}
+	local key = (code and st.frameColors and st.frameColors[code]) or st.frameColor or "AUTO"
+	if key == "OFF" then return nil end
+	if key == "ACCENT" then return self.colors.accent end
+	if key == "AUTO" then
+		local d = self.theme and self.theme.frameColor
+		if type(d) == "function" then d = d(self) end
+		return d or self.FRAME_COLORS.WHITE
+	end
+	return self.FRAME_COLORS[key] or self.FRAME_COLORS.WHITE
+end
+-- Tema de forma: TACTICAL (el único). Lo leen Widgets.lua y los módulos:
+--   frame       adorno de los paneles (TABS: pestaña arriba, escuadra abajo)
+--   squareLED · frameColor (color AUTO del marco: cobre)
+--   codeTag     código de la cabecera en etiqueta rellena · tacFont fuente
+--               condensada (Rajdhani) en cabeceras y números grandes
+--   colors      paleta grafito cálido; solo manda con el tema DARK (con
+--               GRAPHITE, CARBON o GUNMETAL se respeta el tuyo)
+local SCREEN_D = { 0.030, 0.035, 0.033, 0.90 }
+HUI.SHAPE_THEMES = {
+	TACTICAL = { frame = "TABS", squareLED = true, codeTag = true, tacFont = true,
+		frameColor = function(h) return h.FRAME_COLORS.COPPER end,
+		colors = {
+			bg = { 0.150, 0.148, 0.145, 0.97 }, bgHi = { 0.205, 0.200, 0.195, 1 }, border = { 0.070, 0.070, 0.068, 1 },
+			text = { 0.935, 0.925, 0.905, 1 }, dim = { 0.600, 0.590, 0.570, 1 }, ledOff = { 0.30, 0.29, 0.28, 1 },
+			ink = { 1, 1, 1, 1 }, screen = SCREEN_D } },
+}
+
+-- Antes se elegía la forma de los UF y si vestía toda la UI; ahora siempre
+function HUI:ShapeTheme() return "TACTICAL" end
+
+local function Find(list, key)
+	for _, e in ipairs(list) do if e.key == key then return e end end
+	return list[1]
+end
+HUI.FindStyle = Find
+
+local function Set(dst, src)
+	dst[1], dst[2], dst[3], dst[4] = src[1], src[2], src[3], src[4] or 1
+end
+
+HUI.STYLE_DEFAULTS = { theme = "GUNMETAL", accent = "ORANGE", font = "CHAKRA", fontScale = 1, uiScale = 1, health = "GREEN",
+	shadowMode = "AUTO", frameColor = "AUTO" }
+
+-- Paleta que corresponde a STYLE, sin tocar HUI.colors. La de TACTICAL
+-- (grafito cálido) solo manda si en STYLE está DARK.
+function HUI:ResolvePalette(uiTheme)
+	local st = self.db.style
+	local theme = Find(self.THEMES, st.theme)
+	local pal = {}
+	for k, v in pairs(theme.colors) do pal[k] = v end
+	local T = uiTheme and self.SHAPE_THEMES[uiTheme]
+	if T then
+		local sp = T.colors
+		if type(sp) == "function" then sp = sp(self) end
+		if sp and theme.key == "DARK" then
+			for k, v in pairs(sp) do pal[k] = v end
+		end
+	end
+	return pal
+end
+
+-- Ajustes de las formas y acabados retirados (2026-11-29): se borran
+local RETIRED_STYLE = { "shape", "shapeAuto", "shadow", "finish", "groups" }
+local RETIRED_UF = { "tacSlant", "lcdColor", "rackColor", "hudColor", "neonColor", "shapeTheme", "meter", "portrait" }
+
+-- live = repintado desde HUB-1 (tema y acento en vivo)
+function HUI:ApplyStyle(live)
+	local st = self.db.style
+	local u = self.db.unitframes
+	if not live then
+		for _, k in ipairs(RETIRED_STYLE) do st[k] = nil end
+		if u then
+			for _, k in ipairs(RETIRED_UF) do u[k] = nil end
+			u.shape = "TACTICAL"
+		end
+	end
+	st.frameColors = st.frameColors or {}
+	-- Una sola vez (2026-11-29): pasar a la propuesta A del HUD monocromo
+	-- (paleta MONO, vida blanca / naranja). Después se cambia en STYLE.
+	if not live and not st.monoA then
+		st.monoA = true
+		st.theme, st.health = "MONO", "MONO"
+	end
+	for k, v in pairs(self.STYLE_DEFAULTS) do if st[k] == nil then st[k] = v end end
+	-- Temas claros retirados: quien los tenía pasa a DARK
+	local known = false
+	for _, t in ipairs(self.THEMES) do if t.key == st.theme then known = true end end
+	if not known then st.theme = "DARK" end
+	if self.db.chat then self.db.chat.lightMode = nil end
+	st.font = "CHAKRA" -- fuente fija (antes se podía elegir)
+	-- LETRA DE LOS PANELES (GENERAL > ESCALA): 0.8–1.4, al recargar
+	st.fontScale = math.max(0.8, math.min(1.4, tonumber(st.fontScale) or 1))
+
+	if not live then
+		self.uiTheme = "TACTICAL"
+		self.baseTheme = self.uiTheme
+		self.theme = self.SHAPE_THEMES.TACTICAL
+	end
+	local pal = self:ResolvePalette(self.baseTheme)
+	for k, v in pairs(pal) do
+		if self.colors[k] then Set(self.colors[k], v) else self.colors[k] = { unpack(v) } end
+	end
+	Set(self.colors.accent, Find(self.ACCENTS, st.accent).color)
+
+	local font = self.FONTS[1]
+	self.media.font, self.media.fontBold = font.regular, font.bold
+	self.media.fontTac = FONT_PATH .. "Rajdhani-Bold.ttf" -- títulos y números de TACTICAL (OFL)
+	self.fontFit = font.fit or 1
+	self.fontScale = (st.fontScale or 1) * self.fontFit
+
+	-- Objetos de fuente creados antes de aplicar el estilo
+	if _G.HardwareUI_CooldownFont then
+		_G.HardwareUI_CooldownFont:SetFont(font.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
+	end
+end
+
+---------------------------------------------------------------------------
+-- Tema y acento EN VIVO (HUB-1 > STYLE)
+--
+-- Los colores se cambian en las mismas tablas, así que todo lo que se pinta
+-- al actualizarse (pasar el ratón, LEDs, barras...) ya usa los nuevos. Lo que
+-- se pintó una sola vez al construir se repinta buscando, en todas las
+-- piezas, los colores de la paleta anterior y cambiándolos por los nuevos
+-- (se conserva la opacidad propia de cada pieza).
+-- Entre oscuro y claro también: las piezas propias de los temas claros
+-- (pantalla del chat, sombreado) se muestran/ocultan, y las ventanas que van
+-- siempre oscuras (skins de Blizzard, tooltips, medidor) no se repintan.
+---------------------------------------------------------------------------
+local REPAINT_KEYS = { "bg", "bgHi", "border", "text", "dim", "ledOff", "accent" }
+local function Byte(v) return math.floor((v or 0) * 255 + 0.5) end
+local function RGBKey(r, g, b) return Byte(r) * 65536 + Byte(g) * 256 + Byte(b) end
+
+HUI.restyleHooks = {}
+-- Los módulos registran aquí lo que deben volver a pintar tras un cambio de tema
+function HUI:OnRestyle(fn) self.restyleHooks[#self.restyleHooks + 1] = fn end
+
+
+-- Mapa color anterior → nuevo a partir de pares { viejo, nuevo } (solo los
+-- que cambian; si dos viejos iguales piden nuevos distintos, se descartan)
+function HUI:ColorMap(list)
+	local map, clash = {}, {}
+	for _, pr in ipairs(list) do
+		local o, n = pr[1], pr[2]
+		local key = RGBKey(o[1], o[2], o[3])
+		if key ~= RGBKey(n[1], n[2], n[3]) or Byte(o[4] or 1) ~= Byte(n[4] or 1) then
+			if map[key] and map[key].n ~= n then clash[key] = true end
+			map[key] = { a = Byte(o[4] or 1), n = n }
+		end
+	end
+	for key in pairs(clash) do map[key] = nil end
+	-- Colores fijos que coinciden con alguno de la paleta (el acento VERDE es
+	-- el mismo verde que los LED encendidos): no se tocan
+	for _, k in ipairs({ "led", "warn" }) do
+		local c = self.colors[k]
+		if c then map[RGBKey(c[1], c[2], c[3])] = nil end
+	end
+	return map
+end
+
+-- Repinta las piezas cuyo color está en el mapa. root = solo ese marco y
+-- sus hijos; sin root, todos los marcos del juego.
+function HUI:RemapColors(map, root)
+	if not next(map) then return 0 end
+	local painted = 0
+	local function New(r, g, b, a)
+		if not r then return end
+		local e = map[RGBKey(r, g, b)]
+		if not e then return end
+		a = a or 1
+		if Byte(a) == e.a then a = e.n[4] or 1 end -- opacidad de la paleta → la nueva
+		return e.n[1], e.n[2], e.n[3], a
+	end
+	local function Paint(obj, get, set)
+		local r, g, b, a = New(obj[get](obj))
+		if r then obj[set](obj, r, g, b, a) painted = painted + 1 end
+	end
+	local function Region(r)
+		if r:IsObjectType("FontString") then Paint(r, "GetTextColor", "SetTextColor")
+		elseif r:IsObjectType("Texture") then Paint(r, "GetVertexColor", "SetVertexColor") end
+	end
+	local function Frame(f)
+		if f.IsForbidden and f:IsForbidden() then return end
+		for _, r in ipairs({ f:GetRegions() }) do pcall(Region, r) end
+		if f:IsObjectType("EditBox") then pcall(Paint, f, "GetTextColor", "SetTextColor") end
+		if f.GetBackdropColor then
+			pcall(Paint, f, "GetBackdropColor", "SetBackdropColor")
+			pcall(Paint, f, "GetBackdropBorderColor", "SetBackdropBorderColor")
+		end
+	end
+	if root then
+		local function Walk(f)
+			pcall(Frame, f)
+			for _, c in ipairs({ f:GetChildren() }) do Walk(c) end
+		end
+		Walk(root)
+		return painted
+	end
+	local f = EnumerateFrames()
+	while f do
+		pcall(Frame, f)
+		f = EnumerateFrames(f)
+	end
+	return painted
+end
+
+-- Todo en vivo (antes pedía recargar)
+-- Registro del último cambio (se escribe en disco al recargar; /hui style)
+local function Log(self, info)
+	local st = self.db.style
+	info.at, info.theme, info.accent, info.uiTheme = date("%H:%M:%S"), st.theme, st.accent, self.baseTheme or "-"
+	self.db.lastRestyle = info
+end
+
+function HUI:Restyle()
+	local list = {}
+	for _, k in ipairs(REPAINT_KEYS) do
+		local c = self.colors[k]
+		list[#list + 1] = { { c[1], c[2], c[3], c[4] or 1 }, c } -- c = misma tabla: tras ApplyStyle, el nuevo
+	end
+	self:ApplyStyle(true)
+	local map = self:ColorMap(list)
+	local keys = 0
+	for _ in pairs(map) do keys = keys + 1 end
+	local t0 = debugprofilestop and debugprofilestop() or 0
+	local ok, painted = pcall(self.RemapColors, self, map)
+	self:RecolorFrames()
+	local errs = 0
+	for _, fn in ipairs(self.restyleHooks) do if not pcall(fn) then errs = errs + 1 end end
+	Log(self, { result = ok and "LIVE" or ("ERROR " .. tostring(painted)), colors = keys,
+		painted = ok and painted or 0, hookErrors = errs,
+		ms = debugprofilestop and math.floor(debugprofilestop() - t0) or 0 })
+end
+
+HUI:RegisterCommand("style", L["estado del tema (y del último cambio en vivo)"], function()
+	local st, r = HUI.db.style, HUI.db.lastRestyle
+	local bg = HUI.colors.bg
+	HUI:Print(string.format("STYLE %s · %s · forma %s · bg %.3f %.3f %.3f %.2f", st.theme, st.accent,
+		HUI.baseTheme or "-", bg[1], bg[2], bg[3], bg[4] or 1))
+	if r then
+		HUI:Print(string.format(L["Último cambio %s: %s · colores %s · piezas %s · %s ms"], r.at or "?", r.result or "?",
+			tostring(r.colors or 0), tostring(r.painted or 0), tostring(r.ms or 0)))
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Compartir la fuente con otros addons
+---------------------------------------------------------------------------
+-- 1) LibSharedMedia: "Chakra Petch" aparece en los menús de fuentes de los
+--    addons que la usan (Details, WeakAuras, Plater, BigWigs, OmniCD...).
+--    La biblioteca viene dentro de esos addons: se registra en cuanto exista.
+local function RegisterSharedMedia()
+	if HUI.lsmDone then return true end
+	local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
+	if not LSM then return false end
+	local western = LSM.LOCALE_BIT_western
+	LSM:Register("font", "Chakra Petch", HUI.media.font, western)
+	LSM:Register("font", "Chakra Petch SemiBold", HUI.media.fontBold, western)
+	LSM:Register("statusbar", "HardwareUI Flat", [[Interface\Buttons\WHITE8x8]])
+	HUI.lsmDone = true
+	return true
+end
+
+-- 2) Opcional (Configuración > Style): reemplazar las fuentes base del juego.
+--    Cambia todos los objetos de fuente con nombre (menús, ventanas, addons que
+--    los usan) y los textos del mundo (nombres, números de daño). Conserva el
+--    tamaño y el contorno de cada uno. Chakra Petch no tiene cirílico/asiático.
+function HUI:ApplyGlobalFont()
+	if not (self.db.style and self.db.style.globalFont) then return end
+	local regular, bold = self.media.font, self.media.fontBold
+	STANDARD_TEXT_FONT = regular
+	UNIT_NAME_FONT = regular
+	DAMAGE_TEXT_FONT = bold
+	NAMEPLATE_FONT = regular
+	local names = GetFonts and GetFonts() or {}
+	for _, name in ipairs(names) do
+		local fo = _G[name]
+		if type(fo) == "table" and fo.GetFont and fo.SetFont then
+			local file, size, flags = fo:GetFont()
+			if file and size then
+				local isBold = tostring(name):find("Large") or tostring(name):find("Huge") or tostring(name):find("Header")
+				pcall(fo.SetFont, fo, isBold and bold or regular, size, flags or "")
+			end
+		end
+	end
+end
+
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("ADDON_LOADED")
+	f:RegisterEvent("PLAYER_LOGIN")
+	f:SetScript("OnEvent", function(self, event, addon)
+		if event == "ADDON_LOADED" and addon == "HardwareUI" then
+			-- Después de ApplyStyle (Core.lua lo llama en su ADDON_LOADED, que va antes)
+			C_Timer.After(0, function() HUI:ApplyGlobalFont() end)
+		end
+		if HUI.media and RegisterSharedMedia() then
+			self:UnregisterEvent("ADDON_LOADED")
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Escala de la interfaz del juego (Configuración > General)
+-- El ajuste de Blizzard (CVar uiScale) no baja de 0.64. Por debajo se deja el
+-- CVar en 0.64 y se escala UIParent a mano (fuera de combate), y se vuelve a
+-- aplicar cuando el juego lo restablece (cambio de resolución, etc.).
+-- Si el jugador mueve la escala en las opciones de Blizzard, manda esa.
+---------------------------------------------------------------------------
+HUI.GAME_SCALE_MIN, HUI.GAME_SCALE_MAX = 0.40, 1.15
+local CVAR_MIN = 0.64
+
+local function Override()
+	return HUI.db and HUI.db.style and HUI.db.style.gameScale
+end
+
+function HUI:GetGameScale()
+	return Override() or tonumber(GetCVar("uiScale")) or 1
+end
+
+function HUI:ApplyGameScale()
+	local s = Override()
+	if not s then return end
+	if InCombatLockdown() then self.pendingGameScale = true return end
+	self.pendingGameScale = nil
+	if math.abs(UIParent:GetScale() - s) > 0.001 then UIParent:SetScale(s) end
+end
+
+function HUI:SetGameScale(v)
+	if InCombatLockdown() then return false end
+	SetCVar("useUiScale", "1")
+	if v < CVAR_MIN then
+		self.db.style.gameScale = v
+		SetCVar("uiScale", CVAR_MIN)
+		self:ApplyGameScale()
+	else
+		self.db.style.gameScale = nil
+		SetCVar("uiScale", v)
+		UIParent:SetScale(v) -- por si el CVar no cambió (venía de 0.64 + escala propia)
+	end
+	return true
+end
+
+do
+	local f = CreateFrame("Frame")
+	for _, ev in ipairs({ "PLAYER_LOGIN", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "PLAYER_REGEN_ENABLED" }) do
+		pcall(f.RegisterEvent, f, ev)
+	end
+	f:SetScript("OnEvent", function(_, event)
+		if not Override() then return end
+		if event == "PLAYER_REGEN_ENABLED" and not HUI.pendingGameScale then return end
+		if event == "UI_SCALE_CHANGED" then
+			-- ¿Lo cambió el jugador desde las opciones de Blizzard? Entonces se respeta.
+			local cv = tonumber(GetCVar("uiScale")) or 1
+			if GetCVar("useUiScale") ~= "1" or math.abs(cv - CVAR_MIN) > 0.005 then
+				HUI.db.style.gameScale = nil
+				return
+			end
+		end
+		C_Timer.After(0, function() HUI:ApplyGameScale() end)
+	end)
+end

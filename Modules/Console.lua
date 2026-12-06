@@ -1,0 +1,1149 @@
+-- HardwareUI · CX-1 Console
+--
+--  ● CX-1 CONSOLE                                        PAGE ●○○○○○ 01   LV 27 78.0%
+--  [MOUNT][HEARTH]   BANK B  [ ][ ][ ][ ][ ][ ][ ][ ][ ][ ][ ][ ]   [DRAWER][MOVE]
+--  [ MAP ][ BAGS ]   BANK A  [ ][ ][ ][ ][ ][ ][ ][ ][ ][ ][ ][ ]   [ CAL  ][MENU]
+--  XP/HR --  · TO LEVEL --  · THIS LEVEL 6H 46M · SESSION 15S · RESTED 0% · KILLS TO LV --
+--  XP ██████████████████████████████████████████████████████░░░░░░░░░░░|
+--
+-- Esta versión es la carcasa: las ranuras son marcadores y se llenarán con
+-- las barras de acción en la fase 2. Las estadísticas y la XP ya funcionan.
+
+local _, ns = ...
+local HUI = ns.HUI
+local L = ns.L
+local C, M = HUI.colors, HUI.media
+
+local Console = HUI:NewModule("Console")
+
+local PAD    = 10
+local HEAD_H = 26
+local KEY    = 32 -- teclas (antes 26)
+local KEY_ICON = 18
+local KGAP   = 6
+local KEYS_W = KEY * 3 + KGAP * 2 -- clásico: 3 × 2 a cada lado
+local SLOT   = 37 -- botones sin marco: más grandes, con menos separación
+local SGAP   = 3
+local COLS   = 12
+local BANK_W = COLS * SLOT + (COLS - 1) * SGAP
+local LABEL_H = 13
+local GAP    = 16
+local WIDTH  = PAD + KEYS_W + GAP + BANK_W + GAP + KEYS_W + PAD
+local BANKS_TOP = HEAD_H
+local BANKS_H = (LABEL_H + SLOT) * 2 + 4
+local HEIGHT = BANKS_TOP + BANKS_H + 8 + 22 + 2 -- tira de estadísticas (sin barra de XP)
+
+-- DISEÑO de CX-1 (HUB-1 > BARS > DISEÑO DE CX-1; en vivo, fuera de combate):
+--   CLASSIC  · bancos de 12 en una fila, 4 teclas a cada lado (NV-1 aparte)
+--   A / B    · BANK A · MAIN (2 × 6) a la izquierda, minimapa al centro,
+--              BANK B (2 × 6) a la derecha; teclas en fila debajo de cada banco
+--              (APPS pasa aquí desde NV-1). A compacta, B más grande.
+--   ┌ CX-1 CONSOLE ─────────────────────────────── LV 29 · 57.8% ┐
+--   │ BANK A · MAIN ──   TARREN MILL      ──────────── BANK B │
+--   │ ▣▣▣▣▣▣           ┌──────────────┐          ▣▣▣▣▣▣ │
+--   │ ▣▣▣▣▣▣           │   minimapa   │          ▣▣▣▣▣▣ │
+--   │ ⌂ ⌂ ⌂ ⌂          └──────────────┘       ⌂ ⌂ ⌂ ⌂ ⌂ │
+--   │ XP/HR …  TO LEVEL …                               │
+--   └────────────────────────────────────────────────────┘
+local LAYOUTS = {
+	A = { slot = 37, map = 156 },
+	B = { slot = 42, map = 196 },
+}
+local MAP_GAP, MAP_TOP = 14, 42
+function HUI:ConsoleLayout()
+	local k = self.db and self.db.console and self.db.console.layout
+	return LAYOUTS[k] and k or "CLASSIC"
+end
+
+local floor, format = math.floor, string.format
+local IsSecret = issecretvalue or function() return false end
+
+---------------------------------------------------------------------------
+-- Teclas laterales
+---------------------------------------------------------------------------
+-- onClick: función (botón normal) · secure: tabla de atributos (botón seguro)
+local function CreateKey(parent, icon, label, onClick, tooltip, secure)
+	local b
+	if secure then
+		b = CreateFrame("Button", "HardwareUI_Key" .. label, parent, "SecureActionButtonTemplate")
+		b:RegisterForClicks("AnyUp")
+		-- Actuar al SOLTAR el clic. Si no, con "ActionButtonUseKeyDown" activo
+		-- (por defecto) el botón esperaría el clic "abajo" y nunca respondería.
+		b:SetAttribute("useOnKeyDown", false)
+		for k, v in pairs(secure) do b:SetAttribute(k, v) end
+	else
+		b = CreateFrame("Button", nil, parent)
+	end
+	b:SetSize(KEY, KEY)
+	HUI:SlotBack(b) -- sin marco, como las ranuras de BANK A/B
+
+	-- Iconos tácticos (Media\Icons\tac_*.tga): parte gris + detalle en acento
+	local active = onClick or secure
+	local i = HUI:CreateIcon(b, icon, KEY_ICON, active and C.text or C.dim, "OVERLAY")
+	i:SetPoint("CENTER")
+	local acc = HUI:CreateIcon(b, icon .. "_acc", KEY_ICON, active and C.accent or C.dim, "OVERLAY")
+	acc:SetPoint("CENTER", i)
+	b.huiIcon, b.huiAcc = i, acc
+	local t = HUI:CreateText(parent, 7, C.dim)
+	t:SetPoint("TOP", b, "BOTTOM", 0, -2)
+	t:SetText(label)
+	HUI:FitText(t, KEY + KGAP - 2) -- con fuentes anchas "MOUNT"+"HEARTH" se pisaban
+	b.huiLabel = t
+
+	if onClick then b:SetScript("OnClick", onClick) end
+	if active then
+		b:HookScript("OnMouseDown", function() i:SetPoint("CENTER", 0, -1) HUI:Sound("click") end)
+		b:HookScript("OnMouseUp", function() i:SetPoint("CENTER", 0, 0) end)
+	end
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		if type(tooltip) == "function" then tooltip(self) else GameTooltip:AddLine(tooltip or label, 1, 1, 1) end
+		if not active then GameTooltip:AddLine(L["Próximamente"], 0.6, 0.6, 0.6) end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", GameTooltip_Hide)
+	return b
+end
+
+---------------------------------------------------------------------------
+-- MOUNT: montura o forma de viaje (chamán / druida)
+---------------------------------------------------------------------------
+local GHOST_WOLF, TRAVEL_FORM, CAT_FORM = 2645, 783, 768
+
+local function KnownName(id)
+	local known = (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id))
+	if not known then return nil end
+	return (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)) or (GetSpellInfo and GetSpellInfo(id))
+end
+
+-- Línea /cast con la forma: "moving" = sin condiciones de interior / combate
+local function FormCast(moving)
+	local _, class = UnitClass("player")
+	local when = moving and "[nomounted]" or "[nomounted,indoors][nomounted,combat]"
+	if class == "SHAMAN" then
+		local gw = KnownName(GHOST_WOLF)
+		if gw then return "/cast " .. when .. " " .. gw, gw end
+	elseif class == "DRUID" then
+		local travel, cat = KnownName(TRAVEL_FORM), KnownName(CAT_FORM)
+		if not (travel or cat) then return nil end
+		-- Forma de viaje no funciona en interiores: ahí, Forma felina
+		local parts = {}
+		if cat then parts[#parts + 1] = "[nomounted,indoors] " .. cat end
+		if travel then parts[#parts + 1] = (moving and "[nomounted]" or "[nomounted,combat]") .. " " .. travel end
+		local shown = travel and cat and (travel .. " / " .. cat) or travel or cat
+		return "/cast " .. table.concat(parts, "; "), shown
+	end
+end
+
+function Console:MountForm()
+	local _, name = FormCast(false)
+	return name
+end
+
+function Console:MountMacro(moving)
+	local mount = "/run if C_MountJournal and C_MountJournal.SummonByID then C_MountJournal.SummonByID(0) end"
+	local cast = FormCast(moving)
+	if not cast then return mount end
+	local stop = moving and "/stopmacro [nomounted]" or "/stopmacro [nomounted,indoors][nomounted,combat]"
+	return cast .. "\n" .. stop .. "\n" .. mount
+end
+
+---------------------------------------------------------------------------
+-- Estadísticas de experiencia
+---------------------------------------------------------------------------
+local stats = {
+	sessionStart = GetTime(),
+	xpGained = 0,
+	lastXP = nil,
+	lastMax = nil,
+	kills = 0, killXP = 0,      -- media de XP por muerte (heurística)
+	levelPlayed = nil,           -- segundos jugados en este nivel (servidor)
+	levelPlayedAt = nil,         -- GetTime() en el que se recibió
+}
+
+local function FormatTime(sec)
+	if not sec or sec ~= sec or sec == math.huge then return "--" end
+	sec = floor(sec)
+	if sec >= 3600 then return format("%dH %02dM", sec / 3600, (sec % 3600) / 60) end
+	if sec >= 60 then return format("%dM %02dS", sec / 60, sec % 60) end
+	return sec .. "S"
+end
+
+local function FormatNumber(n)
+	if n >= 1e6 then return format("%.1fM", n / 1e6) end
+	if n >= 1e3 then return format("%.1fK", n / 1e3) end
+	return tostring(floor(n))
+end
+
+-- Pide el tiempo jugado sin que Blizzard lo escriba en el chat
+local function RequestPlayedSilently()
+	local frames = {}
+	for i = 1, (NUM_CHAT_WINDOWS or 10) do
+		local cf = _G["ChatFrame" .. i]
+		if cf and cf:IsEventRegistered("TIME_PLAYED_MSG") then
+			cf:UnregisterEvent("TIME_PLAYED_MSG")
+			table.insert(frames, cf)
+		end
+	end
+	stats.restoreFrames = frames
+	RequestTimePlayed()
+end
+
+local function OnPlayed(_, levelSeconds)
+	stats.levelPlayed, stats.levelPlayedAt = levelSeconds, GetTime()
+	-- (copia local: si llegan dos mensajes seguidos, el segundo temporizador
+	-- ya no encuentra la lista y fallaba con ipairs(nil))
+	local frames = stats.restoreFrames
+	stats.restoreFrames = nil
+	if frames then
+		C_Timer.After(0.5, function()
+			for _, cf in ipairs(frames) do cf:RegisterEvent("TIME_PLAYED_MSG") end
+		end)
+	end
+end
+
+local function OnXPChanged()
+	local cur, max = UnitXP("player"), UnitXPMax("player")
+	if stats.lastXP then
+		local delta
+		if max ~= stats.lastMax then
+			delta = (stats.lastMax - stats.lastXP) + cur -- subió de nivel
+		else
+			delta = cur - stats.lastXP
+		end
+		if delta > 0 then
+			stats.xpGained = stats.xpGained + delta
+			-- Ganancias pequeñas (<3% del nivel) se cuentan como muertes
+			if delta < max * 0.03 then
+				stats.kills = stats.kills + 1
+				stats.killXP = stats.killXP + delta
+			end
+		end
+	end
+	stats.lastXP, stats.lastMax = cur, max
+end
+
+---------------------------------------------------------------------------
+-- Construcción
+---------------------------------------------------------------------------
+function Console:Build()
+	local panel = HUI:CreatePanel("HardwareUI_Console", UIParent, { code = "CX-1", title = "Console" })
+	panel:SetSize(WIDTH, HEIGHT) -- el tamaño real lo pone ApplyLayout
+	panel:SetFrameStrata("LOW")
+	self.panel = panel
+
+	-- Cabecera derecha: PAGE ●○○○○○ 01 · LV 27 78.0%
+	self.lvText = HUI:CreateText(panel, 10, C.text, true)
+	-- apoyado desde abajo: con letra más grande crece hacia arriba y su
+	-- subrayado nunca toca la regla de la cabecera (y = -20)
+	self.lvText:SetPoint("BOTTOMRIGHT", panel, "TOPRIGHT", -PAD, -15)
+	local ul = HUI:CreateLine(panel, { C.ink[1], C.ink[2], C.ink[3], 0.5 })
+	ul:SetPoint("TOPLEFT", self.lvText, "BOTTOMLEFT", -8, -2)
+	ul:SetPoint("TOPRIGHT", self.lvText, "BOTTOMRIGHT", 0, -2)
+
+	local pageNum = HUI:CreateText(panel, 10, C.text, true)
+	pageNum:SetPoint("RIGHT", self.lvText, "LEFT", -24, 0)
+	pageNum:SetText("01")
+	self.pageNum = pageNum
+	self.pageLeds = {}
+	local prev = pageNum
+	for i = 6, 1, -1 do
+		local led = HUI:CreateLED(panel, 4)
+		led:SetPoint("RIGHT", prev, "LEFT", i == 6 and -8 or -3, 0)
+		led:SetState(i == 1 and "on" or "off")
+		self.pageLeds[i] = led
+		prev = led
+	end
+	local pageLabel = HUI:CreateText(panel, 9, C.dim)
+	pageLabel:SetPoint("RIGHT", prev, "LEFT", -5, 0)
+	pageLabel:SetText("PAGE")
+	-- PAGE no se usa: se oculta (ActionBars sigue actualizándolo sin verse)
+	pageLabel:Hide()
+	pageNum:Hide()
+	for _, led in pairs(self.pageLeds) do led:Hide() end
+
+	-- Teclas izquierdas
+	local left = CreateFrame("Frame", nil, panel)
+	left:SetSize(KEYS_W, BANKS_H)
+	left:SetPoint("TOPLEFT", PAD, -(BANKS_TOP + LABEL_H))
+	-- MOUNT: botón seguro con macro. Chamán / druida: donde no se puede montar
+	-- (interior, combate o en movimiento) usa Lobo fantasma / Forma de viaje
+	-- (Forma felina en interiores); si no, la montura favorita aleatoria.
+	local k1 = CreateKey(left, "tac_mount", "MOUNT", nil, function()
+		GameTooltip:AddLine(L["Montura favorita aleatoria"], 1, 1, 1)
+		local form = Console:MountForm()
+		if form then
+			GameTooltip:AddLine(L["Donde no se puede montar (interior, combate o en movimiento): "] .. form, 0.6, 0.6, 0.6, true)
+		end
+	end, { type = "macro", macrotext = Console:MountMacro(false) })
+	k1:SetPoint("TOPLEFT")
+	-- Al hacer clic (fuera de combate) se elige la versión "en movimiento"
+	-- si corres o caes: montar fallaría, la forma es instantánea.
+	k1:SetScript("PreClick", function(self)
+		if InCombatLockdown() then return end
+		local moving = (GetUnitSpeed("player") or 0) > 0 or (IsFalling and IsFalling())
+		self:SetAttribute("macrotext", Console:MountMacro(moving))
+	end)
+	self.mountKey = k1
+	-- Para el clic EN combate (ahí PreClick no puede cambiarlo): al día con
+	-- los hechizos aprendidos
+	local mev = CreateFrame("Frame")
+	HUI:SafeRegister(mev, "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED")
+	mev:SetScript("OnEvent", function()
+		if not InCombatLockdown() then k1:SetAttribute("macrotext", Console:MountMacro(false)) end
+	end)
+	local k2 = CreateKey(left, "tac_hearth", "HEARTH", nil, function()
+		GameTooltip:AddLine(L["Piedra de hogar"], 1, 1, 1)
+		GameTooltip:AddLine(Console.hearthName or L["No encontrada"], 0.6, 0.6, 0.6)
+		local n = Console.hearthPool and #Console.hearthPool or 0
+		if Console:HearthPin() then
+			GameTooltip:AddLine(L["Fijada (clic derecho en el menú para volver al azar)"], 0.6, 0.6, 0.6)
+		elseif n > 1 then
+			GameTooltip:AddLine(n .. L[" piedras · cambia al azar tras cada uso"], 0.6, 0.6, 0.6)
+		end
+		GameTooltip:AddLine(HUI.IS_FOREVER and L["Clic derecho: piedras, objetos y hechizos de viaje"]
+			or L["Clic derecho: piedras y teletransportes de M+"], 0.6, 0.6, 0.6)
+	end, { type = "item", item = "item:6948", type2 = "huiteleports" })
+	k2:SetPoint("TOPRIGHT")
+	-- Clic derecho = menú de teletransportes (tipo de acción inexistente: el
+	-- botón seguro no hace nada y nosotros abrimos el menú después)
+	k2:HookScript("OnClick", function(_, button)
+		if button == "RightButton" then Console:ToggleTeleports() end
+	end)
+	self.hearthKey = k2
+	local k3 = CreateKey(left, "tac_map", "MAP", function() ToggleWorldMap() end, L["Mapa del mundo"])
+	k3:SetPoint("TOPLEFT", 0, -(KEY + 16))
+	local k4 = CreateKey(left, "tac_bags", "BAGS", function() ToggleAllBags() end, L["Bolsas"])
+	k4:SetPoint("TOPRIGHT", 0, -(KEY + 16))
+
+	-- Teclas derechas
+	local right = CreateFrame("Frame", nil, panel)
+	right:SetSize(KEYS_W, BANKS_H)
+	right:SetPoint("TOPRIGHT", -PAD, -(BANKS_TOP + LABEL_H))
+	local k5 = CreateKey(right, "tac_drawer", "DRAWER", function()
+		if HUI.ToggleDrawer then HUI:ToggleDrawer() end
+	end, L["Drawer: calendario, temporizador, volumen, CPU y ajustes"])
+	k5:SetPoint("TOPLEFT")
+	local k6 = CreateKey(right, "tac_move", "MOVE", function()
+		HUI:SetLocked(not HUI.db.locked)
+	end, L["Mover paneles (desbloquear/bloquear)"])
+	k6:SetPoint("TOPRIGHT")
+	local k7 = CreateKey(right, "tac_cal", "CAL", function()
+		if ToggleCalendar then ToggleCalendar() end
+	end, L["Calendario"])
+	k7:SetPoint("TOPLEFT", 0, -(KEY + 16))
+	-- MENU: ranura donde el módulo MN-1 coloca el botón REAL del menú del
+	-- juego (Midnight no deja que un addon "haga clic" en él por código).
+	local k8 = CreateFrame("Frame", nil, right)
+	k8:SetSize(KEY, KEY)
+	k8:SetPoint("TOPRIGHT", 0, -(KEY + 16))
+	local k8label = HUI:CreateText(right, 7, C.dim)
+	k8label:SetPoint("TOP", k8, "BOTTOM", 0, -2)
+	k8label:SetText("MENU")
+	HUI:FitText(k8label, KEY + KGAP - 2)
+	local menuMod = HUI.modules.Menu
+	if menuMod and menuMod.SetExternalSlot and MainMenuMicroButton then
+		menuMod:SetExternalSlot(MainMenuMicroButton, k8)
+	end
+
+	-- APPS (accesos de addons): tecla de CX-1 solo con el diseño A / B
+	local apps = CreateKey(right, "tac_apps", "APPS", function()
+		if HUI.BindingAction then HUI:BindingAction("APPS") end
+	end, function()
+		GameTooltip:AddLine(L["Accesos de addons"], 1, 1, 1)
+		GameTooltip:AddLine(L["Compartimento, LibDataBroker y botones del minimapa"], 0.6, 0.6, 0.6)
+	end)
+	self.appsKey = apps
+	-- HUB-1 (configuración; antes el engranaje de MN-1) y CLICK CAST
+	local hub = CreateKey(left, "tac_hub", "HUB-1", function()
+		if HUI.ToggleConfig then HUI:ToggleConfig() end
+	end, function()
+		GameTooltip:AddLine(L["HardwareUI · configuración"], 1, 1, 1)
+		GameTooltip:AddLine(L["Clic derecho sobre un panel = sus ajustes"], 0.6, 0.6, 0.6)
+	end)
+	local click = CreateKey(right, "tac_click", "CLICK", function()
+		if HUI.ToggleConfig then HUI:ToggleConfig("CLICK CAST") end
+	end, function()
+		GameTooltip:AddLine("Click cast", 1, 1, 1)
+		GameTooltip:AddLine(L["Hechizos y macros a botones del ratón o teclas"], 0.6, 0.6, 0.6)
+	end)
+	self.hubKey, self.clickKey = hub, click
+	self.keys = { left = left, right = right, l = { k1, k2, k3, k4, hub }, r = { k5, k6, k7, k8, click },
+		apps = apps, click = click }
+
+	-- Hueco del minimapa (diseño A / B: el módulo NV-1 mete aquí el minimapa)
+	local zone = HUI:TacFont(HUI:CreateText(panel, 11, C.text, true), 11)
+	zone:SetJustifyH("LEFT")
+	self.mapZone = zone
+	local hole = CreateFrame("Frame", "HardwareUI_ConsoleMap", panel)
+	HUI:SlotBack(hole) -- hundido mientras el mapa no esté
+	self.mapHole = hole
+
+	-- Bancos de ranuras: [1] = BANK B · [2] = BANK A · MAIN
+	self.slots = {}
+	self.bankSlots = { {}, {} }
+	self.bankHead = {}
+	for row, label in ipairs({ "BANK B", "BANK A  ·  MAIN" }) do
+		local t = HUI:CreateText(panel, 8, C.dim)
+		t:SetText(label)
+		local line = HUI:CreateLine(panel)
+		self.bankHead[row] = { t = t, line = line }
+		for _ = 1, COLS do
+			local s = CreateFrame("Frame", nil, panel)
+			HUI:SlotBack(s)
+			table.insert(self.slots, s)
+			table.insert(self.bankSlots[row], s)
+		end
+	end
+
+	-- Filas extra (diseño A / B): bajo cada banco, una barra EX propia
+	-- (HUB-1 > BARS > DISEÑO DE CX-1 > 3.ª FILA BANK A / BANK B). Hasta 12
+	-- ranuras por lado: 6 por fila (3.ª y, si hace falta, 4.ª)
+	self.extraSlots = { A = {}, B = {} }
+	for _, side in ipairs({ "A", "B" }) do
+		for i = 1, COLS do
+			local s = CreateFrame("Frame", nil, panel)
+			HUI:SlotBack(s)
+			s:Hide()
+			self.extraSlots[side][i] = s
+		end
+	end
+
+	-- Tira de estadísticas
+	local strip = CreateFrame("Frame", nil, panel)
+	strip:SetPoint("BOTTOMLEFT", PAD, PAD)
+	strip:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	strip:SetHeight(18)
+	self.stat = {}
+	-- Ancho de cada celda según lo que necesita (etiqueta + valor más largo
+	-- esperado): THIS LEVEL / SESSION llevan tiempos largos, RESTED solo "100%"
+	local defs = { { "xphr", "XP/HR", "888.8K" }, { "tolevel", "TO LEVEL", "88H 88M" },
+		{ "thislevel", "THIS LEVEL", "88H 88M" }, { "session", "SESSION", "88H 88M" },
+		{ "rested", "RESTED", "150%" }, { "kills", "KILLS TO LV", "8888" } }
+	local need, total = {}, 0
+	for i, d in ipairs(defs) do
+		local l = HUI:CreateText(strip, 9, C.dim)
+		l:SetText(d[2])
+		local v = HUI:CreateText(strip, 13, C.text, true)
+		v:SetText(d[3])
+		need[i] = { l = l, v = v, w = l:GetStringWidth() + v:GetStringWidth() + 22 }
+		total = total + need[i].w
+	end
+	self.strip = { frame = strip, cells = need, dots = {} }
+	for i = 2, #defs do
+		local dot = strip:CreateTexture(nil, "ARTWORK")
+		dot:SetTexture(M.white)
+		dot:SetVertexColor(unpack(C.dim))
+		dot:SetSize(2, 2)
+		self.strip.dots[i] = dot
+	end
+	for i, d in ipairs(defs) do
+		need[i].v:SetJustifyH("RIGHT")
+		need[i].v:SetText("--")
+		self.stat[d[1]] = need[i].v
+	end
+	self:ApplyLayout()
+
+	-- (la barra de XP pasó a UF-1: línea bajo la etiqueta de nivel, con su tooltip)
+
+	HUI:MakeMovable(panel, "console", { "BOTTOM", "BOTTOM", 0, 12 }, { label = "CX-1  ·  CONSOLE" })
+	-- MOVE queda por encima de la capa de desbloqueo para poder volver a pulsarla
+	k6:SetFrameLevel(panel:GetFrameLevel() + 30)
+	-- Fuera durante los duelos de mascotas (Blizzard muestra su propia interfaz)
+	RegisterStateDriver(panel, "visibility", "[petbattle] hide; show")
+
+	self:UpdateHearth(true)
+	local hev = CreateFrame("Frame")
+	HUI:SafeRegister(hev, "BAG_UPDATE_DELAYED", "TOYS_UPDATED", "NEW_TOY_ADDED", "PLAYER_REGEN_ENABLED")
+	hev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+	hev:SetScript("OnEvent", function(_, event, _, _, spellID)
+		if event == "UNIT_SPELLCAST_SUCCEEDED" then
+			-- ¿Se usó la piedra elegida? → otra al azar para la próxima vez
+			local pick = Console.hearthPick
+			if pick and not IsSecret(spellID) then
+				local used
+				local _, sid = C_Item.GetItemSpell(pick.toy or pick.item)
+				used = (sid and sid == spellID) or (pick.item == 6948 and spellID == 8690)
+				if used then C_Timer.After(1, function() Console:UpdateHearth(true) end) end
+			end
+			return
+		end
+		Console:UpdateHearth()
+	end)
+
+	-- Eventos
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP",
+		"UPDATE_EXHAUSTION", "TIME_PLAYED_MSG")
+	ev:SetScript("OnEvent", function(_, event, ...)
+		if event == "TIME_PLAYED_MSG" then
+			OnPlayed(...)
+		elseif event == "PLAYER_LEVEL_UP" then
+			stats.levelPlayed, stats.levelPlayedAt = 0, GetTime()
+		elseif event == "PLAYER_XP_UPDATE" then
+			OnXPChanged()
+		elseif event == "PLAYER_ENTERING_WORLD" then
+			local isLogin, isReload = ...
+			if (isLogin or isReload) and not stats.levelPlayed then
+				C_Timer.After(3, RequestPlayedSilently)
+			end
+			OnXPChanged()
+		end
+		Console:UpdateXP()
+	end)
+
+	C_Timer.NewTicker(1, function() Console:UpdateStats() end)
+	self:UpdateXP()
+end
+
+---------------------------------------------------------------------------
+-- Diseño EN VIVO (HUB-1 > BARS > DISEÑO DE CX-1). Mueve ranuras, teclas y el
+-- hueco del minimapa y cambia el tamaño del panel. CX-1 contiene botones de
+-- acción (seguros): solo fuera de combate; en combate espera a salir.
+---------------------------------------------------------------------------
+local function Place(f, ...) f:ClearAllPoints() f:SetPoint(...) end
+
+function Console:LayoutStrip(width)
+	local st = self.strip
+	if not st then return end
+	local total = 0
+	for _, c in ipairs(st.cells) do total = total + c.w end
+	local avail, x = width - PAD * 2, 0
+	for i, c in ipairs(st.cells) do
+		local cellW = c.w * avail / total
+		-- Celda: ETIQUETA a la izquierda · VALOR pegado al borde derecho; solo
+		-- se achican si de verdad no caben
+		Place(c.l, "LEFT", st.frame, "LEFT", x + 4, 0)
+		HUI:FitText(c.l, cellW * 0.55)
+		Place(c.v, "RIGHT", st.frame, "LEFT", x + cellW - 10, 0)
+		HUI:AutoFit(c.v, cellW - c.l:GetStringWidth() - 18)
+		if st.dots[i] then Place(st.dots[i], "CENTER", st.frame, "LEFT", x - 4, 0) end
+		x = x + cellW
+	end
+end
+
+-- Tamaño y espacio de las ranuras de un banco (row 1 = BANK B · barra 2,
+-- row 2 = BANK A · MAIN · barra 1). HUB-1 > BARS > BARRA 1 / 2 con
+-- UBICACIÓN EN CX-1: TAMAÑO DE BOTÓN y ESPACIO (cxSize / cxGap); sin
+-- ajuste, el del diseño (37 · A 37 · B 42) y 3 de espacio.
+function Console:BankSize(row)
+	local LY = LAYOUTS[HUI:ConsoleLayout()]
+	local ab = HUI.modules.ActionBars
+	local ok, cfg = pcall(function() return ab:FreeCfg(row == 1 and "bar2" or "bar1") end)
+	cfg = ok and cfg or {}
+	local sz = tonumber(cfg.cxSize) or (LY and LY.slot or SLOT)
+	local g = tonumber(cfg.cxGap) or SGAP
+	return math.max(20, math.min(56, sz)), math.max(0, math.min(12, g))
+end
+
+-- Barras EX bajo BANK A y bajo BANK B (solo con el diseño A / B), o nil
+local function ValidBar(k) return (type(k) == "string" and k:match("^bar[3-8]$")) and k or nil end
+function Console:ExtraBars()
+	local c = HUI.db.console
+	if not (c and LAYOUTS[HUI:ConsoleLayout()]) then return end
+	-- antes era una sola barra repartida entre los dos bancos
+	if c.extraBar then c.extraA, c.extraBar = c.extraA or c.extraBar, nil end
+	local a, b = ValidBar(c.extraA), ValidBar(c.extraB)
+	if a and a == b then b = nil end
+	return a, b
+end
+
+-- ¿Cuántos botones de la barra EX van a CX-1? (su ajuste BOTONES)
+local function ExtraCount(key)
+	if not key then return 0 end
+	local ab = HUI.modules.ActionBars
+	local ok, cfg = pcall(function() return ab:FreeCfg(key) end)
+	cfg = ok and cfg or {}
+	if cfg.shown == false then return 0 end
+	return math.max(0, math.min(COLS, tonumber(cfg.buttons) or COLS))
+end
+
+-- ¿Esta barra está en CX-1 (fila extra)? Para HUB-1 (BOTONES rehace el alto)
+function Console:IsExtra(key)
+	local a, b = self:ExtraBars()
+	return key ~= nil and (key == a or key == b)
+end
+
+function Console:ApplyLayout()
+	local panel = self.panel
+	if not panel then return end
+	if InCombatLockdown() then
+		if not self.layoutWait then
+			self.layoutWait = CreateFrame("Frame")
+			self.layoutWait:SetScript("OnEvent", function(f)
+				f:UnregisterAllEvents()
+				Console:ApplyLayout()
+			end)
+		end
+		self.layoutWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return HUI:Print(L["Se aplicará al salir de combate."])
+	end
+	local LY = LAYOUTS[HUI:ConsoleLayout()]
+	self.layout = LY
+	-- Tamaño y espacio de cada banco: HUB-1 > BARS > BARRA 1 / 2 (en CX-1)
+	local sB, gB = self:BankSize(1) -- BANK B (barra 2)
+	local sA, gA = self:BankSize(2) -- BANK A · MAIN (barra 1)
+	local function BW(sz, g, cols) return cols * sz + (cols - 1) * g end
+	local width, height, keyY, mapX
+	local exA, exB = self:ExtraBars()
+	local nA, nB = ExtraCount(exA), ExtraCount(exB)
+	local rowsA, rowsB = 2 + math.ceil(nA / 6), 2 + math.ceil(nB / 6)
+	if LY then
+		local wA, wB = BW(sA, gA, 6), BW(sB, gB, 6)
+		local bankBottom = BANKS_TOP + LABEL_H + math.max(rowsA * sA + (rowsA - 1) * gA, rowsB * sB + (rowsB - 1) * gB)
+		local bottom = math.max(MAP_TOP + LY.map, bankBottom + 8 + KEY + 9)
+		keyY = bottom - (KEY + 9)
+		mapX = PAD + wA + MAP_GAP
+		width = mapX + LY.map + MAP_GAP + wB + PAD
+		height = bottom + 8 + 32
+	else
+		local bw = math.max(BW(sB, gB, 12), BW(sA, gA, 12))
+		width = PAD + KEYS_W + GAP + bw + GAP + KEYS_W + PAD
+		height = BANKS_TOP + (LABEL_H + sB) + 4 + (LABEL_H + sA) + 8 + 22 + 2
+	end
+	panel:SetSize(width, height)
+
+	-- Teclas
+	local K = self.keys
+	K.apps:SetShown(LY ~= nil)
+	K.apps.huiLabel:SetShown(LY ~= nil)
+	if LY then
+		-- en fila bajo cada banco; APPS la primera de la derecha
+		K.left:SetSize(#K.l * KEY + (#K.l - 1) * KGAP, KEY + 12)
+		Place(K.left, "TOPLEFT", panel, "TOPLEFT", PAD, -keyY)
+		for i, k in ipairs(K.l) do Place(k, "TOPLEFT", K.left, "TOPLEFT", (i - 1) * (KEY + KGAP), 0) end
+		K.right:SetSize(6 * KEY + 5 * KGAP, KEY + 12)
+		Place(K.right, "TOPRIGHT", panel, "TOPRIGHT", -PAD, -keyY)
+		for i, k in ipairs({ K.apps, K.click, K.r[1], K.r[2], K.r[3], K.r[4] }) do
+			Place(k, "TOPLEFT", K.right, "TOPLEFT", (i - 1) * (KEY + KGAP), 0)
+		end
+	else
+		-- 3 × 2 a cada lado (clásico)
+		for _, side in ipairs({ { K.left, K.l, "TOPLEFT", PAD }, { K.right, K.r, "TOPRIGHT", -PAD } }) do
+			local f, list = side[1], side[2]
+			f:SetSize(KEYS_W, BANKS_H)
+			Place(f, side[3], panel, side[3], side[4], -(BANKS_TOP + LABEL_H))
+			for i, k in ipairs(list) do
+				local c, r = (i - 1) % 3, math.floor((i - 1) / 3)
+				Place(k, "TOPLEFT", f, "TOPLEFT", c * (KEY + KGAP), -r * (KEY + 12))
+			end
+		end
+	end
+
+	-- Bancos
+	for row = 1, 2 do
+		local head, list = self.bankHead[row], self.bankSlots[row]
+		local t, line = head.t, head.line
+		local sz, g = sB, gB
+		if row == 2 then sz, g = sA, gA end
+		local bankW
+		if LY then
+			-- BANK A · MAIN a la izquierda, BANK B a la derecha, 2 filas de 6
+			bankW = BW(sz, g, 6)
+			local onLeft = row == 2
+			local x, y = onLeft and PAD or (width - PAD - bankW), -BANKS_TOP
+			if onLeft then
+				Place(t, "TOPLEFT", panel, "TOPLEFT", x, y - 1)
+				Place(line, "LEFT", t, "RIGHT", 6, 0)
+			else
+				Place(t, "TOPRIGHT", panel, "TOPLEFT", x + bankW, y - 1)
+				Place(line, "RIGHT", t, "LEFT", -6, 0)
+			end
+			for i, sl in ipairs(list) do
+				local c, r = (i - 1) % 6, math.floor((i - 1) / 6)
+				sl:SetSize(sz, sz)
+				Place(sl, "TOPLEFT", panel, "TOPLEFT", x + c * (sz + g), y - LABEL_H - r * (sz + g))
+			end
+		else
+			-- una fila de 12 cada uno, BANK B arriba
+			bankW = BW(sz, g, 12)
+			local x = PAD + KEYS_W + GAP
+			local y = (row == 1) and -BANKS_TOP or -(BANKS_TOP + LABEL_H + sB + 4)
+			Place(t, "TOPLEFT", panel, "TOPLEFT", x, y - 1)
+			Place(line, "LEFT", t, "RIGHT", 6, 0)
+			for c, sl in ipairs(list) do
+				sl:SetSize(sz, sz)
+				Place(sl, "TOPLEFT", panel, "TOPLEFT", x + (c - 1) * (sz + g), y - LABEL_H)
+			end
+		end
+		line:SetWidth(math.max(1, bankW - t:GetStringWidth() - 6))
+	end
+
+	-- Filas extra: bajo BANK A (izquierda) y bajo BANK B (derecha)
+	for _, side in ipairs({ { "A", nA, sA, gA, PAD }, { "B", nB, sB, gB, width - PAD - BW(sB, gB, 6) } }) do
+		local n, sz, g, x0 = side[2], side[3], side[4], side[5]
+		for i, sl in ipairs(self.extraSlots[side[1]]) do
+			local on = LY ~= nil and i <= n
+			sl:SetShown(on)
+			if on then
+				local c, r = (i - 1) % 6, math.floor((i - 1) / 6)
+				sl:SetSize(sz, sz)
+				Place(sl, "TOPLEFT", panel, "TOPLEFT", x0 + c * (sz + g), -(BANKS_TOP + LABEL_H + (2 + r) * (sz + g)))
+			end
+		end
+	end
+
+	-- Hueco del minimapa
+	local hole, zone = self.mapHole, self.mapZone
+	hole:SetShown(LY ~= nil)
+	zone:SetShown(LY ~= nil)
+	if LY then
+		hole:SetSize(LY.map, LY.map)
+		Place(hole, "TOPLEFT", panel, "TOPLEFT", mapX, -MAP_TOP)
+		zone:SetWidth(LY.map)
+		Place(zone, "BOTTOMLEFT", panel, "TOPLEFT", mapX, -(MAP_TOP - 4))
+	end
+
+	self:LayoutStrip(width)
+
+	-- Los botones de acción toman el tamaño de su ranura; el minimapa entra
+	-- o sale de CX-1 (al construir, cada módulo lo hace por su cuenta)
+	local ab = HUI.modules.ActionBars
+	if ab and ab.placed and ab.Layout then ab:Layout() end
+	local nv = HUI.modules.Minimap
+	if nv and nv.SetDocked and nv.built then nv:SetDocked(LY ~= nil) end
+	if HUI.RefreshPixels then HUI:RefreshPixels() end
+end
+
+---------------------------------------------------------------------------
+-- Actualización
+---------------------------------------------------------------------------
+local function IsMaxLevel()
+	if IsXPUserDisabled and IsXPUserDisabled() then return true end
+	if IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel() then return true end
+	local cap = (GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion())
+		or (GetMaxPlayerLevel and GetMaxPlayerLevel())
+	if cap and UnitLevel("player") >= cap then return true end
+	return UnitXPMax("player") == 0
+end
+
+function Console:UpdateXP()
+	local lvl = UnitLevel("player")
+	if IsMaxLevel() then
+		for _, v in pairs(self.stat) do v:SetText("--") end
+		self.lvText:SetText("LV " .. lvl .. "  MAX")
+		return
+	end
+	local cur, max = UnitXP("player"), UnitXPMax("player")
+	if max == 0 then max = 1 end
+	self.lvText:SetFormattedText("LV %d  %.1f%%", lvl, cur / max * 100)
+	self:UpdateStats()
+end
+
+-- Tooltip de experiencia (lo usa UF-1 al pasar el ratón por su nivel / XP):
+-- los mismos cálculos que la tira de CX-1
+function HUI:AddXPTooltip(tt)
+	local lvl = UnitLevel("player")
+	local cur, max = UnitXP("player"), UnitXPMax("player")
+	if not max or max <= 0 then return false end
+	local remaining = math.max(0, max - cur)
+	local rest = GetXPExhaustion() or 0
+	local A = HUI.colors.accent
+	local function N(n) return BreakUpLargeNumbers and BreakUpLargeNumbers(floor(n)) or tostring(floor(n)) end
+	tt:AddLine(L["EXPERIENCIA"], 1, 1, 1)
+	tt:AddDoubleLine(L["NIVEL"], format("%d  >  %d", lvl, lvl + 1), 0.6, 0.6, 0.6, 1, 1, 1)
+	tt:AddDoubleLine("XP", format("%s / %s  (%.1f%%)", N(cur), N(max), cur / max * 100), 0.6, 0.6, 0.6, 1, 1, 1)
+	tt:AddDoubleLine(L["FALTA PARA SUBIR"], N(remaining), 0.6, 0.6, 0.6, A[1], A[2], A[3])
+	if rest > 0 then
+		tt:AddDoubleLine(L["DESCANSO"], format("%s  (%d%%)", N(rest), floor(rest / max * 100)), 0.6, 0.6, 0.6, 0.55, 0.75, 1)
+	end
+	local now = GetTime()
+	local session = now - stats.sessionStart
+	local hours = session / 3600
+	local perHour = (hours > 0.01 and stats.xpGained > 0) and (stats.xpGained / hours) or nil
+	tt:AddLine(" ")
+	tt:AddDoubleLine(L["XP / HORA"], perHour and N(perHour) or "--", 0.6, 0.6, 0.6, 1, 1, 1)
+	tt:AddDoubleLine(L["PARA SUBIR"], perHour and FormatTime(remaining / perHour * 3600) or "--", 0.6, 0.6, 0.6, 1, 1, 1)
+	if stats.levelPlayed then
+		tt:AddDoubleLine(L["EN ESTE NIVEL"], FormatTime(stats.levelPlayed + (now - stats.levelPlayedAt)), 0.6, 0.6, 0.6, 1, 1, 1)
+	end
+	tt:AddDoubleLine(L["SESIÓN"], FormatTime(session) .. (stats.xpGained > 0 and ("  ·  " .. N(stats.xpGained) .. " XP") or ""),
+		0.6, 0.6, 0.6, 1, 1, 1)
+	local avg = stats.kills > 0 and (stats.killXP / stats.kills) or nil
+	if avg then
+		tt:AddDoubleLine(L["MUERTES PARA SUBIR"], "~" .. math.ceil(remaining / avg), 0.6, 0.6, 0.6, 1, 1, 1)
+	end
+	return true
+end
+
+function Console:UpdateStats()
+	local s = self.stat
+	local now = GetTime()
+	local session = now - stats.sessionStart
+	s.session:SetText(FormatTime(session))
+	if IsMaxLevel() then return end
+
+	if stats.levelPlayed then
+		s.thislevel:SetText(FormatTime(stats.levelPlayed + (now - stats.levelPlayedAt)))
+	end
+
+	local cur, max = UnitXP("player"), UnitXPMax("player")
+	local remaining = math.max(0, max - cur)
+	local rest = GetXPExhaustion() or 0
+	s.rested:SetText(max > 0 and format("%d%%", floor(rest / max * 100)) or "--")
+
+	local hours = session / 3600
+	local perHour = (hours > 0.01 and stats.xpGained > 0) and (stats.xpGained / hours) or nil
+	s.xphr:SetText(perHour and FormatNumber(perHour) or "--")
+	s.tolevel:SetText(perHour and FormatTime(remaining / perHour * 3600) or "--")
+
+	local avg = stats.kills > 0 and (stats.killXP / stats.kills) or nil
+	s.kills:SetText(avg and tostring(math.ceil(remaining / avg)) or "--")
+end
+
+---------------------------------------------------------------------------
+-- Piedra de hogar ALEATORIA entre las que tengas (juguetes + la normal).
+-- Los atributos de un botón seguro no se pueden cambiar en combate: se elige
+-- al salir de combate y tras cada uso.
+---------------------------------------------------------------------------
+local HEARTH_TOYS = {
+	54452, 64488, 93672, 142542, 162973, 163045, 165669, 165670, 165802, 166746, 166747,
+	168907, 172179, 180290, 182773, 183716, 184353, 188952, 190196, 190237, 193588,
+	200630, 206195, 208704, 209035, 210455, 212337, 228940, 235016, 236687, 245970,
+	246565, 250411, 257736, 263489, 263933, 264430,
+}
+
+-- Piedras que NO son juguetes (Forever tiene las suyas): se cuentan en bolsas
+local HEARTH_ITEMS = { 6948, 284163, 282006, 243229 }
+
+local function HasItem(id)
+	local n = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(id) or 0
+	if n > 0 then return true end
+	return C_Item and C_Item.IsEquippedItem and C_Item.IsEquippedItem(id) or false
+end
+
+function Console:BuildHearthPool()
+	local pool = {}
+	if PlayerHasToy and C_ToyBox then
+		for _, id in ipairs(HEARTH_TOYS) do
+			if PlayerHasToy(id) and C_ToyBox.IsToyUsable(id) then pool[#pool + 1] = { toy = id } end
+		end
+	end
+	for _, id in ipairs(HEARTH_ITEMS) do
+		if HasItem(id) then pool[#pool + 1] = { item = id } end
+	end
+	self.hearthPool = pool
+	return pool
+end
+
+-- Piedra FIJADA desde el menú (clic derecho): { toy = id } o { item = id }
+function Console:HearthPin()
+	local c = HUI.db.console
+	return c and c.hearthPin
+end
+function Console:SetHearthPin(e)
+	HUI.db.console = HUI.db.console or {}
+	local cur = HUI.db.console.hearthPin
+	if e and cur and cur.toy == e.toy and cur.item == e.item then e = nil end -- otra vez = quitar
+	HUI.db.console.hearthPin = e and { toy = e.toy, item = e.item } or nil
+	self.hearthPick = nil
+	self:UpdateHearth(true)
+	HUI:Print(e and (L["HEARTH fijada: "] .. (self.hearthName or "?")) or L["HEARTH vuelve a elegir al azar."])
+end
+
+function Console:UpdateHearth(reroll)
+	local b = self.hearthKey
+	if not b or InCombatLockdown() then return end
+	local pool = self:BuildHearthPool()
+	if #pool == 0 then self.hearthName = nil return end
+	-- Fijada y disponible: siempre esa
+	local pin, pick = self:HearthPin(), nil
+	if pin then
+		for _, e in ipairs(pool) do
+			if e.toy == pin.toy and e.item == pin.item then pick = e end
+		end
+	end
+	if not pick then
+		-- Mantener la elegida si sigue disponible (salvo que toque cambiar)
+		pick = self.hearthPick
+		local valid = false
+		for _, e in ipairs(pool) do
+			if pick and e.toy == pick.toy and e.item == pick.item then valid = true end
+		end
+		if reroll or not valid then
+			local choice = pool[math.random(#pool)]
+			if #pool > 1 and pick then
+				for _ = 1, 5 do
+					if choice.toy ~= pick.toy or choice.item ~= pick.item then break end
+					choice = pool[math.random(#pool)]
+				end
+			end
+			pick = choice
+		end
+	end
+	self.hearthPick = pick
+	if pick.toy then
+		b:SetAttribute("type1", "toy")
+		b:SetAttribute("toy", pick.toy)
+		local _, name = C_ToyBox.GetToyInfo(pick.toy)
+		self.hearthName = name
+	else
+		b:SetAttribute("type1", "item")
+		b:SetAttribute("item", "item:" .. pick.item)
+		self.hearthName = C_Item.GetItemNameByID and C_Item.GetItemNameByID(pick.item) or "Hearthstone"
+	end
+	b:SetAttribute("type", nil)
+end
+
+---------------------------------------------------------------------------
+-- TP-1 · Teletransportes de Mítica+ desbloqueados ("Senda del héroe")
+-- Se buscan en los desplegables del libro de hechizos que contienen alguno
+-- de los teletransportes conocidos (así salen también los de expansiones
+-- nuevas) + la lista fija por si acaso. Arriba van las PIEDRAS DE HOGAR
+-- (clic derecho = fijarla en HEARTH) y, en Forever, los OBJETOS y HECHIZOS
+-- DE VIAJE (ingeniería, Alterac, Atiesh, magos, druidas, chamanes).
+---------------------------------------------------------------------------
+local TP_SEED = {
+	-- MoP
+	131204, 131205, 131206, 131222, 131225, 131228, 131229, 131231, 131232,
+	-- WoD
+	159895, 159896, 159897, 159898, 159899, 159900, 159901, 159902,
+	-- Legion
+	393764, 393766, 410078, 424153, 424163, 373262, 1254551,
+	-- BfA
+	410071, 410074, 424167, 424187, 445418, 464256, 467553, 467555, 373274, 1286828, 1286831,
+	-- Shadowlands
+	354462, 354463, 354464, 354465, 354466, 354467, 354468, 354469, 367416, 373190, 373191, 373192,
+	-- Dragonflight
+	393222, 393256, 393262, 393267, 393273, 393276, 393279, 393283, 424197, 432254, 432257, 432258,
+	-- The War Within
+	445269, 445414, 445416, 445417, 445424, 445440, 445441, 445443, 445444, 1216786, 1237215,
+	1226482, 1239155,
+	-- Midnight
+	1254400, 1254555, 1254559, 1254563, 1254572, 1286801, 1286804, 1286807, 1286809, 1286812,
+}
+
+-- Forever: objetos que llevan a algún sitio (ingeniería, Alterac, Atiesh...)
+-- y hechizos de viaje de clase. Sacados de las tablas del cliente (wowf).
+local TRAVEL_ITEMS = {
+	18984, 18986, 260819, 260820, 260821, 238781, 241128, 229906,
+	17690, 17905, 17906, 17907, 17908, 17909, 18149, 17691, 17900, 17901, 17902, 17903, 17904, 18150,
+	22589, 22630, 22631, 22632, 236398, 236399, 236400, 236401, 12585, 17191,
+}
+local TRAVEL_SPELLS = {
+	3561, 3562, 3565, 1297659, 3567, 3563, 3566, 10059, 11416, 11419, 11417, 11418, 11420, 18960, 556,
+}
+
+local function Known(id)
+	if C_SpellBook and C_SpellBook.IsSpellKnown then
+		local ok, v = pcall(C_SpellBook.IsSpellKnown, id)
+		if ok and v then return true end
+	end
+	return IsSpellKnown and IsSpellKnown(id) or false
+end
+
+function Console:CollectTeleports()
+	local seed = {}
+	for _, id in ipairs(TP_SEED) do seed[id] = true end
+	local groups, used = {}, {}
+	-- Desplegables (flyouts) del libro de hechizos
+	if GetFlyoutInfo and GetFlyoutSlotInfo then
+		for fid = 1, 400 do
+			local ok, name, _, numSlots = pcall(GetFlyoutInfo, fid)
+			if ok and name and numSlots and numSlots > 0 then
+				local spells, isTP = {}, false
+				for slot = 1, numSlots do
+					local okS, spellID, _, isKnown = pcall(GetFlyoutSlotInfo, fid, slot)
+					if okS and spellID then
+						if seed[spellID] then isTP = true end
+						if isKnown or Known(spellID) then spells[#spells + 1] = spellID end
+					end
+				end
+				if isTP and #spells > 0 then
+					local list = {}
+					for _, id in ipairs(spells) do
+						if not used[id] then used[id] = true list[#list + 1] = { kind = "spell", id = id } end
+					end
+					if #list > 0 then groups[#groups + 1] = { name = name, spells = list, order = fid } end
+				end
+			end
+		end
+	end
+	-- Lo conocido que no estuviera en ningún desplegable
+	local rest = {}
+	for _, id in ipairs(TP_SEED) do
+		if not used[id] and Known(id) then used[id] = true rest[#rest + 1] = { kind = "spell", id = id } end
+	end
+	if #rest > 0 then groups[#groups + 1] = { name = L["OTROS"], spells = rest, order = 9999 } end
+	table.sort(groups, function(a, b) return a.order > b.order end) -- lo más nuevo arriba
+
+	-- Arriba de todo: piedras de hogar (clic derecho = fijarla en HEARTH)
+	local hearths = {}
+	for _, e in ipairs(self:BuildHearthPool()) do
+		hearths[#hearths + 1] = { kind = e.toy and "toy" or "item", id = e.toy or e.item, hearth = true }
+	end
+	local top = {}
+	if #hearths > 0 then top[#top + 1] = { name = L["PIEDRAS DE HOGAR"], spells = hearths } end
+	if HUI.IS_FOREVER then
+		local items, spells = {}, {}
+		for _, id in ipairs(TRAVEL_ITEMS) do
+			if HasItem(id) then items[#items + 1] = { kind = "item", id = id } end
+		end
+		for _, id in ipairs(TRAVEL_SPELLS) do
+			if Known(id) then spells[#spells + 1] = { kind = "spell", id = id } end
+		end
+		if #items > 0 then top[#top + 1] = { name = L["OBJETOS DE VIAJE"], spells = items } end
+		if #spells > 0 then top[#top + 1] = { name = L["HECHIZOS DE VIAJE"], spells = spells } end
+	end
+	for i = #top, 1, -1 do table.insert(groups, 1, top[i]) end
+	return groups
+end
+
+local TP_SIZE, TP_GAP, TP_COLS = 32, 4, 8
+
+function Console:BuildTeleportMenu()
+	local f = HUI:CreatePanel("HardwareUI_Teleports", UIParent, { code = "TP-1", title = "Teleports", width = 300, height = 80 })
+	f:SetFrameStrata("DIALOG")
+	f:SetPoint("BOTTOMLEFT", self.hearthKey, "TOPLEFT", -8, 30)
+	f:SetClampedToScreen(true)
+	f:Hide()
+	self.tpFrame = f
+	self.tpButtons, self.tpHeaders = {}, {}
+	self.tpEmpty = HUI:CreateText(f, 8, C.dim)
+	self.tpEmpty:SetPoint("TOPLEFT", 10, -30)
+	self.tpEmpty:SetText(L["NO TIENES PIEDRAS NI TELETRANSPORTES"])
+	-- Entrar en combate: los botones seguros no se pueden ocultar luego
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+	ev:SetScript("OnEvent", function() f:Hide() end)
+end
+
+function Console:TeleportButton(i)
+	local b = self.tpButtons[i]
+	if b then return b end
+	b = CreateFrame("Button", "HardwareUI_TP" .. i, self.tpFrame, "SecureActionButtonTemplate")
+	b:SetSize(TP_SIZE, TP_SIZE)
+	b:RegisterForClicks("AnyUp")
+	b:SetAttribute("useOnKeyDown", false)
+	HUI:CreateBackground(b, C.bgHi)
+	HUI:CreateBorder(b)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", 1, -1)
+	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.cd:SetAllPoints(b.icon)
+	b.cd:SetDrawEdge(false)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints(b.icon)
+	hl:SetTexture(M.white)
+	hl:SetVertexColor(C.ink[1], C.ink[2], C.ink[3], 0.15)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		local e = self.entry
+		if e.kind == "toy" and GameTooltip.SetToyByItemID then GameTooltip:SetToyByItemID(e.id)
+		elseif e.kind == "item" then GameTooltip:SetItemByID(e.id)
+		else GameTooltip:SetSpellByID(e.id) end
+		if e.hearth then
+			local pin = Console:HearthPin()
+			local pinned = pin and (pin.toy == (e.kind == "toy" and e.id or nil)) and (pin.item == (e.kind == "item" and e.id or nil))
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(pinned and L["Clic derecho: volver al azar"] or L["Clic derecho: fijarla en HEARTH"], 0.6, 0.6, 0.6)
+		end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", GameTooltip_Hide)
+	b:HookScript("OnClick", function(self, button)
+		HUI:Sound("click")
+		if button == "RightButton" then
+			if self.entry.hearth then
+				local e = self.entry
+				Console:SetHearthPin({ toy = e.kind == "toy" and e.id or nil, item = e.kind == "item" and e.id or nil })
+				Console:LayoutTeleports()
+			end
+			return
+		end
+		C_Timer.After(0.1, function() if not InCombatLockdown() then Console.tpFrame:Hide() end end)
+	end)
+	self.tpButtons[i] = b
+	return b
+end
+
+function Console:LayoutTeleports()
+	local f = self.tpFrame
+	local groups = self:CollectTeleports()
+	local y, n, h = -28, 0, 1
+	for _, hdr in ipairs(self.tpHeaders) do hdr:Hide() end
+	for gi, g in ipairs(groups) do
+		local hdr = self.tpHeaders[gi]
+		if not hdr then
+			hdr = HUI:CreateText(f, 8, C.dim, true)
+			self.tpHeaders[gi] = hdr
+		end
+		hdr:ClearAllPoints()
+		hdr:SetPoint("TOPLEFT", 10, y)
+		hdr:SetText(tostring(g.name):upper())
+		hdr:Show()
+		y = y - 13
+		local pin = self:HearthPin()
+		for i, e in ipairs(g.spells) do
+			n = n + 1
+			local b = self:TeleportButton(n)
+			local col, row = (i - 1) % TP_COLS, math.floor((i - 1) / TP_COLS)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", 10 + col * (TP_SIZE + TP_GAP), y - row * (TP_SIZE + TP_GAP))
+			b.entry = e
+			-- Solo el clic izquierdo es seguro (el derecho fija la piedra)
+			for _, k in ipairs({ "type", "type1", "spell", "item", "toy" }) do b:SetAttribute(k, nil) end
+			local icon, start, dur
+			if e.kind == "spell" then
+				b:SetAttribute("type1", "spell")
+				b:SetAttribute("spell", e.id)
+				local info = C_Spell.GetSpellInfo(e.id)
+				icon = info and info.iconID
+				local okCd, cd = pcall(C_Spell.GetSpellCooldown, e.id)
+				if okCd and cd and not IsSecret(cd.startTime) then start, dur = cd.startTime, cd.duration end
+			else
+				if e.kind == "toy" then
+					b:SetAttribute("type1", "toy")
+					b:SetAttribute("toy", e.id)
+					local _, _, tIcon = C_ToyBox.GetToyInfo(e.id)
+					icon = tIcon
+				else
+					b:SetAttribute("type1", "item")
+					b:SetAttribute("item", "item:" .. e.id)
+					icon = C_Item.GetItemIconByID and C_Item.GetItemIconByID(e.id)
+				end
+				local getCd = C_Container and C_Container.GetItemCooldown or GetItemCooldown
+				local okCd, s0, d0 = pcall(getCd, e.id)
+				if okCd and not IsSecret(s0) then start, dur = s0, d0 end
+			end
+			b.icon:SetTexture(icon or 134400)
+			if start and dur and dur > 1.5 then b.cd:SetCooldown(start, dur) else b.cd:Clear() end
+			-- La fijada en HEARTH con el borde del color de acento
+			local pinned = e.hearth and pin and pin.toy == (e.kind == "toy" and e.id or nil)
+				and pin.item == (e.kind == "item" and e.id or nil)
+			for _, t in ipairs(b.huiBorder or {}) do t:SetVertexColor(unpack(pinned and C.accent or C.border)) end
+			b:Show()
+		end
+		local rows = math.ceil(#g.spells / TP_COLS)
+		y = y - rows * (TP_SIZE + TP_GAP) - 6
+	end
+	for i = n + 1, #self.tpButtons do self.tpButtons[i]:Hide() end
+	self.tpEmpty:SetShown(n == 0)
+	f:SetSize(20 + TP_COLS * (TP_SIZE + TP_GAP) - TP_GAP, math.max(60, -y + 6))
+end
+
+function Console:ToggleTeleports()
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	if not self.tpFrame then self:BuildTeleportMenu() end
+	if self.tpFrame:IsShown() then self.tpFrame:Hide() return end
+	self:LayoutTeleports()
+	self.tpFrame:Show()
+	HUI:Sound("open")
+end
+
+function Console:Enable()
+	-- La consola contiene botones seguros: se crea fuera de combate
+	if InCombatLockdown() then
+		local f = CreateFrame("Frame")
+		f:RegisterEvent("PLAYER_REGEN_ENABLED")
+		f:SetScript("OnEvent", function(self)
+			self:UnregisterAllEvents()
+			Console:Enable()
+		end)
+		return
+	end
+	self:Build()
+	if self.OnBuilt then self:OnBuilt() end
+end

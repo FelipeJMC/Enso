@@ -1,0 +1,8 @@
+# Diario de desarrollo local
+PROGRESO.md
+# Restos de herramientas
+luac.out
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

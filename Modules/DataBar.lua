@@ -1,0 +1,565 @@
+-- HardwareUI · IP-1 DataBar
+-- Barra superior: ● IP-1 | ● TIME 20:20 | ● 76 FPS 60 MS | ● FR 28 | ● GLD 1 | ● SPEC PALADIN | ● POS 49.9 77.9
+
+local _, ns = ...
+local HUI = ns.HUI
+local L = ns.L
+local C = HUI.colors
+
+local DataBar = HUI:NewModule("DataBar")
+
+local BAR_H = 26
+local floor, format = math.floor, string.format
+
+---------------------------------------------------------------------------
+-- Lectores de datos
+---------------------------------------------------------------------------
+local GetSpec     = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+local GetSpecInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+
+local function SpecName()
+	local idx = GetSpec and GetSpec()
+	local name = idx and idx > 0 and GetSpecInfo and select(2, GetSpecInfo(idx))
+	return (name or UnitClass("player") or "?"):upper()
+end
+
+local function FriendsOnline()
+	local wow = C_FriendList and C_FriendList.GetNumOnlineFriends() or 0
+	local bnet = BNGetNumFriends and select(2, BNGetNumFriends()) or 0
+	return (wow or 0) + (bnet or 0)
+end
+
+local function PlayerPos()
+	local map = C_Map.GetBestMapForUnit("player")
+	local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+	if not pos then return nil end
+	local x, y = pos:GetXY()
+	return x * 100, y * 100
+end
+
+---------------------------------------------------------------------------
+-- Hermandad: conectados y lista en el tooltip
+---------------------------------------------------------------------------
+local function RequestGuildRoster()
+	if IsInGuild() then
+		if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster()
+		elseif GuildRoster then GuildRoster() end
+	end
+end
+
+local function GuildText()
+	if not IsInGuild() then return "--", "off" end
+	local _, online = GetNumGuildMembers()
+	online = online or 0
+	return tostring(online), online > 1 and "on" or "off"
+end
+
+local GUILD_MAX_LINES = 30
+
+local function GuildTooltip()
+	if not IsInGuild() then
+		GameTooltip:AddLine(L["Sin hermandad"], 1, 1, 1)
+		return
+	end
+	local gname = GetGuildInfo("player")
+	local total, online = GetNumGuildMembers()
+	GameTooltip:AddDoubleLine(gname or L["Hermandad"], string.format("%d / %d", online or 0, total or 0), 0.45, 0.85, 1, 1, 1, 1)
+	local motd = GetGuildRosterMOTD and GetGuildRosterMOTD()
+	if motd and motd ~= "" then GameTooltip:AddLine(motd, 0.6, 0.6, 0.6, true) end
+	GameTooltip:AddLine(" ")
+	local list = {}
+	for i = 1, total or 0 do
+		local name, rank, _, level, _, zone, _, _, isOnline, status, class = GetGuildRosterInfo(i)
+		if name and isOnline then
+			list[#list + 1] = { name = Ambiguate(name, "guild"), rank = rank, level = level, zone = zone,
+				status = status, class = class }
+		end
+	end
+	table.sort(list, function(a, b) return a.name < b.name end)
+	for i, m in ipairs(list) do
+		if i > GUILD_MAX_LINES then
+			GameTooltip:AddLine(string.format(L["... y %d más"], #list - GUILD_MAX_LINES), 0.6, 0.6, 0.6)
+			break
+		end
+		local c = m.class and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[m.class]
+		local flag = (m.status == 1 and " |cffffb000<AFK>|r") or (m.status == 2 and " |cffff2a1a<DND>|r") or ""
+		GameTooltip:AddDoubleLine(string.format("|cffaaaaaa%d|r  %s%s", m.level or 0, m.name, flag),
+			(m.zone or "") .. "  |cff808080" .. (m.rank or "") .. "|r",
+			c and c.r or 1, c and c.g or 1, c and c.b or 1, 0.8, 0.8, 0.8)
+	end
+	GameTooltip:AddLine(L["Clic: hermandad"], 0.6, 0.6, 0.6)
+end
+
+---------------------------------------------------------------------------
+-- Oro de todos los personajes (se guarda al entrar y al cambiar el dinero)
+---------------------------------------------------------------------------
+-- Oro, plata y cobre: "1.234g 05s 09c" (letras con el color de cada moneda;
+-- con 0 de oro se omite, y lo mismo la plata si tampoco hay)
+local function MoneyText(m)
+	m = m or 0
+	local g, sv, c = floor(m / 10000), floor(m / 100) % 100, m % 100
+	local G, S, K = "|cffffd100g|r", "|cffc7c7cfs|r", "|cffeda55fc|r"
+	if g > 0 then return string.format("%s%s %02d%s %02d%s", BreakUpLargeNumbers(g), G, sv, S, c, K) end
+	if sv > 0 then return string.format("%d%s %02d%s", sv, S, c, K) end
+	return c .. K
+end
+
+local function SaveGold()
+	local realm, name = GetRealmName(), UnitName("player")
+	if not realm or not name then return end
+	HUI.db.gold = HUI.db.gold or {}
+	HUI.db.gold[realm] = HUI.db.gold[realm] or {}
+	local _, class = UnitClass("player")
+	HUI.db.gold[realm][name] = { money = GetMoney(), class = class, at = time() }
+end
+
+local function GoldTooltip()
+	GameTooltip:AddLine(L["Oro"], 1, 1, 1)
+	local list, total = {}, 0
+	for realm, chars in pairs(HUI.db.gold or {}) do
+		for name, d in pairs(chars) do
+			list[#list + 1] = { name = name, realm = realm, money = d.money or 0, class = d.class }
+			total = total + (d.money or 0)
+		end
+	end
+	table.sort(list, function(a, b) return a.money > b.money end)
+	local me, myRealm = UnitName("player"), GetRealmName()
+	for _, e in ipairs(list) do
+		local c = e.class and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[e.class]
+		local label = e.name .. " |cff808080- " .. e.realm .. "|r"
+		if e.name == me and e.realm == myRealm then label = "> " .. label end
+		GameTooltip:AddDoubleLine(label, GetMoneyString(e.money, true),
+			c and c.r or 1, c and c.g or 1, c and c.b or 1, 1, 1, 1)
+	end
+	if C_Bank and C_Bank.FetchDepositedMoney and Enum.BankType and Enum.BankType.Account then
+		local ok, warband = pcall(C_Bank.FetchDepositedMoney, Enum.BankType.Account)
+		if ok and warband and warband > 0 then
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddDoubleLine(L["Banco de banda guerrera"], GetMoneyString(warband, true), 0.45, 0.85, 1, 1, 1, 1)
+			total = total + warband
+		end
+	end
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddDoubleLine("TOTAL", GetMoneyString(total, true), 1, 0.82, 0.1, 1, 1, 1)
+	GameTooltip:AddLine(L["Clic: bolsas"], 0.6, 0.6, 0.6)
+end
+
+---------------------------------------------------------------------------
+-- Crestas de la temporada (Midnight T1: 3442-3446, colores de calidad) y
+-- otras monedas útiles de la expansión actual (leídas de la pestaña Monedas)
+-- TEMPORADA NUEVA: actualizar los IDs.
+---------------------------------------------------------------------------
+local CRESTS = {
+	{ id = 3442, hex = "1eff00" }, { id = 3443, hex = "0070dd" }, { id = 3444, hex = "a335ee" },
+	{ id = 3445, hex = "ff8000" }, { id = 3446, hex = "ffd100" },
+}
+local CREST_SET = {}
+for _, c in ipairs(CRESTS) do CREST_SET[c.id] = true end
+
+local function Currency(id)
+	local ok, info = pcall(C_CurrencyInfo.GetCurrencyInfo, id)
+	if ok and info and info.name and info.name ~= "" then return info end
+end
+
+local function CrestText()
+	local parts = {}
+	for _, c in ipairs(CRESTS) do
+		local info = Currency(c.id)
+		if info then parts[#parts + 1] = "|cff" .. c.hex .. (info.quantity or 0) .. "|r" end
+	end
+	if #parts == 0 then return "--", "off" end
+	return table.concat(parts, " "), "on"
+end
+
+-- Monedas (no crestas) bajo la primera categoría de la pestaña Monedas
+-- (la expansión actual), con cantidad > 0
+local function SeasonCurrencies()
+	local out, collapsed = {}, false
+	local n = C_CurrencyInfo.GetCurrencyListSize and C_CurrencyInfo.GetCurrencyListSize() or 0
+	local inFirst = false
+	for i = 1, n do
+		local info = C_CurrencyInfo.GetCurrencyListInfo(i)
+		if info then
+			if info.isHeader and (info.currencyListDepth or 0) == 0 then
+				if inFirst then break end
+				inFirst = true
+				if info.isHeaderExpanded == false then collapsed = true break end
+			elseif inFirst and not info.isHeader then
+				local link = C_CurrencyInfo.GetCurrencyListLink and C_CurrencyInfo.GetCurrencyListLink(i)
+				local id = link and C_CurrencyInfo.GetCurrencyIDFromLink and C_CurrencyInfo.GetCurrencyIDFromLink(link)
+				if not (id and CREST_SET[id]) and (info.quantity or 0) > 0 then out[#out + 1] = info end
+			end
+		end
+	end
+	return out, collapsed
+end
+
+local function CrestTooltip()
+	GameTooltip:AddLine(L["Crestas de la temporada"], 1, 1, 1)
+	for _, c in ipairs(CRESTS) do
+		local info = Currency(c.id)
+		if info then
+			local r, g, b = tonumber(c.hex:sub(1, 2), 16) / 255, tonumber(c.hex:sub(3, 4), 16) / 255, tonumber(c.hex:sub(5, 6), 16) / 255
+			local right = tostring(info.quantity or 0)
+			if (info.maxQuantity or 0) > 0 then
+				right = string.format("%d  |cffaaaaaa(%d / %d)|r", info.quantity or 0, info.totalEarned or 0, info.maxQuantity)
+			end
+			GameTooltip:AddDoubleLine("|T" .. (info.iconFileID or 134400) .. ":14:14|t " .. info.name, right, r, g, b, 1, 1, 1)
+		end
+	end
+	local list, collapsed = SeasonCurrencies()
+	if #list > 0 or collapsed then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(L["Otros tokens de la temporada"], 1, 1, 1)
+		for _, info in ipairs(list) do
+			local right = tostring(info.quantity or 0)
+			if (info.maxQuantity or 0) > 0 then right = right .. " / " .. info.maxQuantity end
+			GameTooltip:AddDoubleLine("|T" .. (info.iconFileID or 134400) .. ":14:14|t " .. (info.name or "?"), right, 0.9, 0.9, 0.9, 1, 1, 1)
+		end
+		if collapsed then
+			GameTooltip:AddLine(L["(despliega la categoría en la pestaña Monedas para verlos)"], 0.6, 0.6, 0.6)
+		end
+	end
+	GameTooltip:AddLine(L["Clic: pestaña Monedas"], 0.6, 0.6, 0.6)
+end
+
+---------------------------------------------------------------------------
+-- Volumen: la rueda sube/baja el canal elegido; clic cambia de canal
+---------------------------------------------------------------------------
+local GetCV = (C_CVar and C_CVar.GetCVar) or GetCVar
+local SetCV = (C_CVar and C_CVar.SetCVar) or SetCVar
+
+local VOL_CHANNELS = {
+	{ code = "MST", cvar = "Sound_MasterVolume",   name = "General" },
+	{ code = "SFX", cvar = "Sound_SFXVolume",      name = "Efectos" },
+	{ code = "MUS", cvar = "Sound_MusicVolume",    name = "Música" },
+	{ code = "AMB", cvar = "Sound_AmbienceVolume", name = "Ambiente" },
+	{ code = "DLG", cvar = "Sound_DialogVolume",   name = "Diálogo" },
+}
+
+-- Solo los canales que este cliente tiene
+local function VolChannels()
+	local out = {}
+	for _, ch in ipairs(VOL_CHANNELS) do
+		if GetCV(ch.cvar) then out[#out + 1] = ch end
+	end
+	return out
+end
+
+local function VolIndex(list)
+	local i = HUI.db.volChannel or 1
+	if i < 1 or i > #list then i = 1 end
+	return i
+end
+
+local function VolGet(ch) return tonumber(GetCV(ch.cvar)) or 0 end
+local function Muted() return GetCV("Sound_EnableAllSound") == "0" end
+
+local function VolText()
+	local list = VolChannels()
+	if #list == 0 then return "--", "off" end
+	if Muted() then return L["SILENCIO"], "off" end
+	local ch = list[VolIndex(list)]
+	local v = VolGet(ch)
+	return string.format("%s %d%%", ch.code, floor(v * 100 + 0.5)), v > 0 and "on" or "off"
+end
+
+local function VolWheel(delta)
+	local list = VolChannels()
+	if #list == 0 then return end
+	local ch = list[VolIndex(list)]
+	local step = IsShiftKeyDown() and 0.01 or 0.05
+	local v = math.max(0, math.min(1, VolGet(ch) + delta * step))
+	SetCV(ch.cvar, string.format("%.2f", v))
+end
+
+local function VolClick(button)
+	if button == "RightButton" then
+		SetCV("Sound_EnableAllSound", Muted() and "1" or "0")
+		return
+	end
+	local list = VolChannels()
+	if #list == 0 then return end
+	local i = VolIndex(list) + (IsShiftKeyDown() and -1 or 1)
+	if i > #list then i = 1 elseif i < 1 then i = #list end
+	HUI.db.volChannel = i
+end
+
+local function VolTooltip()
+	GameTooltip:AddLine(L["Volumen"], 1, 1, 1)
+	local list = VolChannels()
+	local sel = VolIndex(list)
+	local acc = C.accent
+	for i, ch in ipairs(list) do
+		local pct = string.format("%d%%", floor(VolGet(ch) * 100 + 0.5))
+		if i == sel then
+			GameTooltip:AddDoubleLine("> " .. L[ch.name], pct, acc[1], acc[2], acc[3], acc[1], acc[2], acc[3])
+		else
+			GameTooltip:AddDoubleLine("   " .. L[ch.name], pct, 0.8, 0.8, 0.8, 1, 1, 1)
+		end
+	end
+	if Muted() then GameTooltip:AddLine(L["SILENCIO"], acc[1], acc[2], acc[3]) end
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine(L["Rueda: subir / bajar (Mayús: de 1 en 1)"], 0.6, 0.6, 0.6)
+	GameTooltip:AddLine(L["Clic: siguiente canal (Mayús: anterior)"], 0.6, 0.6, 0.6)
+	GameTooltip:AddLine(L["Clic derecho: silenciar / activar sonido"], 0.6, 0.6, 0.6)
+end
+
+---------------------------------------------------------------------------
+-- Definición de celdas
+-- update(cell) devuelve: texto, estadoLED
+---------------------------------------------------------------------------
+local CELLS = {
+	{ key = "time", label = "TIME", icon = "clock", width = 118,
+		update = function() return date("%H:%M"), "on" end },
+
+	{ key = "perf", label = "", icon = "gauge", width = 140,
+		update = function()
+			local fps = floor(GetFramerate() + 0.5)
+			local _, _, home, world = GetNetStats()
+			local ms = math.max(home, world)
+			local state = (fps < 30 or ms > 250) and "alert" or (fps < 50 or ms > 120) and "warn" or "on"
+			return format("%d FPS  %d MS", fps, ms), state
+		end,
+		tooltip = function()
+			local _, _, home, world = GetNetStats()
+			GameTooltip:AddLine(L["Rendimiento"], 1, 1, 1)
+			GameTooltip:AddDoubleLine(L["Latencia (home)"], home .. " ms")
+			GameTooltip:AddDoubleLine(L["Latencia (world)"], world .. " ms")
+		end },
+
+	{ key = "friends", label = "FR", icon = "users", width = 98,
+		update = function()
+			local n = FriendsOnline()
+			return tostring(n), n > 0 and "on" or "off"
+		end,
+		onClick = function() ToggleFriendsFrame() end },
+
+	{ key = "guild", label = "GU", icon = "shield", width = 92,
+		update = GuildText,
+		onClick = function()
+			if not IsInGuild() then return end
+			if ToggleGuildFrame then ToggleGuildFrame() else ToggleFriendsFrame() end
+		end,
+		tooltip = GuildTooltip },
+
+	{ key = "gold", label = "GLD", icon = "coins", width = 190,
+		update = function() return MoneyText(GetMoney()), "on" end,
+		onClick = function() ToggleAllBags() end,
+		tooltip = GoldTooltip },
+
+	{ key = "crests", label = "CRST", icon = "crown", width = 190, retailOnly = true,
+		update = CrestText,
+		-- Clic seguro (abrirla desde nuestro código contamina la ventana de Blizzard)
+		secureMacro = '/run ToggleCharacter("TokenFrame")',
+		tooltip = CrestTooltip },
+
+	{ key = "ilvl", label = "ILVL", icon = "gem", width = 106,
+		update = function()
+			local _, equipped = GetAverageItemLevel()
+			return equipped and string.format("%.0f", equipped) or "--", "on"
+		end,
+		tooltip = function()
+			local overall, equipped = GetAverageItemLevel()
+			GameTooltip:AddLine(L["Nivel de objeto"], 1, 1, 1)
+			GameTooltip:AddDoubleLine(L["Equipado"], string.format("%.1f", equipped or 0))
+			GameTooltip:AddDoubleLine(L["Total (bolsas)"], string.format("%.1f", overall or 0))
+		end },
+
+	{ key = "dur", label = "DUR", icon = "hammer", width = 116,
+		update = function()
+			-- La pieza MÁS dañada manda (como el aviso de reparación)
+			local low
+			for slot = 1, 19 do
+				local cur, max = GetInventoryItemDurability(slot)
+				if cur and max and max > 0 then
+					local pct = cur / max
+					if not low or pct < low then low = pct end
+				end
+			end
+			if not low then return "--", "off" end
+			local state = (low < 0.1 and "alert") or (low < 0.3 and "warn") or "on"
+			return string.format("%d%%", math.floor(low * 100 + 0.5)), state
+		end },
+
+	{ key = "vol", label = "VOL", icon = "volume", width = 128,
+		update = VolText,
+		onClick = VolClick, rightClick = true,
+		onWheel = VolWheel,
+		tooltip = VolTooltip },
+
+	{ key = "spec", label = "SPEC", icon = "sparkles", width = 164,
+		update = function() return SpecName(), "on" end },
+
+	{ key = "pos", label = "POS", icon = "map_pin", width = 134,
+		update = function()
+			local x, y = PlayerPos()
+			if not x then return "--.- --.-", "off" end
+			return format("%.1f %.1f", x, y), "on"
+		end },
+}
+
+-- Qué celdas refrescar en cada evento ("*" = todas)
+local EVENT_MAP = {
+	PLAYER_ENTERING_WORLD          = "*",
+	PLAYER_MONEY                   = "gold",
+	FRIENDLIST_UPDATE              = "friends",
+	BN_FRIEND_ACCOUNT_ONLINE       = "friends",
+	BN_FRIEND_ACCOUNT_OFFLINE      = "friends",
+	PLAYER_SPECIALIZATION_CHANGED  = "spec",
+	ZONE_CHANGED_NEW_AREA          = "pos",
+	PLAYER_EQUIPMENT_CHANGED       = "*",
+	UPDATE_INVENTORY_DURABILITY    = "dur",
+	CVAR_UPDATE                    = "vol",
+	PLAYER_AVG_ITEM_LEVEL_UPDATE   = "ilvl",
+	CURRENCY_DISPLAY_UPDATE        = "crests",
+	GUILD_ROSTER_UPDATE            = "guild",
+	PLAYER_GUILD_UPDATE            = "guild",
+}
+
+-- Celdas que se refrescan con el temporizador (cada 0.5 s)
+local TICKED = { time = true, perf = true, pos = true }
+
+---------------------------------------------------------------------------
+-- Construcción
+---------------------------------------------------------------------------
+local function UpdateCell(cell)
+	local text, state = cell.def.update()
+	cell.value:SetText(text)
+	cell.led:SetState(state)
+	-- Valor en rojo cuando el estado es de alerta (acento SPEC)
+	cell.value:SetTextColor(unpack(state == "alert" and C.accent or C.text))
+end
+
+local function CreateCell(bar, def, prev)
+	local cell = CreateFrame("Button", nil, bar)
+	cell:SetSize(def.width, BAR_H)
+	cell:SetPoint("LEFT", prev or bar, prev and "RIGHT" or "LEFT", 0, 0)
+	cell.def = def
+
+	local sep = HUI:CreateLine(cell, nil, true)
+	sep:SetPoint("TOPLEFT", 0, -6)
+	sep:SetPoint("BOTTOMLEFT", 0, 6)
+
+	cell.led = HUI:CreateLED(cell)
+	cell.led:SetPoint("LEFT", 10, 0)
+
+	local anchor = cell.led
+	if def.icon then
+		cell.icon = HUI:CreateIcon(cell, def.icon, 11)
+		cell.icon:SetPoint("LEFT", cell.led, "RIGHT", 6, 0)
+		anchor = cell.icon
+	end
+
+	cell.label = HUI:CreateText(cell, 9, C.dim)
+	cell.label:SetPoint("LEFT", anchor, "RIGHT", 5, 0)
+	cell.label:SetText(def.label)
+
+	cell.value = HUI:CreateText(cell, 12, C.text, true)
+	cell.value:SetPoint("RIGHT", -10, 0)
+	cell.value:SetJustifyH("RIGHT")
+
+	-- Con fuentes anchas etiqueta y valor se pisaban: la etiqueta se achica a
+	-- un 40% de la celda como mucho y el valor al espacio que queda
+	HUI:FitText(cell.label, def.width * 0.4)
+	local used = 10 + 6 + 6 + (def.icon and 16 or 0) + cell.label:GetStringWidth()
+	HUI:AutoFit(cell.value, def.width - used - 16)
+
+	if def.secureMacro then
+		cell.secure = HUI:SecureOverlay(cell, def.secureMacro)
+		cell.secure:SetShown(HUI.db.locked) -- desbloqueado: el clic es para mover la barra
+		DataBar.secureCells = DataBar.secureCells or {}
+		table.insert(DataBar.secureCells, cell.secure)
+	end
+	-- Tras rueda o clic: refrescar la celda y, si el tooltip es suyo, también
+	local function Touched(self)
+		UpdateCell(self)
+		if def.tooltip and GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end
+	end
+	if def.onClick then
+		cell:RegisterForClicks(def.rightClick and "AnyUp" or "LeftButtonUp")
+		cell:SetScript("OnClick", function(self, button)
+			if HUI.db.locked then def.onClick(button) Touched(self) end
+		end)
+	end
+	if def.onWheel then
+		cell:EnableMouseWheel(true)
+		cell:SetScript("OnMouseWheel", function(self, delta) def.onWheel(delta) Touched(self) end)
+	end
+	if def.tooltip then
+		cell:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_BOTTOM", 0, -4)
+			def.tooltip()
+			GameTooltip:Show()
+		end)
+		cell:SetScript("OnLeave", GameTooltip_Hide)
+	end
+
+	HUI:ForwardDrag(cell, bar)
+	return cell
+end
+
+
+function DataBar:OnLockChanged(locked)
+	if InCombatLockdown() then return end
+	for _, s in ipairs(self.secureCells or {}) do s:SetShown(locked) end
+end
+
+function DataBar:Refresh(which)
+	for key, cell in pairs(self.cells) do
+		if which == "*" or which == key or (which == "tick" and TICKED[key]) then
+			UpdateCell(cell)
+		end
+	end
+end
+
+function DataBar:Enable()
+	local bar = HUI:CreatePanel("HardwareUI_DataBar", UIParent)
+	bar:SetHeight(BAR_H)
+	bar:SetFrameStrata("MEDIUM")
+
+	-- Bloque de código "■ [IP-1]" a la izquierda (código en etiqueta rellena)
+	local codeCell = CreateFrame("Frame", nil, bar)
+	codeCell:SetSize(66, BAR_H)
+	codeCell:SetPoint("LEFT", 0, 0)
+	local led = HUI:CreateLED(codeCell)
+	led:SetPoint("LEFT", 10, 0)
+	led:SetState("off")
+	local code = HUI:CreateText(codeCell, 10, C.text, true)
+	code:SetPoint("LEFT", led, "RIGHT", 14, 0)
+	code:SetText("IP-1")
+	HUI:TacFont(code, 12)
+	local tag = HUI:CodeTag(codeCell, code)
+	tag:ClearAllPoints()
+	tag:SetPoint("TOPLEFT", code, "TOPLEFT", -9, 3)
+	tag:SetPoint("BOTTOMRIGHT", code, "BOTTOMRIGHT", 9, -2)
+
+	self.cells = {}
+	local prev, width = codeCell, codeCell:GetWidth()
+	for _, def in ipairs(CELLS) do
+		if def.retailOnly and HUI.IS_FOREVER then def = nil end
+		if def then
+		local cell = CreateCell(bar, def, prev)
+		self.cells[def.key] = cell
+		prev, width = cell, width + def.width
+		end
+	end
+	bar:SetWidth(width)
+
+	HUI:MakeMovable(bar, "databar", { "TOP", "TOP", 0, -8 }, { label = "IP-1  ·  DATA" })
+	self.bar = bar
+
+	-- Eventos
+	local ev = CreateFrame("Frame")
+	for event in pairs(EVENT_MAP) do HUI:SafeRegister(ev, event) end
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_MONEY" or event == "PLAYER_ENTERING_WORLD" then SaveGold() end
+		DataBar:Refresh(EVENT_MAP[event])
+	end)
+
+	C_Timer.NewTicker(0.5, function() DataBar:Refresh("tick") end)
+	-- Lista de la hermandad: pedirla al entrar y cada minuto (el juego la limita)
+	C_Timer.After(3, RequestGuildRoster)
+	C_Timer.NewTicker(60, RequestGuildRoster)
+	self:Refresh("*")
+end

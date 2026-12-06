@@ -1,0 +1,753 @@
+-- HardwareUI · Core
+-- Namespace, paleta, base de datos, sistema de módulos, movers y comandos.
+
+local ADDON, ns = ...
+
+local HUI = CreateFrame("Frame")
+ns.HUI = HUI
+local L = ns.L
+_G.HardwareUI = HUI
+
+-- WoW Forever (tipo de juego "camelot"): el MISMO motor 12.1 con contenido
+-- vanilla; su TOC es 16001 (Classic Era = 115xx, Retail = 12xxxx). Un solo
+-- addon para los dos: lo que no existe allá se desactiva con HUI.IS_FOREVER.
+do
+	local iface = select(4, GetBuildInfo())
+	HUI.IS_FOREVER = type(iface) == "number" and iface >= 16000 and iface < 20000
+end
+
+---------------------------------------------------------------------------
+-- Media y paleta
+---------------------------------------------------------------------------
+local PATH = [[Interface\AddOns\HardwareUI\Media\]]
+
+HUI.media = {
+	path       = PATH,
+	font       = PATH .. [[Fonts\ChakraPetch-Medium.ttf]],
+	fontBold   = PATH .. [[Fonts\ChakraPetch-SemiBold.ttf]],
+	white      = [[Interface\Buttons\WHITE8x8]],
+	circleMask = [[Interface\CHARACTERFRAME\TempPortraitAlphaMask]],
+}
+
+-- { r, g, b, a } en 0..1
+HUI.colors = {
+	bg     = { 0.090, 0.090, 0.085, 0.92 }, -- fondo de panel
+	bgHi   = { 0.140, 0.140, 0.130, 1.00 }, -- celdas / slots
+	border = { 0.230, 0.230, 0.215, 1.00 }, -- bordes de 1px
+	text   = { 0.933, 0.933, 0.925, 1.00 }, -- #EEEEEC
+	dim    = { 0.540, 0.540, 0.530, 1.00 }, -- etiquetas
+	led    = { 0.240, 0.860, 0.350, 1.00 }, -- LED verde
+	ledOff = { 0.300, 0.300, 0.280, 1.00 },
+	accent = { 1.000, 0.165, 0.102, 1.00 }, -- rojo SPEC (#FF2A1A)
+	warn   = { 1.000, 0.700, 0.150, 1.00 },
+	ink    = { 1, 1, 1, 1 },                -- contraste para brillos (ver Style.lua)
+	screen = { 0.075, 0.075, 0.070, 0.94 }, -- pantalla oscura para texto de Blizzard
+}
+
+---------------------------------------------------------------------------
+-- Utilidades
+---------------------------------------------------------------------------
+local function CopyDefaults(src, dst)
+	for k, v in pairs(src) do
+		if type(v) == "table" then
+			if type(dst[k]) ~= "table" then dst[k] = {} end
+			CopyDefaults(v, dst[k])
+		elseif dst[k] == nil then
+			dst[k] = v
+		end
+	end
+	return dst
+end
+
+function HUI:Print(...)
+	print("|cffff2a1aHUI|r", ...)
+end
+
+-- Registra eventos solo si existen en esta versión del cliente
+function HUI:SafeRegister(frame, ...)
+	for i = 1, select("#", ...) do
+		local ev = select(i, ...)
+		if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(ev) then
+			frame:RegisterEvent(ev)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Módulos
+---------------------------------------------------------------------------
+HUI.modules, HUI.moduleOrder = {}, {}
+
+function HUI:NewModule(name)
+	local mod = { name = name }
+	self.modules[name] = mod
+	table.insert(self.moduleOrder, name)
+	return mod
+end
+
+---------------------------------------------------------------------------
+-- Movers: /hui unlock para arrastrar paneles
+---------------------------------------------------------------------------
+HUI.movables = {}
+
+local function ValidPos(pos)
+	return type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
+		and type(pos[3]) == "number" and type(pos[4]) == "number"
+end
+
+---------------------------------------------------------------------------
+-- Perfiles de diseño (LAYOUTS): cada uno guarda posición, escala, opacidad y
+-- si el panel está oculto. db.positions apunta siempre al perfil activo.
+---------------------------------------------------------------------------
+local LAYOUT_NAMES = { "A", "B", "C" }
+HUI.LAYOUT_NAMES = LAYOUT_NAMES
+
+function HUI:InitLayouts()
+	local db = self.db
+	db.layouts = db.layouts or {}
+	if not db.layouts.A then
+		-- El perfil A hereda las posiciones que ya tenías
+		db.layouts.A = { positions = db.positions or {} }
+	end
+	for _, n in ipairs(LAYOUT_NAMES) do
+		local l = db.layouts[n] or {}
+		l.positions = l.positions or {}
+		l.scales = l.scales or {}
+		l.alphas = l.alphas or {}
+		l.hidden = l.hidden or {}
+		db.layouts[n] = l
+	end
+	db.layout = db.layout or "A"
+	-- Diseño por personaje (Configuración > Profiles) o compartido por la cuenta
+	local name = (self.char and self.char.perCharacter and self.char.layout) or db.layout
+	if not db.layouts[name] then name = "A" end
+	self.layout = db.layouts[name]
+	self.layoutName = name
+	db.positions = self.layout.positions
+	db.unlock = db.unlock or { grid = true, snap = true, gridSize = 16 }
+	if db.unlock.magnet == nil then db.unlock.magnet = true end
+end
+
+local function SavePosition(frame)
+	local point, _, relPoint, x, y = frame:GetPoint()
+	local pos = { point, relPoint, x, y }
+	-- Nunca guardar una posición incompleta (rompería la carga siguiente)
+	if ValidPos(pos) then HUI.db.positions[frame.huiKey] = pos end
+end
+
+-- Escala / opacidad / oculto del perfil activo
+function HUI:ApplyLayout(frame)
+	local l, key = self.layout, frame.huiKey
+	if not l then return end
+	-- Escala del panel × escala global de HardwareUI (Configuración > General)
+	local global = (self.db.style and self.db.style.uiScale) or 1
+	if not InCombatLockdown() then
+		frame:SetScale((l.scales[key] or 1) * global)
+		if self.RefreshPixels then self:RefreshPixels() end -- líneas de 1 px con la escala nueva
+	end
+	local alpha = l.alphas[key] or 1
+	if l.hidden[key] then alpha = self.db.locked and 0 or 0.3 end
+	frame.huiAlpha = alpha
+	frame:SetAlpha(alpha)
+end
+
+function HUI:RestorePosition(frame)
+	local pos = self.db.positions[frame.huiKey]
+	if not ValidPos(pos) then
+		self.db.positions[frame.huiKey] = nil
+		pos = frame.huiDefault
+	end
+	frame:ClearAllPoints()
+	local ok = pcall(frame.SetPoint, frame, pos[1], UIParent, pos[2], pos[3], pos[4])
+	if not ok then
+		-- Posición guardada inválida: descartarla y usar la de por defecto
+		self.db.positions[frame.huiKey] = nil
+		local d = frame.huiDefault
+		frame:ClearAllPoints()
+		frame:SetPoint(d[1], UIParent, d[2], d[3], d[4])
+	end
+	self:ApplyLayout(frame)
+end
+
+---------------------------------------------------------------------------
+-- Ajuste al soltar un panel (Alt = sin ajuste)
+--   1. IMÁN: alinea un borde o el centro con el panel más cercano (bordes,
+--      centros, o pegado a su lado con un hueco de 8), con el centro de la
+--      pantalla o con el margen de los bordes de la pantalla.
+--   2. REJILLA (SNAP): el eje que el imán no ajustó va a la rejilla.
+-- Todo en unidades de UIParent (cada panel tiene su propia escala).
+---------------------------------------------------------------------------
+local MAG_DIST, MAG_GAP, MAG_EDGE = 10, 8, 8
+HUI.MAG_GAP, HUI.MAG_EDGE = MAG_GAP, MAG_EDGE
+
+local function RelScale(f) return f:GetEffectiveScale() / UIParent:GetEffectiveScale() end
+HUI.RelScale = RelScale
+
+-- Rectángulo del panel en unidades de UIParent: l, b, w, h
+function HUI:ScreenRect(f)
+	local l, b, w, h = f:GetRect()
+	if not l or not w or w <= 0 then return end
+	local s = RelScale(f)
+	return l * s, b * s, w * s, h * s
+end
+
+-- Mejor ajuste por eje. Devuelve la nueva izquierda y la nueva base (o nil si
+-- ese eje no se ajusta) y la posición de las guías (x vertical, y horizontal).
+function HUI:Magnet(frame, l, b, w, h)
+	local u = self.db.unlock
+	if (u and u.magnet == false) or IsAltKeyDown() then return end
+	local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+	local bestX, bestY = MAG_DIST + 0.01, MAG_DIST + 0.01
+	local nl, nb, gx, gy
+
+	local function TryX(edge, offset, target, guide)
+		local d = math.abs(edge - target)
+		if d < bestX then bestX, nl, gx = d, target - offset, guide or target end
+	end
+	local function TryY(edge, offset, target, guide)
+		local d = math.abs(edge - target)
+		if d < bestY then bestY, nb, gy = d, target - offset, guide or target end
+	end
+	local function X(target, guide) -- izquierda, centro y derecha contra un valor
+		TryX(l, 0, target, guide) TryX(l + w / 2, w / 2, target, guide) TryX(l + w, w, target, guide)
+	end
+	local function Y(target, guide)
+		TryY(b, 0, target, guide) TryY(b + h / 2, h / 2, target, guide) TryY(b + h, h, target, guide)
+	end
+
+	-- Pantalla: centro y márgenes
+	TryX(l + w / 2, w / 2, sw / 2)
+	TryY(b + h / 2, h / 2, sh / 2)
+	TryX(l, 0, MAG_EDGE, 0) TryX(l + w, w, sw - MAG_EDGE, sw)
+	TryY(b, 0, MAG_EDGE, 0) TryY(b + h, h, sh - MAG_EDGE, sh)
+
+	for _, o in pairs(self.movables) do
+		if o ~= frame and o:IsVisible() then
+			local ol, ob, ow, oh = self:ScreenRect(o)
+			if ol then
+				X(ol) X(ol + ow / 2) X(ol + ow)
+				Y(ob) Y(ob + oh / 2) Y(ob + oh)
+				-- Pegado al lado (con hueco) si están a la misma altura / columna
+				if b < ob + oh + 40 and b + h > ob - 40 then
+					TryX(l, 0, ol + ow + MAG_GAP, ol + ow) TryX(l + w, w, ol - MAG_GAP, ol)
+				end
+				if l < ol + ow + 40 and l + w > ol - 40 then
+					TryY(b, 0, ob + oh + MAG_GAP, ob + oh) TryY(b + h, h, ob - MAG_GAP, ob)
+				end
+			end
+		end
+	end
+	return nl, nb, gx, gy
+end
+
+function HUI:SnapFrame(frame)
+	if IsAltKeyDown() then return end
+	local u = self.db.unlock or {}
+	local s = RelScale(frame)
+	local l, b, w, h = self:ScreenRect(frame)
+	if not l then return end
+	local nl, nb = self:Magnet(frame, l, b, w, h)
+	if u.snap then
+		local g = u.gridSize or 16
+		nl = nl or math.floor(l / g + 0.5) * g
+		nb = nb or math.floor(b / g + 0.5) * g
+	end
+	if not nl and not nb then return end
+	frame:ClearAllPoints()
+	frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (nl or l) / s, (nb or b) / s)
+end
+
+-- Coloca un panel con el mismo punto en él y en la pantalla (x, y en
+-- unidades de UIParent) y lo guarda en el perfil activo.
+function HUI:PlaceFrame(frame, point, x, y)
+	local s = RelScale(frame)
+	frame:ClearAllPoints()
+	frame:SetPoint(point, UIParent, point, x / s, y / s)
+	self.db.positions[frame.huiKey] = { point, point, x / s, y / s }
+end
+
+-- Centrar el panel en la pantalla: "H" (horizontal) o "V" (vertical)
+function HUI:CenterFrame(frame, axis)
+	if not frame or InCombatLockdown() then return end
+	local l, b, w, h = self:ScreenRect(frame)
+	if not l then return end
+	self:CaptureUndo(frame)
+	if axis == "H" then
+		self:PlaceFrame(frame, "BOTTOM", 0, b)
+	else
+		self:PlaceFrame(frame, "LEFT", l, 0)
+	end
+	self:Sound("click")
+end
+
+---------------------------------------------------------------------------
+-- Deshacer (Ctrl+Z en modo desbloqueado)
+---------------------------------------------------------------------------
+HUI.undo = {}
+
+local function Copy(t)
+	if type(t) ~= "table" then return t end
+	local c = {}
+	for k, v in pairs(t) do c[k] = v end
+	return c
+end
+
+function HUI:CaptureUndo(frame)
+	local key, l = frame.huiKey, self.layout
+	table.insert(self.undo, {
+		key = key, pos = Copy(self.db.positions[key]),
+		scale = l.scales[key], alpha = l.alphas[key], hidden = l.hidden[key],
+	})
+	if #self.undo > 50 then table.remove(self.undo, 1) end
+end
+
+-- Varios paneles en un solo paso (p. ej. una distribución)
+function HUI:CaptureUndoBatch(frames)
+	local key, l = nil, self.layout
+	local batch = {}
+	for _, f in ipairs(frames) do
+		key = f.huiKey
+		batch[#batch + 1] = {
+			key = key, pos = Copy(self.db.positions[key]),
+			scale = l.scales[key], alpha = l.alphas[key], hidden = l.hidden[key],
+		}
+	end
+	table.insert(self.undo, { batch = batch })
+	if #self.undo > 50 then table.remove(self.undo, 1) end
+end
+
+function HUI:Undo()
+	if InCombatLockdown() then return end
+	local e = table.remove(self.undo)
+	if not e then return self:Print(L["Nada que deshacer."]) end
+	local l = self.layout
+	for _, x in ipairs(e.batch or { e }) do
+		self.db.positions[x.key] = x.pos
+		l.scales[x.key], l.alphas[x.key], l.hidden[x.key] = x.scale, x.alpha, x.hidden
+		local f = self.movables[x.key]
+		if f then self:RestorePosition(f) end
+	end
+	self:NotifyUnlockUI()
+end
+
+---------------------------------------------------------------------------
+-- Selección y ajustes del panel seleccionado
+---------------------------------------------------------------------------
+function HUI:NotifyUnlockUI()
+	local m = self.modules.Unlock
+	if m and m.Refresh then m:Refresh() end
+end
+
+function HUI:Select(frame)
+	self.selected = frame
+	for _, f in pairs(self.movables) do
+		local a = (f == frame) and 0.45 or 0.22
+		f.huiOverlayTex:SetVertexColor(self.colors.accent[1], self.colors.accent[2], self.colors.accent[3], a)
+	end
+	self:NotifyUnlockUI()
+end
+
+local function Clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+function HUI:AdjustScale(frame, delta)
+	if not frame or InCombatLockdown() then return end
+	self:CaptureUndo(frame)
+	local l, key = self.layout, frame.huiKey
+	l.scales[key] = Clamp(math.floor(((l.scales[key] or 1) + delta) * 100 + 0.5) / 100, 0.5, 2)
+	self:ApplyLayout(frame)
+	self:NotifyUnlockUI()
+end
+
+function HUI:AdjustAlpha(frame, delta)
+	if not frame then return end
+	self:CaptureUndo(frame)
+	local l, key = self.layout, frame.huiKey
+	l.alphas[key] = Clamp(math.floor(((l.alphas[key] or 1) + delta) * 100 + 0.5) / 100, 0.1, 1)
+	self:ApplyLayout(frame)
+	self:NotifyUnlockUI()
+end
+
+function HUI:ToggleHidden(frame)
+	if not frame then return end
+	self:CaptureUndo(frame)
+	local l, key = self.layout, frame.huiKey
+	l.hidden[key] = not l.hidden[key] or nil
+	self:ApplyLayout(frame)
+	self:NotifyUnlockUI()
+end
+
+function HUI:Nudge(frame, dx, dy)
+	if not frame or InCombatLockdown() then return end
+	self:CaptureUndo(frame)
+	local point, rel, relPoint, x, y = frame:GetPoint()
+	frame:ClearAllPoints()
+	frame:SetPoint(point, rel, relPoint, x + dx, y + dy)
+	SavePosition(frame)
+end
+
+function HUI:ResetFrame(frame)
+	if not frame or InCombatLockdown() then return end
+	self:CaptureUndo(frame)
+	local l, key = self.layout, frame.huiKey
+	self.db.positions[key] = nil
+	l.scales[key], l.alphas[key], l.hidden[key] = nil, nil, nil
+	self:RestorePosition(frame)
+	self:NotifyUnlockUI()
+end
+
+function HUI:ResetAll()
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	local l = self.layout
+	wipe(l.positions) wipe(l.scales) wipe(l.alphas) wipe(l.hidden)
+	wipe(self.undo)
+	for _, f in pairs(self.movables) do self:RestorePosition(f) end
+	self:NotifyUnlockUI()
+	self:Print(L["Perfil "] .. (self.layoutName or "A") .. L[" restablecido."])
+end
+
+function HUI:ApplyAllLayouts()
+	if InCombatLockdown() then return end
+	for _, f in pairs(self.movables) do self:ApplyLayout(f) end
+end
+
+function HUI:SetLayout(name)
+	if InCombatLockdown() or not self.db.layouts[name] then return end
+	if self.char and self.char.perCharacter then self.char.layout = name else self.db.layout = name end
+	self.layoutName = name
+	self.layout = self.db.layouts[name]
+	self.db.positions = self.layout.positions
+	wipe(self.undo)
+	for _, f in pairs(self.movables) do self:RestorePosition(f) end
+	self:NotifyUnlockUI()
+	self:Print(L["Perfil de diseño: "] .. name)
+end
+
+---------------------------------------------------------------------------
+-- Movers
+---------------------------------------------------------------------------
+-- Permite que un hijo (p. ej. una celda clicable) también arrastre al padre
+function HUI:ForwardDrag(child, frame)
+	child:RegisterForDrag("LeftButton")
+	child:SetScript("OnDragStart", function() frame:GetScript("OnDragStart")(frame) end)
+	child:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
+end
+
+-- opts.mouseOnlyUnlocked: el frame solo captura el ratón en modo desbloqueado
+-- (útil para soportes invisibles que no deben bloquear clics al mundo)
+function HUI:MakeMovable(frame, key, default, opts)
+	frame.huiKey, frame.huiDefault = key, default
+	frame.huiMouseOnlyUnlocked = opts and opts.mouseOnlyUnlocked
+	frame.huiLabel = (opts and opts.label) or key:upper()
+	self.movables[key] = frame
+
+	frame:SetMovable(true)
+	frame:SetClampedToScreen(true)
+	frame:EnableMouse(not (frame.huiMouseOnlyUnlocked and self.db.locked))
+	frame:RegisterForDrag("LeftButton")
+	frame:SetScript("OnDragStart", function(f)
+		-- Los paneles con frames seguros (unit frames, barras) no se pueden mover en combate
+		if not HUI.db.locked and not InCombatLockdown() then
+			HUI:CaptureUndo(f)
+			f:StartMoving()
+			HUI.dragging = f
+			local um = HUI.modules.Unlock
+			if um and um.StartGuides then um:StartGuides(f) end
+		end
+	end)
+	frame:SetScript("OnDragStop", function(f)
+		f:StopMovingOrSizing()
+		HUI.dragging = nil
+		local um = HUI.modules.Unlock
+		if um and um.StopGuides then um:StopGuides() end
+		if not HUI.db.locked then
+			HUI:SnapFrame(f)
+			SavePosition(f)
+			HUI:Select(f)
+		end
+	end)
+
+	-- Capa de desbloqueo: solo existe en modo desbloqueado y va POR ENCIMA de
+	-- todos los hijos (botones de acción, marcos seguros...), así que se puede
+	-- arrastrar el panel desde cualquier punto.
+	--   clic izquierdo = seleccionar · arrastrar = mover · rueda = escala
+	--   clic derecho = sus ajustes en HUB-1 (el modo mover sigue; ESC termina)
+	local ovf = CreateFrame("Button", nil, frame)
+	ovf:SetAllPoints()
+	ovf:SetFrameLevel(frame:GetFrameLevel() + 20)
+	ovf:RegisterForDrag("LeftButton")
+	ovf:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	ovf:SetScript("OnDragStart", function() frame:GetScript("OnDragStart")(frame) end)
+	ovf:SetScript("OnDragStop", function() frame:GetScript("OnDragStop")(frame) end)
+	ovf:SetScript("OnClick", function(_, button)
+		if button == "RightButton" then
+			if HUI.OpenSettingsFor then HUI:OpenSettingsFor(frame) else HUI:SetLocked(true) end
+		else
+			HUI:Select(frame)
+		end
+	end)
+	ovf:EnableMouseWheel(true)
+	ovf:SetScript("OnMouseWheel", function(_, delta) HUI:AdjustScale(frame, delta * 0.05) end)
+
+	local ov = ovf:CreateTexture(nil, "OVERLAY", nil, 7)
+	ov:SetAllPoints()
+	ov:SetTexture(self.media.white)
+	ov:SetVertexColor(self.colors.accent[1], self.colors.accent[2], self.colors.accent[3], 0.22)
+	local label = self:CreateText(ovf, 10, self.colors.text, true)
+	label:SetPoint("CENTER")
+	label:SetText(frame.huiLabel)
+
+	ovf:SetShown(not self.db.locked)
+	frame.huiOverlay, frame.huiOverlayTex = ovf, ov
+
+	self:RestorePosition(frame)
+end
+
+function HUI:SetLocked(locked)
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	self.db.locked = locked
+	self:Sound(locked and "lock" or "toggle")
+	if locked then self.selected = nil end
+	for _, f in pairs(self.movables) do
+		f.huiOverlay:SetShown(not locked)
+		if f.huiMouseOnlyUnlocked then f:EnableMouse(not locked) end
+		self:ApplyLayout(f) -- los paneles ocultos se ven tenues mientras editas
+	end
+	-- Avisar a los módulos (p. ej. para mostrar paneles que normalmente
+	-- están ocultos, como el de grupo o el de mascota, y poder moverlos)
+	for _, name in ipairs(self.moduleOrder) do
+		local mod = self.modules[name]
+		if mod.OnLockChanged then mod:OnLockChanged(locked) end
+	end
+	self:Print(locked and L["Paneles bloqueados."]
+		or L["Modo de edición: arrastra, rueda = escala, flechas = mover, clic derecho = ajustes, Ctrl+Z = deshacer, ESC = terminar."])
+end
+
+---------------------------------------------------------------------------
+-- Arranque
+---------------------------------------------------------------------------
+local defaults = {
+	locked = true,
+	sound = true,
+	positions = {},
+	databar = { enabled = true },
+	menu = { enabled = true },
+	chat = { enabled = true, font = true },
+	objectives = { enabled = true },
+	unitframes = { enabled = true, hideBlizzard = true,
+		shape = "TACTICAL", line = "SOLID", lineColor = "ACCENT", gap = 380, healthText = "NUMBER",
+		cast = true, auras = true, tot = true, pet = true, classPower = true },
+	console = { enabled = true },
+	actionbars = { enabled = true },
+	nameplates = { enabled = true, scale = 1, targetScale = 1.1, arrows = true, arrowStyle = "CHEVRON", arrowColor = "WHITE", arrowAnim = true,
+		dimOthers = false, aggro = true },
+	party = { enabled = true, hideBlizzard = true },
+	cooldowns = { enabled = true },
+	extras = { enabled = true },
+	raid = { enabled = true, hideBlizzard = true },
+	tooltip = { enabled = true },
+	inventory = { enabled = true },
+	character = { enabled = true, replaceKey = true, inspect = true },
+	vendor = { autoSell = true, autoRepair = true, guildRepair = true },
+	ammo = { enabled = true, warn = 200, alert = 50 },
+	skins = { enabled = true, gamemenu = true, worldmap = true, spells = true, guildbank = true },
+	bank = { enabled = true },
+	stock = { enabled = true, tooltip = true },
+	threat = { enabled = true, sound = true },
+	fishing = { enabled = true, doubleClick = true },
+	mythic = { enabled = true },
+	skyriding = { enabled = true },
+	raidcds = { enabled = true, mode = "instance" },
+	qol = { enabled = true, mailAlts = true, bulkBuy = true, stackSplit = true },
+	reminders = { enabled = true, mode = "instance", consumables = true, raidBuffs = true },
+	professions = { enabled = true },
+	mountbar = { enabled = true },
+	camp = { enabled = true, place = "player" },
+}
+
+HUI:RegisterEvent("ADDON_LOADED")
+HUI:RegisterEvent("PLAYER_LOGIN")
+HUI:SetScript("OnEvent", function(self, event, arg1)
+	if event == "ADDON_LOADED" and arg1 == ADDON then
+		HardwareUIDB = CopyDefaults(defaults, HardwareUIDB or {})
+		self.db = HardwareUIDB
+		HardwareUICharDB = HardwareUICharDB or {} -- datos por personaje
+		self.char = HardwareUICharDB
+		self:InitLayouts()
+		self.db.style = self.db.style or {}
+		if self.ApplyStyle then self:ApplyStyle() end -- Style.lua: tema, acento, fuente
+		self:UnregisterEvent("ADDON_LOADED")
+	elseif event == "PLAYER_LOGIN" then
+		for _, name in ipairs(self.moduleOrder) do
+			local mod = self.modules[name]
+			local cfg = self.db[name:lower()]
+			if mod.Enable and (not cfg or cfg.enabled ~= false) then
+				-- Un módulo que falle NO debe impedir que carguen los demás.
+				-- El error se sigue mostrando (BugSack) gracias a geterrorhandler.
+				local ok = xpcall(mod.Enable, geterrorhandler(), mod)
+				if not ok then
+					self.failed = self.failed or {}
+					table.insert(self.failed, name)
+					self:Print(L["El módulo "] .. name .. L[" falló al cargar; el resto sigue funcionando."])
+				end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Comandos
+---------------------------------------------------------------------------
+-- Los módulos pueden añadir comandos: HUI:RegisterCommand("chat", "descripción", func)
+HUI.commands = {}
+
+function HUI:RegisterCommand(cmd, help, func)
+	self.commands[cmd] = { help = help, func = func }
+end
+
+-- Modos de prueba: HUI:RegisterTest("party", func) → /hui test party
+HUI.tests = {}
+function HUI:RegisterTest(name, func) self.tests[name] = func end
+HUI:RegisterCommand("test", L["modos de prueba: /hui test <party|boss|...>"], function(arg)
+	local fn = HUI.tests[arg]
+	if fn then
+		fn()
+	else
+		local names = {}
+		for n in pairs(HUI.tests) do table.insert(names, n) end
+		table.sort(names)
+		HUI:Print(L["Uso: /hui test <"] .. table.concat(names, "|") .. ">")
+	end
+end)
+
+-- Nombres en inglés de los comandos (funcionan siempre; la ayuda los usa en
+-- clientes en inglés). Los argumentos instance / always / test también valen.
+HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
+	bank = "banco", reminders = "recordatorios", camp = "campamento" }
+HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
+local CMD_EN = {}
+for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end
+
+SLASH_HARDWAREUI1 = "/hui"
+SlashCmdList.HARDWAREUI = function(msg)
+	msg = (msg or ""):lower():trim()
+	local cmd, rest = msg:match("^(%S*)%s*(.-)$")
+	cmd = HUI.CMD_ALIAS[cmd] or cmd
+	if HUI.commands[cmd] and cmd ~= "test" then
+		rest = rest:gsub("^(%S+)", function(a) return HUI.ARG_ALIAS[a] or a end)
+	end
+	if HUI.commands[cmd] then
+		HUI.commands[cmd].func(rest)
+	elseif msg == "unlock" then
+		HUI:SetLocked(false)
+	elseif msg == "lock" then
+		HUI:SetLocked(true)
+	elseif msg == "reset" then
+		HUI:ResetAll()
+	elseif msg == "" and HUI.ToggleConfig then
+		HUI:ToggleConfig() -- /hui sin nada = configuración
+	else
+		HUI:Print(L["Comandos: /hui unlock · /hui lock · /hui reset"])
+		for c, def in pairs(HUI.commands) do
+			HUI:Print("  /hui " .. (ns.LANG == "en" and CMD_EN[c] or c) .. " — " .. def.help)
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- /hui perf: cuánto tiempo de CPU usa HardwareUI (perfilador de Blizzard)
+-- Muestra un resumen y lo guarda en HardwareUIDB.debug.perf (se escribe en
+-- disco con /reload, para poder revisarlo fuera del juego).
+---------------------------------------------------------------------------
+HUI:RegisterCommand("perf", L["medir el uso de CPU del addon"], function()
+	local P, E = C_AddOnProfiler, Enum.AddOnProfilerMetric
+	if not (P and P.IsEnabled and P.IsEnabled() and E) then
+		return HUI:Print(L["El perfilador de addons no está disponible."])
+	end
+	local function m(metric) return P.GetAddOnMetric(ADDON, metric) end
+	local perf = {
+		time = date("%H:%M:%S"),
+		fps = math.floor(GetFramerate() + 0.5),
+		recentMs = m(E.RecentAverageTime),
+		sessionMs = m(E.SessionAverageTime),
+		peakMs = m(E.PeakTime),
+		over5ms = m(E.CountTimeOver5Ms),
+		over10ms = m(E.CountTimeOver10Ms),
+		allAddonsRecentMs = P.GetOverallMetric(E.RecentAverageTime),
+		appRecentMs = P.GetApplicationMetric(E.RecentAverageTime),
+		top = {},
+	}
+	for _, r in ipairs(P.GetTopKAddOnsForMetric(E.RecentAverageTime, 6) or {}) do
+		table.insert(perf.top, string.format("%s = %.3f ms", r.addOnName, r.metricValue))
+	end
+	HUI.db.debug = HUI.db.debug or {}
+	HUI.db.debug.perf = perf
+	HUI:Print(string.format(L["CPU: %.3f ms/fotograma (media reciente) · pico %.1f ms · todos los addons %.3f ms · fotograma total %.2f ms · %d FPS"],
+		perf.recentMs, perf.peakMs, perf.allAddonsRecentMs, perf.appRecentMs, perf.fps))
+	HUI:Print(L["Guardado. Haz /reload si quieres que lo revise."])
+end)
+
+---------------------------------------------------------------------------
+-- Edit Mode de Blizzard: recordar el diseño activo (por personaje) al salir
+-- y restaurarlo al entrar si el juego vuelve a otro (p. ej. "Modern").
+---------------------------------------------------------------------------
+do
+	local function NumPresets()
+		local m = EditModePresetLayoutManager
+		if m and m.GetCopyOfPresetLayouts then
+			local ok, list = pcall(m.GetCopyOfPresetLayouts, m)
+			if ok and type(list) == "table" then return #list end
+		end
+		return 2
+	end
+
+	local function ActiveLayoutName()
+		local info = C_EditMode and C_EditMode.GetLayouts and C_EditMode.GetLayouts()
+		if not info or not info.activeLayout then return end
+		local presets = NumPresets()
+		if info.activeLayout <= presets then return nil, info, presets end
+		local l = info.layouts and info.layouts[info.activeLayout - presets]
+		return l and l.layoutName, info, presets
+	end
+
+	local ready = false
+	local em = CreateFrame("Frame")
+	em:RegisterEvent("PLAYER_ENTERING_WORLD")
+	em:RegisterEvent("PLAYER_LOGOUT")
+	em:SetScript("OnEvent", function(_, event, isLogin, isReload)
+		if not HUI.char or not C_EditMode then return end
+		if event == "PLAYER_LOGOUT" then
+			if ready then HUI.char.editModeLayout = ActiveLayoutName() or false end
+			return
+		end
+		if not (isLogin or isReload) then return end
+		C_Timer.After(3, function()
+			local saved = HUI.char.editModeLayout
+			local current, info, presets = ActiveLayoutName()
+			if type(saved) == "string" and saved ~= current and info and not InCombatLockdown() then
+				for i, l in ipairs(info.layouts or {}) do
+					if l.layoutName == saved then
+						local ok = pcall(C_EditMode.SetActiveLayout, i + presets)
+						if ok then HUI:Print(L["Edit Mode: restaurado tu diseño '"] .. saved .. "'.") end
+						break
+					end
+				end
+			end
+			ready = true
+		end)
+	end)
+end
+
+-- Aviso: otra interfaz completa activa a la vez (se pelearían por los mismos marcos)
+do
+	local w = CreateFrame("Frame")
+	w:RegisterEvent("PLAYER_LOGIN")
+	w:SetScript("OnEvent", function()
+		C_Timer.After(4, function()
+			for _, name in ipairs({ "EllesmereUI", "ElvUI", "TukUI" }) do
+				if C_AddOns.IsAddOnLoaded(name) then
+					HUI:Print(L["|cffffb000Atención:|r "] .. name .. L[" está activo junto a HardwareUI. Desactívalo para evitar conflictos."])
+				end
+			end
+		end)
+	end)
+end

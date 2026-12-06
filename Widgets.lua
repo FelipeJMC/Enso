@@ -1,0 +1,812 @@
+-- HardwareUI · Widgets
+-- Piezas reutilizables: fuentes, bordes de 1px, LED, paneles con cabecera "CX-1 CONSOLE".
+
+local _, ns = ...
+local HUI = ns.HUI
+local M, C = HUI.media, HUI.colors
+
+-- Sonidos de interfaz (Media\Sounds\*.ogg, síntesis propia estilo hardware)
+-- click · toggle · lock · open · alert · done   — se desactivan con db.sound = false
+function HUI:Sound(name)
+	if self.db and self.db.sound == false then return end
+	PlaySoundFile(M.path .. [[Sounds\]] .. name .. ".ogg", "Master")
+end
+
+-- Ayudas para valores que pueden ser secretos (Midnight)
+function HUI:SafeUpper(s)
+	local ok, r = pcall(string.upper, s)
+	return ok and r or s
+end
+
+function HUI:SafeBool(fn, ...)
+	local ok, r = pcall(fn, ...)
+	if not ok then return false end
+	local ok2, b = pcall(function() return r and true or false end)
+	return ok2 and b
+end
+
+-- Tamaño de letra compensado por el ancho de la fuente elegida (Style.lua: fit)
+-- para las fuentes que se ponen directamente con SetFont(M.font...)
+function HUI:FS(n)
+	return math.max(6, math.floor(n * (self.fontScale or self.fontFit or 1) + 0.5))
+end
+
+function HUI:SetFont(fs, size, bold)
+	-- Escala de fuente de Configuración > Fonts (se aplica al crear el texto)
+	size = math.floor(size * (self.fontScale or 1) + 0.5)
+	fs:SetFont(bold and M.fontBold or M.font, size, "")
+	fs:SetShadowColor(0, 0, 0, 0.8)
+	fs:SetShadowOffset(1, -1)
+end
+
+-- Tamaño de letra de un elemento (HUB-1 > tamaños: LETRA UF-1, LETRA GRUPO...):
+-- recorre el marco y sus hijos y pone cada texto a su tamaño original × mult.
+-- El tamaño original se guarda la primera vez (fs.huiFontBase), así se puede
+-- volver a aplicar con otro valor en vivo. Los textos nuevos (pieles, miembros
+-- que crea el juego) se ajustan al volver a llamarlo.
+local function ScaleFonts(f, mult, depth)
+	if depth > 12 then return end
+	for _, r in ipairs({ f:GetRegions() }) do
+		if r.GetObjectType and r:GetObjectType() == "FontString" then
+			local path, size, flags = r:GetFont()
+			if path and size then
+				-- textos que se achican solos (HUI:AutoFit, nombres largos): su
+				-- tamaño base es el de antes de achicarse, y se vuelve a ajustar
+				if not r.huiFontBase then r.huiFontBase = r.huiFitBase or size end
+				local want = math.max(5, math.floor(r.huiFontBase * mult + 0.5))
+				if r.huiAutoFit then
+					r.huiFitBase = want
+					HUI:FitText(r, r.huiFitW, r.huiFitMin)
+				elseif math.abs(size - want) > 0.01 then
+					r:SetFont(path, want, flags or "")
+				end
+			end
+		end
+	end
+	for _, c in ipairs({ f:GetChildren() }) do ScaleFonts(c, mult, depth + 1) end
+end
+function HUI:ApplyFontScale(f, mult)
+	if f then pcall(ScaleFonts, f, mult or 1, 0) end
+end
+
+-- Barra de recurso (maná, ira, energía...) de grupo y banda
+-- Textura de las barras (HUB-1 > UNIT FRAMES > TEXTURA DE BARRAS). Texturas propias
+-- en gris claro: toman el color de cada barra.
+local BAR_TEX = {
+	FLAT = M.white,
+	SOFT = M.path .. [[Textures\Bars\soft.tga]],
+	BEVEL = M.path .. [[Textures\Bars\bevel.tga]],
+	BRUSHED = M.path .. [[Textures\Bars\brushed.tga]],
+	LINES = M.path .. [[Textures\Bars\lines.tga]],
+	GRAIN = M.path .. [[Textures\Bars\grain.tga]],
+}
+HUI.BAR_TEXTURES = { "FLAT", "SOFT", "BEVEL", "BRUSHED", "LINES", "GRAIN" }
+
+function HUI:BarTex()
+	local k = self.db and self.db.style and self.db.style.barTex
+	return BAR_TEX[k or "BEVEL"] or M.white -- por defecto, en relieve
+end
+
+-- La parte vacía de la barra se ve hundida (sombra interior arriba).
+-- Va en el fondo: el relleno la tapa.
+function HUI:InsetTrack(bar)
+	if bar.huiInset then return end
+	local t = bar:CreateTexture(nil, "BACKGROUND", nil, 3)
+	t:SetAllPoints()
+	self:VGrad(t, { 0, 0, 0, 0.55 }, { 0, 0, 0, 0 })
+	bar.huiInset = t
+end
+
+function HUI:CreatePowerBar(parent)
+	local bar = CreateFrame("StatusBar", nil, parent)
+	bar:SetStatusBarTexture(self:BarTex())
+	bar:SetStatusBarColor(0.3, 0.5, 1)
+	bar:SetMinMaxValues(0, 1)
+	bar:SetValue(0)
+	local bg = bar:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(unpack(C.bgHi))
+	bar.bg = bg
+	self:InsetTrack(bar)
+	return bar
+end
+
+-- Valores secretos en Midnight: van directos a SetMinMaxValues/SetValue
+function HUI:UpdatePowerBar(bar, unit)
+	if not (bar and unit and UnitExists(unit)) then return end
+	local ptype, token = UnitPowerType(unit)
+	bar:SetMinMaxValues(0, UnitPowerMax(unit, ptype))
+	bar:SetValue(UnitPower(unit, ptype))
+	local ok, c = pcall(function() return (token and PowerBarColor[token]) or PowerBarColor[ptype] end)
+	c = ok and c or nil
+	if c then bar:SetStatusBarColor(c.r, c.g, c.b) else bar:SetStatusBarColor(0.3, 0.5, 1) end
+end
+
+-- Ranura de botón SIN marco (CX-1 y barras EX): solo un fondo tenue para ver
+-- dónde hay un hueco vacío; el botón la cubre entera. No lleva el relieve de
+-- los botones: es una ranura hundida.
+function HUI:SlotBack(s)
+	local bg = s:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 0.45)
+	s.huiBg, s.huiBorder = bg, {}
+	-- ranura hundida (sombra interior arriba)
+	local sh = s:CreateTexture(nil, "BACKGROUND", nil, 2)
+	sh:SetAllPoints()
+	self:VGrad(sh, { 0, 0, 0, 0.50 }, { 0, 0, 0, 0 })
+	return bg
+end
+
+function HUI:CreateText(parent, size, color, bold, layer)
+	local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+	self:SetFont(fs, size, bold)
+	fs:SetTextColor(unpack(color or C.text))
+	fs:SetWordWrap(false)
+	return fs
+end
+
+-- Línea de 1 píxel físico (independiente de la escala de la UI)
+-- Cuadradito de color para textos (|T...|t). Nuestras fuentes no tienen "●".
+function HUI:Dot(col, size)
+	col, size = col or C.accent, size or 7
+	return string.format("|T%s:%d:%d:0:0:8:8:0:8:0:8:%d:%d:%d|t", M.white, size, size,
+		math.floor(col[1] * 255 + 0.5), math.floor(col[2] * 255 + 0.5), math.floor(col[3] * 255 + 0.5))
+end
+
+---------------------------------------------------------------------------
+-- Píxel exacto: una línea de n px mide n píxeles REALES del monitor.
+-- PixelUtil lo calcula con la escala del momento; como la escala del panel
+-- cambia después (perfil, rueda en modo edición, escala global, resolución),
+-- cada línea queda anotada y se vuelve a medir con HUI:RefreshPixels().
+---------------------------------------------------------------------------
+HUI.pxLines = setmetatable({}, { __mode = "k" })
+
+function HUI:Px(t, vertical, n)
+	n = n or 1
+	self.pxLines[t] = vertical and -n or n
+	if vertical then PixelUtil.SetWidth(t, n, n) else PixelUtil.SetHeight(t, n, n) end
+	return t
+end
+
+function HUI:RefreshPixels()
+	if self.pxPending then return end
+	self.pxPending = true
+	C_Timer.After(0, function()
+		self.pxPending = nil
+		for t, n in pairs(self.pxLines) do
+			if n < 0 then PixelUtil.SetWidth(t, -n, -n) else PixelUtil.SetHeight(t, n, n) end
+		end
+	end)
+end
+
+do
+	local w = CreateFrame("Frame")
+	HUI:SafeRegister(w, "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "PLAYER_ENTERING_WORLD")
+	w:SetScript("OnEvent", function() HUI:RefreshPixels() end)
+end
+
+-- Barras suaves (vida y recurso): el CLIENTE interpola hacia el valor nuevo,
+-- así que funciona también con los valores secretos de Midnight (Lua no hace
+-- cuentas con ellos). Al cambiar de unidad (otro objetivo, otro miembro en
+-- esa casilla) la barra salta de golpe: no "viaja" del valor del anterior.
+-- Configuración > UTILITIES > BARRAS SUAVES.
+local SMOOTH = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.ExponentialEaseOut
+local INSTANT = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate
+
+function HUI:SetBar(bar, value, unit)
+	if not SMOOTH or (self.db.style and self.db.style.smooth == false) then return bar:SetValue(value) end
+	local mode = SMOOTH
+	if unit then
+		local g = UnitGUID(unit)
+		if g and issecretvalue and issecretvalue(g) then g = nil end
+		if g ~= bar.huiGUID then bar.huiGUID = g mode = INSTANT end
+	end
+	bar:SetValue(value, mode)
+end
+
+function HUI:CreateLine(parent, color, vertical)
+	local t = parent:CreateTexture(nil, "BORDER")
+	t:SetTexture(M.white)
+	t:SetVertexColor(unpack(color or C.border))
+	self:Px(t, vertical, 1)
+	return t
+end
+
+---------------------------------------------------------------------------
+-- ACABADO TÁCTIL (el único aspecto desde 2026-11-29): material
+-- neo-esqueuomórfico. Paneles con grano, degradado (luz arriba, sombra
+-- abajo), filo de luz, sombra suave y esquinas de radio pequeño; botones en
+-- relieve que se hunden al pulsarlos; casillas, carriles y barras hundidos.
+---------------------------------------------------------------------------
+local TEX = [[Interface\AddOns\HardwareUI\Media\Textures\]]
+-- part = "fill" / "edge": paneles con las de radio mayor, el resto pequeñas
+local function SoftFile(part, panel) return (panel and "soft_" or "soft_s_") .. part .. ".tga" end
+local function Slice(tex, file, margin)
+	tex:SetTexture(TEX .. file)
+	if tex.SetTextureSliceMargins then
+		tex:SetTextureSliceMargins(margin, margin, margin, margin)
+		if tex.SetTextureSliceMode and Enum.UITextureSliceMode then
+			tex:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+		end
+	end
+end
+
+HUI.Slice = function(_, tex, file, margin) Slice(tex, file, margin) end
+
+-- HUB-1 > STYLE > SOMBRA: AUTO / ON = sombra suave bajo los paneles · OFF = sin
+function HUI:HasShadow()
+	local m = self.db and self.db.style and self.db.style.shadowMode or "AUTO"
+	return m ~= "OFF"
+end
+
+---------------------------------------------------------------------------
+-- MARCO: adornos de TACTICAL (pestaña, escuadra, etiqueta del código, regla
+-- del título). Toman el color del marco de su sección (HUB-1 > STYLE >
+-- COLOR DEL MARCO) y se recolorean en vivo.
+---------------------------------------------------------------------------
+HUI.hudTex = {}     -- todos los adornos
+HUI.sections = {}   -- código de cabecera → título (para la lista de STYLE)
+
+-- Sección a la que pertenece un marco: el primer antepasado con código
+function HUI:SectionOf(f)
+	local n = 0
+	while f and f ~= UIParent and n < 30 do
+		if f.huiCode then return f.huiCode end
+		f = f.GetParent and f:GetParent()
+		n = n + 1
+	end
+end
+
+function HUI:RegisterSection(f, code, title)
+	if not code or code == "" then return end
+	f.huiCode = code
+	if not self.sections[code] then self.sections[code] = title or "" end
+	for _, t in ipairs(f.huiDeco or {}) do self:PaintDeco(t) end
+end
+
+local function ShowDeco(t)
+	t:SetShown(not t.huiOff and not t.huiTiny)
+	if t.huiOnShow then t.huiOnShow(t:IsShown()) end
+end
+
+function HUI:PaintDeco(t)
+	local col = self:FrameColor(self:SectionOf(t.huiOwner))
+	t.huiOff = not col
+	if col then t:SetVertexColor(col[1], col[2], col[3], t.huiHudAlpha) end
+	ShowDeco(t)
+end
+
+function HUI:Deco(owner, layer, sub, alpha)
+	local t = owner:CreateTexture(nil, layer or "BORDER", nil, sub or 2)
+	t:SetTexture(M.white)
+	t.huiOwner, t.huiHudAlpha = owner, alpha or 1
+	owner.huiDeco = owner.huiDeco or {}
+	table.insert(owner.huiDeco, t)
+	self.hudTex[#self.hudTex + 1] = t
+	self:PaintDeco(t)
+	return t
+end
+
+function HUI:RecolorHud()
+	for _, t in ipairs(self.hudTex) do self:PaintDeco(t) end
+end
+-- (nombre antiguo, lo usan STYLE y el cambio de tema en vivo)
+function HUI:RecolorFrames() self:RecolorHud() end
+
+-- Llama a fn(lado menor) ahora y cada vez que el marco cambie de tamaño
+local function OnFit(f, fn)
+	local function Fit(frame, w, h)
+		w, h = w or frame:GetWidth(), h or frame:GetHeight()
+		fn(math.min(w or 0, h or 0))
+	end
+	f:HookScript("OnSizeChanged", Fit)
+	Fit(f)
+end
+local function Tiny(list, tiny)
+	for _, t in ipairs(list) do t.huiTiny = tiny ShowDeco(t) end
+end
+
+-- Pestaña gruesa sobre el borde superior izquierdo y escuadra abajo a la
+-- derecha (como las placas de un kit táctico); en marcos pequeños no van
+local function PanelTabs(self, f)
+	local tab = self:Deco(f, "BORDER", 3, 1)
+	tab:SetPoint("TOPLEFT", 0, 0)
+	tab:SetSize(26, 2)
+	local list = { tab }
+	for i = 1, 2 do
+		local t = self:Deco(f, "BORDER", 3, 0.9)
+		if i == 1 then t:SetSize(10, 2) else t:SetSize(2, 10) end
+		t:SetPoint("BOTTOMRIGHT")
+		list[#list + 1] = t
+	end
+	OnFit(f, function(m)
+		tab:SetWidth(math.min(26, math.floor(m / 3)))
+		Tiny(list, m < 36)
+	end)
+end
+
+-- El código de la cabecera va en una etiqueta rellena del color del marco,
+-- con texto negro. Sin marco (OFF) la etiqueta no se ve y el texto vuelve al
+-- color normal. fixed = color propio (no sigue al marco).
+local TAG_INK = { 0, 0, 0, 1 }
+function HUI:CodeTag(owner, codeFS, fixed)
+	local t
+	if fixed then
+		t = owner:CreateTexture(nil, "BORDER", nil, 3)
+		t:SetTexture(M.white)
+		t:SetVertexColor(unpack(fixed))
+	else
+		t = self:Deco(owner, "BORDER", 3, 1)
+	end
+	t:SetPoint("TOPLEFT", codeFS, "TOPLEFT", -4, 2)
+	t:SetPoint("BOTTOMRIGHT", codeFS, "BOTTOMRIGHT", 4, -1)
+	codeFS:SetShadowOffset(0, 0)
+	t.huiOnShow = function(shown) codeFS:SetTextColor(unpack(shown and TAG_INK or C.text)) end
+	t.huiOnShow(t:IsShown())
+	return t
+end
+
+-- Fuente condensada (Rajdhani): títulos, etiquetas y números grandes
+function HUI:TacFont(fs, size)
+	fs:SetFont(self.media.fontTac or self.media.fontBold, self:FS(size), "")
+	return fs
+end
+
+-- Regla fina desde el título hasta el borde (CONSOLE ────────).
+-- from = pieza junto a la que empieza; side = "RIGHT" (hacia la derecha) o
+-- "LEFT" (cabecera pegada a la derecha: la regla va hacia la izquierda)
+local function TitleRule(self, f, from, side)
+	local r = self:Deco(f, "BORDER", 2, 0.45)
+	HUI:Px(r, false, 1)
+	if side == "LEFT" then r:SetPoint("RIGHT", from, "LEFT", -8, 0)
+	else r:SetPoint("LEFT", from, "RIGHT", 8, 0) end
+	local function Fit()
+		local w = (f:GetWidth() or 0) - self:HeaderWidth(f) - 2
+		r:SetWidth(math.max(1, w))
+		r.huiTiny = w < 12
+		ShowDeco(r)
+	end
+	f:HookScript("OnSizeChanged", Fit)
+	Fit()
+	return r
+end
+
+-- Borde de 1px de una pieza (textura 9-slice de esquinas suaves). Es una
+-- lista (frame.huiBorder) porque los módulos la recorren para colorearla.
+-- Los paneles llevan además la pestaña y la escuadra.
+function HUI:CreateBorder(frame, color)
+	if frame.huiIsPanel then PanelTabs(self, frame) end
+	local t = frame:CreateTexture(nil, "BORDER")
+	t:SetAllPoints()
+	Slice(t, SoftFile("edge", frame.huiIsPanel), 8)
+	t:SetVertexColor(unpack(color or C.border))
+	frame.huiBorder = { t }
+end
+
+-- Sombra suave y brillo superior de los paneles (STYLE > SOMBRA)
+local function ShadowParts(self, frame)
+	local sh = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+	sh:SetPoint("TOPLEFT", -7, 6)
+	sh:SetPoint("BOTTOMRIGHT", 7, -9)
+	Slice(sh, "shadow.tga", 20)
+	sh:SetVertexColor(0, 0, 0, 0.55)
+	frame.huiShadow = sh
+	local parts = { sh }
+	-- Brillo superior muy sutil (como una tecla iluminada desde arriba)
+	local hl = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+	hl:SetPoint("TOPLEFT", 2, -1)
+	hl:SetPoint("TOPRIGHT", -2, -1)
+	hl:SetHeight(14)
+	hl:SetTexture(M.white)
+	if hl.SetGradient and CreateColor then
+		hl:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.045))
+	else
+		hl:SetVertexColor(1, 1, 1, 0.03)
+	end
+	parts[2] = hl
+	return parts
+end
+
+-- Degradado vertical (top / bottom = { r, g, b, a })
+local function VGrad(t, top, bottom)
+	t:SetTexture(M.white)
+	if t.SetGradient and CreateColor then
+		t:SetGradient("VERTICAL", CreateColor(unpack(bottom)), CreateColor(unpack(top)))
+	else
+		t:SetVertexColor(top[1], top[2], top[3], (top[4] + bottom[4]) / 2)
+	end
+end
+HUI.VGrad = function(_, t, top, bottom) VGrad(t, top, bottom) end
+
+-- Material de un panel: grano, degradado (luz arriba, sombra abajo) y filo
+-- de luz. Es público: la piel de los UF (Slant.lua) lo usa también.
+function HUI:TactileSurface(frame, inset)
+	inset = inset or 2
+	local grain = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+	grain:SetTexture(TEX .. "grain_tile.tga", "REPEAT", "REPEAT")
+	grain:SetPoint("TOPLEFT", inset, -inset)
+	grain:SetPoint("BOTTOMRIGHT", -inset, inset)
+	grain:SetVertexColor(1, 1, 1, 0.06)
+	local function Fit()
+		local w, h = (frame:GetWidth() or 0) - inset * 2, (frame:GetHeight() or 0) - inset * 2
+		local f = PixelUtil and PixelUtil.GetPixelToUIUnitFactor and PixelUtil.GetPixelToUIUnitFactor() or 1
+		local tile = 64 * f / math.max(frame:GetEffectiveScale() or 1, 0.01)
+		if w > 0 and h > 0 then grain:SetTexCoord(0, w / tile, 0, h / tile) end
+	end
+	frame:HookScript("OnSizeChanged", Fit)
+	Fit()
+	local shade = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
+	shade:SetPoint("TOPLEFT", inset, -inset)
+	shade:SetPoint("BOTTOMRIGHT", -inset, inset)
+	VGrad(shade, { 1, 1, 1, 0.045 }, { 0, 0, 0, 0.20 })
+	local lip = frame:CreateTexture(nil, "BORDER", nil, 2)
+	lip:SetTexture(M.white)
+	lip:SetVertexColor(1, 1, 1, 0.09)
+	lip:SetPoint("TOPLEFT", 5, -1)
+	lip:SetPoint("TOPRIGHT", -5, -1)
+	self:Px(lip, false, 1)
+	return { grain, shade, lip }
+end
+
+-- Sombra de los paneles EN VIVO (STYLE > SOMBRA)
+HUI.shapeFrames = setmetatable({}, { __mode = "k" })
+function HUI:ApplyFrameShape(frame)
+	if not (frame.huiIsPanel and frame.huiBg) then return end
+	local on = self:HasShadow() and not frame.huiNoPanel
+	if on and not frame.huiShadowParts then frame.huiShadowParts = ShadowParts(self, frame) end
+	for _, t in ipairs(frame.huiShadowParts or {}) do t:SetShown(on) end
+end
+
+function HUI:ApplyShapeAll()
+	for f in pairs(self.shapeFrames) do pcall(self.ApplyFrameShape, self, f) end
+end
+
+-- Botón en relieve (se hunde mientras se pulsa). Las casillas y carriles
+-- (marcos que no son botones) van siempre hundidos. Va por debajo del icono
+-- (ARTWORK); el relleno lo pone la paleta (C.bgHi).
+local function Edge(f, point, r, g, b, a)
+	local t = f:CreateTexture(nil, "BORDER", nil, 1)
+	t:SetTexture(M.white)
+	t:SetVertexColor(r, g, b, a)
+	t:SetPoint(point .. "LEFT", 1, point == "TOP" and -1 or 1)
+	t:SetPoint(point .. "RIGHT", -1, point == "TOP" and -1 or 1)
+	HUI:Px(t, false, 1)
+	return t
+end
+local function Relief(f)
+	local up = f:CreateTexture(nil, "BACKGROUND", nil, 3)
+	up:SetPoint("TOPLEFT", 1, -1)
+	up:SetPoint("BOTTOMRIGHT", -1, 1)
+	VGrad(up, { 1, 1, 1, 0.10 }, { 0, 0, 0, 0.22 })
+	local down = f:CreateTexture(nil, "BACKGROUND", nil, 3)
+	down:SetPoint("TOPLEFT", 1, -1)
+	down:SetPoint("BOTTOMRIGHT", -1, 1)
+	VGrad(down, { 0, 0, 0, 0.45 }, { 0, 0, 0, 0 })
+	local lip = Edge(f, "TOP", 1, 1, 1, 0.16)
+	local drop = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+	drop:SetTexture(M.white)
+	drop:SetVertexColor(0, 0, 0, 0.50)
+	drop:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 1, 0)
+	drop:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -1, 0)
+	HUI:Px(drop, false, 1)
+	local function Press(on)
+		up:SetShown(not on) lip:SetShown(not on) drop:SetShown(not on)
+		down:SetShown(on)
+	end
+	local isButton = f.IsObjectType and f:IsObjectType("Button")
+	Press(not isButton)
+	if isButton then
+		f:HookScript("OnMouseDown", function() Press(true) end)
+		f:HookScript("OnMouseUp", function() Press(false) end)
+		f:HookScript("OnHide", function() Press(false) end)
+	end
+	f.huiPress = Press
+end
+
+-- Fondo. Si usa el color de PANEL (sin color o C.bg) es un panel: material,
+-- sombra suave y esquinas mayores. Con C.bgHi es un botón o una casilla (en
+-- relieve / hundida). Otros colores: solo el relleno con esquinas pequeñas.
+function HUI:CreateBackground(frame, color)
+	local isPanel = (color == nil or color == C.bg)
+	frame.huiIsPanel = isPanel
+	local bg = frame:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	Slice(bg, SoftFile("fill", isPanel), 8)
+	bg:SetVertexColor(unpack(color or C.bg))
+	frame.huiBg = bg
+	if isPanel then
+		frame.huiTactile = self:TactileSurface(frame)
+		self.shapeFrames[frame] = true
+		self:ApplyFrameShape(frame)
+	elseif color == C.bgHi then
+		Relief(frame)
+	end
+	return bg
+end
+
+-- Icono de línea (Media\Icons\<nombre>.tga, blancos para poder teñirlos)
+function HUI:IconPath(name)
+	return M.path .. [[Icons\]] .. name .. ".tga"
+end
+
+-- Botón SEGURO encima de otro botón nuestro, que ejecuta un macro.
+-- Para abrir ventanas de Blizzard (personaje, reputación, monedas): si las
+-- abre nuestro código, toda la apertura queda "contaminada" por HardwareUI y
+-- Blizzard falla al comparar valores secretos (p. ej. la vida del PlayerFrame).
+-- Con un clic seguro lo ejecuta el juego, como si pulsaras su botón.
+-- pre / post: funciones nuestras antes y después (no tocan lo de Blizzard).
+function HUI:SecureOverlay(owner, macrotext, pre, post)
+	local s = CreateFrame("Button", nil, owner, "SecureActionButtonTemplate")
+	s:SetAllPoints(owner)
+	s:SetFrameLevel(owner:GetFrameLevel() + 5)
+	s:RegisterForClicks("AnyUp")
+	local function Setup()
+		s:SetAttribute("useOnKeyDown", false)
+		s:SetAttribute("type", "macro")
+		s:SetAttribute("macrotext", macrotext)
+	end
+	if InCombatLockdown() then
+		local w = CreateFrame("Frame")
+		w:RegisterEvent("PLAYER_REGEN_ENABLED")
+		w:SetScript("OnEvent", function(self) self:UnregisterAllEvents() Setup() end)
+	else
+		Setup()
+	end
+	s:HookScript("PreClick", function() HUI:Sound("click") if pre then pre() end end)
+	if post then s:HookScript("PostClick", function() post() end) end
+	-- El ratón lo recibe el botón seguro: le pasamos el resalte y el tooltip
+	s:SetScript("OnEnter", function() local fn = owner:GetScript("OnEnter") if fn then fn(owner) end end)
+	s:SetScript("OnLeave", function() local fn = owner:GetScript("OnLeave") if fn then fn(owner) end end)
+	return s
+end
+
+function HUI:CreateIcon(parent, name, size, color, layer)
+	local t = parent:CreateTexture(nil, layer or "ARTWORK")
+	t:SetTexture(self:IconPath(name))
+	t:SetSize(size or 12, size or 12)
+	t:SetVertexColor(unpack(color or C.dim))
+	return t
+end
+
+-- Oculta texturas de un frame de Blizzard y las mantiene ocultas aunque
+-- Blizzard les vuelva a cambiar el alpha (fundidos del chat, etc.)
+local zeroLocked = setmetatable({}, { __mode = "k" })
+
+function HUI:KillTexture(tex)
+	tex:SetAlpha(0)
+	if not zeroLocked[tex] then
+		zeroLocked[tex] = true
+		hooksecurefunc(tex, "SetAlpha", function(t, a)
+			if a ~= 0 then t:SetAlpha(0) end
+		end)
+	end
+end
+
+-- Vacía una textura. Úsalo cuando Blizzard la anima con AnimationGroups:
+-- las animaciones cambian el alpha sin pasar por SetAlpha, pero sin imagen
+-- no hay nada que mostrar.
+function HUI:ClearTexture(tex)
+	if not tex then return end
+	tex:SetTexture(nil)
+	tex:SetAlpha(0)
+end
+
+function HUI:StripTextures(frame, keep)
+	if not frame then return end
+	for _, r in ipairs({ frame:GetRegions() }) do
+		if r:IsObjectType("Texture") and not (keep and keep[r]) then
+			self:KillTexture(r)
+		end
+	end
+end
+
+-- LED redondo: led:SetState("on" | "off" | "warn" | "alert")
+local LED_STATES = { on = C.led, off = C.ledOff, warn = C.warn, alert = C.accent }
+
+function HUI:CreateLED(parent, size)
+	size = size or 5
+	local led = parent:CreateTexture(nil, "ARTWORK")
+	led:SetTexture(M.white)
+	led:SetSize(size, size)
+
+	-- LED cuadrado (TACTICAL)
+	function led:SetState(state)
+		self:SetVertexColor(unpack(LED_STATES[state] or C.led))
+	end
+	led:SetState("on")
+	return led
+end
+
+-- Panel base. opts = { code = "CX-1", title = "Console", width, height }
+function HUI:CreatePanel(name, parent, opts)
+	opts = opts or {}
+	local f = CreateFrame("Frame", name, parent or UIParent)
+	if opts.width then f:SetSize(opts.width, opts.height or opts.width) end
+	self:CreateBackground(f)
+	self:CreateBorder(f)
+	if opts.code then
+		self:CreateHeader(f, opts.code, opts.title, opts.headerAlign)
+		-- El panel nunca más angosto que su cabecera (+ margen de las escuadras)
+		if opts.width then
+			local need = self:HeaderWidth(f)
+			if need > f:GetWidth() then f:SetWidth(need) end
+		end
+	end
+	return f
+end
+
+-- Ancho mínimo para que quepa la cabecera ● CODE // TÍTULO (+ márgenes)
+function HUI:HeaderWidth(f)
+	local hd = f.header
+	if not hd then return 0 end
+	return math.ceil(8 + 5 + 6 + hd.code:GetStringWidth() + 6 + hd.title:GetStringWidth()
+		+ (hd.sep and hd.sep:GetStringWidth() + 4 or 0) + (hd.tag and 8 or 0) + 16)
+end
+
+-- Cabecera:  ■ [CX-1] CONSOLE ──────────   (código en etiqueta rellena,
+-- título en fuente condensada, regla hasta el borde). align = "RIGHT" la
+-- pega a la esquina superior derecha.
+function HUI:CreateHeader(f, code, title, align)
+	local led = self:CreateLED(f)
+	local codeFS = self:CreateText(f, 10, C.text, true)
+	local titleFS = self:CreateText(f, 10, C.dim)
+	codeFS:SetText(code)
+	titleFS:SetText(title and title:upper() or "")
+	self:TacFont(codeFS, 12)
+	self:TacFont(titleFS, 12)
+	local gap = 10
+	if align == "RIGHT" then
+		titleFS:SetPoint("TOPRIGHT", -8, -6)
+		codeFS:SetPoint("RIGHT", titleFS, "LEFT", -gap, 0)
+		led:SetPoint("RIGHT", codeFS, "LEFT", -gap, 0)
+	else
+		led:SetPoint("TOPLEFT", 8, -8)
+		codeFS:SetPoint("LEFT", led, "RIGHT", gap, 0)
+		titleFS:SetPoint("LEFT", codeFS, "RIGHT", gap, 0)
+	end
+
+	f.header = { led = led, code = codeFS, title = titleFS }
+	f.header.tag = self:CodeTag(f, codeFS)
+	if align == "RIGHT" then TitleRule(self, f, led, "LEFT") else TitleRule(self, f, titleFS, "RIGHT") end
+	self:RegisterSection(f, code, title and title:upper())
+	return f.header
+end
+
+-- Cabeceras hechas a mano (Skins): código en etiqueta y título tras él
+function HUI:HudSep(parent, codeFS, titleFS)
+	self:TacFont(codeFS, 12)
+	self:TacFont(titleFS, 12)
+	-- Etiqueta rellena: el código se separa un poco más del LED
+	local p, rel, rp, x, y = codeFS:GetPoint(1)
+	if p then codeFS:SetPoint(p, rel, rp, (x or 0) + 4, y or 0) end
+	self:CodeTag(parent, codeFS)
+	titleFS:SetPoint("LEFT", codeFS, "RIGHT", 10, 0)
+	self:RegisterSection(parent, codeFS:GetText(), titleFS:GetText())
+end
+
+-- Ocultar un marco de Blizzard SIN cambiarle el padre (invisible y sin ratón).
+-- Para marcos del Edit Mode que llaman a métodos de su padre (en Forever falla
+-- si se pasan a un marco oculto). Las animaciones de Blizzard cambian la
+-- opacidad sin pasar por SetAlpha: por eso también se apagan hijos y texturas.
+function HUI:HideInPlace(f)
+	if not f or f.huiHiddenInPlace then return end
+	f.huiHiddenInPlace = true
+	local busy = false
+	f:SetAlpha(0)
+	hooksecurefunc(f, "SetAlpha", function(self, a)
+		if busy or a == 0 then return end
+		busy = true
+		self:SetAlpha(0)
+		busy = false
+	end)
+	for _, r in ipairs({ f:GetRegions() }) do r:SetAlpha(0) end
+	local function NoMouse(frame, isChild)
+		if isChild then frame:SetAlpha(0) end
+		if frame.EnableMouse and not frame:IsProtected() then frame:EnableMouse(false) end
+		for _, child in ipairs({ frame:GetChildren() }) do NoMouse(child, true) end
+	end
+	NoMouse(f)
+end
+
+-- Pasar un marco a un padre oculto y MANTENERLO ahí aunque Blizzard intente
+-- devolverlo (p. ej. el marco de mascota en Forever). En combate se espera.
+local pendingPark = {}
+local parkWatcher
+function HUI:KeepParked(f, hiddenParent)
+	if not f then return end
+	local function Park()
+		if InCombatLockdown() then
+			pendingPark[f] = hiddenParent
+			if not parkWatcher then
+				parkWatcher = CreateFrame("Frame")
+				parkWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+				parkWatcher:SetScript("OnEvent", function()
+					for frame, p in pairs(pendingPark) do frame:SetParent(p) end
+					wipe(pendingPark)
+				end)
+			end
+			return
+		end
+		f:SetParent(hiddenParent)
+	end
+	Park()
+	hooksecurefunc(f, "SetParent", function(self, p)
+		if p ~= hiddenParent then Park() end
+	end)
+end
+
+-- Clasificación de PNJ: BOSS / RARE ELITE / ELITE / RARE (nil = normal)
+-- Devuelve { label, short, hex, r, g, b }. Protegido contra valores secretos.
+local CLASSIF = {
+	boss      = { key = "boss", label = "BOSS",       short = "B",  hex = "ff4433", r = 1.00, g = 0.27, b = 0.20 },
+	rareelite = { key = "rareelite", label = "RARE ELITE", short = "R+", hex = "d98cff", r = 0.85, g = 0.55, b = 1.00 },
+	elite     = { key = "elite", label = "ELITE",      short = "+",  hex = "ffd11a", r = 1.00, g = 0.82, b = 0.10 },
+	rare      = { key = "rare", label = "RARE",       short = "R",  hex = "b3d9ff", r = 0.70, g = 0.85, b = 1.00 },
+}
+HUI.CLASSIF = CLASSIF
+function HUI:GetClassification(unit)
+	local isSecret = issecretvalue or function() return false end
+	local okP, isPlayer = pcall(UnitIsPlayer, unit)
+	if okP and not isSecret(isPlayer) and isPlayer then return end
+	local ok, cl = pcall(UnitClassification, unit)
+	if not ok or cl == nil or isSecret(cl) then return end
+	if cl == "worldboss" then return CLASSIF.boss end
+	if cl == "elite" then
+		-- Jefes de mazmorra/banda: élite con nivel "??" (-1)
+		local okL, lvl = pcall(UnitLevel, unit)
+		if okL and not isSecret(lvl) and lvl == -1 then return CLASSIF.boss end
+	end
+	return CLASSIF[cl]
+end
+
+-- Achica un texto lo justo para que quepa en maxW (vuelve a su tamaño base
+-- cada vez, así crece de nuevo si el texto se acorta). Para espacios fijos
+-- (etiquetas de teclas, celdas) con fuentes anchas.
+function HUI:FitText(fs, maxW, minSize)
+	local font, size, flags = fs:GetFont()
+	if not font or not maxW or maxW <= 0 then return end
+	fs.huiFitBase = fs.huiFitBase or size
+	size = fs.huiFitBase
+	fs:SetFont(font, size, flags)
+	minSize = minSize or 5
+	local n = 0
+	while fs:GetStringWidth() > maxW and size > minSize and n < 24 do
+		size, n = size - 0.5, n + 1
+		fs:SetFont(font, size, flags)
+	end
+end
+
+-- Igual, pero se reajusta solo cada vez que cambia el texto
+function HUI:AutoFit(fs, maxW, minSize)
+	fs.huiFitW, fs.huiFitMin = maxW, minSize
+	if not fs.huiAutoFit then
+		fs.huiAutoFit = true
+		hooksecurefunc(fs, "SetText", function(self) HUI:FitText(self, self.huiFitW, self.huiFitMin) end)
+	end
+	self:FitText(fs, maxW, minSize)
+end
+
+---------------------------------------------------------------------------
+-- Logo de HardwareUI (propuesta C · "cuña", 2026-12-01): H de barras en cuña
+-- con el travesaño como barra de vida medio llena y el LED arriba. Dos capas:
+-- las barras en gris (logo_base) y el LED + relleno en blanco (logo_acc),
+-- teñidos con el color de acento (sigue a HUB-1 > STYLE). Arte propio.
+---------------------------------------------------------------------------
+function HUI:CreateLogo(parent, size, layer)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetSize(size, size)
+	local base = f:CreateTexture(nil, layer or "ARTWORK", nil, 1)
+	base:SetAllPoints()
+	base:SetTexture(self.media.path .. "logo_base.tga")
+	local acc = f:CreateTexture(nil, layer or "ARTWORK", nil, 2)
+	acc:SetAllPoints()
+	acc:SetTexture(self.media.path .. "logo_acc.tga")
+	local function Paint() acc:SetVertexColor(unpack(self.colors.accent)) end
+	Paint()
+	if self.OnRestyle then self:OnRestyle(Paint) end
+	f.base, f.acc = base, acc
+	return f
+end
+

@@ -1,0 +1,2573 @@
+-- HardwareUI · UF-1 / UF-2 Unit Frames
+--
+--   ● UF-1 JIBERISH            ⚠ LV 27        LV 21 ⚠       ROTTING… UF-2 ●
+--   [▣] PALADIN ·········· 93   ●──────────────●   NOT SPECIFIED ····· 43 [▣]
+--       ████████████████░░░                        ██████░░░░░░░░░░░░
+--       ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬|                         |
+--
+-- Cada unit frame es un botón SEGURO (clic = seleccionar, derecho = menú)
+-- dentro de un soporte invisible que es lo que se mueve con /hui unlock.
+--
+-- Midnight (12.x): UnitHealth/UnitPower son "valores secretos" para addons.
+-- Solo se pasan a StatusBar:SetValue/SetMinMaxValues y FontString:SetText/
+-- SetFormattedText; todo lo demás va protegido con pcall.
+
+local _, ns = ...
+local HUI = ns.HUI
+local L = ns.L
+local C, M = HUI.colors, HUI.media
+
+local UF = HUI:NewModule("UnitFrames")
+HUI.UF = UF
+
+local W        = 232
+local HP_H, PW_H, CP_H = 6, 3, 3
+local H        = 60
+
+local GROUP_GAP = 380 -- separación entre UF-1 y UF-2 (donde va la línea roja)
+local TOT_W, TOT_H = 120, 30
+
+local HEALTH = { 0.33, 0.62, 0.36 } -- verde del video
+
+local hidden = CreateFrame("Frame")
+hidden:Hide()
+
+---------------------------------------------------------------------------
+-- Ayudas seguras
+---------------------------------------------------------------------------
+local function SafeUpper(s)
+	local ok, r = pcall(string.upper, s)
+	return ok and r or s
+end
+
+local function SafeBool(fn, ...)
+	local ok, r = pcall(fn, ...)
+	if not ok then return false end
+	local ok2, b = pcall(function() return r and true or false end)
+	return ok2 and b
+end
+
+local pctCurve
+local function PercentCurve()
+	if not pctCurve and C_CurveUtil and C_CurveUtil.CreateCurve then
+		pctCurve = C_CurveUtil.CreateCurve()
+		pctCurve:AddPoint(0, 0)
+		pctCurve:AddPoint(1, 100)
+	end
+	return pctCurve
+end
+
+-- ¿AbbreviateNumbers acepta secretos? Se comprueba una sola vez.
+local canAbbreviate
+local function Opt(key)
+	local cfg = HUI.db and HUI.db.unitframes
+	if not cfg then return nil end
+	return cfg[key]
+end
+
+-- Barra de lanzamiento de UF-1 ("player") o UF-2 ("target"), cada una por
+-- separado; si no hay ajuste propio vale el antiguo común ("cast").
+local function CastOn(which)
+	local v = Opt("cast_" .. which)
+	if v == nil then v = Opt("cast") end
+	return v ~= false
+end
+
+local function SetHealthText(fs, unit)
+	-- Configuración > Unit Frames > TEXTO DE VIDA = porcentaje
+	if Opt("healthText") == "PERCENT" and UnitHealthPercent and PercentCurve() then
+		fs:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, PercentCurve()))
+		return
+	end
+	local hp = UnitHealth(unit)
+	if canAbbreviate == nil then canAbbreviate = pcall(AbbreviateNumbers, hp) end
+	if canAbbreviate then
+		fs:SetText(AbbreviateNumbers(hp))
+	elseif UnitHealthPercent and PercentCurve() then
+		fs:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, PercentCurve()))
+	else
+		fs:SetText("")
+	end
+end
+
+-- Estado para el LED de presencia
+local function ReactionState(unit)
+	if SafeBool(UnitIsDeadOrGhost, unit) then return "off" end
+	if SafeBool(UnitIsPlayer, unit) or SafeBool(UnitIsFriend, "player", unit) then return "on" end
+	local ok, reaction = pcall(UnitReaction, unit, "player")
+	local ok2, kind = pcall(function()
+		if not reaction then return "warn" end
+		if reaction <= 3 then return "alert" elseif reaction == 4 then return "warn" end
+		return "on"
+	end)
+	return (ok and ok2) and kind or "warn"
+end
+
+---------------------------------------------------------------------------
+-- Piezas
+---------------------------------------------------------------------------
+local function CreateBar(parent, height, color)
+	local bar = CreateFrame("StatusBar", nil, parent)
+	bar:SetHeight(height)
+	bar:SetStatusBarTexture(HUI:BarTex())
+	bar:SetStatusBarColor(unpack(color or HEALTH))
+	bar:SetMinMaxValues(0, 1)
+	bar:SetValue(0)
+	local bg = bar:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(unpack(C.bgHi))
+	bar.bg = bg
+	HUI:InsetTrack(bar)
+	return bar
+end
+
+-- Marcador blanco al final del relleno (sigue al valor aunque sea secreto)
+local function AddEndMarker(bar, mirror)
+	local m = bar:CreateTexture(nil, "OVERLAY")
+	m:SetTexture(M.white)
+	m:SetVertexColor(C.ink[1], C.ink[2], C.ink[3], 0.9)
+	m:SetSize(2, bar:GetHeight() + 4)
+	m:SetPoint("CENTER", bar:GetStatusBarTexture(), mirror and "LEFT" or "RIGHT", 0, 0)
+	return m
+end
+
+---------------------------------------------------------------------------
+-- FORMA: TACTICAL (la única desde 2026-11-29) · rectángulo con el acabado
+-- TÁCTIL (Slant.lua): código en etiqueta rellena, vida en número grande
+-- condensado y barra de bloques; UF-2 al revés. El recurso de clase va
+-- DENTRO del marco (sin franja extra debajo).
+---------------------------------------------------------------------------
+local LINE_Y               -- altura de la línea UF-1 ── UF-2
+
+-- Piel por forma (f.skins[shape]). UF-1 y UF-2: DIAMOND (estilo B, rombo y
+-- cuña, por defecto desde 2026-12-01) o TACTICAL (HUB-1 > UNIT FRAMES >
+-- ESTILO). db.unitframes.ufStyle; la clave antigua "shape" se fuerza a
+-- TACTICAL al cargar (Style.lua) y ya no decide nada.
+local function Shape()
+	local v = HUI.db.unitframes.ufStyle
+	return v == "TACTICAL" and "TACTICAL" or "DIAMOND"
+end
+local function IsDiamond() return Shape() == "DIAMOND" end
+UF.Shape = Shape
+
+local CLASS_POWER = {
+	PALADIN = "HolyPower", ROGUE = "ComboPoints", DRUID = "ComboPoints",
+	MONK = "Chi", WARLOCK = "SoulShards", MAGE = "ArcaneCharges", EVOKER = "Essence",
+}
+local SPEC_ONLY = { MAGE = 62, MONK = 269 }
+
+---------------------------------------------------------------------------
+-- Piel visual de un marco para una forma (se crea al usarla por primera vez)
+---------------------------------------------------------------------------
+local SKIN_FIELDS = { "led", "code", "name", "level", "combat", "label",
+	"hpText", "hp", "power", "huiBorder", "placeCP" }
+
+-- TOPCUT: píxeles que se le quitan a la cabecera (textos sobre la vida)
+-- cuando el ALTO pedido es menor que el mínimo de la forma (ver Dims)
+local TOPCUT = 0
+local TOPCUT_MAX = 24
+local TAC_BASE = 54                             -- y de la barra de vida
+local function TacTop() return TAC_BASE - TOPCUT end
+-- Filas de la cabecera comprimida: primero se encoge la del número de vida
+-- (32 → 14), luego la del nombre (row1Base → lo que quede)
+local function HeadRows(top, row1Base)
+	local row2 = math.max(14, math.min(32, top - row1Base))
+	return top - row2, row2
+end
+
+-- Devuelve alto, altura de la línea UF-1 ── UF-2 y ancho del marco
+-- Medidas de cada marco (UF-1 = player, UF-2 = target). Sin valor propio usa
+-- la medida común antigua. Dims() deja W/HP_H/PW_H listos para construir.
+local function UnitDim(unit, key, def)
+	local u = HUI.db.unitframes
+	local v = u[key .. "_" .. unit]
+	if v == nil then v = u[key] end
+	return v or def
+end
+local function UnitW(unit) return UnitDim(unit, "width", 232) end
+local Dims -- tras Metrics
+-- DIAMOND: el rombo va fuera, a la izquierda de las barras (UF-2: derecha)
+local B_PORT, B_X = 66, 48
+local function FrameW(unit) return UnitW(unit) + (IsDiamond() and B_X or 0) end
+local function GroupW(gap)
+	return FrameW("player") + FrameW("target") + (gap or Opt("gap") or GROUP_GAP)
+end
+UF.UnitDim = UnitDim
+
+-- DIAMOND: nombre · vida (cuña) · recurso más corto · etiqueta de nivel.
+-- Las barras son más gruesas que en TACTICAL (ALTO VIDA / PODER se suman).
+local B_TOP = 20
+local function BHp() return math.max(12, HP_H + 14) end
+local function BPw() return math.max(5, PW_H + 6) end
+local function BMetrics()
+	local hpO, pwO = BHp() + 6, BPw() + 6
+	local pwTop = B_TOP + hpO + 2
+	local lvTop = pwTop + pwO + 3
+	local h = math.max(lvTop + 24, 8 + B_PORT + 8) -- + línea de experiencia
+	return h, -(B_TOP + hpO / 2), W + B_X, pwTop, lvTop
+end
+
+local function Metrics()
+	if IsDiamond() then return BMetrics() end
+	local h = TacTop() + (HP_H + 3) + 3 + math.max(2, PW_H) + 3 + CP_H + 8
+	local lineY = -(TacTop() + (HP_H + 3) / 2)
+	return h, lineY, W
+end
+
+-- ALTO del marco (frameH_<unit>): si está fijado, la barra de vida crece o
+-- encoge hasta que el marco mida eso
+local HP_MIN, HP_MAX = 3, 60
+function Dims(unit)
+	W = UnitW(unit)
+	TOPCUT = 0
+	HP_H = UnitDim(unit, "hpHeight", 6)
+	PW_H = UnitDim(unit, "powerHeight", 3)
+	local want = HUI.db.unitframes["frameH_" .. unit]
+	if want then
+		local h = Metrics()
+		HP_H = HP_H + 1
+		local h2 = Metrics()
+		HP_H = HP_H - 1
+		if h2 > h then
+			HP_H = math.max(HP_MIN, math.min(HP_MAX, HP_H + math.floor((want - h) / (h2 - h) + 0.5)))
+		end
+		-- con la vida al mínimo y aún sobra: se comprime la cabecera
+		if HP_H == HP_MIN then
+			local hm = math.floor(Metrics() + 0.5)
+			if want < hm then TOPCUT = math.min(TOPCUT_MAX, hm - want) end
+		end
+	end
+end
+
+-- Para Configuración: alto actual del marco y de su barra de vida
+function UF:FrameHeight(unit)
+	Dims(unit)
+	return math.floor(Metrics() + 0.5)
+end
+function UF:HpHeight(unit)
+	Dims(unit)
+	return HP_H
+end
+
+local function BuildSkin(f)
+	local sk = CreateFrame("Frame", nil, f)
+	sk:SetAllPoints(f)
+	-- UF-2 al revés
+	local flip = f.mirror
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+
+	-- ■ [UF-1] NOMBRE                LV 27
+	-- ─────────────────────────────────────
+	-- 412K                          PALADIN
+	-- ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯
+	-- ▬▬▬▬▬▬▬▬▬▬▬▬ (poder)
+	local h = Metrics()
+	local sl = HUI:SlantSkin(sk, W, h, flip)
+	sk.huiBorder = sl.border -- élite / raro: el borde toma su color
+	local isTarget = f.unit == "target" or f == UF.target
+	-- cabecera: fila 1 (nombre · nivel, 22) y fila 2 (vida en número, 32)
+	local r1, r2 = HeadRows(TacTop(), 22)
+	local k1, k2 = r1 / 22, r2 / 32
+	local f1 = math.max(9, math.floor(12 * k1 + 0.5))
+	sk.led = HUI:CreateLED(sk)
+	sk.led:SetPoint("TOP" .. side, sk, "TOP" .. side, 8 * dir, -8 * k1)
+	sk.code = HUI:TacFont(HUI:CreateText(sk, 10, C.text, true), f1)
+	sk.code:SetText(f.code_text)
+	sk.code:SetPoint(side, sk.led, other, 14 * dir, 0)
+	sl:CutTag(HUI:CodeTag(sk, sk.code, isTarget and C.accent or nil), sk.code)
+	sk.name = HUI:TacFont(HUI:CreateText(sk, 10, C.text, true), f1)
+	sk.name:SetJustifyH(side)
+	sk.name:SetPoint(side, sk.code, other, 14 * dir, 0)
+	sk.name:SetWidth(W - 130)
+	HUI:AutoFit(sk.name, W - 130, 8)
+	sk.level = HUI:TacFont(HUI:CreateText(sk, 10, C.dim), math.max(8, f1 - 1))
+	sk.level:SetPoint("TOP" .. other, sk, "TOP" .. other, -8 * dir, -6 * k1)
+	sk.combat = HUI:CreateIcon(sk, "triangle_alert", 10, C.warn, "OVERLAY")
+	sk.combat:SetPoint(other, sk.level, side, -5 * dir, 0)
+	sk.combat:Hide()
+	sl:Rule(r1, 0.35)
+	local hpF = math.max(12, math.floor(30 * k2 + 0.5))
+	sk.hpText = HUI:TacFont(HUI:CreateText(sk, hpF, C.text), hpF)
+	sk.hpText:SetPoint("TOP" .. side, sk, "TOP" .. side, 8 * dir, -(r1 + 1))
+	local lbF = r2 < 24 and 9 or 11
+	sk.label = HUI:TacFont(HUI:CreateText(sk, lbF, C.dim), lbF)
+	sk.label:SetPoint("TOP" .. other, sk, "TOP" .. other, -8 * dir, -(r1 + 8 * k2))
+
+	-- Vida en bloques, con marcas al 25 · 50 · 75 %
+	sk.hp = CreateBar(sk, HP_H + 3, HEALTH)
+	local bw = sl:Span(sk.hp, TacTop())
+	sl:Gaps(sk.hp)
+	for _, frac in ipairs({ 0.25, 0.5, 0.75 }) do
+		local t = sk:CreateTexture(nil, "ARTWORK")
+		t:SetTexture(M.white)
+		t:SetVertexColor(unpack(C.dim))
+		t:SetSize(1, 3)
+		t:SetPoint("BOTTOM", sk.hp, "TOPLEFT", bw * frac, 2)
+	end
+	local pwTop = TacTop() + HP_H + 3 + 3
+	sk.power = CreateBar(sk, math.max(2, PW_H))
+	sl:Span(sk.power, pwTop)
+	local cpTop = pwTop + math.max(2, PW_H) + 3
+	sk.placeCP = function(cp)
+		cp:SetPoint("TOPLEFT", sk, "TOPLEFT", sl.inset + 2, -cpTop)
+		cp:SetPoint("TOPRIGHT", sk, "TOPRIGHT", -(sl.inset + 2), -cpTop)
+	end
+
+	HUI:AttachPrediction(sk.hp, flip) -- sanación entrante y absorciones
+	if flip then
+		sk.hp:SetReverseFill(true)
+		sk.power:SetReverseFill(true)
+	end
+	return sk
+end
+
+---------------------------------------------------------------------------
+-- Piel DIAMOND (estilo B): rombo con retrato o icono de clase, vida y
+-- recurso en cuña (corte en diagonal en el extremo) con degradado, etiqueta
+-- de nivel con punta. UF-2 al revés. Arte propio (Media\Textures).
+--
+--      ◆  ■ [UF-1] NOMBRE
+--     ◆◆◆ ████████████████████████▙
+--      ◆  ███████████████▙
+--         [LV 40>  ▬▬▬▬ (recurso de clase)
+---------------------------------------------------------------------------
+local TEX = M.path .. [[Textures\]]
+local DARK = { 0.045, 0.05, 0.058, 1 }
+
+-- Textura recortada con su propia máscara (la máscara va en el mismo marco)
+local function Masked(owner, tex, layer, sub, maskFile)
+	local m = owner:CreateMaskTexture()
+	m:SetTexture(TEX .. maskFile, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	m:SetAllPoints(tex)
+	tex:AddMaskTexture(m)
+	return m
+end
+
+-- Ranura en cuña: borde (color del marco) · fondo oscuro · barra
+local function WedgeSlot(sk, flip, x, top, w, h, color)
+	local side = flip and "RIGHT" or "LEFT"
+	local dir = flip and -1 or 1
+	local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
+	local outer = sk:CreateTexture(nil, "BACKGROUND", nil, 2)
+	outer:SetTexture(M.white)
+	outer:SetVertexColor(unpack(C.border))
+	outer:SetPoint("TOP" .. side, sk, "TOP" .. side, x * dir, -top)
+	outer:SetSize(w + 6, h + 6)
+	Masked(sk, outer, nil, nil, maskFile)
+	local ink = sk:CreateTexture(nil, "BACKGROUND", nil, 3)
+	ink:SetTexture(M.white)
+	ink:SetVertexColor(unpack(DARK))
+	ink:SetPoint("TOP" .. side, outer, "TOP" .. side, 2 * dir, -2)
+	ink:SetSize(w + 2, h + 2)
+	Masked(sk, ink, nil, nil, maskFile)
+	local bar = CreateBar(sk, h, color)
+	bar:SetPoint("TOP" .. side, outer, "TOP" .. side, 3 * dir, -3)
+	bar:SetWidth(w)
+	local bm = bar:CreateMaskTexture()
+	bm:SetTexture(TEX .. maskFile, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	bm:SetAllPoints(bar)
+	bar:GetStatusBarTexture():AddMaskTexture(bm)
+	if bar.bg then bar.bg:AddMaskTexture(bm) end
+	if bar.huiInset then bar.huiInset:AddMaskTexture(bm) end
+	bar.wedgeMask = bm
+	if flip then bar:SetReverseFill(true) end
+	return bar, outer
+end
+
+-- Rombo de retrato (UF-1/UF-2 y marcos pequeños): anillo oscuro · borde ·
+-- fondo teñido · retrato o icono recortado · gema de acento. Deja en sk:
+-- portBg, portrait, portSize, gem. Devuelve el borde (para élite / raro).
+local function DiamondPort(sk, size, side, x, y, gemSize)
+	local pf = CreateFrame("Frame", nil, sk)
+	pf:SetFrameLevel(sk:GetFrameLevel() + 6)
+	local function D(layer, sub, col)
+		local t = pf:CreateTexture(nil, layer, nil, sub)
+		t:SetTexture(TEX .. "diamond.tga")
+		t:SetPoint("CENTER")
+		t:SetVertexColor(unpack(col))
+		return t
+	end
+	local ring = D("BACKGROUND", 1, DARK)
+	local border = D("BACKGROUND", 2, C.border)
+	sk.portBg = D("BACKGROUND", 3, C.bgHi)
+	local pic = pf:CreateTexture(nil, "ARTWORK")
+	pic:SetPoint("CENTER")
+	local pm = pf:CreateMaskTexture()
+	pm:SetTexture(TEX .. "diamond.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	pm:SetAllPoints(sk.portBg)
+	pic:AddMaskTexture(pm)
+	sk.portrait = pic
+	sk.gem = pf:CreateTexture(nil, "OVERLAY")
+	sk.gem:SetTexture(TEX .. "diamond.tga")
+	sk.gem:SetVertexColor(unpack(C.accent))
+	sk.pf = pf
+	-- Tamaño y posición en vivo (HUB-1 > UNIT FRAMES > ROMBO):
+	-- scale × tamaño base · dx > 0 = hacia las barras · dy > 0 = arriba
+	local dir = side == "LEFT" and 1 or -1
+	gemSize = gemSize or 11
+	function sk.LayoutPort(scale, dx, dy)
+		local sz = math.max(16, math.floor(size * (scale or 1) + 0.5))
+		sk.portDX = dx or 0
+		local rw = math.max(2, math.floor(sz * 0.045 + 0.5)) -- 3 px con 66
+		pf:SetSize(sz, sz)
+		pf:ClearAllPoints()
+		pf:SetPoint("TOP" .. side, sk, "TOP" .. side, x + (dx or 0) * dir, y + (dy or 0))
+		ring:SetSize(sz, sz)
+		border:SetSize(sz - 2 * rw, sz - 2 * rw)
+		sk.portSize = sz - 4 * rw
+		sk.portBg:SetSize(sk.portSize, sk.portSize)
+		pic:SetSize(sk.portSize, sk.portSize)
+		local g = math.max(6, math.floor(gemSize * (scale or 1) + 0.5))
+		sk.gem:SetSize(g, g)
+		sk.gem:ClearAllPoints()
+		sk.gem:SetPoint("CENTER", pf, "BOTTOM", 0, math.floor(g * 0.36 + 0.5))
+	end
+	sk.LayoutPort(1, 0, 0)
+	return border
+end
+
+local function BuildSkinB(f)
+	local sk = CreateFrame("Frame", nil, f)
+	sk:SetAllPoints(f)
+	local flip = f.mirror
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+	local isTarget = f.unit == "target" or f == UF.target
+	local _, _, _, pwTop, lvTop = BMetrics()
+	local hpH, pwH = BHp(), BPw()
+
+	-- Barras (debajo del rombo)
+	local hpW = W - 6
+	local pwW = math.floor(W * 0.70)
+	local outer2
+	sk.hp, sk.hpOuter = WedgeSlot(sk, flip, B_X, B_TOP, hpW, hpH, HEALTH)
+	sk.power, outer2 = WedgeSlot(sk, flip, B_X, pwTop, pwW - 6, pwH)
+	sk.huiBorder = { sk.hpOuter, outer2 }
+	HUI:AttachPrediction(sk.hp, flip) -- sanación entrante y absorciones
+
+	-- ■ [UF-1] NOMBRE (sobre la vida, empezando junto al rombo)
+	sk.led = HUI:CreateLED(sk)
+	-- pad: hueco extra cuando la cabeza del dragón de rango cae sobre el nombre
+	function sk.PlaceLED(pad)
+		sk.led:ClearAllPoints()
+		sk.led:SetPoint(side, sk, "TOP" .. side, (B_X + 10 + (pad or 0)) * dir, -B_TOP / 2)
+	end
+	sk.PlaceLED(0)
+	sk.code = HUI:TacFont(HUI:CreateText(sk, 10, C.text, true), 11)
+	sk.code:SetText(f.code_text)
+	sk.code:SetPoint(side, sk.led, other, 12 * dir, 0)
+	local tag = HUI:CodeTag(sk, sk.code, isTarget and C.accent or nil)
+	tag:ClearAllPoints()
+	tag:SetPoint("TOPLEFT", sk.code, "TOPLEFT", -6, 2)
+	tag:SetPoint("BOTTOMRIGHT", sk.code, "BOTTOMRIGHT", 6, -1)
+	sk.name = HUI:TacFont(HUI:CreateText(sk, 14, C.accent, true), 15)
+	sk.name:SetJustifyH(side)
+	sk.name:SetPoint(side, sk.code, other, 12 * dir, 0)
+	HUI:AutoFit(sk.name, W - 110, 9)
+
+	-- Vida en número, centrada en la barra
+	local hpF = math.max(10, math.min(18, math.floor(hpH * 0.72 + 0.5)))
+	-- (en su propio marco, por encima de la sanación entrante)
+	local tf = CreateFrame("Frame", nil, sk)
+	tf:SetAllPoints(sk.hp)
+	tf:SetFrameLevel(sk.hp:GetFrameLevel() + 4)
+	sk.hpText = HUI:TacFont(HUI:CreateText(tf, hpF, C.text), hpF)
+	sk.hpText:SetPoint("CENTER", tf, "CENTER", -8 * dir, 0)
+	-- (la clase / tipo no se muestra en esta piel)
+	sk.label = HUI:CreateText(sk, 9, C.dim)
+	sk.label:Hide()
+
+	-- Etiqueta de nivel con punta  [LV 40>
+	local lv = CreateFrame("Frame", nil, sk)
+	lv:SetSize(54, 16)
+	lv:SetPoint("TOP" .. side, sk, "TOP" .. side, (B_X + 6) * dir, -lvTop)
+	local lbg = lv:CreateTexture(nil, "BACKGROUND")
+	lbg:SetAllPoints()
+	lbg:SetTexture(TEX .. (flip and "chev_l.tga" or "chev_r.tga"))
+	lbg:SetVertexColor(unpack(C.bgHi))
+	sk.level = HUI:TacFont(HUI:CreateText(lv, 10, C.text, true), 12)
+	sk.level:SetPoint("CENTER", lv, "CENTER", -3 * dir, 0)
+	sk.combat = HUI:CreateIcon(sk, "triangle_alert", 10, C.warn, "OVERLAY")
+	sk.combat:SetPoint(side, lv, other, 6 * dir, 0)
+	sk.combat:Hide()
+	-- Experiencia (solo UF-1, mientras no estés al nivel máximo): línea fina
+	-- en el acento bajo la etiqueta de nivel; el descanso, más suave
+	if not isTarget then
+		local xw = math.floor(pwW * 0.78)
+		local function XBar(layer, a)
+			local b = CreateFrame("StatusBar", nil, sk)
+			b:SetSize(xw, 3)
+			b:SetPoint("TOP" .. side, sk, "TOP" .. side, (B_X + 6) * dir, -(lvTop + 19))
+			b:SetStatusBarTexture(M.white)
+			b:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], a)
+			b:SetMinMaxValues(0, 1)
+			b:SetValue(0)
+			if flip then b:SetReverseFill(true) end
+			return b
+		end
+		sk.xpRest = XBar(nil, 0.35)
+		local tr = sk.xpRest:CreateTexture(nil, "BACKGROUND")
+		tr:SetAllPoints()
+		tr:SetTexture(M.white)
+		tr:SetVertexColor(unpack(C.bgHi))
+		sk.xp = XBar(nil, 1)
+		sk.xp:SetFrameLevel(sk.xpRest:GetFrameLevel() + 1)
+		sk.xpRest:Hide()
+		sk.xp:Hide()
+		-- Ratón sobre el nivel o la línea: tooltip de experiencia. Los clics
+		-- pasan al marco (seleccionar / menú) si el cliente lo permite.
+		local hz = CreateFrame("Frame", nil, sk)
+		hz:SetPoint("TOPLEFT", lv, "TOPLEFT", -2, 2)
+		hz:SetPoint("BOTTOMRIGHT", sk.xpRest, "BOTTOMRIGHT", 2, -3)
+		hz:SetFrameLevel(sk:GetFrameLevel() + 8)
+		if hz.SetMouseClickEnabled and hz.SetMouseMotionEnabled then
+			hz:SetMouseMotionEnabled(true)
+			hz:SetMouseClickEnabled(false)
+		else
+			hz:EnableMouse(true)
+		end
+		hz:SetScript("OnEnter", function(self)
+			if not HUI.AddXPTooltip then return end
+			GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT", 0, -4)
+			if HUI:AddXPTooltip(GameTooltip) then GameTooltip:Show() else GameTooltip:Hide() end
+		end)
+		hz:SetScript("OnLeave", GameTooltip_Hide)
+		hz:Hide()
+		sk.xpZone = hz
+	end
+	local cpX = B_X + 6 + 54 + 22
+	sk.placeCP = function(cp)
+		local w = math.max(40, pwW - cpX + B_X - 4)
+		cp:SetPoint("TOP" .. side, sk, "TOP" .. side, cpX * dir, -(lvTop + 6))
+		cp:SetWidth(w)
+	end
+
+	-- Rombo: anillo oscuro · borde · fondo teñido · retrato / icono · gema
+	local pBorder = DiamondPort(sk, B_PORT, side, 0, -8)
+	table.insert(sk.huiBorder, pBorder)
+	-- Adorno del rombo (arte propio, Media\Textures\Crests y \Dragons):
+	-- blasón de clase (jugadores) o dragón de rango (raro / élite / jefe).
+	-- Por debajo de la piel: barras, textos y anillo del rombo quedan encima.
+	local of = CreateFrame("Frame", nil, sk)
+	of:SetFrameLevel(math.max(0, sk:GetFrameLevel() - 1))
+	of:SetAllPoints(sk.pf)
+	sk.orn = of:CreateTexture(nil, "ARTWORK")
+	sk.orn:SetPoint("CENTER", sk.pf, "CENTER")
+	sk.orn:Hide()
+	sk.side = side
+
+	return sk
+end
+
+-- Degradado en una barra de la piel DIAMOND: oscuro junto al rombo, el color
+-- pleno hacia el final del relleno. Va después de SetStatusBarColor.
+local function Gradient(bar, reverse)
+	local tex = bar and bar:GetStatusBarTexture()
+	if not (tex and tex.SetGradient) then return end
+	pcall(function()
+		local r, g, b = tex:GetVertexColor()
+		local dr, dg, db = r * 0.38, g * 0.38, b * 0.38
+		local lr, lg, lb = math.min(1, r * 0.85 + 0.15), math.min(1, g * 0.85 + 0.15), math.min(1, b * 0.85 + 0.15)
+		if reverse then dr, dg, db, lr, lg, lb = lr, lg, lb, dr, dg, db end
+		if CreateColor then
+			tex:SetGradient("HORIZONTAL", CreateColor(dr, dg, db, 1), CreateColor(lr, lg, lb, 1))
+		else
+			tex:SetGradient("HORIZONTAL", dr, dg, db, lr, lg, lb)
+		end
+	end)
+end
+
+-- Adorno del rombo de UF-1 / UF-2 (HUB-1 > UNIT FRAMES > BLASÓN / DRAGÓN).
+-- Texturas cuadradas centradas en el rombo; ORN_H = semilado en unidades del
+-- arte, donde 80 = medio rombo (tools/gen_crests.py + export_crests_tga.py).
+-- El dragón mira hacia las barras: tal cual en UF-2, en espejo en UF-1.
+local CRESTS = { WARRIOR = 1, PALADIN = 1, HUNTER = 1, ROGUE = 1, PRIEST = 1, DEATHKNIGHT = 1, SHAMAN = 1,
+	MAGE = 1, WARLOCK = 1, MONK = 1, DRUID = 1, DEMONHUNTER = 1, EVOKER = 1 }
+local CREST_H, DRAG_H = 160, 215
+local function PaintOrnament(sk, u, isPlayer)
+	local o = sk.orn
+	if not o then return end
+	local file, h, mirror
+	if isPlayer then
+		local _, class = UnitClass(u)
+		if Opt("crest") ~= "OFF" and class and CRESTS[class] then
+			file, h, mirror = "Crests\\crest_" .. class, CREST_H, sk.side == "RIGHT"
+		end
+	else
+		local mode = Opt("rankDragon") or "WING"
+		local cl = mode ~= "OFF" and HUI:GetClassification(u)
+		if cl and cl.key then
+			file, h, mirror = "Dragons\\drag_" .. cl.key .. (mode == "NOWING" and "_nw" or ""), DRAG_H, sk.side == "LEFT"
+		end
+	end
+	local pad = 0
+	if file then
+		local sz = sk.pf:GetWidth()
+		o:SetTexture(TEX .. file .. ".tga")
+		o:SetSize(sz * h / 80, sz * h / 80)
+		if mirror then o:SetTexCoord(1, 0, 0, 1) else o:SetTexCoord(0, 1, 0, 1) end
+		o:Show()
+		-- La cabeza del dragón sobresale ~0.53 rombos hacia las barras
+		if h == DRAG_H then
+			pad = math.max(0, math.floor((sk.portDX or 0) + sz * 1.03 - (B_X + 10) + 6))
+		end
+	else
+		o:Hide()
+	end
+	if sk.PlaceLED and sk.ledPad ~= pad then
+		sk.ledPad = pad
+		sk.PlaceLED(pad)
+	end
+end
+
+-- Rombo: icono de clase (jugadores) o retrato (HUB-1 > UNIT FRAMES > RETRATO)
+local CLASS_ICONS = [[Interface\WorldStateFrame\Icons-Classes]]
+local function PaintPortrait(sk, u)
+	local pic, size = sk.portrait, sk.portSize
+	local isPlayer = SafeBool(UnitIsPlayer, u)
+	local _, class = UnitClass(u)
+	local cc = isPlayer and class and RAID_CLASS_COLORS[class]
+	-- Fondo del rombo teñido con el color de clase (PNJ y mascotas: el normal)
+	if cc then
+		sk.portBg:SetVertexColor(cc.r * 0.35 + 0.05, cc.g * 0.35 + 0.05, cc.b * 0.35 + 0.05, 1)
+	else
+		sk.portBg:SetVertexColor(unpack(C.bgHi))
+	end
+	if sk.gem then sk.gem:SetVertexColor(unpack(C.accent)) end
+	local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+	if (Opt("portrait") or "ICON") == "ICON" and isPlayer and coords then
+		pic:SetTexture(CLASS_ICONS)
+		pic:SetTexCoord(unpack(coords))
+		pic:SetSize(size * 0.86, size * 0.86)
+	else
+		SetPortraitTexture(pic, u)
+		pic:SetTexCoord(0.12, 0.88, 0.12, 0.88)
+		pic:SetSize(size, size)
+	end
+	PaintOrnament(sk, u, isPlayer)
+end
+
+-- Ajuste del rombo de cada marco (db.unitframes.portScale_/portX_/portY_<unidad>)
+function UF:LayoutPort(f)
+	local sk = f and f.skins and f.skins.DIAMOND
+	if not (sk and sk.LayoutPort) then return end
+	local u, key = HUI.db.unitframes, f.unit
+	sk.LayoutPort(u["portScale_" .. key] or 1, u["portX_" .. key] or 0, u["portY_" .. key] or 0)
+	f.portAt = nil
+	if UnitExists(key) then PaintPortrait(sk, key) end
+end
+
+function UF:LayoutPorts()
+	for _, f in ipairs({ self.player, self.target, self.tot, self.pet, self.focus }) do
+		if f then self:LayoutPort(f) end
+	end
+	-- Rombos de las barras de lanzamiento
+	for _, which in ipairs({ "player", "target" }) do
+		local f = self[which]
+		local cb = f and (f.cast or f.castOff)
+		if cb and cb.bOn then self:LayoutCast(cb) end
+	end
+end
+
+function UF:UpdatePortrait(f)
+	local sk = f.skins and f.skins.DIAMOND
+	if not (sk and f.shape == "DIAMOND") then return end
+	if not UnitExists(f.unit) then return end
+	PaintPortrait(sk, f.unit)
+end
+
+-- Experiencia de UF-1 (piel DIAMOND)
+local function MaxLevel()
+	return (GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion())
+		or (GetMaxPlayerLevel and GetMaxPlayerLevel()) or MAX_PLAYER_LEVEL or 60
+end
+function UF:UpdateXP()
+	local f = self.player
+	local sk = f and f.skins and f.skins.DIAMOND
+	if not (sk and sk.xp) then return end
+	local ok, show, cur, max, rest = pcall(function()
+		local lvl, top = UnitLevel("player"), MaxLevel()
+		local disabled = IsXPUserDisabled and IsXPUserDisabled()
+		local m = UnitXPMax("player") or 0
+		return lvl < top and not disabled and m > 0, UnitXP("player") or 0, m, GetXPExhaustion() or 0
+	end)
+	show = ok and show and f.shape == "DIAMOND"
+	sk.xp:SetShown(show and true or false)
+	sk.xpRest:SetShown(show and true or false)
+	if sk.xpZone then sk.xpZone:SetShown(show and true or false) end
+	if not show then return end
+	sk.xp:SetMinMaxValues(0, max)
+	sk.xp:SetValue(cur)
+	sk.xpRest:SetMinMaxValues(0, max)
+	sk.xpRest:SetValue(math.min(max, cur + rest))
+	sk.xp:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 1)
+	sk.xpRest:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
+end
+
+-- Marcos pequeños (se refrescan cada 0.2 s): el retrato solo se vuelve a
+-- pintar si cambia la unidad o la opción, o como mucho cada 2 s
+local function MiniPortrait(t, u)
+	local sk = t.skins and t.skins.DIAMOND
+	if not (sk and t.shape == "DIAMOND") then return end
+	local mode = Opt("portrait") or "ICON"
+	local now = GetTime()
+	local okG, g = pcall(UnitGUID, u)
+	local okS, same = pcall(function() return okG and g ~= nil and g == t.portGUID end)
+	if okS and same and t.portMode == mode and now - (t.portAt or 0) < 2 then return end
+	if not okS and now - (t.portAt or 0) < 2 then return end
+	t.portGUID = (okS and okG) and g or nil
+	t.portMode, t.portAt = mode, now
+	PaintPortrait(sk, u)
+end
+
+---------------------------------------------------------------------------
+-- Unit frame
+---------------------------------------------------------------------------
+local function CreateUnitFrame(group, unit, code, mirror)
+	-- Soporte (invisible) dentro del grupo: el grupo es lo que se mueve
+	local holder = CreateFrame("Frame", "HardwareUI_" .. unit .. "Holder", group)
+	Dims(unit)
+	local fh, _, fw = Metrics()
+	holder:SetSize(fw, fh)
+
+	-- Botón seguro con todo el contenido
+	local f = CreateFrame("Button", "HardwareUI_" .. unit, holder, "SecureUnitButtonTemplate")
+	f:SetAllPoints(holder)
+	f:SetAttribute("unit", unit)
+	f:SetAttribute("type1", "target")
+	f:SetAttribute("type2", "togglemenu")
+	f:RegisterForClicks("AnyUp")
+	f.unit, f.holder, f.mirror = unit, holder, mirror
+
+	f:SetScript("OnEnter", function(self)
+		GameTooltip_SetDefaultAnchor(GameTooltip, self)
+		GameTooltip:SetUnit(self.unit)
+		GameTooltip:Show()
+	end)
+	f:SetScript("OnLeave", GameTooltip_Hide)
+	ClickCastFrames = ClickCastFrames or {}
+	ClickCastFrames[f] = true
+
+	-- La parte visual va en una "piel" por forma (UF:ApplyShape): cambiar de
+	-- forma en vivo solo cambia qué piel se ve; el botón seguro no se toca.
+	f.code_text = code
+	f.skins = {}
+
+	-- Etiqueta de clasificación (solo objetivo): pestaña ENCIMA del marco, a la
+	-- izquierda (lado del nivel). Fuera de la cabecera: nunca tapa el nombre.
+	if unit == "target" then
+		local tag = CreateFrame("Frame", nil, f)
+		tag:SetSize(50, 14)
+		tag:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 8, -1)
+		tag:SetFrameLevel(f:GetFrameLevel() + 10)
+		tag.bg = HUI:CreateBackground(tag, { 1, 0.82, 0.1, 1 })
+		tag.text = HUI:CreateText(tag, 8, { 0.07, 0.07, 0.07, 1 }, true)
+		tag.text:SetShadowOffset(0, 0)
+		tag.text:SetPoint("CENTER", 0, 0)
+		tag:Hide()
+		f.classTag = tag
+	end
+
+	if unit == "player" then
+		f.cp = CreateBar(f, CP_H, C.text)
+		f.cp:SetFrameLevel(f:GetFrameLevel() + 5)
+		f.cp.dividers = {}
+		f.cp:Hide()
+	end
+
+	UF:ApplyShape(f)
+	return f
+end
+
+-- Posición de los textos de UF-1 / UF-2 (HUB-1 > UNIT FRAMES > TEXTOS):
+-- desplazamiento X / Y sobre donde los deja cada forma. Se guardan los
+-- puntos originales de cada texto (por piel) y se vuelven a poner sumando.
+-- db.unitframes.textOff = { player = { name = { x, y }, ... }, target = {...} }
+UF.TEXT_KEYS = { "name", "level", "hpText", "label" }
+function UF:ApplyTextOffsets(f)
+	if not f then
+		for _, fr in ipairs({ self.player, self.target }) do if fr then self:ApplyTextOffsets(fr) end end
+		return
+	end
+	local sk = f.skins and f.skins[f.shape]
+	if not sk then return end
+	local all = HUI.db.unitframes.textOff
+	local mine = all and all[f.unit] or {}
+	for _, key in ipairs(self.TEXT_KEYS) do
+		local fs = sk[key]
+		if fs and fs.GetNumPoints then
+			if not fs.huiPts then
+				fs.huiPts = {}
+				for i = 1, fs:GetNumPoints() do fs.huiPts[i] = { fs:GetPoint(i) } end
+			end
+			local o = mine[key]
+			local dx, dy = o and o[1] or 0, o and o[2] or 0
+			if #fs.huiPts > 0 then
+				fs:ClearAllPoints()
+				for _, pt in ipairs(fs.huiPts) do
+					fs:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + dx, (pt[5] or 0) + dy)
+				end
+			end
+		end
+	end
+end
+
+function UF:ApplyShape(f)
+	if not f.huiCode then HUI:RegisterSection(f, "UF", "UNIT FRAMES") end
+	local shape = Shape()
+	local sk = f.skins[shape]
+	if not sk then
+		Dims(f.unit)
+		sk = (shape == "DIAMOND" and BuildSkinB or BuildSkin)(f)
+		f.skins[shape] = sk
+	end
+	for _, other in pairs(f.skins) do other:SetShown(other == sk) end
+	for _, k in ipairs(SKIN_FIELDS) do f[k] = sk[k] end
+	f.shape = shape
+	if shape == "DIAMOND" then self:LayoutPort(f) end
+	if f.unit == "player" then self:UpdateXP() end
+	if f.classTag then
+		-- La etiqueta de élite / raro, por encima del rombo en DIAMOND
+		f.classTag:ClearAllPoints()
+		f.classTag:SetPoint("BOTTOMLEFT", f, "TOPLEFT", shape == "DIAMOND" and B_X or 8, -1)
+	end
+	self:ApplyTextOffsets(f)
+	if f.cp then
+		f.cp:ClearAllPoints()
+		sk.placeCP(f.cp)
+	end
+end
+
+-- Medidas en vivo (ANCHO, ALTO VIDA, ALTO PODER): se descartan las pieles de
+-- UF-1/UF-2 y se vuelve a crear la activa con las medidas nuevas. El botón
+-- seguro no cambia; solo su tamaño (fuera de combate).
+function UF:Rebuild()
+	if not (self.player and self.target) then return end
+	if InCombatLockdown() then
+		self.pendingRebuild = true
+		return HUI:Print(L["Se aplicará al salir de combate."])
+	end
+	for _, f in ipairs({ self.player, self.target }) do
+		for _, sk in pairs(f.skins) do sk:Hide() end
+		wipe(f.skins)
+	end
+	if self.group then self.group:SetWidth(GroupW()) end
+	self:SetShape()
+end
+
+-- Refrescar los datos (opciones que se leen al actualizar, p. ej. TEXTO DE VIDA)
+function UF:RefreshAll()
+	for _, f in ipairs({ self.player, self.target }) do
+		if f and UnitExists(f.unit) then self:UpdateUnit(f) end
+	end
+	if self.tot then self:UpdateToT() end
+end
+
+-- Barras de lanzamiento de UF-1 y UF-2, cada una encendida o apagada por
+-- separado (soportes movibles normales: se puede hacer también en combate).
+function UF:ApplyCastParts()
+	if not (self.player and self.target) then return end
+	local anyOn = CastOn("player") or CastOn("target")
+	if anyOn and not (self.player.cast or self.player.castOff) then
+		self:CreateCasts()
+		self:ApplySizes()
+	end
+	for _, which in ipairs({ "player", "target" }) do
+		local castOn = CastOn(which)
+		local f = self[which]
+		local cb = f.cast or f.castOff
+		if cb then
+			local h = cb:GetParent()
+			if castOn then
+				f.cast, f.castOff = cb, nil
+				HUI.movables[h.huiKey] = h
+				h:Show()
+				cb:SetUnit(which)
+			else
+				f.cast, f.castOff = nil, cb
+				HUI.movables[h.huiKey] = nil
+				if h.huiOverlay then h.huiOverlay:Hide() end
+				cb:Clear()
+				h:Hide()
+			end
+		end
+	end
+	if self.castPreview and not anyOn then self:PreviewCast(false) end
+	self:ApplyCastStyle()
+end
+
+-- PIEZAS en vivo (HUB-1 > UNIT FRAMES > PIEZAS): cada pieza se crea la
+-- primera vez que se enciende y se oculta al apagarla. ToT, mascota y los
+-- soportes movibles son marcos seguros o movibles: solo fuera de combate.
+function UF:ApplyParts()
+	if not (self.player and self.target) then return end
+	if InCombatLockdown() then
+		self.pendingParts = true
+		return HUI:Print(L["Se aplicará al salir de combate."])
+	end
+	-- ToT y mascota
+	for key, create in pairs({ tot = "CreateToT", pet = "CreatePet" }) do
+		local on = Opt(key) ~= false
+		local f = self[key]
+		if on and not f then
+			self[create](self)
+			self:ApplyScales()
+			if key == "tot" then self:UpdateToT() end
+		elseif f and on ~= (f.huiPartOn ~= false) then
+			if on then RegisterUnitWatch(f) else UnregisterUnitWatch(f) f:Hide() end
+		end
+		if self[key] then self[key].huiPartOn = on end
+	end
+	-- Barras de lanzamiento (soportes movibles)
+	self:ApplyCastParts()
+	-- Auras del objetivo
+	local aurasOn = Opt("auras") ~= false
+	if aurasOn and not (self.targetAuras or self.target.auraHolder) then self:CreateTargetAuras() end
+	for _, c in pairs(self.targetAuras or {}) do c:SetShown(aurasOn) end
+	if self.target.auraHolder then self.target.auraHolder:SetShown(aurasOn) end
+	if aurasOn then self:UpdateAuras(self.target) end
+	-- Recurso de clase
+	self:UpdateClassPower()
+	self:ApplyFonts()
+end
+
+-- Volver a montar las pieles con las medidas actuales. Cambia el tamaño de
+-- los marcos seguros: fuera de combate (si no, al salir).
+function UF:SetShape()
+	if not (self.player and self.target) then return end
+	if InCombatLockdown() then
+		self.pendingShape = true
+		return HUI:Print(L["Se aplicará al salir de combate."])
+	end
+	-- cada marco con sus medidas; la línea sigue la altura de UF-1
+	local maxH = 0
+	for _, f in ipairs({ self.player, self.target }) do
+		Dims(f.unit)
+		local fh, ly, fw = Metrics()
+		if f.unit == "player" then LINE_Y = ly end
+		if fh > maxH then maxH = fh end
+		self:ApplyShape(f)
+		f.holder:SetSize(fw, fh)
+		if UnitExists(f.unit) then self:UpdateUnit(f) end
+	end
+	H = maxH
+	if self.group then self.group:SetHeight(H + CP_H + 3) end
+	self:ApplyMiniShape(self.tot)
+	self:ApplyMiniShape(self.pet)
+	self:ApplyMiniShape(self.focus)
+	self:ApplySizes()
+	if self.tot then self:UpdateToT() end
+	self:PlaceConnector()
+	self:UpdateClassPower()
+	self:ApplyFonts()
+	self:ApplyCastStyle()
+end
+
+---------------------------------------------------------------------------
+-- Actualización
+---------------------------------------------------------------------------
+-- Color de la vida: verde (como el video) o color de clase/reacción (Configuración > Style)
+local function HealthColor(u)
+	if HUI.db.style and HUI.db.style.health == "CLASS" then
+		if SafeBool(UnitIsPlayer, u) then
+			local _, class = UnitClass(u)
+			local c = class and RAID_CLASS_COLORS[class]
+			if c then return c.r, c.g, c.b end
+		end
+		local st = ReactionState(u)
+		local col = (st == "alert" and C.accent) or (st == "warn" and C.warn) or HEALTH
+		return col[1], col[2], col[3]
+	end
+	return HEALTH[1], HEALTH[2], HEALTH[3]
+end
+
+-- ARENA (UNIT FRAMES > BARRAS DE VIDA): un tono arena liso
+local SAND = { 0.86, 0.72, 0.47 }
+local function IsSand() return HUI.db.style and HUI.db.style.health == "SAND" end
+
+-- BLANCO / NARANJA (UNIT FRAMES > BARRAS DE VIDA): vida blanca, naranja (acento)
+-- bajo el 30 %; el recurso en gris claro. Sin brillo ni parpadeo.
+local MONO_HP, MONO_PW, LOW = { 0.90, 0.90, 0.90 }, { 0.62, 0.62, 0.62 }, 0.30
+local function IsMono() return HUI.db.style and HUI.db.style.health == "MONO" end
+local monoCurve
+local function MonoColor(u)
+	-- Forever (y Retail fuera de instancias): valores normales
+	local ok, low = pcall(function()
+		local m = UnitHealthMax(u)
+		return m > 0 and UnitHealth(u) / m < LOW
+	end)
+	if ok then
+		if low then return C.accent[1], C.accent[2], C.accent[3] end
+		return MONO_HP[1], MONO_HP[2], MONO_HP[3]
+	end
+	-- Valores secretos (Midnight): curva de color en escalón que evalúa el juego
+	if C_CurveUtil and C_CurveUtil.CreateColorCurve and UnitHealthPercent and CreateColor then
+		-- (C.accent cambia en el sitio: se compara el color, no la tabla)
+		local key = string.format("%.3f%.3f%.3f", C.accent[1], C.accent[2], C.accent[3])
+		if monoCurve == nil or (monoCurve and monoCurve.huiKey ~= key) then
+			local okC, cv = pcall(function()
+				local c = C_CurveUtil.CreateColorCurve()
+				if c.SetType and Enum.LuaCurveType then c:SetType(Enum.LuaCurveType.Step) end
+				c:AddPoint(0, CreateColor(C.accent[1], C.accent[2], C.accent[3], 1))
+				c:AddPoint(LOW, CreateColor(MONO_HP[1], MONO_HP[2], MONO_HP[3], 1))
+				return c
+			end)
+			monoCurve = okC and cv or false
+			if monoCurve then monoCurve.huiKey = key end
+		end
+		if monoCurve then
+			local okP, col = pcall(UnitHealthPercent, u, true, monoCurve)
+			if okP and col and col.GetRGB then return col:GetRGB() end
+		end
+	end
+	return MONO_HP[1], MONO_HP[2], MONO_HP[3]
+end
+
+-- UF-1, UF-2, ToT y mascota siguen UNIT FRAMES > BARRAS DE VIDA
+local function PaintHealth(f, u)
+	if IsSand() then return f.hp:SetStatusBarColor(SAND[1], SAND[2], SAND[3]) end
+	if IsMono() then return f.hp:SetStatusBarColor(MonoColor(u)) end
+	f.hp:SetStatusBarColor(HealthColor(u))
+end
+
+function UF:UpdateHealth(f)
+	local u = f.unit
+	if not UnitExists(u) then return end
+	PaintHealth(f, u)
+	if f.shape == "DIAMOND" then Gradient(f.hp, f.mirror) end
+	HUI:UpdatePrediction(f.hp, u)
+	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
+	HUI:SetBar(f.hp, UnitHealth(u), u)
+	if SafeBool(UnitIsDeadOrGhost, u) then
+		f.hpText:SetText("DEAD")
+		f.hpText:SetTextColor(unpack(C.accent))
+	elseif not SafeBool(UnitIsConnected, u) then
+		f.hpText:SetText("OFF")
+		f.hpText:SetTextColor(unpack(C.dim))
+	else
+		SetHealthText(f.hpText, u)
+		f.hpText:SetTextColor(unpack(C.text))
+	end
+end
+
+function UF:UpdatePower(f)
+	local u = f.unit
+	if not UnitExists(u) then return end
+	local ptype, token = UnitPowerType(u)
+	f.power:SetMinMaxValues(0, UnitPowerMax(u, ptype))
+	HUI:SetBar(f.power, UnitPower(u, ptype), u)
+	if IsMono() then
+		f.power:SetStatusBarColor(MONO_PW[1], MONO_PW[2], MONO_PW[3])
+	else
+		local c = (token and PowerBarColor[token]) or PowerBarColor[ptype] or { r = 0.3, g = 0.5, b = 1 }
+		f.power:SetStatusBarColor(c.r, c.g, c.b)
+	end
+	if f.shape == "DIAMOND" then Gradient(f.power, f.mirror) end
+end
+
+function UF:UpdateCombat(f)
+	f.combat:SetShown(UnitExists(f.unit) and SafeBool(UnitAffectingCombat, f.unit))
+end
+
+---------------------------------------------------------------------------
+-- Clasificación de UF-2 (élite / raro / raro élite / jefe): etiqueta con
+-- franjas de advertencia encima del marco y el borde del color.
+---------------------------------------------------------------------------
+local function StyleTag(f, cl)
+	local tag = f.classTag
+	if not tag.stripes then
+		local function Line(inset, vertical, a, b)
+			local t = tag:CreateTexture(nil, "BORDER")
+			t:SetTexture(M.white)
+			t:SetPoint(a, inset * (a:find("LEFT") and 1 or -1), inset * (a:find("TOP") and -1 or 1))
+			t:SetPoint(b, inset * (b:find("LEFT") and 1 or -1), inset * (b:find("TOP") and -1 or 1))
+			HUI:Px(t, vertical, 1)
+			return t
+		end
+		tag.edges = { Line(0, false, "TOPLEFT", "TOPRIGHT"), Line(0, false, "BOTTOMLEFT", "BOTTOMRIGHT"),
+			Line(0, true, "TOPLEFT", "BOTTOMLEFT"), Line(0, true, "TOPRIGHT", "BOTTOMRIGHT") }
+		-- franjas de advertencia: barras giradas recortadas
+		local clip = CreateFrame("Frame", nil, tag)
+		if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+		clip:SetPoint("TOPLEFT", 1, -1)
+		clip:SetPoint("BOTTOMLEFT", 1, 1)
+		clip:SetWidth(14)
+		clip.bars = {}
+		for i = 0, (clip.SetClipsChildren and 4 or -1) do
+			local b = clip:CreateTexture(nil, "ARTWORK")
+			b:SetTexture(M.white)
+			b:SetSize(3, 40)
+			b:SetPoint("CENTER", clip, "LEFT", -4 + i * 6, 0)
+			b:SetRotation(math.rad(35))
+			clip.bars[#clip.bars + 1] = b
+		end
+		tag.stripes = clip
+		HUI:TacFont(tag.text, 10)
+		tag.text:SetShadowOffset(0, 0)
+	end
+	local r, g, b = cl.r, cl.g, cl.b
+	for _, e in ipairs(tag.edges) do e:SetVertexColor(r, g, b, 1) end
+	for _, bar in ipairs(tag.stripes.bars) do bar:SetVertexColor(r, g, b, 1) end
+	tag.bg:SetVertexColor(0.05, 0.05, 0.055, 0.92)
+	tag.text:SetTextColor(r, g, b, 1)
+	local left = 19
+	tag:SetHeight(14)
+	tag.text:ClearAllPoints()
+	tag.text:SetPoint("LEFT", tag, "LEFT", left, 0)
+	tag.text:SetText(cl.label)
+	tag:SetWidth(tag.text:GetStringWidth() + left + 7)
+	tag:ClearAllPoints()
+	tag:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 4)
+end
+
+function UF:ClassDeco(f, cl)
+	-- borde del marco del color (o normal)
+	for _, line in ipairs(f.huiBorder or {}) do
+		if cl then line:SetVertexColor(cl.r, cl.g, cl.b, 1) else line:SetVertexColor(unpack(C.border)) end
+	end
+	if cl then
+		StyleTag(f, cl)
+		f.classTag:Show()
+	else
+		f.classTag:Hide()
+	end
+end
+
+function UF:UpdateInfo(f)
+	local u = f.unit
+	if not UnitExists(u) then return end
+	f.name:SetText(SafeUpper(UnitName(u)))
+
+	local lvl = UnitLevel(u)
+	local ok, txt = pcall(function() return (lvl and lvl > 0) and ("LV " .. lvl) or "LV ??" end)
+	f.level:SetText(ok and txt or "")
+
+	-- Rare / élite / jefe: etiqueta y borde del color
+	if f.classTag then self:ClassDeco(f, HUI:GetClassification(u)) end
+
+	-- Etiqueta: clase para jugadores, tipo de criatura para PNJ
+	local label
+	if SafeBool(UnitIsPlayer, u) then
+		label = UnitClass(u)
+	else
+		local okT, ctype = pcall(UnitCreatureType, u)
+		label = okT and ctype or nil
+	end
+	f.label:SetText(label and SafeUpper(label) or "NOT SPECIFIED")
+
+	f.led:SetState("on")
+	self:UpdateCombat(f)
+	if f.shape == "DIAMOND" then
+		f.name:SetTextColor(unpack(C.accent))
+		self:UpdatePortrait(f)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Runas del Caballero de la Muerte: 6 barras con su recarga (GetRuneCooldown)
+---------------------------------------------------------------------------
+local RUNE_COLORS = {
+	[250] = { 0.85, 0.2, 0.2 },  -- Sangre
+	[251] = { 0.35, 0.65, 1 },   -- Escarcha
+	[252] = { 0.4, 0.8, 0.3 },   -- Profano
+}
+
+function UF:CreateRunes()
+	local cp = self.player.cp
+	local holder = CreateFrame("Frame", nil, self.player)
+	holder:SetFrameLevel(self.player:GetFrameLevel() + 6)
+	holder:SetAllPoints(cp)
+	holder:Hide()
+	holder.bars = {}
+	for i = 1, 6 do
+		local b = CreateBar(holder, CP_H, C.text)
+		holder.bars[i] = b
+	end
+	holder:SetScript("OnSizeChanged", function(self, w)
+		local bw = (w - 5 * 2) / 6
+		for i, b in ipairs(self.bars) do
+			b:ClearAllPoints()
+			b:SetSize(bw, CP_H)
+			b:SetPoint("LEFT", self, "LEFT", (i - 1) * (bw + 2), 0)
+		end
+	end)
+	local elapsed = 0
+	holder:SetScript("OnUpdate", function(self, dt)
+		elapsed = elapsed + dt
+		if elapsed < 0.1 then return end
+		elapsed = 0
+		local now = GetTime()
+		for i, b in ipairs(self.bars) do
+			local start, duration, ready = GetRuneCooldown(i)
+			local ok, v = pcall(function()
+				if ready or not start or not duration or duration == 0 then return 1 end
+				return math.min(1, (now - start) / duration)
+			end)
+			b:SetMinMaxValues(0, 1)
+			b:SetValue(ok and v or 1)
+			b:SetAlpha((ok and v >= 1) and 1 or 0.55)
+		end
+	end)
+	self.runes = holder
+end
+
+function UF:UpdateRunes()
+	if not self.runes then return end
+	local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+	local idx = GetSpec and GetSpec()
+	local id = idx and GetInfo and GetInfo(idx)
+	local col = RUNE_COLORS[id] or C.text
+	for _, b in ipairs(self.runes.bars) do b:SetStatusBarColor(col[1], col[2], col[3]) end
+	self.runes:Show()
+end
+
+function UF:UpdateClassPower()
+	local cp = self.player.cp
+	local _, class = UnitClass("player")
+	-- Configuración > Unit Frames > RECURSO DE CLASE desactivado
+	if Opt("classPower") == false then
+		cp:Hide()
+		if self.runes then self.runes:Hide() end
+		return
+	end
+	-- Caballero de la Muerte: runas en lugar de la barra segmentada
+	if class == "DEATHKNIGHT" then
+		if not self.runes then self:CreateRunes() end
+		self.player.cp:Hide()
+		self:UpdateRunes()
+		return
+	end
+	local key = CLASS_POWER[class]
+	local ptype = key and Enum.PowerType[key]
+
+	local show = ptype ~= nil
+	if show and SPEC_ONLY[class] then
+		local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+		local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+		local idx = GetSpec and GetSpec()
+		show = idx and GetInfo and GetInfo(idx) == SPEC_ONLY[class]
+	end
+	if show and class == "DRUID" then
+		show = UnitPowerType("player") == Enum.PowerType.Energy
+	end
+	local max = show and UnitPowerMax("player", ptype)
+	if show then
+		local ok, has = pcall(function() return max > 0 end)
+		show = (not ok) or has
+	end
+
+	-- Forever: los puntos de combo son del OBJETIVO (estilo clásico)
+	local classicCombo = HUI.IS_FOREVER and ptype == Enum.PowerType.ComboPoints and GetComboPoints
+	if classicCombo and not show and (class == "ROGUE" or (class == "DRUID"
+		and UnitPowerType("player") == Enum.PowerType.Energy)) then
+		show, max = true, 5
+	end
+
+	cp:SetShown(show and true or false)
+	if not show then return end
+	cp:SetMinMaxValues(0, max)
+	if classicCombo then
+		cp:SetValue(GetComboPoints("player", "target") or 0)
+	else
+		cp:SetValue(UnitPower("player", ptype))
+	end
+
+	local ok, n = pcall(function() return max + 0 end)
+	for _, d in ipairs(cp.dividers) do d:Hide() end
+	if ok and n and n > 1 then
+		local w = cp:GetWidth()
+		for i = 1, n - 1 do
+			local d = cp.dividers[i]
+			if not d then
+				d = cp:CreateTexture(nil, "OVERLAY")
+				d:SetTexture(M.white)
+				d:SetVertexColor(unpack(C.bg))
+				d:SetWidth(2)
+				cp.dividers[i] = d
+			end
+			d:ClearAllPoints()
+			d:SetPoint("TOP", cp, "TOPLEFT", w * i / n, 0)
+			d:SetPoint("BOTTOM", cp, "BOTTOMLEFT", w * i / n, 0)
+			d:Show()
+		end
+	end
+end
+
+function UF:UpdateUnit(f)
+	self:UpdateInfo(f)
+	self:UpdateHealth(f)
+	self:UpdatePower(f)
+end
+
+---------------------------------------------------------------------------
+-- Línea entre UF-1 y UF-2 (solo visible con objetivo)
+---------------------------------------------------------------------------
+-- Línea entre UF-1 y UF-2 (HUB-1 > UNIT FRAMES > LÍNEA), en vivo: se crean
+-- las dos variantes una vez y ApplyConnector elige estilo y color.
+function UF:CreateConnector()
+	local t = self.target
+	-- Se crea dentro del marco del objetivo: se oculta junto con él
+	local solid = t:CreateTexture(nil, "BACKGROUND")
+	solid:SetTexture(M.white)
+	HUI:Px(solid, false, 1)
+	local dotted = t:CreateTexture(nil, "BACKGROUND")
+	dotted:SetTexture(M.path .. [[Textures\gaps.tga]], "REPEAT", "CLAMP")
+	dotted:SetHorizTile(true)
+	dotted:SetHeight(2)
+	local dots = {}
+	for i = 1, 2 do dots[i] = HUI:CreateLED(t, 5) end
+	self.conn = { SOLID = solid, DOTTED = dotted, dots = dots }
+	self:ApplyConnector()
+end
+
+function UF:ApplyConnector()
+	local c = self.conn
+	if not c then return end
+	local style = Opt("line") or "SOLID"
+	local colors = { ACCENT = C.accent, WHITE = C.ink, DIM = C.dim }
+	local col = colors[Opt("lineColor") or "ACCENT"] or C.accent
+	local on = style ~= "OFF"
+	c.SOLID:SetShown(style == "SOLID")
+	c.DOTTED:SetShown(style == "DOTTED")
+	local line = c[style] or c.SOLID
+	line:SetVertexColor(col[1], col[2], col[3], 0.7)
+	self.connector = line
+	self:PlaceConnector()
+	for i, pt in ipairs({ "LEFT", "RIGHT" }) do
+		local dot = c.dots[i]
+		dot:ClearAllPoints()
+		dot:SetPoint("CENTER", line, pt, 0, 0)
+		dot:SetVertexColor(col[1], col[2], col[3], 0.9)
+		dot:SetShown(on)
+	end
+end
+
+function UF:PlaceConnector()
+	local line = self.connector
+	if not line then return end
+	local y = LINE_Y or -30
+	line:ClearAllPoints()
+	line:SetPoint("LEFT", self.player.holder, "TOPRIGHT", 8, y)
+	line:SetPoint("RIGHT", self.target.holder, "TOPLEFT", -8, y)
+end
+
+---------------------------------------------------------------------------
+-- Piel de los marcos pequeños (ToT y mascota). El tamaño lo da HUB-1
+-- (ANCHO/ALTO TOT · PET): todo se ancla a los bordes.
+--   ■ NOMBRE             87      ToT (junto a UF-2) con la pestaña a la
+--   ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯          derecha; mascota (bajo UF-1) a la izquierda
+---------------------------------------------------------------------------
+local function BuildMiniSkin(t)
+	local sk = CreateFrame("Frame", nil, t)
+	sk:SetAllPoints(t)
+	local w, h = t:GetWidth(), t:GetHeight()
+	HUI:SlantSkin(sk, w, h, t.unit == "targettarget", { inset = 4, tabLen = 16, brLen = 7 })
+	sk.led = HUI:CreateLED(sk)
+	sk.led:SetPoint("TOPLEFT", 6, -7)
+	sk.hpText = HUI:TacFont(HUI:CreateText(sk, 13, C.text), 13)
+	sk.hpText:SetPoint("TOPRIGHT", -6, -2)
+	sk.name = HUI:TacFont(HUI:CreateText(sk, 9, C.text, true), 11)
+	sk.name:SetJustifyH("LEFT")
+	sk.name:SetPoint("LEFT", sk.led, "RIGHT", 5, 0)
+	sk.name:SetPoint("RIGHT", sk.hpText, "LEFT", -4, 0)
+	sk.hp = CreateBar(sk, 4, HEALTH)
+	sk.hp:SetPoint("BOTTOMLEFT", 4, 6)
+	sk.hp:SetPoint("BOTTOMRIGHT", -4, 6)
+	local g = sk.hp:CreateTexture(nil, "OVERLAY")
+	g:SetTexture(M.path .. [[Textures\gaps.tga]], "REPEAT", "CLAMP")
+	g:SetVertexColor(unpack(C.bg))
+	g:SetAllPoints(sk.hp)
+	local function Fit()
+		local bw = sk.hp:GetWidth() or 0
+		if bw > 0 then g:SetTexCoord(0, bw / 4, 0, 1) end
+	end
+	sk.hp:HookScript("OnSizeChanged", Fit)
+	Fit()
+	return sk
+end
+
+-- Piel pequeña DIAMOND (ToT y mascota), en el mismo rectángulo que la
+-- TACTICAL: rombo en el extremo (ToT a la derecha, como UF-2), nombre en
+-- acento y vida en cuña con degradado.
+--   ◆ ■ NOMBRE        87
+--   ◆ ███████████████▙
+local function BuildMiniSkinB(t)
+	local sk = CreateFrame("Frame", nil, t)
+	sk:SetAllPoints(t)
+	local w, h = t:GetWidth(), t:GetHeight()
+	sk.builtW, sk.builtH = w, h
+	local flip = t.unit == "targettarget"
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+	local P = math.max(22, math.floor(h + 6))
+	local x0 = math.floor(P * 0.70)
+	local top = math.max(10, math.floor(h * 0.42))
+	local hpH = math.max(4, h - top - 6)
+	sk.hp = WedgeSlot(sk, flip, x0, top, math.max(24, w - x0 - 6), hpH, HEALTH)
+	sk.led = HUI:CreateLED(sk)
+	sk.led:SetPoint(side, sk, "TOP" .. side, (x0 + 6) * dir, -top / 2)
+	sk.hpText = HUI:TacFont(HUI:CreateText(sk, 11, C.text), 12)
+	sk.hpText:SetPoint(other, sk, "TOP" .. other, -4 * dir, -top / 2)
+	sk.name = HUI:TacFont(HUI:CreateText(sk, 9, C.accent, true), 11)
+	sk.name:SetJustifyH(side)
+	sk.name:SetPoint(side, sk.led, other, 5 * dir, 0)
+	sk.name:SetPoint(other, sk.hpText, side, -4 * dir, 0)
+	DiamondPort(sk, P, side, 0, 3, 8)
+	-- Mascota del cazador (Forever): experiencia en una línea bajo la vida
+	if t.unit == "pet" and GetPetExperience then
+		sk.xp = CreateFrame("StatusBar", nil, sk)
+		sk.xp:SetHeight(2)
+		sk.xp:SetPoint("TOPLEFT", sk.hp, "BOTTOMLEFT", 0, -5)
+		sk.xp:SetPoint("TOPRIGHT", sk.hp, "BOTTOMRIGHT", -8, -5)
+		sk.xp:SetStatusBarTexture(M.white)
+		sk.xp:SetMinMaxValues(0, 1)
+		local tr = sk.xp:CreateTexture(nil, "BACKGROUND")
+		tr:SetAllPoints()
+		tr:SetTexture(M.white)
+		tr:SetVertexColor(unpack(C.bgHi))
+		sk.xp:Hide()
+	end
+	return sk
+end
+
+local MINI_FIELDS = { "led", "name", "hpText", "hp", "power" }
+
+function UF:ApplyMiniShape(t)
+	if not t then return end
+	if not t.huiCode then HUI:RegisterSection(t, "UF", "UNIT FRAMES") end
+	local shape = Shape()
+	t.skins = t.skins or {}
+	local sk = t.skins[shape]
+	-- DIAMOND se construye con medidas fijas: si el marco cambió de tamaño,
+	-- se vuelve a hacer
+	if sk and shape == "DIAMOND" and (sk.builtW ~= t:GetWidth() or sk.builtH ~= t:GetHeight()) then
+		sk:Hide()
+		sk, t.skins[shape] = nil, nil
+	end
+	if not sk then
+		sk = (shape == "DIAMOND" and BuildMiniSkinB or BuildMiniSkin)(t)
+		t.skins[shape] = sk
+	end
+	for _, other in pairs(t.skins) do other:SetShown(other == sk) end
+	for _, k in ipairs(MINI_FIELDS) do t[k] = sk[k] end
+	t.shape = shape
+	t.portAt = nil -- volver a pintar el rombo
+	if shape == "DIAMOND" then self:LayoutPort(t) end
+end
+
+-- Poder de los marcos pequeños (si la piel lo tiene; hoy no lo muestra)
+local function MiniPower(t, u)
+	local bar = t.power
+	if not bar then return end
+	local ptype, token = UnitPowerType(u)
+	bar:SetMinMaxValues(0, UnitPowerMax(u, ptype))
+	HUI:SetBar(bar, UnitPower(u, ptype), u)
+	local ok, c = pcall(function() return (token and PowerBarColor[token]) or PowerBarColor[ptype] end)
+	c = ok and c or nil
+	if c then bar:SetStatusBarColor(c.r, c.g, c.b) else bar:SetStatusBarColor(0.3, 0.5, 1) end
+end
+
+---------------------------------------------------------------------------
+-- ToT: objetivo del objetivo (mini marco a la derecha de UF-2)
+-- "targettarget" no recibe eventos UNIT_*, así que se refresca por tiempo.
+---------------------------------------------------------------------------
+-- ToT y mascota en su propio soporte movible (/hui unlock): por defecto
+-- donde estaban (junto a UF-2 / bajo UF-1) hasta que los muevas.
+function UF:Detach(t, key, label)
+	local h = CreateFrame("Frame", "HardwareUI_" .. key .. "Holder", UIParent)
+	h:SetFrameStrata("LOW")
+	h:SetSize(t:GetWidth(), t:GetHeight())
+	local l, top = t:GetLeft(), t:GetTop()
+	local def
+	if l and top then
+		local r = t:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local hs = ((HUI.layout and HUI.layout.scales[key]) or 1) * ((HUI.db.style and HUI.db.style.uiScale) or 1)
+		def = { "TOPLEFT", "BOTTOMLEFT", l * r / hs, top * r / hs }
+	else
+		def = { "CENTER", "CENTER", key == "unittot" and 300 or -300, -150 }
+	end
+	t:SetParent(h)
+	t:ClearAllPoints()
+	t:SetPoint("TOPLEFT", h, "TOPLEFT")
+	t.huiMover = h
+	HUI:MakeMovable(h, key, def, { mouseOnlyUnlocked = true, label = label })
+end
+
+function UF:CreateToT()
+	local t = CreateFrame("Button", "HardwareUI_targettarget", self.group, "SecureUnitButtonTemplate")
+	t:SetSize(TOT_W, TOT_H)
+	t:SetPoint("TOPLEFT", self.target.holder, "TOPRIGHT", 8, 0)
+	self:Detach(t, "unittot", "TOT  ·  TARGET OF TARGET")
+	t:SetAttribute("unit", "targettarget")
+	t:SetAttribute("type1", "target")
+	t:SetAttribute("type2", "togglemenu")
+	t:RegisterForClicks("AnyUp")
+	t.unit = "targettarget"
+	RegisterUnitWatch(t)
+	ClickCastFrames = ClickCastFrames or {}
+	ClickCastFrames[t] = true
+
+	self:ApplyMiniShape(t)
+
+	t:SetScript("OnEnter", function(self)
+		GameTooltip_SetDefaultAnchor(GameTooltip, self)
+		GameTooltip:SetUnit(self.unit)
+		GameTooltip:Show()
+	end)
+	t:SetScript("OnLeave", GameTooltip_Hide)
+
+	local elapsed = 0
+	t:SetScript("OnUpdate", function(self, dt)
+		elapsed = elapsed + dt
+		if elapsed < 0.2 then return end
+		elapsed = 0
+		UF:UpdateToT()
+	end)
+	self.tot = t
+end
+
+-- Muestra de UF-2 y ToT sin objetivo (instalación asistida): los dos
+-- muestran al jugador mientras dura. Marcos seguros: solo fuera de combate.
+function UF:SetPreview(on)
+	if not (self.target) or InCombatLockdown() then return end
+	on = on and true or false
+	if (self.previewOn or false) == on then return end
+	self.previewOn = on
+	for _, f in ipairs({ self.target, self.tot }) do
+		if f then
+			if on then
+				UnregisterUnitWatch(f)
+				f:SetAttribute("unit", "player")
+				if f == self.target then f.unit = "player" else f.previewUnit = "player" end
+				f:Show()
+			else
+				if f == self.target then f.unit = "target" else f.previewUnit = nil end
+				f:SetAttribute("unit", f == self.target and "target" or "targettarget")
+				if f.huiPartOn ~= false then RegisterUnitWatch(f) end
+			end
+		end
+	end
+	if self.target then self:UpdateUnit(self.target) end
+	self:UpdateToT()
+end
+
+function UF:UpdateToT()
+	local t = self.tot
+	local u = t and t.previewUnit or "targettarget"
+	if t and UnitExists(u) then PaintHealth(t, u) end
+	if not t or not UnitExists(u) then return end
+	if t.shape == "DIAMOND" then
+		Gradient(t.hp, true)
+		MiniPortrait(t, u)
+	end
+	t.name:SetText(SafeUpper(UnitName(u)))
+	t.hp:SetMinMaxValues(0, UnitHealthMax(u))
+	HUI:SetBar(t.hp, UnitHealth(u), u)
+	if SafeBool(UnitIsDeadOrGhost, u) then
+		t.hpText:SetText("DEAD")
+	else
+		SetHealthText(t.hpText, u)
+	end
+	MiniPower(t, u)
+	t.led:SetState(ReactionState(u))
+end
+
+---------------------------------------------------------------------------
+-- Barras de lanzamiento en soportes MOVIBLES (por defecto encima de cada
+-- unit frame). El soporte es invisible; en modo desbloqueado muestra su capa.
+---------------------------------------------------------------------------
+local CAST_H = 32
+
+function UF:CreateCasts()
+	self.player.cast = self:CreateCastHolder("player", "UF-1  ·  CAST", { "BOTTOM", "BOTTOM", -306, 336 })
+	self.target.cast = self:CreateCastHolder("target", "UF-2  ·  CAST", { "BOTTOM", "BOTTOM", 306, 336 })
+end
+
+-- Barras de lanzamiento con la piel DIAMOND: icono del hechizo en un rombo,
+-- barra en cuña con el nombre y el tiempo encima, sin el panel rectangular.
+--   ◆ NOMBRE DEL HECHIZO           1.5
+--   ◆ ██████████████████░░░░░░░░░░▙
+-- Al volver a TACTICAL se deshace todo (piezas originales intactas).
+function UF:StyleCast(cb, flip, on)
+	if not cb then return end
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+	if on and not cb.bParts then
+		local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
+		local P = {}
+		-- Piezas propias del panel (fondo, material, borde): se apagan
+		P.panel, P.alpha = {}, {}
+		for _, r in ipairs({ cb:GetRegions() }) do
+			if r ~= cb.text and r ~= cb.time and r ~= cb.shield and r.GetObjectType
+				and r:GetObjectType() == "Texture" then
+				P.panel[#P.panel + 1] = r
+				P.alpha[r] = r:IsShown()
+			end
+		end
+		P.outer = cb:CreateTexture(nil, "BACKGROUND", nil, 2)
+		P.outer:SetTexture(M.white)
+		P.outer:SetVertexColor(unpack(C.border))
+		Masked(cb, P.outer, nil, nil, maskFile)
+		P.ink = cb:CreateTexture(nil, "BACKGROUND", nil, 3)
+		P.ink:SetTexture(M.white)
+		P.ink:SetVertexColor(unpack(DARK))
+		P.ink:SetPoint("TOPLEFT", P.outer, "TOPLEFT", 2, -2)
+		P.ink:SetPoint("BOTTOMRIGHT", P.outer, "BOTTOMRIGHT", -2, 2)
+		Masked(cb, P.ink, nil, nil, maskFile)
+		P.mask = cb.bar:CreateMaskTexture()
+		P.mask:SetTexture(TEX .. maskFile, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		P.mask:SetAllPoints(cb.bar)
+		P.masked = { cb.bar:GetStatusBarTexture(), cb.barBG, cb.bar.huiInset, cb.flash }
+		-- Rombo del icono
+		P.port = CreateFrame("Frame", nil, cb)
+		P.port:SetAllPoints(cb)
+		P.pborder = DiamondPort(P.port, 30, side, 0, 0, 7)
+		P.port.gem:Hide()
+		P.port.portBg:SetVertexColor(unpack(C.bgHi))
+		cb.bParts = P
+		-- Al cambiar el alto se recoloca
+		local resize = cb.Resize
+		function cb:Resize(w, h)
+			resize(self, w, h)
+			if self.bOn then UF:LayoutCast(self) end
+		end
+	end
+	local P = cb.bParts
+	if not P then return end
+	cb.bOn, cb.bFlip = on, flip
+	cb.bWhich = flip and "target" or "player"
+	-- Fondo del panel: OCULTO (no alfa 0: al recolorear la paleta el color
+	-- trae su alfa y el fondo volvía a verse detrás del texto). La sombra de
+	-- STYLE también respeta huiNoPanel.
+	cb.huiNoPanel = on or nil
+	for _, r in ipairs(P.panel) do r:SetShown(not on and P.alpha[r] ~= false) end
+	for _, t in ipairs(cb.huiShadowParts or {}) do
+		if on then t:Hide() else HUI:ApplyFrameShape(cb) break end
+	end
+	P.outer:SetShown(on)
+	P.ink:SetShown(on)
+	P.port.pf:SetShown(on)
+	cb.iconHolder:SetShown(not on)
+	for _, t in ipairs(P.masked) do
+		if t then
+			if on then t:AddMaskTexture(P.mask) else t:RemoveMaskTexture(P.mask) end
+		end
+	end
+	cb.icon:ClearAllPoints()
+	if on then
+		cb.icon:SetParent(P.port.pf)
+		cb.icon:SetDrawLayer("ARTWORK", 2)
+		cb.icon:AddMaskTexture(P.port.portrait:GetMaskTexture(1))
+		self:LayoutCast(cb)
+	else
+		cb.icon:RemoveMaskTexture(P.port.portrait:GetMaskTexture(1))
+		cb.icon:SetParent(cb.iconHolder)
+		cb.icon:SetPoint("TOPLEFT", 1, -1)
+		cb.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+		-- Posiciones originales (HUI:CreateCastBar)
+		cb.bar:ClearAllPoints()
+		cb.bar:SetPoint("BOTTOMLEFT", cb.iconHolder, "BOTTOMRIGHT", 7, 1)
+		cb.bar:SetPoint("BOTTOMRIGHT", cb, "BOTTOMRIGHT", -7, 5)
+		cb.bar:SetHeight(math.max(3, math.floor(cb:GetHeight() * 0.16)))
+		cb.time:ClearAllPoints()
+		cb.time:SetPoint("BOTTOMRIGHT", cb.bar, "TOPRIGHT", 0, 3)
+		cb.text:ClearAllPoints()
+		cb.text:SetPoint("BOTTOMLEFT", cb.bar, "TOPLEFT", 0, 3)
+		cb.text:SetPoint("RIGHT", cb.shield, "LEFT", -4, 0)
+		cb.text:SetJustifyH("LEFT")
+	end
+end
+
+function UF:LayoutCast(cb)
+	local P = cb.bParts
+	if not P then return end
+	local flip = cb.bFlip
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+	local h = math.max(16, cb:GetHeight() or 32)
+	-- La barra (y su sitio) no cambia con el ajuste del rombo
+	local ps = math.floor(h + 4)
+	local x0 = math.floor(ps * 0.70)
+	local top = math.floor(h * 0.46)
+	P.outer:ClearAllPoints()
+	P.outer:SetPoint("TOP" .. side, cb, "TOP" .. side, x0 * dir, -top)
+	P.outer:SetPoint("BOTTOM" .. other, cb, "BOTTOM" .. other, -2 * dir, 1)
+	cb.bar:ClearAllPoints()
+	cb.bar:SetPoint("TOPLEFT", P.outer, "TOPLEFT", 3, -3)
+	cb.bar:SetPoint("BOTTOMRIGHT", P.outer, "BOTTOMRIGHT", -3, 3)
+	-- Rombo centrado en la ALTURA DE LA BARRA, con el ajuste de HUB-1 >
+	-- UNIT FRAMES > ROMBO (CAST UF-1 / CAST UF-2)
+	local u, key = HUI.db.unitframes, "cast_" .. (cb.bWhich or "player")
+	local scale = u["portScale_" .. key] or 1
+	local dx, dy = u["portX_" .. key] or 0, u["portY_" .. key] or 0
+	P.port.LayoutPort(ps * scale / 30, 0, 0)
+	local barMid = (top + (h - 1)) / 2
+	P.port.pf:ClearAllPoints()
+	P.port.pf:SetPoint("CENTER", cb, "TOP" .. side, (ps / 2 + dx) * dir, -barMid + dy)
+	cb.icon:ClearAllPoints()
+	cb.icon:SetPoint("CENTER", P.port.pf, "CENTER")
+	cb.icon:SetSize(P.port.portSize * 0.9, P.port.portSize * 0.9)
+	-- nombre junto al rombo, tiempo (y escudo) al otro lado
+	cb.text:ClearAllPoints()
+	cb.time:ClearAllPoints()
+	cb.text:SetPoint("BOTTOM" .. side, P.outer, "TOP" .. side, 6 * dir, 2)
+	cb.text:SetPoint(other, cb.shield, side, -4 * dir, 0)
+	cb.text:SetJustifyH(side)
+	cb.time:SetPoint("BOTTOM" .. other, P.outer, "TOP" .. other, -4 * dir, 2)
+	cb.shield:ClearAllPoints()
+	cb.shield:SetPoint(other, cb.time, side, -4 * dir, 0)
+end
+
+-- Piel de las barras de lanzamiento de UF-1 / UF-2 según el ESTILO
+function UF:ApplyCastStyle()
+	local on = IsDiamond()
+	if self.focusCast then self:StyleCast(self.focusCast, false, on) end
+	for _, which in ipairs({ "player", "target" }) do
+		local f = self[which]
+		local cb = f and (f.cast or f.castOff)
+		if cb then self:StyleCast(cb, which == "target", on) end
+	end
+end
+
+function UF:CreateCastHolder(key, label, default)
+	local h = CreateFrame("Frame", "HardwareUI_Cast_" .. key, UIParent)
+	local W = UnitW(key)
+	h:SetSize(W, CAST_H)
+	-- Por encima del gestor de cooldowns y la consola (si no, puede quedar tapada)
+	h:SetFrameStrata("MEDIUM")
+	h:SetFrameLevel(50)
+	local cb = HUI:CreateCastBar(h, W, CAST_H, 10)
+	cb:SetAllPoints(h)
+	HUI:MakeMovable(h, "cast_" .. key, default, { mouseOnlyUnlocked = true, label = label })
+	return cb
+end
+
+---------------------------------------------------------------------------
+-- Auras del objetivo, debajo de UF-2 (fila 1: debuffs · fila 2: buffs)
+--
+-- Midnight: los datos de un aura pueden ser SECRETOS. El icono siempre se
+-- puede mostrar (SetTexture acepta secretos). Las funciones de cooldown NO
+-- aceptan secretos de addons: el temporizador solo aparece cuando los datos
+-- no son secretos. Todo va protegido para no romper nunca.
+---------------------------------------------------------------------------
+local AURA_SIZE, AURA_GAP, AURA_MAX = 24, 3, 8
+local IsSecret = issecretvalue or function() return false end
+
+local function CreateAuraButton(parent)
+	local b = CreateFrame("Frame", nil, parent)
+	b:SetSize(AURA_SIZE, AURA_SIZE)
+	b:EnableMouse(true)
+	HUI:CreateBackground(b, C.bgHi)
+	HUI:CreateBorder(b)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", 1, -1)
+	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.cd:SetAllPoints(b.icon)
+	b.cd:SetSwipeTexture(M.white)
+	b.cd:SetSwipeColor(0, 0, 0, 0.6)
+	b.cd:SetDrawEdge(false)
+	b.cd:SetHideCountdownNumbers(false)
+	if b.cd.SetCountdownFont and _G.HardwareUI_CooldownFont then
+		b.cd:SetCountdownFont("HardwareUI_CooldownFont")
+	end
+	b.count = HUI:CreateText(b, 10, C.text, true)
+	b.count:SetFont(M.fontBold, HUI:FS(10), "OUTLINE")
+	b.count:SetPoint("BOTTOMRIGHT", 1, 1)
+	b:SetScript("OnEnter", function(self)
+		if not self.index then return end
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+		pcall(GameTooltip.SetUnitAura, GameTooltip, self.unit, self.index, self.filter)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", GameTooltip_Hide)
+	b:Hide()
+	return b
+end
+
+-- 12.1: contenedores de auras de Blizzard (temporizador en combate).
+-- Si no están disponibles, nuestro sistema anterior como respaldo.
+function UF:CreateTargetAuras()
+	local t = self.target
+	local deb = HUI:CreateAuraContainer(t, { unit = "target", filter = "HARMFUL|PLAYER",
+		size = 24, max = 8, perLine = 8, growLeft = true, debuff = true })
+	if deb then
+		deb:SetPoint("TOPRIGHT", t, "BOTTOMRIGHT", 0, -4)
+		local buf = HUI:CreateAuraContainer(t, { unit = "target", filter = "HELPFUL",
+			size = 24, max = 8, perLine = 8, growLeft = true })
+		if buf then buf:SetPoint("TOPRIGHT", t, "BOTTOMRIGHT", 0, -32) end
+		self.targetAuras = { debuffs = deb, buffs = buf }
+	else
+		self:CreateAuras(t)
+	end
+end
+
+function UF:CreateAuras(f)
+	local holder = CreateFrame("Frame", nil, f) -- hijo del marco: se oculta con él
+	f.auraHolder = holder
+	holder:SetSize(UnitW(f.unit or "target"), AURA_SIZE * 2 + AURA_GAP)
+	holder:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -4)
+	f.auraRows = {}
+	for row, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
+		local list = {}
+		for i = 1, AURA_MAX do
+			local b = CreateAuraButton(holder)
+			-- Crecen hacia la izquierda desde la esquina derecha (espejo de UF-2)
+			b:SetPoint("TOPRIGHT", holder, "TOPRIGHT", -(i - 1) * (AURA_SIZE + AURA_GAP),
+				-(row - 1) * (AURA_SIZE + AURA_GAP))
+			b.baseFilter, b.filter = filter, filter
+			list[i] = b
+		end
+		f.auraRows[row] = list
+	end
+end
+
+local function ApplyAura(b, unit, index, aura)
+	b.unit, b.index = unit, index
+	b.icon:SetTexture(aura.icon)
+
+	-- Acumulaciones
+	local n = aura.applications
+	if not IsSecret(n) then
+		b.count:SetText((n and n > 1) and n or "")
+	elseif not IsSecret(aura.auraInstanceID) and C_UnitAuras.GetAuraApplicationDisplayCount then
+		local ok, txt = pcall(C_UnitAuras.GetAuraApplicationDisplayCount, unit, aura.auraInstanceID)
+		b.count:SetText(ok and txt or "")
+	else
+		b.count:SetText("")
+	end
+
+	-- Temporizador (solo con datos no secretos)
+	local dur, exp = aura.duration, aura.expirationTime
+	if not IsSecret(dur) and not IsSecret(exp) and dur and exp and dur > 0 then
+		b.cd:SetCooldown(exp - dur, dur)
+		b.cd:Show()
+	else
+		b.cd:Clear()
+	end
+
+	-- Debuffs: borde rojo
+	local isDebuff = b.baseFilter == "HARMFUL"
+	for _, line in ipairs(b.huiBorder) do
+		line:SetVertexColor(unpack(isDebuff and C.accent or C.border))
+	end
+	b:Show()
+end
+
+function UF:UpdateAuras(f)
+	-- Con contenedores de Blizzard: solo cambiar el filtro según el objetivo
+	-- (aliado: todos sus debuffs · enemigo: solo los tuyos) y refrescar
+	if self.targetAuras and f == self.target then
+		local friendly = HUI:SafeBool(UnitIsFriend, "player", "target")
+		HUI:SetAuraFilter(self.targetAuras.debuffs, friendly and "HARMFUL" or "HARMFUL|PLAYER")
+		for _, c in pairs(self.targetAuras) do
+			if c.UpdateAllAuras then pcall(c.UpdateAllAuras, c) end
+		end
+		return
+	end
+	if not f.auraRows then return end
+	local unit = f.unit
+	local exists = UnitExists(unit)
+	for _, list in ipairs(f.auraRows) do
+		local shown = 0
+		if exists then
+			local filter = list[1].baseFilter
+			-- En enemigos, solo TUS debuffs (los que te interesa vigilar)
+			if filter == "HARMFUL" and not HUI:SafeBool(UnitIsFriend, "player", unit) then
+				filter = "HARMFUL|PLAYER"
+			end
+			for i = 1, 40 do
+				if shown >= AURA_MAX then break end
+				local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+				if not ok or not aura then break end
+				shown = shown + 1
+				local b = list[shown]
+				b.filter = filter -- el filtro real (para el tooltip)
+				local okApply = pcall(ApplyAura, b, unit, i, aura)
+				if not okApply then b:Hide() shown = shown - 1 end
+			end
+		end
+		for i = shown + 1, AURA_MAX do list[i]:Hide() end
+	end
+end
+
+---------------------------------------------------------------------------
+-- PET: marco compacto de la mascota, debajo de UF-1 (se mueve con el grupo)
+---------------------------------------------------------------------------
+local MINI_W, MINI_H = 140, 30
+
+local function CreateMini(name, unit, parent)
+	local t = CreateFrame("Button", name, parent, "SecureUnitButtonTemplate")
+	t:SetSize(MINI_W, MINI_H)
+	t:SetAttribute("unit", unit)
+	t:SetAttribute("type1", "target")
+	t:SetAttribute("type2", "togglemenu")
+	t:RegisterForClicks("AnyUp")
+	t.unit = unit
+	ClickCastFrames = ClickCastFrames or {}
+	ClickCastFrames[t] = true
+
+	UF:ApplyMiniShape(t)
+
+	t:SetScript("OnEnter", function(self)
+		GameTooltip_SetDefaultAnchor(GameTooltip, self)
+		GameTooltip:SetUnit(self.unit)
+		GameTooltip:Show()
+	end)
+	t:SetScript("OnLeave", GameTooltip_Hide)
+	RegisterUnitWatch(t)
+	return t
+end
+
+-- Felicidad de la mascota del cazador (WoW Forever): 3 feliz · 2 contenta · 1 infeliz
+-- Forever usa C_PetInfo.GetPetHappiness (la global clásica no existe allí)
+local GetHappiness = (C_PetInfo and C_PetInfo.GetPetHappiness) or GetPetHappiness
+
+local HAPPINESS = {
+	[3] = { "HAPPY",   "on",    L["Feliz"],    "125%" },
+	[2] = { "CONTENT", "warn",  L["Contenta"], "100%" },
+	[1] = { "UNHAPPY", "alert", L["Infeliz"],  "75%" },
+}
+
+local function UpdateHappiness(t)
+	local badge = t.happy
+	if not badge then return end
+	local h = UnitExists("pet") and GetHappiness and GetHappiness()
+	local info = h and HAPPINESS[h]
+	t.happyLevel = info and h or nil
+	if not info then badge:Hide() return end
+	-- DIAMOND: la gema del rombo dice la felicidad (la insignia sobra)
+	badge:SetShown(t.shape ~= "DIAMOND")
+	badge.text:SetText(info[1])
+	badge.led:SetState(info[2])
+	badge:SetWidth(badge.text:GetStringWidth() + 26)
+	-- Aviso al volverse infeliz (se escapa si sigue así)
+	if h == 1 and badge.last and badge.last > 1 then
+		HUI:Print(L["|cffff2a1aTu mascota está INFELIZ:|r dale de comer o se escapará."])
+		HUI:Sound("alert")
+		if RaidNotice_AddMessage and RaidWarningFrame then
+			RaidNotice_AddMessage(RaidWarningFrame, L["|cffff2a1aMASCOTA INFELIZ|r"], ChatTypeInfo.RAID_WARNING)
+		end
+	end
+	badge.last = h
+end
+
+-- Tooltip de la mascota: estado de felicidad (Forever, cazador)
+function HUI:AddPetHappiness(tt)
+	local h, damage, loyalty = GetHappiness and GetHappiness()
+	local info = h and HAPPINESS[h]
+	if not info then return false end
+	local col = (h == 3 and C.led) or (h == 2 and C.warn) or { 1, 0.16, 0.1, 1 }
+	tt:AddDoubleLine(L["Felicidad de la mascota"], info[3], 0.6, 0.6, 0.6, col[1], col[2], col[3])
+	tt:AddDoubleLine(L["Daño"], (damage and damage .. "%") or info[4], 0.6, 0.6, 0.6, 1, 1, 1)
+	if loyalty then
+		tt:AddDoubleLine(L["Lealtad"], (loyalty > 0 and "+" or "") .. loyalty, 0.6, 0.6, 0.6, 1, 1, 1)
+	end
+	return true
+end
+
+local function UpdateMini(t)
+	local u = t.unit
+	if not UnitExists(u) then return end
+	if t.happy then UpdateHappiness(t) end
+	PaintHealth(t, u)
+	if t.shape == "DIAMOND" then
+		Gradient(t.hp, false)
+		MiniPortrait(t, u)
+		local sk = t.skins.DIAMOND
+		-- Gema = felicidad de la mascota: verde · amarilla · roja
+		if t.happyLevel and sk.gem then
+			local col = (t.happyLevel == 3 and C.led) or (t.happyLevel == 2 and C.warn) or { 1, 0.16, 0.1, 1 }
+			sk.gem:SetVertexColor(col[1], col[2], col[3], 1)
+		end
+		if sk.xp then
+			local cur, nxt = GetPetExperience()
+			local okX, has = pcall(function() return nxt and nxt > 0 end)
+			sk.xp:SetShown(okX and has and true or false)
+			if okX and has then
+				sk.xp:SetMinMaxValues(0, nxt)
+				sk.xp:SetValue(cur or 0)
+				sk.xp:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 1)
+			end
+		end
+	end
+	t.name:SetText(SafeUpper(UnitName(u)))
+	t.hp:SetMinMaxValues(0, UnitHealthMax(u))
+	HUI:SetBar(t.hp, UnitHealth(u), u)
+	if SafeBool(UnitIsDeadOrGhost, u) then t.hpText:SetText("DEAD") else SetHealthText(t.hpText, u) end
+	MiniPower(t, u)
+	t.led:SetState(ReactionState(u))
+end
+
+function UF:CreatePet()
+	local t = CreateMini("HardwareUI_pet", "pet", self.group)
+	t:SetPoint("TOPLEFT", self.player.holder, "BOTTOMLEFT", 0, -6)
+	self:Detach(t, "unitpet", "PET  ·  MASCOTA")
+	local elapsed = 0
+	t:SetScript("OnUpdate", function(self, dt)
+		elapsed = elapsed + dt
+		if elapsed < 0.2 then return end
+		elapsed = 0
+		UpdateMini(self)
+	end)
+	self.pet = t
+
+	-- Forever + cazador: insignia de felicidad a la derecha del marco
+	local _, class = UnitClass("player")
+	if HUI.IS_FOREVER and class == "HUNTER" and GetHappiness then
+		local b = CreateFrame("Frame", nil, t)
+		b:SetSize(70, 18)
+		b:SetPoint("LEFT", t, "RIGHT", 4, 0)
+		HUI:CreateBackground(b, C.bgHi)
+		HUI:CreateBorder(b)
+		b.led = HUI:CreateLED(b)
+		b.led:SetPoint("LEFT", 7, 0)
+		b.text = HUI:CreateText(b, 8, C.text, true)
+		b.text:SetPoint("LEFT", b.led, "RIGHT", 5, 0)
+		b:EnableMouse(true)
+		b:SetScript("OnEnter", function(self)
+			local h, damage, loyalty = GetHappiness()
+			local info = h and HAPPINESS[h]
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(L["Felicidad de la mascota"], 1, 1, 1)
+			if info then
+				GameTooltip:AddDoubleLine(L["Estado"], info[3], 0.6, 0.6, 0.6, 1, 1, 1)
+				GameTooltip:AddDoubleLine(L["Daño"], (damage and damage .. "%") or info[4], 0.6, 0.6, 0.6, 1, 1, 1)
+				if loyalty then
+					GameTooltip:AddDoubleLine(L["Lealtad"], (loyalty > 0 and "+" or "") .. loyalty, 0.6, 0.6, 0.6, 1, 1, 1)
+				end
+			end
+			if HUI.AddPetXP then HUI:AddPetXP(GameTooltip) end
+			GameTooltip:AddLine(L["Dale de comer para mantenerla feliz."], 0.6, 0.6, 0.6)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		b:Hide()
+		t.happy = b
+	end
+end
+
+---------------------------------------------------------------------------
+-- UF-3 · FOCO: marco pequeño (como la mascota; DIAMOND con su rombo) y su
+-- barra de lanzamiento, cada uno en su soporte movible (por defecto encima
+-- de UF-1). /focus en un objetivo (o Mayús + clic en un marco, si lo tienes).
+---------------------------------------------------------------------------
+function UF:CreateFocus()
+	local t = CreateMini("HardwareUI_focus", "focus", self.group)
+	t:SetPoint("BOTTOMLEFT", self.player.holder, "TOPLEFT", 0, 70)
+	self:Detach(t, "unitfocus", "UF-3  ·  FOCUS")
+	local elapsed = 0
+	t:SetScript("OnUpdate", function(self, dt)
+		elapsed = elapsed + dt
+		if elapsed < 0.2 then return end
+		elapsed = 0
+		UpdateMini(self)
+	end)
+	self.focus = t
+	-- Barra de lanzamiento del foco
+	local cb = self:CreateCastHolder("focus", "UF-3  ·  CAST", { "BOTTOM", "BOTTOM", -306, 470 })
+	cb:SetUnit("focus")
+	self.focusCast = cb
+	local ev = CreateFrame("Frame")
+	for e in pairs(HUI.CAST_EVENTS) do
+		if not C_EventUtils or C_EventUtils.IsEventValid(e) then ev:RegisterUnitEvent(e, "focus") end
+	end
+	HUI:SafeRegister(ev, "PLAYER_FOCUS_CHANGED")
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_FOCUS_CHANGED" then
+			cb:Refresh()
+			t.portAt = nil
+			UpdateMini(t)
+		else
+			cb:HandleEvent(event)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- BS-1 · BOSS 1-5 (con su barra de lanzamiento)
+--
+--  ● BS-1  NOMBRE DEL JEFE                  88
+--  ██████████████████████████████░░░░░░░
+--  [ico] CASTING ················· 1.5
+---------------------------------------------------------------------------
+local BOSS_W, BOSS_H, BOSS_CAST_H, BOSS_GAP = 220, 30, 20, 8
+local MAX_BOSS = 5
+
+local function CreateBoss(container, i)
+	local unit = "boss" .. i
+	local f = CreateFrame("Button", "HardwareUI_" .. unit, container, "SecureUnitButtonTemplate")
+	f:SetSize(BOSS_W, BOSS_H)
+	f:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -(i - 1) * (BOSS_H + BOSS_CAST_H + BOSS_GAP + 2))
+	f:SetAttribute("unit", unit)
+	f:SetAttribute("type1", "target")
+	f:SetAttribute("type2", "togglemenu")
+	f:RegisterForClicks("AnyUp")
+	f.unit = unit
+	ClickCastFrames = ClickCastFrames or {}
+	ClickCastFrames[f] = true
+	f:SetScript("OnEnter", function(self)
+		GameTooltip_SetDefaultAnchor(GameTooltip, self)
+		GameTooltip:SetUnit(self.unit)
+		GameTooltip:Show()
+	end)
+	f:SetScript("OnLeave", GameTooltip_Hide)
+
+	HUI:CreateBackground(f)
+	HUI:CreateBorder(f)
+	f.led = HUI:CreateLED(f)
+	f.led:SetPoint("TOPLEFT", 7, -7)
+	local code = HUI:CreateText(f, 9, C.text, true)
+	code:SetPoint("LEFT", f.led, "RIGHT", 5, 0)
+	code:SetText("BS-" .. i)
+	f.name = HUI:CreateText(f, 10, C.text, true)
+	f.name:SetPoint("LEFT", code, "RIGHT", 6, 0)
+	f.name:SetWidth(BOSS_W - 100)
+	f.name:SetJustifyH("LEFT")
+	f.pct = HUI:CreateText(f, 12, C.text, true)
+	f.pct:SetPoint("TOPRIGHT", -7, -4)
+	f.hp = CreateBar(f, 5, { C.accent[1] * 0.85, C.accent[2] * 0.85, C.accent[3] * 0.85 })
+	f.hp:SetPoint("BOTTOMLEFT", 7, 6)
+	f.hp:SetPoint("BOTTOMRIGHT", -7, 6)
+
+	-- Barra de lanzamiento propia, pegada debajo (se oculta con el jefe)
+	f.cast = HUI:CreateCastBar(f, BOSS_W, BOSS_CAST_H, 8)
+	f.cast:SetPoint("TOP", f, "BOTTOM", 0, -2)
+	f.cast:SetUnit(unit)
+
+	RegisterUnitWatch(f)
+	return f
+end
+
+function UF:UpdateBoss(f)
+	local u = f.unit
+	if self.bossTest or not UnitExists(u) then return end
+	f.name:SetText(SafeUpper(UnitName(u)))
+	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
+	HUI:SetBar(f.hp, UnitHealth(u), u)
+	-- Porcentaje sin hacer cálculos (curva 0..1 → 0..100 de Blizzard)
+	if UnitHealthPercent and PercentCurve() then
+		f.pct:SetFormattedText("%.0f", UnitHealthPercent(u, true, PercentCurve()))
+	else
+		SetHealthText(f.pct, u)
+	end
+end
+
+function UF:CreateBosses()
+	local c = CreateFrame("Frame", "HardwareUI_Bosses", UIParent)
+	c:SetSize(BOSS_W, MAX_BOSS * (BOSS_H + BOSS_CAST_H + BOSS_GAP + 2) - BOSS_GAP)
+	c:SetFrameStrata("LOW")
+	self.bossContainer = c
+	self.bosses, self.bossByUnit = {}, {}
+	for i = 1, MAX_BOSS do
+		local f = CreateBoss(c, i)
+		self.bosses[i] = f
+		self.bossByUnit[f.unit] = f
+	end
+	HUI:MakeMovable(c, "bosses", { "RIGHT", "RIGHT", -110, 120 },
+		{ mouseOnlyUnlocked = true, label = "BS-1  ·  BOSS FRAMES" })
+
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_TARGETABLE_CHANGED",
+		"INSTANCE_ENCOUNTER_ENGAGE_UNIT", "PLAYER_ENTERING_WORLD")
+	for e in pairs(HUI.CAST_EVENTS) do HUI:SafeRegister(ev, e) end
+	ev:SetScript("OnEvent", function(_, event, unit)
+		if event == "INSTANCE_ENCOUNTER_ENGAGE_UNIT" or event == "PLAYER_ENTERING_WORLD" then
+			for _, f in ipairs(UF.bosses) do UF:UpdateBoss(f) f.cast:Refresh() end
+			return
+		end
+		local f = unit and UF.bossByUnit[unit]
+		if not f then return end
+		if HUI.CAST_EVENTS[event] then
+			if not UF.bossTest then f.cast:HandleEvent(event) end
+		else
+			UF:UpdateBoss(f)
+		end
+	end)
+end
+
+-- /hui test boss: 5 jefes ficticios para ver y colocar los marcos
+local BOSS_FAKE = { { "ARGUS THE UNMAKER", 88 }, { "AMAN'THUL", 76 }, { "KHAZ'GOROTH", 64 },
+	{ "NORGANNON", 52 }, { "GOLGANNETH", 40 } }
+
+function UF:SetBossTest(on)
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	self.bossTest = on
+	for i, f in ipairs(self.bosses) do
+		if on then
+			UnregisterUnitWatch(f)
+			f:SetAttribute("unit", "player")
+			f:Show()
+			f.name:SetText(BOSS_FAKE[i][1])
+			f.hp:SetMinMaxValues(0, 100)
+			f.hp:SetValue(BOSS_FAKE[i][2])
+			f.pct:SetText(BOSS_FAKE[i][2])
+			-- Barra de lanzamiento de muestra
+			f.cast.casting = nil
+			f.cast.holdUntil = nil
+			f.cast.icon:SetTexture(136197)
+			f.cast.text:SetText("CASTING")
+			f.cast.time:SetText("1.5")
+			f.cast.bar:SetMinMaxValues(0, 1)
+			f.cast.bar:SetValue(0.35 + i * 0.1)
+			f.cast.barBG:SetVertexColor(unpack(C.bgHi))
+			f.cast.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+			f.cast.shield:SetAlpha(i == 3 and 1 or 0)
+			f.cast:Show()
+		else
+			f:SetAttribute("unit", f.unit)
+			f.cast:Clear()
+			RegisterUnitWatch(f)
+		end
+	end
+	if not on then for _, f in ipairs(self.bosses) do self:UpdateBoss(f) end end
+	HUI:Print(L["Prueba de jefes "] .. (on and L["ACTIVADA (repite el comando para salir)."] or "desactivada."))
+end
+
+HUI:RegisterTest("boss", function() UF:SetBossTest(not UF.bossTest) end)
+
+-- /hui test cast → barras de lanzamiento de muestra durante 4 s (para ubicarlas)
+HUI:RegisterTest("cast", function()
+	for _, f in ipairs({ UF.player, UF.target }) do
+		local cb = f and f.cast
+		if cb then
+			local now = GetTime()
+			cb.casting, cb.durObj, cb.holdUntil, cb.endMs = true, nil, nil, (now + 4) * 1000
+			cb.bar:SetMinMaxValues(now * 1000, cb.endMs)
+			cb.icon:SetTexture(136243)
+			cb.text:SetText(f == UF.player and "UF-1 · TEST CAST" or "UF-2 · TEST CAST")
+			cb.flash:Hide()
+			cb.shield:SetAlpha(0)
+			cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+			cb.barBG:SetVertexColor(unpack(C.bgHi))
+			cb:Show()
+			C_Timer.After(4, function() if cb.casting and not cb.durObj then cb:Clear() end end)
+		end
+	end
+end)
+
+-- Vista previa fija de las barras de lanzamiento de UF-1 y UF-2 (HUB-1 >
+-- UNIT FRAMES > VER CAST): un lanzamiento de muestra que se repite, para
+-- ver el tamaño mientras se ajusta. Un lanzamiento real la sustituye.
+local function FakeCast(cb, label, dur)
+	local now = GetTime()
+	cb.casting, cb.durObj, cb.holdUntil, cb.endMs = true, nil, nil, (now + dur) * 1000
+	cb.bar:SetMinMaxValues(now * 1000, cb.endMs)
+	cb.bar:SetValue(now * 1000)
+	cb.icon:SetTexture(136243)
+	cb.text:SetText(label)
+	cb.text:SetTextColor(unpack(C.text))
+	cb.flash:Hide()
+	cb.shield:SetAlpha(0)
+	cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+	cb.barBG:SetVertexColor(unpack(C.bgHi))
+	cb:Show()
+end
+
+function UF:PreviewCast(on)
+	if self.castPreview then self.castPreview:Cancel() self.castPreview = nil end
+	local bars = {
+		{ self.player and self.player.cast, "UF-1 · PREVIEW" },
+		{ self.target and self.target.cast, "UF-2 · PREVIEW" },
+	}
+	if on then
+		local function Loop()
+			for _, b in ipairs(bars) do
+				local cb = b[1]
+				-- No pisar un lanzamiento de verdad (el de UF-1 o el del objetivo)
+				if cb and not (cb.unit and UnitExists(cb.unit) and (UnitCastingInfo(cb.unit) or UnitChannelInfo(cb.unit))) then
+					FakeCast(cb, b[2], 2.5)
+				end
+			end
+		end
+		Loop()
+		self.castPreview = C_Timer.NewTicker(2.5, Loop)
+	else
+		for _, b in ipairs(bars) do
+			local cb = b[1]
+			if cb then cb:Clear() cb:Refresh() end
+		end
+	end
+end
+
+function UF:IsPreviewingCast() return self.castPreview ~= nil end
+
+---------------------------------------------------------------------------
+-- Arranque
+---------------------------------------------------------------------------
+local function HideBlizzard()
+	for _, f in ipairs({ PlayerFrame, TargetFrame, PlayerCastingBarFrame, PetFrame, BossTargetFrameContainer }) do
+		-- KeepParked: si Blizzard lo devuelve a su sitio (el de mascota en
+		-- Forever lo hace), vuelve al marco oculto
+		if f then HUI:KeepParked(f, hidden) end
+	end
+end
+
+-- Escala individual (en vivo, fuera de combate): UF-1, UF-2, ToT y mascota
+function UF:ApplyScales()
+	if InCombatLockdown() then self.pendingScale = true return end
+	local u = HUI.db.unitframes
+	if self.player then self.player.holder:SetScale(u.scalePlayer or 1) end
+	if self.target then self.target.holder:SetScale(u.scaleTarget or 1) end
+	if self.tot then self.tot:SetScale(u.scaleTot or 1) end
+	if self.pet then self.pet:SetScale(u.scalePet or 1) end
+	self:ApplySizes()
+	self:ApplyFonts()
+end
+
+-- Tamaño de letra de cada elemento (HUB-1 > UNIT FRAMES > TAMAÑO: LETRA ...)
+-- (solo texto: vale también en combate)
+function UF:ApplyFonts()
+	local u = HUI.db.unitframes
+	if self.player then HUI:ApplyFontScale(self.player, u.fontPlayer) end
+	if self.target then HUI:ApplyFontScale(self.target, u.fontTarget) end
+	if self.tot then HUI:ApplyFontScale(self.tot, u.fontTot) end
+	if self.pet then HUI:ApplyFontScale(self.pet, u.fontPet) end
+	for _, which in ipairs({ "player", "target" }) do
+		local owner = self[which]
+		local cb = owner and (owner.cast or owner.castOff)
+		if cb then HUI:ApplyFontScale(cb:GetParent(), u["fontCast_" .. which]) end
+	end
+end
+
+-- Ancho y alto en vivo (HUB-1 > UNIT FRAMES > TAMAÑO): barras de
+-- lanzamiento, ToT y mascota. ToT y mascota son botones seguros: solo fuera
+-- de combate (ApplyScales ya lo aplaza al salir).
+function UF:CastSize(which)
+	local u = HUI.db.unitframes
+	return u["castW_" .. which] or UnitW(which), u["castH_" .. which] or CAST_H
+end
+
+-- Alto por defecto de ToT / mascota
+function UF:MiniDefaultH(which)
+	return which == "tot" and TOT_H or MINI_H
+end
+
+function UF:ApplySizes()
+	local u = HUI.db.unitframes
+	for _, which in ipairs({ "player", "target" }) do
+		local owner = self[which]
+		local cb = owner and owner.cast
+		if cb then
+			local w, h = self:CastSize(which)
+			cb:GetParent():SetSize(w, h)
+			cb:Resize(nil, h)
+		end
+	end
+	local extra = 0
+	local function Mini(t, w, h)
+		t:SetSize(w, h)
+		if t.huiMover then t.huiMover:SetSize(w * t:GetScale(), h * t:GetScale()) end
+		if t.shape == "DIAMOND" then self:ApplyMiniShape(t) end
+	end
+	if self.tot then Mini(self.tot, u.totW or TOT_W, (u.totH or self:MiniDefaultH("tot")) + extra) end
+	if self.pet then Mini(self.pet, u.petW or MINI_W, (u.petH or self:MiniDefaultH("pet")) + extra) end
+	if self.focus then Mini(self.focus, u.focusW or MINI_W, (u.focusH or MINI_H) + extra) end
+end
+
+function UF:Build()
+	-- Medidas (Configuración > Unit Frames > TAMAÑO; requieren recargar).
+	-- El retrato crece con las barras para que todo quede alineado.
+	Dims("target")
+	local hT = Metrics()
+	Dims("player")
+	H, LINE_Y = Metrics()
+	H = math.max(H, hT)
+	-- Grupo movible: UF-1 · línea roja · UF-2 (+ ToT a la derecha).
+	-- Se mueven juntos para que la línea siempre quede alineada.
+	local group = CreateFrame("Frame", "HardwareUI_UnitGroup", UIParent)
+	group:SetSize(GroupW(), H + CP_H + 3)
+	group:SetFrameStrata("LOW")
+	self.group = group
+
+	self.player = CreateUnitFrame(group, "player", "UF-1", false)
+	self.player.holder:SetPoint("TOPLEFT", group, "TOPLEFT", 0, 0)
+	self.target = CreateUnitFrame(group, "target", "UF-2", true)
+	self.target.holder:SetPoint("TOPRIGHT", group, "TOPRIGHT", 0, 0)
+	RegisterUnitWatch(self.target)
+	self:CreateConnector()
+	if Opt("tot") ~= false then self:CreateToT() end
+	if Opt("pet") ~= false then self:CreatePet() end
+	if Opt("focus") ~= false then self:CreateFocus() end
+	self:CreateBosses()
+	if Opt("auras") ~= false then self:CreateTargetAuras() end
+
+	-- Barras de lanzamiento movibles, por defecto encima de UF-1 y UF-2
+	if CastOn("player") or CastOn("target") then self:CreateCasts() end
+
+	HUI:MakeMovable(group, "unitframes", { "BOTTOM", "BOTTOM", 0, 256 },
+		{ mouseOnlyUnlocked = true, label = "UF-1  ·  UNIT FRAMES  ·  UF-2" })
+	self:CreateGapHandle()
+	self:ApplyScales()
+	local sw = CreateFrame("Frame")
+	sw:RegisterEvent("PLAYER_REGEN_ENABLED")
+	sw:SetScript("OnEvent", function()
+		if UF.pendingScale then UF.pendingScale = false UF:ApplyScales() end
+		if UF.pendingShape then UF.pendingShape = false UF:SetShape() end
+		if UF.pendingRebuild then UF.pendingRebuild = false UF:Rebuild() end
+		if UF.pendingParts then UF.pendingParts = false UF:ApplyParts() end
+	end)
+
+	-- Cambio de tema/acento en vivo (HUB-1 > STYLE): línea y colores de vida
+	HUI:OnRestyle(function()
+		UF:ApplyConnector()
+		UF:RefreshAll()
+		UF:ApplyCastStyle() -- (el repintado devuelve el panel de las barras)
+		-- Vida de los jefes: tono del acento
+		for _, b in ipairs(UF.bosses or {}) do
+			if b.hp then b.hp:SetStatusBarColor(C.accent[1] * 0.85, C.accent[2] * 0.85, C.accent[3] * 0.85) end
+		end
+	end)
+
+	self.player.cp:SetScript("OnSizeChanged", function() UF:UpdateClassPower() end)
+	if self.player.cast then self.player.cast:SetUnit("player") end
+	if self.target.cast then self.target.cast:SetUnit("target") end
+	self:ApplyCastParts()
+	self:ApplyCastStyle()
+
+	local ev = CreateFrame("Frame")
+	for _, e in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_CONNECTION", "UNIT_FLAGS",
+		"UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+		"UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_AURA",
+		"UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED",
+		"UNIT_CLASSIFICATION_CHANGED", "PLAYER_FLAGS_CHANGED" }) do
+		ev:RegisterUnitEvent(e, "player", "target")
+	end
+	-- Rombo DIAMOND: el retrato cambia (UpdateInfo lo vuelve a pintar)
+	for _, e in ipairs({ "UNIT_PORTRAIT_UPDATE", "UNIT_MODEL_CHANGED" }) do
+		if not C_EventUtils or C_EventUtils.IsEventValid(e) then ev:RegisterUnitEvent(e, "player", "target") end
+	end
+	for e in pairs(HUI.CAST_EVENTS) do
+		if not C_EventUtils or C_EventUtils.IsEventValid(e) then ev:RegisterUnitEvent(e, "player", "target") end
+	end
+	HUI:SafeRegister(ev, "PLAYER_XP_UPDATE", "UPDATE_EXHAUSTION", "PLAYER_UPDATE_RESTING")
+	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_LEVEL_UP",
+		"PLAYER_SPECIALIZATION_CHANGED", "UPDATE_SHAPESHIFT_FORM",
+		"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED")
+
+	local frames = { player = self.player, target = self.target }
+	ev:SetScript("OnEvent", function(_, event, unit)
+		if HUI.CAST_EVENTS[event] then
+			local f = frames[unit]
+			if f and f.cast then f.cast:HandleEvent(event) end
+			return
+		end
+		if event == "PLAYER_XP_UPDATE" or event == "UPDATE_EXHAUSTION" or event == "PLAYER_UPDATE_RESTING" then
+			return UF:UpdateXP()
+		end
+		if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LEVEL_UP" then UF:UpdateXP() end
+		if event == "PLAYER_ENTERING_WORLD" then
+			UF:UpdateUnit(UF.player)
+			UF:UpdateUnit(UF.target)
+			UF:UpdateClassPower()
+		elseif event == "PLAYER_TARGET_CHANGED" then
+			UF:UpdateUnit(UF.target)
+			UF:UpdateToT()
+			if HUI.IS_FOREVER then UF:UpdateClassPower() end -- combo en el objetivo
+			if UF.target.cast then UF.target.cast:Refresh() end
+			if Opt("auras") ~= false then UF:UpdateAuras(UF.target) end
+		elseif event == "PLAYER_LEVEL_UP" then
+			UF:UpdateInfo(UF.player)
+		elseif event == "PLAYER_SPECIALIZATION_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then
+			UF:UpdateClassPower()
+		elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
+			or event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED" then
+			UF:UpdateCombat(UF.player)
+			UF:UpdateCombat(UF.target)
+		else
+			local f = frames[unit]
+			if not f then return end
+			if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" or event == "UNIT_CONNECTION" then
+				UF:UpdateHealth(f)
+			elseif event == "UNIT_HEAL_PREDICTION" or event == "UNIT_ABSORB_AMOUNT_CHANGED"
+				or event == "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" then
+				HUI:UpdatePrediction(f.hp, unit)
+			elseif event == "UNIT_AURA" then
+				-- (los contenedores de Blizzard se actualizan solos)
+				if unit == "target" and not UF.targetAuras and Opt("auras") ~= false then UF:UpdateAuras(f) end
+			elseif event == "UNIT_FLAGS" then
+				UF:UpdateHealth(f)
+				UF:UpdateCombat(f)
+			elseif event:find("POWER") then
+				UF:UpdatePower(f)
+				if unit == "player" then UF:UpdateClassPower() end
+			else
+				UF:UpdateInfo(f)
+			end
+		end
+	end)
+
+	if HUI.db.unitframes.hideBlizzard then HideBlizzard() end
+	self:UpdateUnit(self.player)
+	self:UpdateClassPower()
+end
+
+-- Separación UF-1 ↔ UF-2 en vivo (Configuración > Unit Frames)
+UF.GAP_MIN, UF.GAP_MAX = 40, 1600
+function UF:SetGap(v)
+	v = math.floor(math.max(self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
+	HUI.db.unitframes.gap = v
+	if self.group and not InCombatLockdown() then self.group:SetWidth(GroupW(v)) end
+end
+
+-- Modo MOVE: asa encima de UF-2. Arrastrarla a los lados cambia la separación
+-- (la línea se estira sola porque está anclada a los dos marcos). Arrastrar el
+-- resto del grupo sigue moviendo los tres juntos.
+function UF:CreateGapHandle()
+	local g = self.group
+	local h = CreateFrame("Button", nil, g)
+	h:SetAllPoints(self.target.holder)
+	h:SetFrameLevel(g:GetFrameLevel() + 30)
+	h:RegisterForDrag("LeftButton")
+	local tex = h:CreateTexture(nil, "OVERLAY", nil, 7)
+	tex:SetAllPoints()
+	tex:SetTexture(M.white)
+	tex:SetVertexColor(C.ink[1], C.ink[2], C.ink[3], 0.10)
+	HUI:CreateBorder(h)
+	local label = HUI:CreateText(h, 9, C.text, true)
+	label:SetPoint("BOTTOM", 0, 6)
+	label:SetText(L["<<  UF-2 · ARRASTRA PARA SEPARAR  >>"])
+	h:SetScript("OnDragStart", function(self)
+		if InCombatLockdown() then return end
+		HUI:CaptureUndo(g)
+		local scale = g:GetEffectiveScale()
+		self.startX = GetCursorPosition() / scale
+		self.startGap = Opt("gap") or GROUP_GAP
+		-- Si el grupo está anclado por el centro crece a ambos lados: el doble
+		local p = g:GetPoint(1)
+		local factor = (p and (p == "CENTER" or p == "TOP" or p == "BOTTOM")) and 2 or 1
+		self:SetScript("OnUpdate", function(s)
+			local x = GetCursorPosition() / scale
+			UF:SetGap(s.startGap + (x - s.startX) * factor)
+		end)
+	end)
+	h:SetScript("OnDragStop", function(self)
+		self:SetScript("OnUpdate", nil)
+		HUI:Sound("click")
+		local cf = HUI.modules.Config
+		if cf and cf.gapSlider and cf.gapSlider.Refresh then cf.gapSlider:Refresh() end
+	end)
+	h:SetShown(not HUI.db.locked)
+	self.gapHandle = h
+end
+
+function UF:OnLockChanged(locked)
+	if self.gapHandle then self.gapHandle:SetShown(not locked) end
+end
+
+function UF:Enable()
+	if InCombatLockdown() then
+		local f = CreateFrame("Frame")
+		f:RegisterEvent("PLAYER_REGEN_ENABLED")
+		f:SetScript("OnEvent", function(self)
+			self:UnregisterAllEvents()
+			UF:Enable()
+		end)
+		return
+	end
+	self:Build()
+end
