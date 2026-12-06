@@ -32,17 +32,33 @@ local GAP = 12                -- hueco entre paneles
 local NEEDS_SHOWN = {
 	bar1 = true, bar2 = true, bar3 = true, bar8 = true,
 	side = true, side2 = true, bar5 = true, bar7 = true,
-	stance = true, pet = true,
+	stance = true, petmenu = true,
 }
 
+-- Margen inferior: IP-1 abajo a todo el ancho ocupa el borde (Core/DataBar)
+function HUI:BottomInset()
+	local db = self.modules.DataBar
+	local bar = db and db.docked and db.bar
+	if not bar or (self.layout and self.layout.hidden.databar) then return 0 end
+	return (bar:GetHeight() or 0) * self.RelScale(bar)
+end
+
 local W, H -- tamaño de la pantalla
+local BOT = EDGE -- base de lo que va abajo (EDGE + IP-1 si está abajo)
 local moved, used -- paneles movidos · rectángulos ocupados {l, b, r, t}
 
 -- Panel disponible: frame, ancho, alto (unidades de UIParent)
 local function Get(key)
 	local f = HUI.movables[key]
-	if not f or HUI.layout.hidden[key] then return end
+	if not f or f.huiDock or HUI.layout.hidden[key] then return end
 	if NEEDS_SHOWN[key] and not f:IsShown() then return end
+	-- Mascota: su sitio se reserva aunque ahora no haya mascota (si no, al
+	-- aparecer pisaría UF-1/UF-2); salvo que esté apagada en BARS
+	if key == "pet" and not f:IsShown() then
+		local ab = HUI.modules.ActionBars
+		local ok, cfg = pcall(function() return ab:BarCfg("pet") end)
+		if ok and cfg and cfg.shown == false then return end
+	end
 	local s = HUI.RelScale(f)
 	local w, h = (f:GetWidth() or 0) * s, (f:GetHeight() or 0) * s
 	if w < 2 or h < 2 then return end
@@ -132,13 +148,21 @@ local function Obstacles()
 	local chat = HUI.modules.Chat and HUI.modules.Chat.panel or ChatFrame1
 	local cl, cb, cw, ch = Rect(chat)
 	o.chatTop = cl and (cb + ch) or H * 0.3
+	-- El chat sube encima de IP-1 (lo coloca el layout del Edit Mode)
+	if cl and cb < BOT then o.chatTop = o.chatTop + (BOT - cb) end
 	o.chatRight = cl and (cl + cw) or 440
-	-- (con el minimapa dentro de CX-1, NV-1 no está: se esquiva la zona de Blizzard)
+	-- Con el minimapa dentro de CX-1 (diseños A / B) la esquina superior
+	-- derecha queda libre (el MinimapCluster vacío no tiene ratón ni piezas):
+	-- AURAS pasa a la esquina
 	local nv = HUI.modules.Minimap
-	local mm = (nv and not nv.docked and nv.panel) or MinimapCluster
-	local ml, mb = Rect(mm)
-	o.mmLeft = ml or (W - 240)
-	o.mmBottom = mb or (H - 260)
+	if nv and nv.docked then
+		o.mmLeft, o.mmBottom = W - EDGE + GAP, H - EDGE
+	else
+		local mm = (nv and nv.panel) or MinimapCluster
+		local ml, mb = Rect(mm)
+		o.mmLeft = ml or (W - 240)
+		o.mmBottom = mb or (H - 260)
+	end
 	local ob = HUI.modules.Objectives and HUI.modules.Objectives.panel or ObjectiveTrackerFrame
 	local ol = Rect(ob)
 	o.objLeft = ol and math.min(ol, o.mmLeft) or o.mmLeft
@@ -158,36 +182,72 @@ end
 ---------------------------------------------------------------------------
 -- Piezas comunes
 ---------------------------------------------------------------------------
--- Consola, barras pequeñas en sus esquinas y barras horizontales extra.
--- Devuelve la y libre encima y los bordes de la consola.
+-- Consola y sus alas. Las barras EX se reparten por su forma:
+--   horizontales (anchas)      · centradas encima de CX-1
+--   en rejilla (EX de 4 × 3…)  · ala izquierda, pegadas a CX-1
+--   verticales (1 columna)     · borde derecho (Edges)
+-- Ala izquierda: rejillas y encima PROFESIONES / MONTURAS. Ala derecha:
+-- CONSUMIBLES y a su lado CAMPAMENTO con MUNICIÓN / BR-1 encima.
+-- Encima de CX-1: barras horizontales y luego POSTURAS + MASCOTA centradas.
+-- Devuelve la y libre encima, los bordes de la consola y las verticales.
+local FREE_KEYS = { "bar1", "bar2", "bar8", "bar3", "side", "side2", "bar5", "bar7" }
+
+local function BarShape(key)
+	local f, w, h = Get(key)
+	if not f then return end
+	if w < 70 and h > w then return "V" end
+	if w <= 320 and h >= 60 then return "GRID" end
+	return "H"
+end
+
 local function BottomCenter()
-	local y = EDGE
+	local y = BOT
 	local cw, ch = Place("console", "BOTTOM", 0, y)
 	cw = cw or 600
 	local cl, cr = W / 2 - cw / 2, W / 2 + cw / 2
 	if ch then y = y + ch + GAP end
 
-	-- Postura en la esquina izquierda, mascota en la derecha
-	local _, sh = Place("stance", "BOTTOMLEFT", cl, y)
-	local _, ph = Place("pet", "BOTTOMRIGHT", cr - W, y)
-	local rowH = math.max(sh or 0, ph or 0)
-	if rowH > 0 then y = y + rowH + GAP end
+	local wide, grid, vert = {}, {}, {}
+	for _, k in ipairs(FREE_KEYS) do
+		local shape = BarShape(k)
+		if shape == "H" then wide[#wide + 1] = k
+		elseif shape == "GRID" then grid[#grid + 1] = k
+		elseif shape == "V" then vert[#vert + 1] = k end
+	end
 
-	y = Stack({ "bar1", "bar2", "bar8", "bar3" }, "BOTTOM", 0, y, 1)
+	-- Encima: barras anchas centradas, luego posturas + mascota en una fila centrada
+	y = Stack(wide, "BOTTOM", 0, y, 1)
+	local row, tw = {}, 0
+	for _, k in ipairs({ "stance", "petmenu", "pet" }) do
+		local f, w = Get(k)
+		if f then row[#row + 1], tw = k, tw + w end
+	end
+	if #row > 0 then
+		tw = tw + (#row - 1) * GAP
+		local _, rh = Size(row)
+		Row(row, "BOTTOMLEFT", W / 2 - tw / 2, y, 1)
+		y = y + rh + GAP
+	end
 
-	-- A los lados de la consola, de abajo arriba
-	Stack({ "professions", "mountbar", "camp" }, "BOTTOMRIGHT", (cl - GAP) - W, EDGE, 1)
-	Stack({ "consumables", "ammo", "raidcds" }, "BOTTOMLEFT", cr + GAP, EDGE, 1)
-	return y, cl, cr
+	-- Ala izquierda
+	Row(grid, "BOTTOMRIGHT", (cl - GAP) - W, BOT, -1)
+	local _, gh = Size(grid)
+	Stack({ "professions", "mountbar" }, "BOTTOMRIGHT", (cl - GAP) - W, BOT + (gh > 0 and (gh + GAP) or 0), 1)
+
+	-- Ala derecha
+	local cnW = Place("consumables", "BOTTOMLEFT", cr + GAP, BOT)
+	local x2 = cr + GAP + (cnW and (cnW + GAP) or 0)
+	Stack({ "camp", "ammo", "raidcds" }, "BOTTOMLEFT", x2, BOT, 1)
+	return y, cl, cr, vert
 end
 
 -- Esquina inferior derecha, barras verticales a su izquierda, arriba y derecha
-local function Edges(o)
+local function Edges(o, vert)
 	local x = -EDGE
 	local cornerW = Size({ "menu", "queue", "meter", "tooltip" })
-	Stack({ "menu", "queue", "meter", "tooltip" }, "BOTTOMRIGHT", x, EDGE, 1)
+	Stack({ "menu", "queue", "meter", "tooltip" }, "BOTTOMRIGHT", x, BOT, 1)
 	if cornerW > 0 then x = x - cornerW - GAP end
-	Row({ "side", "side2", "bar5", "bar7" }, "BOTTOMRIGHT", x, EDGE, -1)
+	Row(vert or {}, "BOTTOMRIGHT", x, BOT, -1)
 
 	-- Arriba al centro
 	Stack({ "databar", "combat", "reminders" }, "TOP", 0, -EDGE, -1)
@@ -228,16 +288,16 @@ end
 local PRESETS = {}
 
 function PRESETS.CENTER(o)
-	local y = BottomCenter()
+	local y, _, _, vert = BottomCenter()
 	local above = UnitFrames(y)
 	CenterExtras(y, above)
 	-- Grupo y banda: a la izquierda, encima del chat
 	SideSlot({ "party", "raid20", "raid40" }, EDGE, o.chatTop + GAP)
-	Edges(o)
+	Edges(o, vert)
 end
 
 function PRESETS.HEALER(o)
-	local y = BottomCenter()
+	local y, _, _, vert = BottomCenter()
 	-- Grupo y banda de hasta 20 al centro; la de 40 (más ancha) a la izquierda
 	local gw, gh = Size({ "party", "raid20" })
 	local ufBase = y
@@ -250,11 +310,11 @@ function PRESETS.HEALER(o)
 	local above = UnitFrames(ufBase)
 	CenterExtras(gh > 0 and (y + gh + GAP) or ufBase, above)
 	SideSlot({ "raid40" }, EDGE, o.chatTop + GAP)
-	Edges(o)
+	Edges(o, vert)
 end
 
 function PRESETS.FOCUS(o)
-	local y = BottomCenter()
+	local y, _, _, vert = BottomCenter()
 	-- Tu lanzamiento justo encima de las barras, al centro
 	local _, ch = Place("cast_player", "BOTTOM", 0, y)
 	if ch then y = y + ch + GAP end
@@ -264,24 +324,37 @@ function PRESETS.FOCUS(o)
 	local ufBase = math.max(y + (eh > 0 and (eh + GAP) * 2 or 0), H * 0.28)
 	UnitFrames(ufBase, true)
 	SideSlot({ "party", "raid20", "raid40" }, EDGE, o.chatTop + GAP)
-	Edges(o)
+	Edges(o, vert)
 end
 
-function HUI:Arrange(id)
+-- quiet: desde el cambio de diseño de CX-1 (ese ya guardó el deshacer y avisa)
+function HUI:Arrange(id, quiet)
 	local fn = PRESETS[id]
 	if not fn then return end
 	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
 	W, H = UIParent:GetWidth(), UIParent:GetHeight()
-	-- Deshacer de una vez: se guarda el estado de todos los paneles
-	local all = {}
-	for _, f in pairs(self.movables) do all[#all + 1] = f end
-	self:CaptureUndoBatch(all)
+	BOT = EDGE + self:BottomInset()
+	if not quiet then
+		-- Deshacer de una vez: se guarda el estado de todos los paneles
+		local all = {}
+		for _, f in pairs(self.movables) do all[#all + 1] = f end
+		self:CaptureUndoBatch(all)
+		self.db.arrangePreset = id -- la que usa el cambio de diseño de CX-1
+	end
 	moved, used = {}, {}
 	local ok, err = pcall(fn, Obstacles())
 	if not ok then geterrorhandler()(err) end
+	-- Con el layout «HardwareUI» del Edit Mode: el CDM va al centro y VIGOR /
+	-- botón extra suben por encima de él
+	if self:EditModeSyncOn() then
+		local ok2, top = pcall(self.EditModeTargets, self, true)
+		if ok2 and top and top.top then Stack({ "skyriding", "extra" }, "BOTTOM", 0, top.top + GAP, 1) end
+	end
 	for _, f in ipairs(moved) do self:ApplyLayout(f) end
+	if quiet then return end
 	self:Sound("toggle")
 	self:NotifyUnlockUI()
+	if self:EditModeSyncOn() then self:SyncEditModeLayout() end
 	for _, def in ipairs(self.ARRANGE_PRESETS) do
 		if def.id == id then self:Print(L["Distribución aplicada: "] .. L[def.label] .. L[" (Ctrl+Z deshace)"]) end
 	end
@@ -309,7 +382,7 @@ function HUI:Tidy()
 	-- Paneles visibles y activos (unidades de UIParent; cx respecto al centro)
 	local list = {}
 	for key, f in pairs(self.movables) do
-		if not self.layout.hidden[key] and f:IsShown() then
+		if not self.layout.hidden[key] and f:IsShown() and not f.huiDock then
 			local l, b, w, h = self:ScreenRect(f)
 			if l and w > 4 and h > 4 then
 				list[#list + 1] = { key = key, f = f, w = w, h = h,
@@ -386,3 +459,579 @@ function HUI:Tidy()
 	self:NotifyUnlockUI()
 	self:Print(string.format(L["Alineado: %d paneles ajustados (Ctrl+Z deshace)."], #changed))
 end
+
+---------------------------------------------------------------------------
+-- CAMBIO DE DISEÑO DE CX-1 (HUB-1 > BARS > DISEÑO DE CX-1 · /hui cx)
+--
+-- CLÁSICO, A y B no miden lo mismo (162 / 238 / 278 de alto) y en A / B el
+-- minimapa entra en CX-1. Al cambiar, según AL CAMBIAR DE DISEÑO:
+--   REORDENAR  · cada diseño tiene su MEMORIA de posiciones (dentro del perfil
+--                de diseño activo). Se guarda la del que dejas; si el nuevo ya
+--                tiene, se recupera; si no, se aplica la DISTRIBUCIÓN.
+--   SOLO SUBIR · tus posiciones; lo que está encima de CX-1 sube o baja lo
+--                mismo que cambió su alto.
+--   NO TOCAR   · como antes.
+-- Después: layout «HardwareUI» del Edit Mode (si está activo) y CDM centrado.
+-- Un solo Ctrl+Z lo deshace (los paneles; el diseño de CX-1 se queda).
+---------------------------------------------------------------------------
+local function CXCfg()
+	HUI.db.console = HUI.db.console or {}
+	return HUI.db.console
+end
+
+function HUI:ConsoleSwitchMode() return CXCfg().onSwitch or "REORDER" end
+function HUI:ConsoleMemoryOn() return CXCfg().memory ~= false end
+
+local function CopyPositions(src)
+	local t = {}
+	for k, v in pairs(src or {}) do
+		if type(v) == "table" then t[k] = { v[1], v[2], v[3], v[4] } end
+	end
+	return t
+end
+
+-- Memoria del diseño de CX-1 en el perfil de diseño activo
+function HUI:ConsoleMemory(name, create)
+	local l = self.layout
+	if not l then return end
+	if create then l.byConsole = l.byConsole or {} end
+	return l.byConsole and l.byConsole[name]
+end
+
+function HUI:ForgetConsoleMemory(name)
+	local l = self.layout
+	name = name or self:ConsoleLayout()
+	if l and l.byConsole then l.byConsole[name] = nil end
+	self:Print(L["Memoria olvidada para el diseño "] .. L[name == "CLASSIC" and "CLÁSICO" or name] .. ".")
+end
+
+local function ConsoleRect()
+	local cx = HUI.modules.Console
+	local p = cx and cx.panel
+	if p and p:IsShown() then return HUI:ScreenRect(p) end
+end
+
+function HUI:SwitchConsoleLayout(v)
+	if v ~= "A" and v ~= "B" then v = "CLASSIC" end
+	local old = self:ConsoleLayout()
+	if v == old then return end
+	local cx = self.modules.Console
+	if InCombatLockdown() then
+		-- Se aplica al salir de combate (el diseño ya queda elegido)
+		self.pendingConsole = v
+		if not self.consoleWait then
+			self.consoleWait = CreateFrame("Frame")
+			self.consoleWait:SetScript("OnEvent", function(f)
+				f:UnregisterEvent("PLAYER_REGEN_ENABLED")
+				local want = HUI.pendingConsole
+				HUI.pendingConsole = nil
+				if want then HUI:SwitchConsoleLayout(want) end
+			end)
+		end
+		self.consoleWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+		return self:Print(L["Se aplicará al salir de combate."])
+	end
+	local mode = self:ConsoleSwitchMode()
+	W, H = UIParent:GetWidth(), UIParent:GetHeight()
+	local _, ob, _, oh = ConsoleRect()
+	local oldTop = ob and (ob + oh)
+
+	if mode ~= "NONE" then
+		local all = {}
+		for _, f in pairs(self.movables) do all[#all + 1] = f end
+		self:CaptureUndoBatch(all)
+		if self:ConsoleMemoryOn() and self.layout then
+			self:ConsoleMemory(old, true)
+			self.layout.byConsole[old] = CopyPositions(self.db.positions)
+		end
+	end
+
+	CXCfg().layout = (v ~= "CLASSIC") and v or nil
+	if cx and cx.ApplyLayout then cx:ApplyLayout() end
+
+	local how
+	if mode == "REORDER" then
+		local mem = self:ConsoleMemoryOn() and self:ConsoleMemory(v)
+		if mem then
+			-- db.positions es la misma tabla que la del perfil: se rellena, no se cambia
+			local pos = self.db.positions
+			wipe(pos)
+			for k, p in pairs(CopyPositions(mem)) do pos[k] = p end
+			for _, f in pairs(self.movables) do self:RestorePosition(f) end
+			how = L["memoria del diseño"]
+		else
+			local id = self.db.arrangePreset or "CENTER"
+			self:Arrange(id, true)
+			for _, def in ipairs(self.ARRANGE_PRESETS) do
+				if def.id == id then how = L[def.label] end
+			end
+		end
+	elseif mode == "SHIFT" then
+		local _, nb, nw, nh = ConsoleRect()
+		local dy = (oldTop and nb) and ((nb + nh) - oldTop) or 0
+		local n = 0
+		if math.abs(dy) > 0.5 then
+			-- Lo que está encima de CX-1 y en la franja central de la pantalla
+			local half = math.max(nw or 0, 600) / 2 + 400
+			for key, f in pairs(self.movables) do
+				if key ~= "console" and f:IsShown() then
+					local l, b, w = self:ScreenRect(f)
+					if l and b >= oldTop - 4 and b < H * 0.6
+						and l < W / 2 + half and l + w > W / 2 - half then
+						self:PlaceFrame(f, "BOTTOMLEFT", l, b + dy)
+						n = n + 1
+					end
+				end
+			end
+		end
+		how = string.format(L["%d paneles desplazados"], n)
+	end
+
+	if mode ~= "NONE" then
+		if self.CenterCooldowns and self.db.cdmCenter then self:CenterCooldowns() end
+		if self:EditModeSyncOn() then self:SyncEditModeLayout() end
+		self:NotifyUnlockUI()
+		self:Sound("toggle")
+	end
+	local name = (v == "CLASSIC") and L["CLÁSICO"] or (v == "A") and L["A · COMPACTA"] or L["B · GRANDE"]
+	self:Print(L["Diseño de CX-1: "] .. name .. (how and (" · " .. how) or "") .. (mode ~= "NONE" and L[" (Ctrl+Z deshace)"] or ""))
+	local cf = self.modules.Config
+	if cf and cf.RefreshBars then pcall(cf.RefreshBars, cf) end
+end
+
+HUI:RegisterCommand("cx", L["diseño de CX-1: /hui cx clasico | a | b"], function(arg)
+	arg = (arg or ""):lower()
+	local v = (arg == "a" and "A") or (arg == "b" and "B") or ((arg == "clasico" or arg == "clásico" or arg == "classic" or arg == "c") and "CLASSIC")
+	if not v then return HUI:Print(L["diseño de CX-1: /hui cx clasico | a | b"]) end
+	HUI:SwitchConsoleLayout(v)
+end)
+
+---------------------------------------------------------------------------
+-- EDIT MODE DE BLIZZARD · layout «HardwareUI» (HUB-1 > BARS)
+--
+-- Un diseño de cuenta del Edit Mode que HardwareUI crea (copia del que
+-- tenías activo), activa y reescribe al cambiar de diseño de CX-1 o aplicar
+-- una distribución. Coloca lo que sigue siendo de Blizzard según los paneles:
+--   CDM UTILIDAD / ESENCIAL  · en el hueco entre UF-1 y UF-2 (o encima)
+--   CDM AURAS (ICONOS)       · encima, al centro; BARRA DE ENCUENTRO encima
+--   CDM AURAS (BARRAS)       · encima del lanzamiento de UF-1
+--   TALKING HEAD             · arriba al centro, bajo IP-1
+--   ASIENTO DE VEHÍCULO      · bajo AURAS, a la izquierda de los objetivos
+--   BARRAS 1-8               · 12 iconos
+-- Se guarda con C_EditMode.SaveLayouts (lo aplica el código de Blizzard al
+-- activarlo o al recargar) y además se coloca ya (solo anclajes, fuera de
+-- combate). Un sistema que muevas a mano en el Edit Mode pasa a ser tuyo y
+-- no se vuelve a tocar (ACTUALIZAR AHORA lo devuelve al automático).
+---------------------------------------------------------------------------
+-- Un layout por diseño de CX-1; «HardwareUI» (versión anterior) pasa a ser el de A
+local EM_LEGACY = "HardwareUI"
+local EM_NAMES = { CLASSIC = "HardwareUI Clasico", A = "HardwareUI A", B = "HardwareUI B" }
+local function IsHUILayout(name)
+	return name == EM_LEGACY or name == EM_NAMES.CLASSIC or name == EM_NAMES.A or name == EM_NAMES.B
+end
+HUI.IsHUILayout = IsHUILayout
+
+function HUI:EditModeSyncOn()
+	return CXCfg().editMode ~= "OFF" and C_EditMode ~= nil and C_EditMode.SaveLayouts ~= nil
+end
+
+local function SysKey(f) return tostring(f.system) .. ":" .. tostring(f.systemIndex or 0) end
+
+local function FrameSize(f, dw, dh)
+	if not f then return dw, dh end
+	local s = HUI.RelScale(f)
+	local w, h = (f:GetWidth() or 0) * s, (f:GetHeight() or 0) * s
+	return (w > 4) and w or dw, (h > 4) and h or dh
+end
+
+-- Destinos en unidades de UIParent. Devuelve { list = {...}, top = y libre }.
+-- ignoreExtras: VIGOR / botón extra no ocupan el hueco (la distribución los
+-- sube encima del CDM justo después)
+function HUI:EditModeTargets(ignoreExtras)
+	local SW, SH = UIParent:GetWidth(), UIParent:GetHeight()
+	local E, G = EDGE, GAP
+	local list = {}
+	local function Add(name, point, x, y)
+		local f = _G[name]
+		if f and f.system then list[#list + 1] = { f = f, point = point, x = x, y = y } end
+	end
+	local mv = self.movables or {}
+	local function R(key)
+		local f = mv[key]
+		if f and f:IsShown() and not (self.layout and self.layout.hidden[key]) then return self:ScreenRect(f) end
+	end
+
+	-- Base: UF-1/UF-2 (o, sin ellos, encima de CX-1)
+	local ul, ub, uw, uh = R("unitframes")
+	local cx = SW / 2
+	local top
+	if ul then
+		cx = ul + uw / 2
+		top = ub + uh
+		for _, k in ipairs({ "cast_player", "cast_target" }) do
+			local l, b, w, h = R(k)
+			if l and l < ul + uw and l + w > ul and b >= ub then top = math.max(top, b + h) end
+		end
+	else
+		local _, cb, _, ch = ConsoleRect()
+		ub = cb and (cb + ch + G) or 200
+		top = ub
+	end
+
+	local ess, util = _G.EssentialCooldownViewer, _G.UtilityCooldownViewer
+	local ew, eh = FrameSize(ess, 340, 46)
+	local tw, th = FrameSize(util, 280, 34)
+	local inGap = false
+	if ul then
+		-- ¿Cabe en el hueco entre UF-1 y UF-2 sin pisar ningún panel?
+		local UF = self.UF
+		local gl, gr
+		if UF and UF.player and UF.target and UF.player.holder and UF.target.holder then
+			local pl, _, pw = self:ScreenRect(UF.player.holder)
+			local tl = self:ScreenRect(UF.target.holder)
+			if pl and tl then gl, gr = pl + pw, tl end
+		end
+		local need = math.max(ew, tw) + 2 * G
+		if gl and gr - gl >= need and eh + th + 8 <= uh + 40 then
+			local bl, br, bb, bt = cx - need / 2, cx + need / 2, ub, ub + th + 8 + eh
+			inGap = true
+			for key, f in pairs(mv) do
+				if key ~= "unitframes" and f:IsShown() and not self.layout.hidden[key]
+					and not (ignoreExtras and (key == "skyriding" or key == "extra")) then
+					local l, b, w, h = self:ScreenRect(f)
+					if l and l < br and l + w > bl and b < bt and b + h > bb then inGap = false break end
+				end
+			end
+		end
+	end
+	local y = top + G
+	if inGap then
+		Add("UtilityCooldownViewer", "BOTTOM", cx - SW / 2, ub)
+		Add("EssentialCooldownViewer", "BOTTOM", cx - SW / 2, ub + th + 8)
+		top = math.max(top, ub + th + 8 + eh)
+		y = top + G
+	else
+		Add("EssentialCooldownViewer", "BOTTOM", cx - SW / 2, y)
+		y = y + eh + 8
+		Add("UtilityCooldownViewer", "BOTTOM", cx - SW / 2, y)
+		y = y + th + G
+	end
+	local _, bh = FrameSize(_G.BuffIconCooldownViewer, 300, 36)
+	Add("BuffIconCooldownViewer", "BOTTOM", cx - SW / 2, y)
+	y = y + bh + G
+	local enc = _G.EncounterBar
+	local _, nh = FrameSize(enc, 300, 28)
+	Add("EncounterBar", "BOTTOM", cx - SW / 2, y)
+	y = y + nh
+	-- Barras de auras: encima del lanzamiento de UF-1, por la izquierda
+	local pl, pb, _, ph = R("cast_player")
+	if not pl and ul then pl, pb, ph = ul, ub, uh end
+	if pl then Add("BuffBarCooldownViewer", "BOTTOMLEFT", pl, pb + ph + G) end
+
+	-- Arriba: talking head bajo IP-1 (o pegado al borde si IP-1 está abajo)
+	local dbm = self.modules.DataBar
+	local dl, dbot = nil, nil
+	if not (dbm and dbm.docked) then dl, dbot = R("databar") end
+	Add("TalkingHeadFrame", "TOP", 0, ((dl and dbot) or (SH - E + G)) - G - SH)
+
+	-- Esquina superior derecha. CLÁSICO: NV-1 en la esquina, AURAS a su
+	-- izquierda y OT-1 bajo NV-1. A / B (minimapa en CX-1): AURAS en la
+	-- esquina y OT-1 bajo los debuffs. Debuffs (marco de Blizzard) bajo AURAS.
+	local bl, bb, bw = R("buffs")
+	local bRight = bl and (bl + bw) or (SW - E)
+	local bBottom = bb or (SH - E - 60)
+	local dh = select(2, FrameSize(_G.DebuffFrame, 0, 36))
+	dh = math.max(dh, 36)
+	Add("DebuffFrame", "TOPRIGHT", bRight - SW, bBottom - G - SH)
+	local debBottom = bBottom - G - dh
+	local nv = self.modules.Minimap
+	local nvl, nvb, nvw
+	if nv and not nv.docked and nv.panel and nv.panel:IsShown() then nvl, nvb, nvw = self:ScreenRect(nv.panel) end
+	local otRight, otTop
+	if nvl then
+		otRight, otTop = nvl + nvw, nvb - G
+	else
+		otRight, otTop = SW - E, debBottom - G
+	end
+	local otW = FrameSize(_G.ObjectiveTrackerFrame, 280, 400)
+	Add("ObjectiveTrackerFrame", "TOPRIGHT", otRight - SW, otTop - SH)
+	-- Asiento de vehículo: bajo los debuffs, a la izquierda de los objetivos
+	Add("VehicleSeatIndicator", "TOPRIGHT", (math.min(bRight, otRight - otW) - G) - SW, debBottom - G - SH)
+
+	-- Chat: encima de IP-1 (misma x; solo sube si hace falta)
+	local cf = _G.ChatFrame1
+	if cf and cf.system then
+		local chp = self.modules.Chat and self.modules.Chat.panel
+		local fl, fb = self:ScreenRect(cf)
+		local pb = chp and chp:IsShown() and select(2, self:ScreenRect(chp)) or fb
+		if fl and pb then
+			local need = (EDGE + self:BottomInset()) - pb
+			Add("ChatFrame1", "BOTTOMLEFT", fl, fb + math.max(0, need))
+		end
+	end
+	return { list = list, top = y }
+end
+
+local function NumPresets()
+	local m = EditModePresetLayoutManager
+	if m and m.GetCopyOfPresetLayouts then
+		local ok, list = pcall(m.GetCopyOfPresetLayouts, m)
+		if ok and type(list) == "table" then return #list, list end
+	end
+end
+
+-- Colocar ya (solo anclajes; Blizzard lo hará igual al aplicar el layout)
+local function PlaceNow(t)
+	local f = t.f
+	local s = HUI.RelScale(f)
+	HUI.emPlacing = true
+	pcall(function()
+		f:ClearAllPoints()
+		f:SetPoint(t.point, UIParent, t.point, t.x / s, t.y / s)
+	end)
+	HUI.emPlacing = false
+end
+
+-- Mover a mano en el Edit Mode = ese sistema es tuyo
+function HUI:HookEditModeDrag(f)
+	self.emHooked = self.emHooked or {}
+	if self.emHooked[f] then return end
+	self.emHooked[f] = true
+	-- El recuadro de selección del Edit Mode llama al método del sistema
+	if type(f.OnDragStop) ~= "function" then return end
+	hooksecurefunc(f, "OnDragStop", function(frame)
+		if EditModeManagerFrame and EditModeManagerFrame:IsShown() and HUI:EditModeSyncOn() then
+			local c = CXCfg()
+			c.emUser = c.emUser or {}
+			c.emUser[SysKey(frame)] = true
+		end
+	end)
+end
+
+function HUI:SyncEditModeLayout(force)
+	if InCombatLockdown() or not self:EditModeSyncOn() then return end
+	if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end -- no pisar una edición abierta
+	local np, presets = NumPresets()
+	local info = C_EditMode.GetLayouts and C_EditMode.GetLayouts()
+	if not (np and info and info.layouts and info.activeLayout) then return end
+	local c = CXCfg()
+	if force then c.emUser = nil end
+	local user = c.emUser or {}
+	local ACCOUNT = Enum and Enum.EditModeLayoutType and Enum.EditModeLayoutType.Account or 1
+
+	local want = EM_NAMES[self:ConsoleLayout()] or EM_NAMES.A
+	local idx, active, legacy, anyHUI = nil, info.activeLayout, nil, nil
+	for i, l in ipairs(info.layouts) do
+		if l.layoutName == want then idx = i end
+		if l.layoutName == EM_LEGACY then legacy = i end
+		if IsHUILayout(l.layoutName) then anyHUI = anyHUI or i end
+	end
+	-- El «HardwareUI» de antes pasa a llamarse «HardwareUI A»
+	if legacy then
+		local hasA
+		for _, l in ipairs(info.layouts) do if l.layoutName == EM_NAMES.A then hasA = true end end
+		if not hasA then
+			info.layouts[legacy].layoutName = EM_NAMES.A
+			if want == EM_NAMES.A then idx = legacy end
+		end
+	end
+	local created = false
+	if not idx then
+		local max = (Constants and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType) or 5
+		local count, lastAccount = 0, 0
+		for i, l in ipairs(info.layouts) do
+			if l.layoutType == ACCOUNT then count, lastAccount = count + 1, i end
+		end
+		if count >= max then
+			-- Sin hueco: se comparte uno de los de HardwareUI que ya existan
+			if not anyHUI then
+				return self:Print(string.format(L["Edit Mode: ya tienes el máximo de diseños de cuenta; borra uno para crear «%s»."], want))
+			end
+			idx = anyHUI
+		else
+			-- Copia de otro de HardwareUI (conserva lo que ajustaste) o del activo
+			local base = (anyHUI and info.layouts[anyHUI])
+				or ((active <= np) and presets[active] or info.layouts[active - np])
+			if not (base and base.systems) then return end
+			local new = CopyTable(base)
+			new.layoutName, new.layoutType = want, ACCOUNT
+			idx = lastAccount + 1
+			table.insert(info.layouts, idx, new)
+			if active > np and active - np >= idx then active = active + 1 end
+			created = true
+		end
+	end
+	local ourName = info.layouts[idx].layoutName
+	-- Recordar el diseño que tenías (para VOLVER A MI LAYOUT)
+	if active ~= idx + np and self.char then
+		if active <= np then
+			self.char.emPrev = { preset = active }
+		else
+			local l = info.layouts[active - np]
+			if l and not IsHUILayout(l.layoutName) then self.char.emPrev = { name = l.layoutName } end
+		end
+	end
+
+	local ours = info.layouts[idx]
+	local T = self:EditModeTargets()
+	local E = Enum or {}
+	local NUM = E.EditModeActionBarSetting and E.EditModeActionBarSetting.NumIcons
+	local AB = E.EditModeSystem and E.EditModeSystem.ActionBar
+	for _, sys in ipairs(ours.systems or {}) do
+		if AB and NUM and sys.system == AB then
+			for _, st in ipairs(sys.settings or {}) do
+				if st.setting == NUM and (st.value or 12) < 12 then st.value = 12 end
+			end
+		end
+		for _, t in ipairs(T.list) do
+			local f = t.f
+			if sys.system == f.system and (sys.systemIndex or 0) == (f.systemIndex or 0) and not user[SysKey(f)] then
+				local s = self.RelScale(f)
+				sys.anchorInfo = { point = t.point, relativeTo = "UIParent", relativePoint = t.point,
+					offsetX = math.floor(t.x / s + 0.5), offsetY = math.floor(t.y / s + 0.5) }
+				sys.anchorInfo2 = nil
+				sys.isInDefaultPosition = false
+			end
+		end
+	end
+	local payload = { activeLayout = active, layouts = presets }
+	for _, l in ipairs(info.layouts) do table.insert(payload.layouts, l) end
+	local ok, err = pcall(C_EditMode.SaveLayouts, payload)
+	if not ok then return self:Print(L["Edit Mode: no se pudo guardar «HardwareUI»: "] .. tostring(err)) end
+	if active ~= idx + np then
+		-- Activar otro layout: Blizzard lo aplica con su código (copia al día)
+		pcall(C_EditMode.SetActiveLayout, idx + np)
+		self.emStale = false
+	else
+		-- Ya activo: Blizzard tiene su copia en memoria hasta recargar
+		self.emStale = true
+	end
+	-- OT-1 lleva botones seguros (objetos de misión): solo lo coloca Blizzard
+	local NOLIVE = { [_G.ObjectiveTrackerFrame or false] = true }
+	local waitReload = false
+	for _, t in ipairs(T.list) do
+		self:HookEditModeDrag(t.f)
+		if not user[SysKey(t.f)] then
+			if NOLIVE[t.f] then waitReload = self.emStale and true or waitReload
+			else PlaceNow(t) end
+		end
+	end
+	if waitReload and not self.emReloadHint then
+		self.emReloadHint = true
+		self:Print(L["Edit Mode: OT-1 (objetivos) se recoloca al hacer /reload."])
+	end
+	if self.CenterCooldowns and self.db.cdmCenter then self:CenterCooldowns() end
+	if created then self:Print(string.format(L["Edit Mode: creado y activado el diseño «%s»."], ourName)) end
+end
+
+-- VOLVER A MI LAYOUT: reactiva el que tenías y deja de sincronizar
+function HUI:RestoreEditModeLayout()
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	CXCfg().editMode = "OFF"
+	local prev = self.char and self.char.emPrev
+	local np = NumPresets()
+	local info = C_EditMode and C_EditMode.GetLayouts and C_EditMode.GetLayouts()
+	if not (prev and np and info) then
+		return self:Print(L["Edit Mode: sincronización desactivada (no había otro diseño guardado)."])
+	end
+	local target = prev.preset
+	if prev.name then
+		for i, l in ipairs(info.layouts or {}) do
+			if l.layoutName == prev.name then target = i + np end
+		end
+	end
+	if target then
+		pcall(C_EditMode.SetActiveLayout, target)
+		self:Print(L["Edit Mode: de vuelta a tu diseño. «HardwareUI» queda guardado pero sin sincronizar."])
+	end
+end
+
+-- Paneles que pisan IP-1 (abajo a todo el ancho): suben hasta su borde + margen.
+-- No reordena nada más (respeta tus posiciones).
+function HUI:LiftAboveBar()
+	if InCombatLockdown() then return end
+	local inset = self:BottomInset()
+	if inset <= 0 then return end
+	local base = EDGE + inset
+	local n = 0
+	for _, f in pairs(self.movables) do
+		if not f.huiDock and f:IsShown() then
+			local l, b = self:ScreenRect(f)
+			if l and b < base - 0.5 then
+				self:PlaceFrame(f, "BOTTOMLEFT", l, base)
+				n = n + 1
+			end
+		end
+	end
+	if n > 0 then self:NotifyUnlockUI() end
+	return n
+end
+
+-- Al entrar: si usas los layouts de HardwareUI, el activo es el del diseño de
+-- CX-1 que tiene este personaje. Y una sola vez (IP-1 pasa abajo): se olvida
+-- la memoria de posiciones de los diseños y se aplica la distribución.
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("PLAYER_ENTERING_WORLD")
+	f:SetScript("OnEvent", function(self, _, isLogin, isReload)
+		if not (isLogin or isReload) then return end
+		C_Timer.After(5, function()
+			if InCombatLockdown() then return end
+			local db = HUI.db
+			if not db.ipBottomV1 then
+				db.ipBottomV1 = true
+				for _, l in pairs(db.layouts or {}) do l.byConsole = nil end
+				local dbm = HUI.modules.DataBar
+				if dbm and dbm.docked then
+					HUI:Arrange(db.arrangePreset or "CENTER")
+					return
+				end
+			end
+			-- IP-1 más alta: lo que quede por debajo de su borde sube lo justo
+			local lifted = HUI:LiftAboveBar()
+			if not HUI:EditModeSyncOn() then return end
+			-- El chat y lo de Blizzard también se apoyan en el nuevo borde
+			if lifted and lifted > 0 then HUI:SyncEditModeLayout() end
+			local np = NumPresets()
+			local info = C_EditMode.GetLayouts and C_EditMode.GetLayouts()
+			if not (np and info and info.layouts and info.activeLayout) then return end
+			local cur = info.activeLayout > np and info.layouts[info.activeLayout - np]
+			if not (cur and IsHUILayout(cur.layoutName)) then return end
+			local want = EM_NAMES[HUI:ConsoleLayout()]
+			if cur.layoutName == want then return end
+			for i, l in ipairs(info.layouts) do
+				if l.layoutName == want then pcall(C_EditMode.SetActiveLayout, i + np) return end
+			end
+		end)
+	end)
+end
+
+-- Aviso: si «HardwareUI» se reescribió estando activo, el Edit Mode abierto
+-- muestra la copia de antes hasta recargar
+do
+	local f = CreateFrame("Frame")
+	f:RegisterEvent("PLAYER_LOGIN")
+	f:SetScript("OnEvent", function()
+		if EditModeManagerFrame then
+			EditModeManagerFrame:HookScript("OnShow", function()
+				if HUI.emStale then
+					HUI:Print(L["Edit Mode: «HardwareUI» se actualizó; /reload para verlo aquí antes de guardar cambios."])
+				end
+			end)
+		end
+	end)
+end
+
+HUI:RegisterCommand("editmode", L["layout «HardwareUI» del Edit Mode: /hui editmode actualizar | volver | off"], function(arg)
+	arg = (arg or ""):lower()
+	if arg == "volver" or arg == "restore" then
+		HUI:RestoreEditModeLayout()
+	elseif arg == "off" then
+		CXCfg().editMode = "OFF"
+		HUI:Print(L["Edit Mode: sincronización desactivada."])
+	else
+		CXCfg().editMode = nil
+		HUI:SyncEditModeLayout(true)
+		HUI:Print(L["Edit Mode: «HardwareUI» actualizado."])
+	end
+end)

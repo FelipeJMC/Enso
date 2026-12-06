@@ -93,7 +93,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 2. En **STYLE** elige paleta, color de acento, escala y fuente.
 3. En **MODULES** activa o desactiva los módulos que quieras usar.
 4. Para **mover paneles** escribe **`/hui unlock`** (o pulsa **MOVE** en la consola). Aparece **UM-1**, con rejilla, imán, deshacer y distribuciones listas (CENTRADA, SANADOR, FOCO). Al terminar pulsa **LOCK**.
-5. En **Edit Mode** de Blizzard pon todas las barras de acción en **12 botones** y déjalas activadas en las opciones de barras. HardwareUI usa esos botones reales dentro de la consola CX-1.
+5. Las barras de acción deben estar en **12 botones** en el **Edit Mode** de Blizzard. Con **HUB-1 › BARS › EDIT MODE DE BLIZZARD = LAYOUT HARDWAREUI** (activo por defecto) HardwareUI crea diseños de Edit Mode **«HardwareUI Clasico / A / B»** (uno por diseño de CX-1) que ya las ponen a 12 y coloca el Cooldown Manager y demás piezas de Blizzard junto a tus paneles. Si prefieres tu propio diseño, pon cada barra a 12 a mano y elige **NO TOCAR**.
 
 > 💡 Algunas opciones piden `/reload`. Cambios de archivos (actualizaciones del addon, texturas nuevas) requieren **reiniciar el juego** por completo.
 
@@ -127,6 +127,9 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | Código | Qué es |
 |---|---|
 | **CX-1** | Consola central: barras de acción (los botones reales de Blizzard), páginas, accesos de montura, piedra de hogar, mapa y bolsas, y una tira con XP/hora, tiempo para subir de nivel y sesión. |
+| **Diseños de CX-1** | **CLÁSICO**, **A · COMPACTA** y **B · GRANDE** (en A y B el minimapa entra en la consola). Al cambiar de diseño el resto de paneles se reordena solo: cada diseño recuerda sus posiciones y la primera vez aplica tu distribución (o **SOLO SUBIR**: tus posiciones, desplazando lo que hay encima de la consola). Un Ctrl+Z lo deshace. |
+| **Layouts «HardwareUI» (Edit Mode)** | Un diseño de cuenta del Edit Mode por cada diseño de CX-1 (**HardwareUI Clasico**, **HardwareUI A**, **HardwareUI B**); al cambiar de diseño se activa el suyo. Colocan lo que sigue siendo de Blizzard junto a tus paneles: Cooldown Manager entre UF-1 y UF-2, barra de encuentro, seguimiento de misiones (OT-1: bajo el minimapa en CLÁSICO, bajo los debuffs en A/B), debuffs bajo los buffs, chat encima de IP-1, talking head y asiento de vehículo; barras 1-8 a 12 iconos. Lo que muevas a mano en el Edit Mode se respeta; **VOLVER A MI LAYOUT** reactiva el tuyo. |
+| **IP-1 abajo** | La barra de datos va pegada al borde inferior, de lado a lado: a la izquierda tus profesiones, rendimiento, amigos, hermandad y oro; la hora en el centro; a la derecha nivel de objeto, durabilidad, volumen, especialización, posición y el micromenú. Todo lo de abajo se apoya encima y arriba queda despejado. HUB-1 › BARS › IP-1 permite volver a dejarla arriba. |
 | **QD-1** | *Quickdraw*: anillo de acciones con una tecla (mantén, apunta a un rombo, suelta). |
 | **CLICK CAST** | Hechizos, macros o acciones asignados a botones del ratón o teclas sobre los marcos. |
 | Cooldown Manager | Aspecto de la UI para el gestor de cooldowns de Blizzard (Retail). |
@@ -150,16 +153,17 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles al entrar en instancia. |
 | **LT-1 · LR-1 · FD-1** | Ventana de botín, tiradas de grupo y registro de botín con oro por hora. |
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**YC-1**). |
-| **PR-1** | Profesiones con su progreso; habilidad necesaria en los nodos de recolección (Forever). |
+| **Profesiones (en IP-1)** | Las dos principales con su barra de progreso; al pasar el ratón se despliegan las secundarias (cocina, pesca, arqueología). Clic: abrir la profesión (pesca: pescar); clic derecho: su segunda habilidad. Sin IP-1 vuelven al panel PR-1. Habilidad necesaria en los nodos de recolección (Forever). |
 | **MT-1** | Monturas de utilidad (subasta y vendedor) a un clic. |
 
 ### Navegación y mundo
 
 | Código | Qué es |
 |---|---|
-| **IP-1** | Barra superior de datos: hora, FPS y latencia, oro, especialización y posición. |
+| **IP-1** | Barra de datos: hora, FPS y latencia, amigos, hermandad, oro, emblemas, nivel de objeto, durabilidad, volumen, especialización y posición, más las profesiones y el micromenú. |
 | **NV-1** | Minimapa cuadrado con la zona y botón de aplicaciones. |
-| **MN-1** | Micromenú en panel propio. |
+| **MN-1** | Micromenú: dentro de IP-1 cuando va abajo; en panel propio si IP-1 va arriba. |
+| **PA-1** | Menú de mascota: un solo botón que despliega todas las habilidades de mascota que conoces (cazador: llamar mascota 1-5, revivir, aliviar, retirar, alimentar, domesticar…; también brujo, caballero de la muerte y mago). Funciona en combate y se cierra al lanzar una; ahorra una barra entera. |
 | **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. |
 | **OT-1** | Seguimiento de misiones. |
 | **TT-1** | Tooltips con color de clase o reacción, hermandad y objetivo. |
@@ -202,6 +206,8 @@ Todos empiezan por **`/hui`**. Escribe solo `/hui` para abrir la configuración.
 | `/hui chatfont` | Alternar la fuente del chat entre la UI y Blizzard |
 | `/hui np` · `/hui np aggro` | Activar o desactivar las placas · mostrar quién tiene el aggro |
 | `/hui cdm centrar` | Centrar el Cooldown Manager sobre UF-1 / UF-2 |
+| `/hui cx clasico` · `a` · `b` | Cambiar el diseño de CX-1 (y reordenar los paneles) |
+| `/hui editmode` · `volver` · `off` | Actualizar el layout «HardwareUI» del Edit Mode · volver a tu diseño · dejar de sincronizar |
 | `/hui ct` · `/hui ct on` | Probar el texto de combate · activar el del juego (CT-1 lo necesita) |
 | `/hui loot test · gph · reset` | Registro de botín: prueba, oro por hora, reiniciar |
 | `/hui recordatorios instancia · siempre · off · prueba` | Recordatorios RM-1 |

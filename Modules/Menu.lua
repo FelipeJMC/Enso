@@ -221,7 +221,26 @@ end
 Menu.external = {}
 
 function Menu:HomeOf(btn)
-	return self.external[btn] or self.panel
+	return self.external[btn] or self.host or self.panel
+end
+
+-- Dentro de IP-1 (abajo a todo el ancho): los botones van en su hueco y el
+-- panel MN-1 desaparece (no se mueve ni ocupa sitio). host = nil: vuelve MN-1.
+local HOST_KEY, HOST_GAP, HOST_PAD = 24, 3, 8
+function Menu:SetHost(host)
+	if InCombatLockdown() or not self.panel then return end
+	if self.host == host then return end
+	self.host = host
+	local p = self.panel
+	if host then
+		p.huiDock = function() end
+		p:Hide()
+	else
+		p.huiDock = nil
+		p:Show()
+		HUI:RestorePosition(p)
+	end
+	self:Layout()
 end
 
 function Menu:SetExternalSlot(btn, slot)
@@ -253,13 +272,17 @@ end
 
 function Menu:Layout()
 	self.busy = true
-	local x = PAD
+	local host = self.host
+	local home = host or self.panel
+	local key, gap = host and HOST_KEY or KEY, host and HOST_GAP or GAP
+	local x = host and HOST_PAD or PAD
 
 	local function Place(btn)
 		btn:ClearAllPoints()
-		btn:SetSize(KEY, KEY)
-		btn:SetPoint("TOPLEFT", self.panel, "TOPLEFT", x, -HEADER_H)
-		x = x + KEY + GAP
+		btn:SetSize(key, key)
+		if host then btn:SetPoint("LEFT", host, "LEFT", x, 0)
+		else btn:SetPoint("TOPLEFT", self.panel, "TOPLEFT", x, -HEADER_H) end
+		x = x + key + gap
 	end
 
 	for _, b in ipairs(self.micro) do
@@ -276,7 +299,7 @@ function Menu:Layout()
 			if b.huiGlyph and b.huiGlyph.SetSize then b.huiGlyph:SetSize(18, 18) end
 			if b.huiGlyphAcc then b.huiGlyphAcc:SetSize(18, 18) end
 		elseif b:IsShown() then
-			if b:GetParent() ~= self.panel then b:SetParent(self.panel) end
+			if b:GetParent() ~= home then b:SetParent(home) end
 			Place(b)
 		end
 	end
@@ -284,11 +307,15 @@ function Menu:Layout()
 	if #self.bags > 0 then
 		x = x + GROUP / 2
 		self.sep:ClearAllPoints()
-		self.sep:SetPoint("TOPLEFT", self.panel, "TOPLEFT", x - GAP / 2, -(HEADER_H + 4))
-		self.sep:SetHeight(KEY - 8)
+		if host then self.sep:SetPoint("LEFT", host, "LEFT", x - gap / 2, 0)
+		else self.sep:SetPoint("TOPLEFT", self.panel, "TOPLEFT", x - GAP / 2, -(HEADER_H + 4)) end
+		self.sep:SetHeight(key - 8)
 		x = x + GROUP / 2
 		for _, b in ipairs(self.bags) do
-			if b:IsShown() then Place(b) end
+			if b:IsShown() then
+				if b:GetParent() ~= home then b:SetParent(home) end
+				Place(b)
+			end
 		end
 	end
 
@@ -298,7 +325,11 @@ function Menu:Layout()
 		Place(self.gear)
 	end
 
-	self.panel:SetSize(x - GAP + PAD, HEADER_H + KEY + PAD)
+	if host then
+		host:SetWidth(math.max(1, x - gap + HOST_PAD))
+	else
+		self.panel:SetSize(x - GAP + PAD, HEADER_H + KEY + PAD)
+	end
 	self.busy = false
 end
 
@@ -359,6 +390,12 @@ function Menu:Enable()
 	self:Layout()
 	HUI:MakeMovable(panel, "menu", { "BOTTOMRIGHT", "BOTTOMRIGHT", -8, 8 }, { label = "MN-1  ·  MENU" })
 	self:AdoptQueueEye()
+	-- IP-1 abajo a todo el ancho: el micromenú va dentro de ella
+	local db = HUI.modules.DataBar
+	if db and db.docked and db.menuHost then
+		self:SetHost(db.menuHost)
+		if db.AnchorCells then db.AnchorCells(db, true) end
+	end
 end
 
 -- Ojo de la cola (mazmorra, M+, banda, JcJ). En retail es hijo del contenedor

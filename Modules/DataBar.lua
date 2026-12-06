@@ -4,11 +4,11 @@
 local _, ns = ...
 local HUI = ns.HUI
 local L = ns.L
-local C = HUI.colors
+local C, M = HUI.colors, HUI.media
 
 local DataBar = HUI:NewModule("DataBar")
 
-local BAR_H = 26
+local BAR_H = 34 -- más alta: profesiones con barra y el micromenú caben sin apretar
 local floor, format = math.floor, string.format
 
 ---------------------------------------------------------------------------
@@ -488,7 +488,9 @@ local function CreateCell(bar, def, prev)
 	end
 	if def.tooltip then
 		cell:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_BOTTOM", 0, -4)
+			-- Abajo (IP-1 a todo el ancho) el tooltip sale hacia arriba
+			if DataBar.docked then GameTooltip:SetOwner(self, "ANCHOR_TOP", 0, 4)
+			else GameTooltip:SetOwner(self, "ANCHOR_BOTTOM", 0, -4) end
 			def.tooltip()
 			GameTooltip:Show()
 		end)
@@ -499,6 +501,322 @@ local function CreateCell(bar, def, prev)
 	return cell
 end
 
+
+---------------------------------------------------------------------------
+-- PROFESIONES (antes el panel PR-1): las principales con su barra de
+-- progreso; al pasar el ratón, las secundarias en un menú desplegable (hacia
+-- arriba con IP-1 abajo). Botones SEGUROS que lanzan el hechizo de la
+-- profesión: clic = abrir su panel (pesca: pescar), clic derecho = su 2.ª
+-- habilidad (fundir, buscar hierbas...). Los datos vienen de Professions.lua.
+-- En combate: el desplegable no se abre (botones protegidos) y la lista solo
+-- se reorganiza al salir; textos y barras se actualizan siempre.
+---------------------------------------------------------------------------
+local PROF_W, PROF_ICON, CHEV_W = 172, 20, 18
+local FLY_ROW, FLY_W = 32, 212
+
+local function ProfTip(b)
+	local e = b.entry
+	if not e then return end
+	if DataBar.docked then GameTooltip:SetOwner(b, "ANCHOR_TOP", 0, 4)
+	else GameTooltip:SetOwner(b, "ANCHOR_BOTTOM", 0, -4) end
+	GameTooltip:AddLine(e.name, 1, 1, 1)
+	if e.lineName and e.lineName ~= "" and e.lineName ~= e.name then
+		GameTooltip:AddLine(e.lineName, 0.7, 0.7, 0.7)
+	end
+	local lvl = e.level .. " / " .. e.max
+	if e.mod > 0 then lvl = lvl .. "  (+" .. e.mod .. ")" end
+	GameTooltip:AddDoubleLine(L["Nivel"], lvl, 0.6, 0.6, 0.6, 1, 1, 1)
+	if e.max > 0 and e.level < e.max then
+		GameTooltip:AddDoubleLine(L["Faltan"], e.max - e.level, 0.6, 0.6, 0.6, 1, 1, 1)
+	end
+	local SN = C_Spell and C_Spell.GetSpellName or function(id) return GetSpellInfo and (GetSpellInfo(id)) end
+	if e.spells[1] then GameTooltip:AddLine(L["Clic: "] .. (SN(e.spells[1]) or "?"), 0.6, 0.6, 0.6) end
+	if e.spells[2] then GameTooltip:AddLine(L["Clic derecho: "] .. (SN(e.spells[2]) or "?"), 0.6, 0.6, 0.6) end
+	-- En combate el desplegable no se abre: las secundarias van en el tooltip
+	if InCombatLockdown() and b.main and DataBar.profSecondary and #DataBar.profSecondary > 0 then
+		GameTooltip:AddLine(" ")
+		for _, s2 in ipairs(DataBar.profSecondary) do
+			GameTooltip:AddDoubleLine(s2.name, s2.level .. " / " .. s2.max, 0.8, 0.8, 0.8, 1, 1, 1)
+		end
+	end
+	GameTooltip:Show()
+end
+
+local function MakeProfButton(parent, name, w, h, main)
+	local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
+	b:SetSize(w, h)
+	b:RegisterForClicks("AnyUp")
+	b:SetAttribute("useOnKeyDown", false)
+	b.main = main
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetSize(PROF_ICON, PROF_ICON)
+	b.icon:SetPoint("LEFT", 10, 0)
+	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	b.name = HUI:CreateText(b, 9, C.text, true)
+	b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, 1)
+	b.name:SetJustifyH("LEFT")
+	b.lvl = HUI:CreateText(b, 9, C.dim, true)
+	b.lvl:SetPoint("TOPRIGHT", b, "TOPRIGHT", -10, -(h - PROF_ICON) / 2 - 1)
+	b.lvl:SetJustifyH("RIGHT")
+	b.trackW = w - 10 - PROF_ICON - 7 - 10
+	local track = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+	track:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 7, 1)
+	track:SetSize(b.trackW, 5)
+	track:SetTexture(M.white)
+	track:SetVertexColor(unpack(C.ledOff))
+	b.fill = b:CreateTexture(nil, "ARTWORK")
+	b.fill:SetPoint("TOPLEFT", track, "TOPLEFT")
+	b.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT")
+	b.fill:SetTexture(M.white)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.10)
+	b:SetScript("OnEnter", function(self)
+		ProfTip(self)
+		if self.main then DataBar:OpenProfFly() end
+	end)
+	b:SetScript("OnLeave", GameTooltip_Hide)
+	return b
+end
+
+local function PaintProf(b, e)
+	local pct = (e.max > 0) and math.min(1, e.level / e.max) or 0
+	local full = e.max > 0 and e.level >= e.max
+	b.entry = e
+	b.icon:SetTexture(e.icon)
+	b.name:SetText(e.name)
+	HUI:FitText(b.name, b.trackW - 46)
+	b.lvl:SetText(full and "MAX" or (e.level .. "/" .. e.max))
+	b.lvl:SetTextColor(unpack(full and C.led or C.text))
+	b.fill:SetWidth(math.max(0.01, b.trackW * pct))
+	b.fill:SetVertexColor(unpack(full and C.led or C.accent))
+end
+
+local function SetProfSpells(b, e)
+	b:SetAttribute("type1", e and e.spells[1] and "spell" or nil)
+	b:SetAttribute("spell1", e and e.spells[1] or nil)
+	b:SetAttribute("type2", e and e.spells[2] and "spell" or nil)
+	b:SetAttribute("spell2", e and e.spells[2] or nil)
+end
+
+function DataBar:BuildProfs(bar)
+	local blk = CreateFrame("Frame", nil, bar)
+	blk:SetSize(1, BAR_H)
+	self.profBlock = blk
+	self.profMain = {}
+	for i = 1, 2 do
+		local b = MakeProfButton(blk, "HardwareUI_IPProf" .. i, PROF_W, BAR_H, true)
+		b:SetPoint("LEFT", blk, "LEFT", (i - 1) * PROF_W, 0)
+		local sep = HUI:CreateLine(b, nil, true)
+		sep:SetPoint("TOPLEFT", 0, -6)
+		sep:SetPoint("BOTTOMLEFT", 0, 6)
+		b:Hide()
+		self.profMain[i] = b
+	end
+	-- Flecha: hay secundarias (también abre el desplegable)
+	local chev = CreateFrame("Button", nil, blk)
+	chev:SetSize(CHEV_W, BAR_H)
+	chev.icon = HUI:CreateIcon(chev, "chevron_up", 12)
+	chev.icon:SetPoint("CENTER")
+	chev:SetScript("OnEnter", function() DataBar:OpenProfFly() end)
+	chev:Hide()
+	self.profChev = chev
+
+	local fly = CreateFrame("Frame", "HardwareUI_IPProfFly", UIParent)
+	fly:SetFrameStrata("DIALOG")
+	fly:SetSize(FLY_W, FLY_ROW + 8)
+	HUI:CreateBackground(fly, C.bg)
+	HUI:CreateBorder(fly)
+	fly:Hide()
+	self.profFly = fly
+	self.profRows = {}
+	for i = 1, 4 do
+		local r = MakeProfButton(fly, "HardwareUI_IPProfS" .. i, FLY_W - 8, FLY_ROW, false)
+		r:SetPoint("TOPLEFT", fly, "TOPLEFT", 4, -4 - (i - 1) * FLY_ROW)
+		r:Hide()
+		self.profRows[i] = r
+	end
+	local idle = 0
+	fly:SetScript("OnUpdate", function(f, dt)
+		if f:IsMouseOver() or blk:IsMouseOver() then idle = 0 return end
+		idle = idle + dt
+		if idle > 0.3 and not InCombatLockdown() then f:Hide() end
+	end)
+	fly:SetScript("OnShow", function() idle = 0 end)
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_REGEN_DISABLED") -- último momento para tocar botones protegidos
+	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "PLAYER_REGEN_DISABLED" then fly:Hide()
+		elseif DataBar.profPending then DataBar:RebuildProfs() end
+	end)
+end
+
+function DataBar:ProfsOn()
+	local cfg = HUI.db.professions
+	return self.profBlock and HUI.modules.Professions and not (cfg and cfg.enabled == false)
+end
+
+function DataBar:RebuildProfs()
+	if not self.profBlock then return end
+	if InCombatLockdown() then self.profPending = true self:RefreshProfs() return end
+	self.profPending = false
+	local PR = HUI.modules.Professions
+	local list = (self:ProfsOn() and PR.Scan) and PR:Scan() or {}
+	local main, second = {}, {}
+	for _, e in ipairs(list) do
+		if e.primary and #main < 2 then main[#main + 1] = e else second[#second + 1] = e end
+	end
+	self.profSecondary = second
+	for i, b in ipairs(self.profMain) do
+		local e = main[i]
+		SetProfSpells(b, e)
+		if e then PaintProf(b, e) b:Show() else b.entry = nil b:Hide() end
+	end
+	for i, r in ipairs(self.profRows) do
+		local e = second[i]
+		SetProfSpells(r, e)
+		if e then PaintProf(r, e) r:Show() else r.entry = nil r:Hide() end
+	end
+	local n2 = math.min(#second, #self.profRows)
+	self.profFly:SetHeight(n2 * FLY_ROW + 8)
+	if n2 == 0 then self.profFly:Hide() end
+	local w = #main * PROF_W
+	self.profChev:ClearAllPoints()
+	self.profChev:SetPoint("LEFT", self.profBlock, "LEFT", w, 0)
+	self.profChev:SetShown(n2 > 0)
+	if n2 > 0 then w = w + CHEV_W end
+	self.profBlock:SetWidth(math.max(1, w))
+	self.profBlock:SetShown(w > 1)
+	if self.bar and not self.docked then self.bar:SetWidth(self.width + (w > 1 and w or 0)) end
+end
+
+-- Solo textos y barras (vale en combate)
+function DataBar:RefreshProfs()
+	local PR = HUI.modules.Professions
+	if not (self.profBlock and PR and PR.Scan) then return end
+	local byName = {}
+	for _, e in ipairs(PR:Scan()) do byName[e.name] = e end
+	for _, b in ipairs(self.profMain) do
+		local e = b.entry and byName[b.entry.name]
+		if e and b:IsShown() then PaintProf(b, e) end
+	end
+	for _, r in ipairs(self.profRows) do
+		local e = r.entry and byName[r.entry.name]
+		if e and r:IsShown() then PaintProf(r, e) end
+	end
+end
+
+function DataBar:OpenProfFly()
+	local fly = self.profFly
+	if not fly or InCombatLockdown() or not HUI.db.locked then return end
+	if not (self.profSecondary and #self.profSecondary > 0) then return end
+	fly:ClearAllPoints()
+	if self.docked then fly:SetPoint("BOTTOMLEFT", self.profBlock, "TOPLEFT", 0, 3)
+	else fly:SetPoint("TOPLEFT", self.profBlock, "BOTTOMLEFT", 0, -3) end
+	fly:SetScale(self.bar:GetEffectiveScale() / UIParent:GetEffectiveScale())
+	fly:Show()
+end
+
+---------------------------------------------------------------------------
+-- POSICIÓN (HUB-1 > BARS > AL CAMBIAR DE DISEÑO > IP-1):
+--   BOTTOM (por defecto) · pegada al borde inferior, de lado a lado; celdas
+--                          en dos grupos (sistema a la izquierda, desde GLD a
+--                          la derecha) y el centro libre bajo CX-1
+--   TOP                  · como antes: arriba al centro, movible
+-- Todo lo de abajo se apoya encima (HUI:BottomInset, Arrange.lua).
+---------------------------------------------------------------------------
+local RIGHT_FROM = "ilvl"
+
+function DataBar:IsDocked()
+	local db = HUI.db.databar
+	return not (db and db.dock == "TOP")
+end
+
+function DataBar:PlaceDocked()
+	local bar = self.bar
+	bar:ClearAllPoints()
+	bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+	bar:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+end
+
+-- Celdas. Arriba: en cadena (código, hora, profesiones, resto). Abajo:
+-- izquierda código + profesiones + sistema / social / oro, la HORA en el
+-- centro y a la derecha el personaje (desde ILVL) + el micromenú (antes MN-1)
+local function AnchorCells(self, docked)
+	local list = self.cellList or {}
+	local blk = self.profBlock
+	local first, time
+	for i, c in ipairs(list) do
+		if c.def.key == "time" then time = c end
+		if docked and not first and c.def.key == RIGHT_FROM then first = i end
+	end
+	for _, c in ipairs(list) do c:ClearAllPoints() end
+	local prev = self.codeCell
+	local function Chain(f)
+		f:ClearAllPoints()
+		f:SetPoint("LEFT", prev, "RIGHT", 0, 0)
+		prev = f
+	end
+	if docked then
+		if blk then Chain(blk) end
+		for i, c in ipairs(list) do
+			if c ~= time and (not first or i < first) then Chain(c) end
+		end
+		if time then time:SetPoint("CENTER", self.bar, "CENTER", 0, 0) end
+		local host = self.menuHost
+		local nextCell = (host and host:IsShown()) and host or nil
+		if host then
+			host:ClearAllPoints()
+			host:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0)
+		end
+		if first then
+			for i = #list, first, -1 do
+				local c = list[i]
+				if c ~= time then
+					if nextCell then c:SetPoint("RIGHT", nextCell, "LEFT", 0, 0)
+					else c:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0) end
+					nextCell = c
+				end
+			end
+		end
+	else
+		if time then Chain(time) end
+		if blk then Chain(blk) end
+		for _, c in ipairs(list) do
+			if c ~= time then Chain(c) end
+		end
+	end
+end
+DataBar.AnchorCells = AnchorCells
+
+function DataBar:ApplyDock()
+	local bar = self.bar
+	if not bar or InCombatLockdown() then return end
+	local docked = self:IsDocked()
+	self.docked = docked
+	bar.huiDock = docked and function() DataBar:PlaceDocked() end or nil
+	-- Micromenú (MN-1) dentro de IP-1 cuando va abajo
+	local mn = HUI.modules.Menu
+	if self.menuHost then
+		self.menuHost:SetShown(docked)
+		if mn and mn.SetHost and mn.panel then mn:SetHost(docked and self.menuHost or nil) end
+	end
+	AnchorCells(self, docked)
+	if docked then
+		self:PlaceDocked()
+	else
+		local w = self.width + (self.profBlock and self.profBlock:IsShown() and self.profBlock:GetWidth() or 0)
+		bar:SetWidth(w)
+		HUI:RestorePosition(bar)
+	end
+end
+
+function DataBar:SetDock(where)
+	HUI.db.databar = HUI.db.databar or {}
+	HUI.db.databar.dock = (where == "TOP") and "TOP" or nil
+	self:ApplyDock()
+end
 
 function DataBar:OnLockChanged(locked)
 	if InCombatLockdown() then return end
@@ -535,19 +853,34 @@ function DataBar:Enable()
 	tag:SetPoint("BOTTOMRIGHT", code, "BOTTOMRIGHT", 9, -2)
 
 	self.cells = {}
+	self.cellList = {}
 	local prev, width = codeCell, codeCell:GetWidth()
 	for _, def in ipairs(CELLS) do
 		if def.retailOnly and HUI.IS_FOREVER then def = nil end
 		if def then
 		local cell = CreateCell(bar, def, prev)
 		self.cells[def.key] = cell
+		self.cellList[#self.cellList + 1] = cell
 		prev, width = cell, width + def.width
 		end
 	end
 	bar:SetWidth(width)
+	self.codeCell, self.width = codeCell, width
+	self.bar = bar
+	self:BuildProfs(bar)
+	-- Hueco del micromenú (Menu.lua lo rellena con los botones de Blizzard)
+	local host = CreateFrame("Frame", nil, bar)
+	host:SetSize(1, BAR_H)
+	local hsep = HUI:CreateLine(host, nil, true)
+	hsep:SetPoint("TOPLEFT", 0, -6)
+	hsep:SetPoint("BOTTOMLEFT", 0, 6)
+	self.menuHost = host
+	-- ABAJO A TODO EL ANCHO: fija al borde inferior (no se arrastra; la
+	-- recoloca HUI:RestorePosition llamando a huiDock)
+	bar.huiDock = DataBar:IsDocked() and function() DataBar:PlaceDocked() end or nil
 
 	HUI:MakeMovable(bar, "databar", { "TOP", "TOP", 0, -8 }, { label = "IP-1  ·  DATA" })
-	self.bar = bar
+	self:ApplyDock()
 
 	-- Eventos
 	local ev = CreateFrame("Frame")

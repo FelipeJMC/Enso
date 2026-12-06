@@ -152,6 +152,12 @@ function HUI:ApplyLayout(frame)
 end
 
 function HUI:RestorePosition(frame)
+	-- Paneles fijos a un borde (IP-1 abajo a todo el ancho): se colocan solos
+	if frame.huiDock then
+		frame.huiDock()
+		self:ApplyLayout(frame)
+		return
+	end
 	local pos = self.db.positions[frame.huiKey]
 	if not ValidPos(pos) then
 		self.db.positions[frame.huiKey] = nil
@@ -260,6 +266,7 @@ end
 -- Coloca un panel con el mismo punto en él y en la pantalla (x, y en
 -- unidades de UIParent) y lo guarda en el perfil activo.
 function HUI:PlaceFrame(frame, point, x, y)
+	if frame.huiDock then return end
 	local s = RelScale(frame)
 	frame:ClearAllPoints()
 	frame:SetPoint(point, UIParent, point, x / s, y / s)
@@ -377,7 +384,7 @@ function HUI:ToggleHidden(frame)
 end
 
 function HUI:Nudge(frame, dx, dy)
-	if not frame or InCombatLockdown() then return end
+	if not frame or InCombatLockdown() or frame.huiDock then return end
 	self:CaptureUndo(frame)
 	local point, rel, relPoint, x, y = frame:GetPoint()
 	frame:ClearAllPoints()
@@ -446,7 +453,7 @@ function HUI:MakeMovable(frame, key, default, opts)
 	frame:RegisterForDrag("LeftButton")
 	frame:SetScript("OnDragStart", function(f)
 		-- Los paneles con frames seguros (unit frames, barras) no se pueden mover en combate
-		if not HUI.db.locked and not InCombatLockdown() then
+		if not HUI.db.locked and not InCombatLockdown() and not f.huiDock then
 			HUI:CaptureUndo(f)
 			f:StartMoving()
 			HUI.dragging = f
@@ -455,6 +462,7 @@ function HUI:MakeMovable(frame, key, default, opts)
 		end
 	end)
 	frame:SetScript("OnDragStop", function(f)
+		if f.huiDock then return end
 		f:StopMovingOrSizing()
 		HUI.dragging = nil
 		local um = HUI.modules.Unlock

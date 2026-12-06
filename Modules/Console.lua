@@ -531,8 +531,15 @@ function Console:BankSize(row)
 	local ab = HUI.modules.ActionBars
 	local ok, cfg = pcall(function() return ab:FreeCfg(row == 1 and "bar2" or "bar1") end)
 	cfg = ok and cfg or {}
-	local sz = tonumber(cfg.cxSize) or (LY and LY.slot or SLOT)
-	local g = tonumber(cfg.cxGap) or SGAP
+	-- BANK B sin ajuste propio sigue a BANK A (si no, al dar tamaño solo a
+	-- MAIN los dos bancos quedan desparejos)
+	local base = {}
+	if row == 1 then
+		local okA, cA = pcall(function() return ab:FreeCfg("bar1") end)
+		base = okA and cA or {}
+	end
+	local sz = tonumber(cfg.cxSize) or tonumber(base.cxSize) or (LY and LY.slot or SLOT)
+	local g = tonumber(cfg.cxGap) or tonumber(base.cxGap) or SGAP
 	return math.max(20, math.min(56, sz)), math.max(0, math.min(12, g))
 end
 

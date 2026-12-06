@@ -2108,6 +2108,8 @@ function CF:BuildBars(p)
 		function() return HUI:ConsoleLayout() end,
 		function(v)
 			if v == HUI:ConsoleLayout() then return end
+			-- Reordena según AL CAMBIAR DE DISEÑO (Arrange.lua)
+			if HUI.SwitchConsoleLayout then return HUI:SwitchConsoleLayout(v) end
 			HUI.db.console.layout = (v ~= "CLASSIC") and v or nil
 			local cx = HUI.modules.Console
 			if cx and cx.ApplyLayout then cx:ApplyLayout() end
@@ -2149,6 +2151,71 @@ function CF:BuildBars(p)
 	xn:SetWidth(CW)
 	xn:SetJustifyH("LEFT")
 	y = y - 32
+
+	-- Qué pasa con el resto de paneles al cambiar de diseño + Edit Mode
+	Section(p, L["AL CAMBIAR DE DISEÑO"], y) y = y - 22
+	local function CXRow(label, items, w, get, set)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		local c = Choice(p, items, w, get, function(v) set(v) CF:RefreshBars() end)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 170, y)
+		self.cxExtras[#self.cxExtras + 1] = c
+		y = y - 26
+		return c
+	end
+	CXRow(L["PANELES"], { { "REORDER", L["REORDENAR"] }, { "SHIFT", L["SOLO SUBIR"] }, { "NONE", L["NO TOCAR"] } }, 96,
+		function() return HUI.db.console.onSwitch or "REORDER" end,
+		function(v) HUI.db.console.onSwitch = (v ~= "REORDER") and v or nil end)
+	local items = {}
+	for _, d in ipairs(HUI.ARRANGE_PRESETS or {}) do items[#items + 1] = { d.id, L[d.label] } end
+	CXRow(L["DISTRIBUCIÓN"], items, 96,
+		function() return HUI.db.arrangePreset or "CENTER" end,
+		function(v) HUI.db.arrangePreset = v end)
+	CXRow(L["MEMORIA POR DISEÑO"], { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return HUI.db.console.memory ~= false end,
+		function(v) HUI.db.console.memory = (v == false) and false or nil end)
+	local forget = Button(p, L["OLVIDAR LA DE ESTE DISEÑO"], 170, 20, function()
+		if HUI.ForgetConsoleMemory then HUI:ForgetConsoleMemory() end
+	end)
+	forget:SetPoint("TOPLEFT", p, "TOPLEFT", 170 + 46 + 16, y + 26)
+	local mn = Label(p, L["REORDENAR: cada diseño recuerda sus posiciones (en el perfil de diseño activo); la primera vez aplica la DISTRIBUCIÓN. SOLO SUBIR: tus posiciones, y lo que está encima de CX-1 sube o baja lo que cambió su alto. Ctrl+Z deshace."], 8)
+	mn:SetPoint("TOPLEFT", 0, y - 2)
+	mn:SetWidth(CW)
+	mn:SetJustifyH("LEFT")
+	y = y - 34
+	CXRow(L["IP-1 (DATOS)"], { { "BOTTOM", L["ABAJO · TODO EL ANCHO"] }, { "TOP", L["ARRIBA"] } }, 150,
+		function() local d = HUI.modules.DataBar return (d and not d:IsDocked()) and "TOP" or "BOTTOM" end,
+		function(v)
+			local d = HUI.modules.DataBar
+			if not d or InCombatLockdown() then return end
+			if (v == "TOP") == (not d:IsDocked()) then return end
+			d:SetDock(v)
+			-- Cambia el borde inferior libre: se vuelve a distribuir (Ctrl+Z deshace)
+			if HUI.Arrange then HUI:Arrange(HUI.db.arrangePreset or "CENTER") end
+		end)
+	CXRow(L["EDIT MODE DE BLIZZARD"], { { "HUI", L["LAYOUT HARDWAREUI"] }, { "OFF", L["NO TOCAR"] } }, 130,
+		function() return HUI.db.console.editMode == "OFF" and "OFF" or "HUI" end,
+		function(v)
+			HUI.db.console.editMode = (v == "OFF") and "OFF" or nil
+			if v ~= "OFF" and HUI.SyncEditModeLayout then HUI:SyncEditModeLayout(true) end
+		end)
+	local upd = Button(p, L["ACTUALIZAR AHORA"], 130, 20, function()
+		HUI.db.console.editMode = nil
+		if HUI.SyncEditModeLayout then HUI:SyncEditModeLayout(true) end
+		CF:RefreshBars()
+	end)
+	upd:SetPoint("TOPLEFT", p, "TOPLEFT", 170, y - 2)
+	local back = Button(p, L["VOLVER A MI LAYOUT"], 140, 20, function()
+		if HUI.RestoreEditModeLayout then HUI:RestoreEditModeLayout() end
+		CF:RefreshBars()
+	end)
+	back:SetPoint("LEFT", upd, "RIGHT", 8, 0)
+	y = y - 26
+	local en = Label(p, L["Crea un diseño de cuenta «HardwareUI» en el Edit Mode, lo activa y coloca el Cooldown Manager, la barra de encuentro, el talking head y el asiento de vehículo según los paneles (barras 1-8 a 12 iconos). Lo que muevas a mano en el Edit Mode ya no se toca. VOLVER A MI LAYOUT reactiva el que tenías."], 8)
+	en:SetPoint("TOPLEFT", 0, y - 2)
+	en:SetWidth(CW)
+	en:SetJustifyH("LEFT")
+	y = y - 42
 
 	Section(p, L["BARRAS DE ACCIÓN (1 A 8)"], y) y = y - 18
 	local note = Label(p, L["Barras 1 y 2 = AB-1 y AB-2 (en CX-1 o en panel propio). Barras 3 a 8 = barras extra EX-1 … EX-6. Elige una y ajústala; se aplica al momento (fuera de combate). Muévelas con /hui unlock."], 8)

@@ -10,6 +10,10 @@
 --   clic izquierdo = abrir la profesión (pesca: pescar)
 --   clic derecho   = su segunda habilidad (fundir, buscar hierbas, ...)
 -- La lista se reorganiza solo fuera de combate; el progreso se actualiza siempre.
+--
+-- Con IP-1 activa no hay panel: las profesiones van dentro de IP-1 (DataBar:
+-- principales con barra + secundarias en un desplegable). Este módulo solo
+-- da los datos (PR:Scan) y avisa de los cambios. Sin IP-1, el panel de siempre.
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -63,6 +67,7 @@ function PR:Scan()
 			local name, icon, level, maxLevel, numAbilities, offset, skillLine, modifier, _, _, lineName = GetProfessionInfo(p)
 			if name then
 				list[#list + 1] = {
+					primary = i <= 2, -- GetProfessions: 1-2 principales; arqueología, pesca, cocina
 					name = name, lineName = lineName, icon = icon,
 					level = level or 0, max = maxLevel or 0, mod = modifier or 0,
 					skillLine = skillLine, spells = Abilities(offset or 0, numAbilities),
@@ -151,6 +156,7 @@ end
 -- Construcción
 ---------------------------------------------------------------------------
 function PR:Rebuild()
+	if self.inBar then return HUI.modules.DataBar:RebuildProfs() end
 	local list = self:Scan()
 	if InCombatLockdown() then
 		self.pending = true
@@ -183,6 +189,7 @@ end
 
 -- Solo textos y barras (vale en combate)
 function PR:Refresh(list)
+	if self.inBar then return HUI.modules.DataBar:RefreshProfs() end
 	list = list or self:Scan()
 	for i, cell in ipairs(self.cells) do
 		local e = list[i]
@@ -194,6 +201,13 @@ function PR:Refresh(list)
 end
 
 function PR:Enable()
+	local db = HUI.modules.DataBar
+	if db and db.bar and db.RebuildProfs then
+		self.inBar = true
+		self:Watch()
+		db:RebuildProfs()
+		return
+	end
 	local p = HUI:CreatePanel("HardwareUI_Professions", UIParent,
 		{ code = "PR-1", title = "Professions", width = 160, height = SIZE + 50 })
 	p:SetFrameStrata("LOW")
@@ -211,7 +225,11 @@ function PR:Enable()
 
 	HUI:MakeMovable(p, "professions", { "BOTTOMLEFT", "BOTTOMLEFT", 20, 400 }, { label = "PR-1  ·  PROFESSIONS" })
 	RegisterStateDriver(p, "visibility", "[petbattle] hide; show")
+	self:Watch()
+	self:Rebuild()
+end
 
+function PR:Watch()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED", "SPELLS_CHANGED", "CHAT_MSG_SKILL",
 		"TRADE_SKILL_LIST_UPDATE", "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_REGEN_ENABLED")
@@ -228,5 +246,4 @@ function PR:Enable()
 			PR:Rebuild()
 		end)
 	end)
-	self:Rebuild()
 end
