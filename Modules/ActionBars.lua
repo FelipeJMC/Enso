@@ -1109,3 +1109,136 @@ function PM:Enable()
 	end)
 	self:Rebuild()
 end
+
+---------------------------------------------------------------------------
+-- TM-1 · MARCAS: marcar al objetivo con un clic (tanque)
+--
+--  ● TM-1 MARCAS
+--  [☠][✕][■][☾][▲][◆][●][★][CLR]
+--
+--  · clic izquierdo: pone la marca a tu objetivo (si ya la tiene, la quita)
+--  · clic derecho: marca de suelo del mismo color (donde exista)
+--  · CLR: izquierdo quita la marca del objetivo, derecho todas las de suelo
+-- Botones SEGUROS (acciones "raidtarget" / "worldmarker"): valen en combate.
+-- Solo se ve en grupo o dentro de una mazmorra / banda (y en modo mover).
+---------------------------------------------------------------------------
+local TM = HUI:NewModule("Markers")
+
+local TM_KEY, TM_GAP = 28, 3
+-- Orden de tanque: calavera primero
+local TM_ORDER = { 8, 7, 6, 5, 4, 3, 2, 1 }
+-- Marca de objetivo → marca de suelo del mismo color
+local TM_WORLD = { [1] = 5, [2] = 6, [3] = 3, [4] = 2, [5] = 7, [6] = 1, [7] = 4, [8] = 8 }
+local TM_NAMES = { L["Estrella"], L["Círculo"], L["Rombo"], L["Triángulo"], L["Luna"], L["Cuadrado"], L["Cruz"], L["Calavera"] }
+local IsSecretTM = issecretvalue or function() return false end
+
+local function TMTip(b)
+	GameTooltip:SetOwner(b, "ANCHOR_TOP")
+	if b.marker then
+		GameTooltip:AddLine(TM_NAMES[b.marker], 1, 1, 1)
+		GameTooltip:AddLine(L["Clic: marcar tu objetivo (otra vez: quitar)"], 0.8, 0.8, 0.8)
+		if b.world then GameTooltip:AddLine(L["Clic derecho: marca de suelo"], 0.8, 0.8, 0.8) end
+	else
+		GameTooltip:AddLine(L["Quitar marcas"], 1, 1, 1)
+		GameTooltip:AddLine(L["Clic: quitar la marca de tu objetivo"], 0.8, 0.8, 0.8)
+		if b.world then GameTooltip:AddLine(L["Clic derecho: quitar las marcas de suelo"], 0.8, 0.8, 0.8) end
+	end
+	GameTooltip:Show()
+end
+
+function TM:Build()
+	local n = #TM_ORDER + 1
+	local w = n * TM_KEY + (n - 1) * TM_GAP + 12
+	local p = HUI:CreatePanel("HardwareUI_Markers", UIParent, { code = "TM-1", title = L["MARCAS"], width = w, height = TM_KEY + 30 })
+	p:SetFrameStrata("MEDIUM")
+	self.panel = p
+	local world = PlaceRaidMarker ~= nil
+	self.keys = {}
+	for i = 1, n do
+		local m = TM_ORDER[i]
+		local b = CreateFrame("Button", "HardwareUI_MarkerKey" .. i, p, "SecureActionButtonTemplate")
+		SkinKey(b, TM_KEY)
+		b:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 6 + (i - 1) * (TM_KEY + TM_GAP), 6)
+		b:RegisterForClicks("AnyUp")
+		b:SetAttribute("useOnKeyDown", false)
+		b:SetAttribute("unit", "target")
+		b:SetAttribute("type1", "raidtarget")
+		b.marker, b.world = m, world
+		if m then
+			b:SetAttribute("action1", "toggle")
+			b:SetAttribute("marker1", m)
+			b.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. m)
+			b.icon:SetTexCoord(0, 1, 0, 1)
+			if world then
+				b:SetAttribute("type2", "worldmarker")
+				b:SetAttribute("action2", "toggle")
+				b:SetAttribute("marker2", TM_WORLD[m])
+			end
+		else
+			b:SetAttribute("action1", "clear")
+			b.icon:SetTexture(nil)
+			local t = HUI:CreateText(b, 8, C.text, true)
+			t:SetPoint("CENTER")
+			t:SetText("CLR")
+			if world then
+				b:SetAttribute("type2", "worldmarker")
+				b:SetAttribute("action2", "clear")
+			end
+		end
+		-- Marca que lleva ahora tu objetivo: borde en el acento
+		b.on = b:CreateTexture(nil, "OVERLAY")
+		b.on:SetPoint("BOTTOMLEFT", 1, 1)
+		b.on:SetPoint("BOTTOMRIGHT", -1, 1)
+		b.on:SetHeight(2)
+		b.on:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
+		b.on:Hide()
+		b:SetScript("OnEnter", TMTip)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		b:HookScript("PostClick", function() C_Timer.After(0.1, function() TM:UpdateActive() end) end)
+		self.keys[i] = b
+	end
+	HUI:MakeMovable(p, "markers", { "BOTTOM", "BOTTOM", 420, 260 }, { label = "TM-1  ·  " .. L["MARCAS"] })
+end
+
+function TM:UpdateActive()
+	local idx = GetRaidTargetIndex and UnitExists("target") and GetRaidTargetIndex("target")
+	if IsSecretTM(idx) then idx = nil end
+	for _, b in ipairs(self.keys or {}) do
+		b.on:SetShown(b.marker ~= nil and b.marker == idx)
+	end
+end
+
+-- Grupo (estado seguro: vale en combate) o dentro de mazmorra / banda
+function TM:ApplyVisibility()
+	if not self.panel then return end
+	if InCombatLockdown() then self.pending = true return end
+	self.pending = false
+	local inInst, t = IsInInstance()
+	local drv = "[petbattle] hide; [group] show; hide"
+	if not HUI.db.locked or (inInst and (t == "party" or t == "raid")) then drv = "[petbattle] hide; show" end
+	RegisterStateDriver(self.panel, "visibility", drv)
+end
+
+function TM:OnLockChanged() self:ApplyVisibility() end
+
+function TM:Enable()
+	if InCombatLockdown() then
+		local f = CreateFrame("Frame")
+		f:RegisterEvent("PLAYER_REGEN_ENABLED")
+		f:SetScript("OnEvent", function(s) s:UnregisterAllEvents() TM:Enable() end)
+		return
+	end
+	self:Build()
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED",
+		"RAID_TARGET_UPDATE", "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE")
+	ev:SetScript("OnEvent", function(_, event)
+		if event == "RAID_TARGET_UPDATE" or event == "PLAYER_TARGET_CHANGED" then
+			return TM:UpdateActive()
+		end
+		if event ~= "PLAYER_REGEN_ENABLED" or TM.pending then TM:ApplyVisibility() end
+		TM:UpdateActive()
+	end)
+	self:ApplyVisibility()
+	self:UpdateActive()
+end

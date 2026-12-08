@@ -237,7 +237,7 @@ local function BottomCenter()
 	-- Ala derecha
 	local cnW = Place("consumables", "BOTTOMLEFT", cr + GAP, BOT)
 	local x2 = cr + GAP + (cnW and (cnW + GAP) or 0)
-	Stack({ "camp", "ammo", "raidcds" }, "BOTTOMLEFT", x2, BOT, 1)
+	Stack({ "camp", "ammo", "raidcds", "markers" }, "BOTTOMLEFT", x2, BOT, 1)
 	return y, cl, cr, vert
 end
 
@@ -743,6 +743,12 @@ function HUI:EditModeTargets(ignoreExtras)
 	local dh = select(2, FrameSize(_G.DebuffFrame, 0, 36))
 	dh = math.max(dh, 36)
 	Add("DebuffFrame", "TOPRIGHT", bRight - SW, bBottom - G - SH)
+	-- Forever: los buffs de Blizzard se ven en combate en el sitio de BF-1
+	local bfm = self.modules.Buffs
+	if bfm and bfm.blizzCombat and bl then
+		local _, _, _, bhh = R("buffs")
+		Add("BuffFrame", "TOPRIGHT", bRight - SW, (bb + bhh) - SH)
+	end
 	local debBottom = bBottom - G - dh
 	local nv = self.modules.Minimap
 	local nvl, nvb, nvw
@@ -991,7 +997,11 @@ do
 			local lifted = HUI:LiftAboveBar()
 			if not HUI:EditModeSyncOn() then return end
 			-- El chat y lo de Blizzard también se apoyan en el nuevo borde
-			if lifted and lifted > 0 then HUI:SyncEditModeLayout() end
+			-- Forever: una vez, para que el layout lleve los buffs de Blizzard a BF-1
+			local bfm = HUI.modules.Buffs
+			local bfOnce = bfm and bfm.blizzCombat and not db.bfBlizzV1
+			if bfOnce then db.bfBlizzV1 = true end
+			if (lifted and lifted > 0) or bfOnce then HUI:SyncEditModeLayout() end
 			local np = NumPresets()
 			local info = C_EditMode.GetLayouts and C_EditMode.GetLayouts()
 			if not (np and info and info.layouts and info.activeLayout) then return end

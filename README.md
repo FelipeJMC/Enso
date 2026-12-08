@@ -151,6 +151,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **BK-1** | Banco propio del personaje y de banda. |
 | **CP-1 / CP-2** | Panel de personaje e inspección: nivel de objeto, conjunto de tier, prioridad de estadísticas, conjuntos, títulos, monedas, reputación y alts. Con el addon *ClassCodex* instalado, añade la pestaña **CODEX** (guía de clase, talentos, equipo). |
 | **ST-1** | Qué lleva cada personaje (bolsas, banco, equipado, correo, banda), en el tooltip y con `/hui buscar`. |
+| **TM-1** | Marcas de objetivo para tanques: calavera, cruz, cuadrado, luna, triángulo, rombo, círculo y estrella con un clic (clic derecho: marca de suelo del mismo color) y CLR para quitarlas. Funciona en combate y solo aparece en grupo o dentro de mazmorras y bandas. |
 | **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles; RM-1 solo aparece en mazmorras (también M+) y bandas. |
 | **LT-1 · LR-1 · FD-1** | Ventana de botín, tiradas de grupo y registro de botín con oro por hora. |
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**YC-1**). |

@@ -75,6 +75,8 @@ end
 -- Actualización (solo visual: se puede hacer en combate)
 ---------------------------------------------------------------------------
 function BF:Update()
+	-- Forever en combate: se ven los buffs de Blizzard (ver SwapCombat)
+	if self.inCombat then return end
 	for i, b in ipairs(self.buttons) do
 		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
 		-- En combate (Forever) leer auras puede dar ERROR: entonces no se sabe
@@ -124,10 +126,23 @@ function BF:Diag()
 		local vis = 0
 		for _, b in ipairs(self.buttons) do if b.hasAura then vis = vis + 1 end end
 		HUI:Print(string.format(L["  botones con buff: %d · pendiente de repasar %s"], vis, tostring(self.stale)))
+		if self.blizzCombat then
+			HUI:Print(string.format(L["  en combate: marco de Blizzard (alfa %.2f, visible %s)"],
+				BuffFrame:GetAlpha(), tostring(BuffFrame:IsVisible())))
+			local pt, rel, rp, x, y = BuffFrame:GetPoint(1)
+			local rn = rel and (rel.GetName and rel:GetName() or "?") or "nil"
+			HUI:Print(string.format(L["  BuffFrame: %s → %s %s (%.0f, %.0f) · %d puntos · protegido %s"],
+				tostring(pt), rn, tostring(rp), x or 0, y or 0, BuffFrame:GetNumPoints(), tostring(BuffFrame:IsProtected())))
+			local l, b, w, h = BuffFrame:GetRect()
+			local hl, hb, hw, hh = self.holder:GetRect()
+			HUI:Print(string.format(L["  rect BuffFrame %.0f,%.0f %.0fx%.0f · BF-1 %.0f,%.0f %.0fx%.0f"],
+				l or 0, b or 0, w or 0, h or 0, hl or 0, hb or 0, hw or 0, hh or 0))
+		end
 	end
 end
 function BF:Build()
 	local holder = CreateFrame("Frame", "HardwareUI_BuffsHolder", UIParent)
+	self.holder = holder
 	holder:SetSize(PER_ROW * (SIZE + GAP) - GAP, ROWS * (SIZE + 16) - 4)
 	HUI:MakeMovable(holder, "buffs", { "TOPRIGHT", "TOPRIGHT", -300, -8 },
 		{ mouseOnlyUnlocked = true, label = "BF-1  ·  BUFFS" })
@@ -159,7 +174,13 @@ function BF:Build()
 	ev:RegisterUnitEvent("UNIT_AURA", "player")
 	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 	ev:RegisterEvent("PLAYER_REGEN_ENABLED") -- repasar lo que no se pudo leer en combate
-	ev:SetScript("OnEvent", function() BF:Update() end)
+	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+	ev:SetScript("OnEvent", function(_, event)
+		if BF.blizzCombat and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED") then
+			BF:SwapCombat(event == "PLAYER_REGEN_DISABLED")
+		end
+		BF:Update()
+	end)
 
 	-- Tiempo restante (4 veces por segundo)
 	C_Timer.NewTicker(0.25, function()
@@ -172,8 +193,52 @@ function BF:Build()
 		end
 	end)
 
-	if BuffFrame then BuffFrame:SetParent(hidden) end
+	-- Forever: en combate el juego no deja leer las auras a los addons, pero
+	-- el marco de Blizzard sí. Se queda en su sitio (el layout «HardwareUI»
+	-- del Edit Mode lo pone en BF-1) invisible, y en combate se cambia: el de
+	-- Blizzard a la vista (encima, recibe el ratón) y los nuestros ocultos.
+	if HUI.IS_FOREVER and BuffFrame then
+		self.blizzCombat = true
+		pcall(BuffFrame.SetFrameStrata, BuffFrame, "HIGH")
+		hooksecurefunc(BuffFrame, "SetAlpha", function(f, a)
+			if BF.wantAlpha and a ~= BF.wantAlpha then f:SetAlpha(BF.wantAlpha) end
+		end)
+		self:PinBlizzard()
+		-- El Edit Mode lo vuelve a colocar al aplicar un layout (al entrar, al
+		-- cambiar de diseño...): se ancla de nuevo justo después. Anclado a
+		-- BF-1, si mueves BF-1 lo sigue solo.
+		if BuffFrame.ApplySystemAnchor then
+			hooksecurefunc(BuffFrame, "ApplySystemAnchor", function() C_Timer.After(0, function() BF:PinBlizzard() end) end)
+		end
+		local pin = CreateFrame("Frame")
+		HUI:SafeRegister(pin, "EDIT_MODE_LAYOUTS_UPDATED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED")
+		pin:SetScript("OnEvent", function() C_Timer.After(0.2, function() BF:PinBlizzard() end) end)
+		self:SwapCombat(InCombatLockdown())
+	elseif BuffFrame then
+		BuffFrame:SetParent(hidden)
+	end
 	self:Update()
+end
+
+-- El de Blizzard justo en el sitio de BF-1 (sin depender del Edit Mode).
+-- PLAYER_REGEN_DISABLED llega antes del bloqueo de combate: aún se puede.
+function BF:PinBlizzard()
+	local h = self.holder
+	if not (h and BuffFrame) or (InCombatLockdown() and BuffFrame:IsProtected()) then return end
+	pcall(function()
+		BuffFrame:ClearAllPoints()
+		BuffFrame:SetPoint("TOPRIGHT", h, "TOPRIGHT", 0, 0)
+	end)
+end
+
+function BF:SwapCombat(on)
+	self.inCombat = on or nil
+	self.wantAlpha = on and 1 or 0
+	if on then self:PinBlizzard() end
+	BuffFrame:SetAlpha(self.wantAlpha)
+	if on then
+		for _, b in ipairs(self.buttons) do b:SetAlpha(0) end
+	end
 end
 
 function BF:Enable()

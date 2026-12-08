@@ -3081,7 +3081,7 @@ local MODULE_NAMES = {
 	Nameplates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = "Cooldown Manager",
 	Extras = L["EX-1 zona / botón extra"], Combat = L["CB-1 temporizador de combate"], Arcade = L["AR-1 arcade de vuelo"], Raid = L["RD banda"], Minimap = L["NV-1 minimapa"], Loot = L["LT-1 botín"], LootRoll = L["LR-1 tiradas de grupo"],
 	DamageMeter = L["DM-1 medidor de daño"], Buffs = "BF-1 buffs", Bags = L["Skin bolsas/banco Blizzard"], Inventory = L["BG-1 bolsa propia"], Bank = L["BK-1 banco propio"], Stock = L["ST-1 objetos de alts"], Reminders = L["RM-1 recordatorios"], Threat = L["TH-1 amenaza (Forever)"], Fishing = L["Pesca doble clic (Forever)"], Mythic = L["MK-1 temporizador M+"], Skyriding = L["VG-1 vigor (vuelo dinámico)"], RaidCDs = L["BR-1 rez / ansia"], QoL = L["Correo alts · compra · repartir"], Character = L["CP-1 panel de personaje"], Ammo = L["AM-1 munición (Forever)"], Drawer = "DR-1 drawer",
-	Consumables = L["CN-1 consumibles"], Meter = L["DM-1 medidor propio"], Tooltip = "TT-1 tooltips",
+	Consumables = L["CN-1 consumibles"], Markers = L["TM-1 marcas de objetivo"], Meter = L["DM-1 medidor propio"], Tooltip = "TT-1 tooltips",
 	Swing = L["SW-1 golpe / disparo automático (Forever)"], Uprank = L["Subir rangos en las barras (Forever)"],
 	Gather = L["Recolección en el tooltip (Forever)"], LootFeed = L["FD-1 botín y oro por hora"],
 	LevelUp = L["Aviso de subida de nivel"], Stance = L["AS-1 aspecto / forma y armas (Forever)"],

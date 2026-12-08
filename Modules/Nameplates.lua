@@ -441,8 +441,8 @@ end
 
 -- Piezas de la placa de Blizzard que IGNORAN el alfa de su marco: con el
 -- marco a alfa 0 se siguen viendo (el recuadro translúcido bajo algunas
--- placas). Solo en Retail (en Forever la fila de debuffs de Blizzard se usa
--- a propósito en combate). Se respeta la marca de banda (no tenemos otra).
+-- placas). En Forever se salta la fila de debuffs de Blizzard (se usa a
+-- propósito en combate). Se respeta la marca de banda (no tenemos otra).
 local unescaped = setmetatable({}, { __mode = "k" })
 local function Contain(frame)
 	if unescaped[frame] then return end
@@ -479,11 +479,21 @@ local function IsObjectUnit(unit)
 end
 NP.IsObjectUnit = IsObjectUnit
 
+-- Forever: la fila de auras de Blizzard se deja ver A PROPÓSITO en combate
+-- (BlizzAuras); esa no se contiene ni se recorre
+local function IsBlizzAuraFrame(uf, ch)
+	if not HUI.IS_FOREVER then return false end
+	for _, k in ipairs(BLIZZ_AURA_KEYS) do
+		if uf[k] == ch then return true end
+	end
+	return false
+end
+
 local function SweepEscapes(uf, depth, out)
 	if not uf or depth > 3 then return end
 	if uf.IsForbidden and uf:IsForbidden() then return end
 	for _, ch in ipairs({ uf:GetChildren() }) do
-		if not (ch.IsForbidden and ch:IsForbidden()) and ch ~= uf.RaidTargetFrame then
+		if not (ch.IsForbidden and ch:IsForbidden()) and ch ~= uf.RaidTargetFrame and not IsBlizzAuraFrame(uf, ch) then
 			local ok, ign = pcall(ch.IsIgnoringParentAlpha, ch)
 			if IsTrue(ok, ign) then
 				Contain(ch)
@@ -756,11 +766,10 @@ function NP:OnAdded(unit)
 	f:Show()
 	-- DESPUÉS de mostrar la nuestra y protegido: en instancias la placa de
 	-- Blizzard está restringida y un fallo aquí dejaba la placa sin mostrar
-	if not HUI.IS_FOREVER then
-		pcall(SweepEscapes, plate.UnitFrame, 0)
-		-- Blizzard termina de montar la placa después de este evento
-		C_Timer.After(0.2, function() pcall(SweepEscapes, plate.UnitFrame, 0) end)
-	end
+	-- (también en Forever: ahí salvo la fila de auras de Blizzard)
+	pcall(SweepEscapes, plate.UnitFrame, 0)
+	-- Blizzard termina de montar la placa después de este evento
+	C_Timer.After(0.2, function() pcall(SweepEscapes, plate.UnitFrame, 0) end)
 	self:UpdateInfo(f)
 	self:UpdateHealth(f)
 	self:UpdateTarget(f)
