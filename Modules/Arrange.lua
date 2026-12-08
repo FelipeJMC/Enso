@@ -32,7 +32,7 @@ local GAP = 12                -- hueco entre paneles
 local NEEDS_SHOWN = {
 	bar1 = true, bar2 = true, bar3 = true, bar8 = true,
 	side = true, side2 = true, bar5 = true, bar7 = true,
-	stance = true, petmenu = true,
+	stance = true, aspect = true, petmenu = true,
 }
 
 -- Margen inferior: IP-1 abajo a todo el ancho ocupa el borde (Core/DataBar)
@@ -218,7 +218,7 @@ local function BottomCenter()
 	-- Encima: barras anchas centradas, luego posturas + mascota en una fila centrada
 	y = Stack(wide, "BOTTOM", 0, y, 1)
 	local row, tw = {}, 0
-	for _, k in ipairs({ "stance", "petmenu", "pet" }) do
+	for _, k in ipairs({ "stance", "aspect", "petmenu", "pet" }) do
 		local f, w = Get(k)
 		if f then row[#row + 1], tw = k, tw + w end
 	end

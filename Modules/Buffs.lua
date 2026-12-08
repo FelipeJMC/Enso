@@ -17,6 +17,7 @@
 
 local _, ns = ...
 local HUI = ns.HUI
+local L = ns.L
 local C, M = HUI.colors, HUI.media
 
 local BF = HUI:NewModule("Buffs")
@@ -76,7 +77,14 @@ end
 function BF:Update()
 	for i, b in ipairs(self.buttons) do
 		local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
-		if ok and aura then
+		-- En combate (Forever) leer auras puede dar ERROR: entonces no se sabe
+		-- nada y se deja todo como estaba (antes se ocultaban todos los buffs
+		-- en cuanto llegaba un debuff). Al salir de combate se repasa.
+		if not ok then
+			self.stale = true
+			return
+		end
+		if aura then
 			b.hasAura = true
 			b.icon:SetTexture(aura.icon)
 			local n, exp, dur = aura.applications, aura.expirationTime, aura.duration
@@ -93,8 +101,31 @@ function BF:Update()
 			b:SetAlpha(0)
 		end
 	end
+	self.stale = false
 end
 
+-- /hui bf: qué sistema usa BF-1 y qué ve ahora (para revisar en combate)
+function BF:Diag()
+	local secret = C_Secrets and C_Secrets.ShouldAurasBeSecret and select(2, pcall(C_Secrets.ShouldAurasBeSecret))
+	HUI:Print(string.format(L["BF-1: %s · combate %s · auras secretas %s"],
+		self.container and L["CONTENEDOR DE BLIZZARD"] or L["RESPALDO (botones propios)"],
+		InCombatLockdown() and L["SÍ"] or "NO", tostring(secret)))
+	local okA, a1 = pcall(C_UnitAuras.GetAuraDataByIndex, "player", 1, "HELPFUL")
+	HUI:Print(L["  lectura aura 1: "] .. (okA and (a1 and "OK" or L["vacía"]) or ("ERROR " .. tostring(a1))))
+	if self.container then
+		local shown, total = 0, 0
+		for _, ch in ipairs({ self.container:GetChildren() }) do
+			total = total + 1
+			if ch:IsShown() then shown = shown + 1 end
+		end
+		HUI:Print(string.format(L["  botones del contenedor: %d visibles de %d · contenedor visible %s · alfa %.2f"],
+			shown, total, tostring(self.container:IsVisible()), self.container:GetEffectiveAlpha()))
+	elseif self.buttons then
+		local vis = 0
+		for _, b in ipairs(self.buttons) do if b.hasAura then vis = vis + 1 end end
+		HUI:Print(string.format(L["  botones con buff: %d · pendiente de repasar %s"], vis, tostring(self.stale)))
+	end
+end
 function BF:Build()
 	local holder = CreateFrame("Frame", "HardwareUI_BuffsHolder", UIParent)
 	holder:SetSize(PER_ROW * (SIZE + GAP) - GAP, ROWS * (SIZE + 16) - 4)
@@ -127,6 +158,7 @@ function BF:Build()
 	local ev = CreateFrame("Frame")
 	ev:RegisterUnitEvent("UNIT_AURA", "player")
 	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+	ev:RegisterEvent("PLAYER_REGEN_ENABLED") -- repasar lo que no se pudo leer en combate
 	ev:SetScript("OnEvent", function() BF:Update() end)
 
 	-- Tiempo restante (4 veces por segundo)
@@ -145,6 +177,7 @@ function BF:Build()
 end
 
 function BF:Enable()
+	HUI:RegisterCommand("bf", L["BF-1: diagnóstico de buffs"], function() BF:Diag() end)
 	if InCombatLockdown() then
 		local f = CreateFrame("Frame")
 		f:RegisterEvent("PLAYER_REGEN_ENABLED")

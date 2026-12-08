@@ -136,7 +136,7 @@ function AS:Build()
 		l:SetJustifyH("LEFT")
 		self.lines[i] = l
 	end
-	HUI:MakeMovable(f, "stance", { "BOTTOM", "BOTTOM", -420, 200 }, { mouseOnlyUnlocked = true, label = "AS-1  ·  ASPECT" })
+	HUI:MakeMovable(f, "aspect", { "BOTTOM", "BOTTOM", -420, 200 }, { mouseOnlyUnlocked = true, label = "AS-1  ·  ASPECT" })
 end
 
 function AS:Update()

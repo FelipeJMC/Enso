@@ -771,6 +771,14 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["BF-1: diagnóstico de buffs"] = "BF-1: buffs diagnostics",
+	["BF-1: %s · combate %s · auras secretas %s"] = "BF-1: %s · combat %s · secret auras %s",
+	["CONTENEDOR DE BLIZZARD"] = "BLIZZARD CONTAINER",
+	["RESPALDO (botones propios)"] = "FALLBACK (own buttons)",
+	["  lectura aura 1: "] = "  reading aura 1: ",
+	["vacía"] = "empty",
+	["  botones del contenedor: %d visibles de %d · contenedor visible %s · alfa %.2f"] = "  container buttons: %d shown of %d · container visible %s · alpha %.2f",
+	["  botones con buff: %d · pendiente de repasar %s"] = "  buttons with a buff: %d · pending recheck %s",
 	["Casilla: marcar · clic en el nombre: ver el modelo"] = "Box: check · click the name: view the model",
 	["Arrastra para girar · rueda para acercar"] = "Drag to rotate · wheel to zoom",
 	["DESMARCAR DE %s"] = "UNCHECK FROM %s",

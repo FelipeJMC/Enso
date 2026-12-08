@@ -175,8 +175,16 @@ function HUI:RefreshPixels()
 	self.pxPending = true
 	C_Timer.After(0, function()
 		self.pxPending = nil
+		-- Una línea puede quedar en un marco que el juego vuelve PROHIBIDO
+		-- (botones de Blizzard revestidos): medirla da error → se descarta
 		for t, n in pairs(self.pxLines) do
-			if n < 0 then PixelUtil.SetWidth(t, -n, -n) else PixelUtil.SetHeight(t, n, n) end
+			if t.IsForbidden and t:IsForbidden() then
+				self.pxLines[t] = nil
+			else
+				local ok
+				if n < 0 then ok = pcall(PixelUtil.SetWidth, t, -n, -n) else ok = pcall(PixelUtil.SetHeight, t, n, n) end
+				if not ok then self.pxLines[t] = nil end
+			end
 		end
 	end)
 end

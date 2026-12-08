@@ -212,6 +212,7 @@ Todos empiezan por **`/hui`**. Escribe solo `/hui` para abrir la configuración.
 | `/hui ct` · `/hui ct on` | Probar el texto de combate · activar el del juego (CT-1 lo necesita) |
 | `/hui loot test · gph · reset` | Registro de botín: prueba, oro por hora, reiniciar |
 | `/hui recordatorios instancia · siempre · off · prueba` | Recordatorios RM-1 |
+| `/hui bf` | Diagnóstico de los buffs de BF-1 |
 | `/hui raid instancia · siempre · off` | BR-1 (resurrecciones y ansia) |
 | `/hui toast on · off` | Aviso de amigos |
 | `/hui test <party · boss · …>` | Modos de prueba para ver los marcos sin grupo |
