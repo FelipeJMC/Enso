@@ -444,6 +444,17 @@ local function UpdateCell(cell)
 	cell.value:SetTextColor(unpack(state == "alert" and C.accent or C.text))
 end
 
+-- Ancho de una celda (HUB-1 > GENERAL > IP-1 lo cambia). Con fuentes anchas
+-- etiqueta y valor se pisaban: la etiqueta se achica a un 40% de la celda
+-- como mucho y el valor al espacio que queda.
+function DataBar.FitCell(cell, w)
+	cell.w = w
+	cell:SetWidth(w)
+	HUI:FitText(cell.label, w * 0.4)
+	local used = 10 + 6 + 6 + (cell.def.icon and 16 or 0) + cell.label:GetStringWidth()
+	HUI:AutoFit(cell.value, math.max(10, w - used - 16))
+end
+
 local function CreateCell(bar, def, prev)
 	local cell = CreateFrame("Button", nil, bar)
 	cell:SetSize(def.width, BAR_H)
@@ -472,11 +483,7 @@ local function CreateCell(bar, def, prev)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
 
-	-- Con fuentes anchas etiqueta y valor se pisaban: la etiqueta se achica a
-	-- un 40% de la celda como mucho y el valor al espacio que queda
-	HUI:FitText(cell.label, def.width * 0.4)
-	local used = 10 + 6 + 6 + (def.icon and 16 or 0) + cell.label:GetStringWidth()
-	HUI:AutoFit(cell.value, def.width - used - 16)
+	DataBar.FitCell(cell, def.width)
 
 	if def.secureMacro then
 		cell.secure = HUI:SecureOverlay(cell, def.secureMacro)
@@ -700,8 +707,9 @@ function DataBar:RebuildProfs()
 	self.profChev:SetShown(n2 > 0)
 	if n2 > 0 then w = w + CHEV_W end
 	self.profBlock:SetWidth(math.max(1, w))
-	self.profBlock:SetShown(w > 1)
-	if self.bar and not self.docked then self.bar:SetWidth(self.width + (w > 1 and w or 0)) end
+	self.profW = w
+	self.profBlock:SetShown(w > 1 and self:ItemShown("profs"))
+	if self.bar then self.AnchorCells(self, self.docked) end
 end
 
 -- Solo textos y barras (vale en combate)
@@ -753,52 +761,215 @@ function DataBar:PlaceDocked()
 	bar:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
 end
 
--- Celdas. Arriba: en cadena (código, hora, profesiones, resto). Abajo:
--- izquierda código + profesiones + sistema / social / oro, la HORA en el
--- centro y a la derecha el personaje (desde ILVL) + el micromenú (antes MN-1)
-local function AnchorCells(self, docked)
-	local list = self.cellList or {}
-	local blk = self.profBlock
-	local first, time
-	for i, c in ipairs(list) do
-		if c.def.key == "time" then time = c end
-		if docked and not first and c.def.key == RIGHT_FROM then first = i end
+---------------------------------------------------------------------------
+-- DISEÑO de IP-1 (HUB-1 > GENERAL > IP-1): cada celda se muestra u oculta,
+-- cambia de ancho, va a un lado (con IP-1 abajo: IZQUIERDA, CENTRO o
+-- DERECHA) y se ordena. db.databar.cells[clave] = { show, w, side };
+-- db.databar.order = { claves }. "profs" es el bloque de profesiones.
+-- Arriba (IP-1 movible) todo va en fila en el orden de la lista.
+---------------------------------------------------------------------------
+DataBar.SIDES = { "LEFT", "CENTER", "RIGHT" }
+DataBar.ITEM_LABEL = {
+	profs = L["PROFESIONES"], time = L["HORA"], perf = L["RENDIMIENTO"], friends = L["AMIGOS"],
+	guild = L["HERMANDAD"], gold = L["ORO"], crests = L["CRESTAS"], ilvl = L["NIVEL DE OBJETO"],
+	dur = L["DURABILIDAD"], vol = L["VOLUMEN"], spec = L["ESPECIALIZACIÓN"], pos = L["POSICIÓN"],
+}
+DataBar.ITEM_CODE = { profs = "PROF", perf = "FPS" }
+DataBar.ITEM_DESC = {
+	profs = L["Profesiones principales con su barra; las secundarias al pasar el ratón por la flecha."],
+	time = L["Hora local."],
+	perf = L["Imágenes por segundo y latencia."],
+	friends = L["Amigos conectados. Clic: lista de amigos."],
+	guild = L["Miembros de la hermandad conectados. Clic: hermandad."],
+	gold = L["Oro de este personaje; en el tooltip, el de todos. Clic: bolsas."],
+	crests = L["Crestas de la temporada. Clic: pestaña Monedas."],
+	ilvl = L["Nivel de objeto equipado."],
+	dur = L["Durabilidad de la pieza más dañada."],
+	vol = L["Volumen: rueda para subir o bajar, clic para cambiar de canal."],
+	spec = L["Especialización actual."],
+	pos = L["Coordenadas en el mapa."],
+}
+
+local function Cfg()
+	HUI.db.databar = HUI.db.databar or {}
+	return HUI.db.databar
+end
+
+-- Orden por defecto: hora, profesiones y el resto como en CELLS
+function DataBar:DefaultOrder()
+	local out = { "time", "profs" }
+	for _, c in ipairs(self.cellList or {}) do
+		if c.def.key ~= "time" then out[#out + 1] = c.def.key end
 	end
-	for _, c in ipairs(list) do c:ClearAllPoints() end
+	return out
+end
+
+function DataBar:DefaultSide(key)
+	if key == "time" then return "CENTER" end
+	local right = false
+	for _, k in ipairs(self:DefaultOrder()) do
+		if k == RIGHT_FROM then right = true end
+		if k == key then return right and "RIGHT" or "LEFT" end
+	end
+	return "LEFT"
+end
+
+function DataBar:HasItem(key)
+	if key == "profs" then return self.profBlock ~= nil end
+	return self.cells and self.cells[key] ~= nil
+end
+
+-- Orden guardado (sin claves que ya no existan) + las nuevas en su sitio
+function DataBar:Order()
+	local saved = Cfg().order
+	local def = self:DefaultOrder()
+	if not saved then return def end
+	local out, seen = {}, {}
+	for _, k in ipairs(saved) do
+		if self:HasItem(k) and not seen[k] then out[#out + 1] = k seen[k] = true end
+	end
+	for i, k in ipairs(def) do
+		if not seen[k] and self:HasItem(k) then table.insert(out, math.min(i, #out + 1), k) seen[k] = true end
+	end
+	return out
+end
+
+function DataBar:Item(key)
+	local c = Cfg().cells
+	local d = c and c[key]
+	local cell = self.cells and self.cells[key]
+	local defW = cell and cell.def.width or 0
+	return not (d and d.show == false), (d and d.w) or defW, (d and d.side) or self:DefaultSide(key), defW
+end
+
+function DataBar:ItemShown(key) return (self:Item(key)) end
+
+function DataBar:SetItem(key, field, v)
+	local db = Cfg()
+	db.cells = db.cells or {}
+	db.cells[key] = db.cells[key] or {}
+	local d = db.cells[key]
+	if field == "show" then d.show = (v == false) and false or nil
+	elseif field == "w" then
+		local cell = self.cells and self.cells[key]
+		d.w = (not cell or v ~= cell.def.width) and v or nil
+	elseif field == "side" then d.side = (v ~= self:DefaultSide(key)) and v or nil end
+	if not next(d) then db.cells[key] = nil end
+	self:ApplyDesign()
+end
+
+-- Celdas por lado, en orden (visible = solo las que se ven)
+function DataBar:Lanes(visible)
+	local lanes = { LEFT = {}, CENTER = {}, RIGHT = {} }
+	for _, k in ipairs(self:Order()) do
+		local show, _, side = self:Item(k)
+		if not visible or (show and (k ~= "profs" or (self.profW or 0) > 1)) then
+			table.insert(lanes[side] or lanes.LEFT, k)
+		end
+	end
+	return lanes
+end
+
+-- Mover una celda a un lado y posición (index dentro de ese lado, sin ella)
+function DataBar:MoveItem(key, side, index)
+	local db = Cfg()
+	local order = self:Order()
+	for i = #order, 1, -1 do if order[i] == key then table.remove(order, i) end end
+	db.cells = db.cells or {}
+	db.cells[key] = db.cells[key] or {}
+	db.cells[key].side = (side ~= self:DefaultSide(key)) and side or nil
+	if not next(db.cells[key]) then db.cells[key] = nil end
+	-- posición global: antes del index-ésimo de ese lado, o tras el último
+	local lane = {}
+	for i, k in ipairs(order) do
+		local _, _, s = self:Item(k)
+		if s == side then lane[#lane + 1] = i end
+	end
+	local at
+	if lane[index] then at = lane[index]
+	elseif #lane > 0 then at = lane[#lane] + 1
+	else at = #order + 1 end
+	table.insert(order, at, key)
+	db.order = order
+	self:ApplyDesign()
+end
+
+function DataBar:ResetDesign()
+	local db = Cfg()
+	db.cells, db.order = nil, nil
+	self:ApplyDesign()
+end
+
+-- Aplicar anchos, visibilidad y orden (fuera de combate: hay botones seguros)
+function DataBar:ApplyDesign()
+	if not self.bar then return end
+	if InCombatLockdown() then self.designPending = true return end
+	self.designPending = false
+	for key, cell in pairs(self.cells) do
+		local _, w = self:Item(key)
+		if cell.w ~= w then DataBar.FitCell(cell, w) UpdateCell(cell) end
+	end
+	self:ApplyDock()
+end
+
+-- Ancho de IP-1 arriba: código + lo que se ve
+function DataBar:TopWidth()
+	local w = self.codeCell and self.codeCell:GetWidth() or 0
+	for _, k in ipairs(self:Order()) do
+		local show, cw = self:Item(k)
+		if show then
+			if k == "profs" then w = w + ((self.profW or 0) > 1 and self.profW or 0)
+			else w = w + cw end
+		end
+	end
+	return w
+end
+
+-- Colocar las celdas. Abajo: izquierda tras el código, centro alrededor del
+-- centro de la barra, derecha hasta el micromenú. Arriba: en fila.
+local function AnchorCells(self, docked)
+	if InCombatLockdown() then self.designPending = true return end
+	local items = {}
+	for k, c in pairs(self.cells or {}) do items[k] = c end
+	items.profs = self.profBlock
+	local lanes = self:Lanes(true)
+	local vis = {}
+	for _, side in ipairs(self.SIDES) do for _, k in ipairs(lanes[side]) do vis[k] = true end end
+	for k, f in pairs(items) do
+		f:ClearAllPoints()
+		f:SetShown(vis[k] or false)
+	end
 	local prev = self.codeCell
 	local function Chain(f)
-		f:ClearAllPoints()
 		f:SetPoint("LEFT", prev, "RIGHT", 0, 0)
 		prev = f
 	end
+	local host = self.menuHost
 	if docked then
-		if blk then Chain(blk) end
-		for i, c in ipairs(list) do
-			if c ~= time and (not first or i < first) then Chain(c) end
+		for _, k in ipairs(lanes.LEFT) do Chain(items[k]) end
+		local total = 0
+		for _, k in ipairs(lanes.CENTER) do total = total + items[k]:GetWidth() end
+		local x = -total / 2
+		for _, k in ipairs(lanes.CENTER) do
+			items[k]:SetPoint("LEFT", self.bar, "CENTER", x, 0)
+			x = x + items[k]:GetWidth()
 		end
-		if time then time:SetPoint("CENTER", self.bar, "CENTER", 0, 0) end
-		local host = self.menuHost
 		local nextCell = (host and host:IsShown()) and host or nil
 		if host then
 			host:ClearAllPoints()
 			host:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0)
 		end
-		if first then
-			for i = #list, first, -1 do
-				local c = list[i]
-				if c ~= time then
-					if nextCell then c:SetPoint("RIGHT", nextCell, "LEFT", 0, 0)
-					else c:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0) end
-					nextCell = c
-				end
-			end
+		for i = #lanes.RIGHT, 1, -1 do
+			local c = items[lanes.RIGHT[i]]
+			if nextCell then c:SetPoint("RIGHT", nextCell, "LEFT", 0, 0)
+			else c:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0) end
+			nextCell = c
 		end
 	else
-		if time then Chain(time) end
-		if blk then Chain(blk) end
-		for _, c in ipairs(list) do
-			if c ~= time then Chain(c) end
+		for _, k in ipairs(self:Order()) do
+			if vis[k] then Chain(items[k]) end
 		end
+		if self.bar then self.bar:SetWidth(self:TopWidth()) end
 	end
 end
 DataBar.AnchorCells = AnchorCells
@@ -819,8 +990,7 @@ function DataBar:ApplyDock()
 	if docked then
 		self:PlaceDocked()
 	else
-		local w = self.width + (self.profBlock and self.profBlock:IsShown() and self.profBlock:GetWidth() or 0)
-		bar:SetWidth(w)
+		bar:SetWidth(self:TopWidth())
 		HUI:RestorePosition(bar)
 	end
 end
@@ -893,7 +1063,10 @@ function DataBar:Enable()
 	bar.huiDock = DataBar:IsDocked() and function() DataBar:PlaceDocked() end or nil
 
 	HUI:MakeMovable(bar, "databar", { "TOP", "TOP", 0, -8 }, { label = "IP-1  ·  DATA" })
-	self:ApplyDock()
+	self:ApplyDesign()
+	local regen = CreateFrame("Frame")
+	regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+	regen:SetScript("OnEvent", function() if DataBar.designPending then DataBar:ApplyDesign() end end)
 
 	-- Eventos
 	local ev = CreateFrame("Frame")

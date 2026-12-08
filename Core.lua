@@ -547,7 +547,7 @@ local defaults = {
 	console = { enabled = true },
 	actionbars = { enabled = true },
 	nameplates = { enabled = true, scale = 1, targetScale = 1.1, arrows = true, arrowStyle = "CHEVRON", arrowColor = "WHITE", arrowAnim = true,
-		dimOthers = false, aggro = true },
+		dimOthers = false, aggro = true, style = "DIAMOND", execPct = 20, fadeRange = true },
 	party = { enabled = true, hideBlizzard = true },
 	cooldowns = { enabled = true },
 	extras = { enabled = true },

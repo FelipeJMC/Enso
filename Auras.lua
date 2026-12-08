@@ -38,7 +38,11 @@ local function CreateIcon(row, size)
 	return b
 end
 
-local function Apply(b, unit, aura, debuff)
+-- Borde por tipo de disipación (magia, maldición, enfermedad, veneno)
+local DISPEL = { Magic = { 0.2, 0.6, 1, 1 }, Curse = { 0.6, 0, 1, 1 }, Disease = { 0.6, 0.4, 0, 1 },
+	Poison = { 0, 0.6, 0, 1 }, [""] = { 1, 0.5, 0.1, 1 } }
+
+local function Apply(b, unit, aura, debuff, dispel)
 	b.icon:SetTexture(aura.icon)
 	local n = aura.applications
 	if not IsSecret(n) then
@@ -52,8 +56,11 @@ local function Apply(b, unit, aura, debuff)
 	else
 		b.cd:Clear()
 	end
+	local col = debuff and C.accent or C.border
+	local dn = dispel and aura.dispelName
+	if dn and not IsSecret(dn) and DISPEL[dn] then col = DISPEL[dn] end
 	for _, line in ipairs(b.huiBorder) do
-		line:SetVertexColor(unpack(debuff and C.accent or C.border))
+		line:SetVertexColor(unpack(col))
 	end
 	b:Show()
 end
@@ -117,10 +124,20 @@ function RowMixin:Update(unit)
 				if IsMine(aura) then list[#list + 1] = aura end
 			end
 		end
+		-- Filtro propio (p. ej. solo control de masas o solo purgables): un aura
+		-- con datos secretos da error en el filtro y se queda fuera
+		if self.pred then
+			local keep = {}
+			for _, aura in ipairs(list) do
+				local ok, yes = pcall(self.pred, aura)
+				if ok and yes then keep[#keep + 1] = aura end
+			end
+			list = keep
+		end
 		for _, aura in ipairs(list) do
 			if shown >= self.max then break end
 			local b = self.icons[shown + 1]
-			local ok, e = pcall(Apply, b, unit, aura, self.debuff)
+			local ok, e = pcall(Apply, b, unit, aura, self.debuff, self.dispel)
 			if ok then shown = shown + 1 else errs[#errs + 1] = "Apply: " .. tostring(e) end
 		end
 	end
@@ -133,12 +150,14 @@ function RowMixin:Clear()
 	self.shown = 0
 end
 
--- opts: size, max, filter, gap, growLeft
+-- opts: size, max, filter, gap, growLeft, pred (función aura → incluir),
+-- dispel (borde del color del tipo de disipación)
 function HUI:CreateAuraRow(parent, opts)
 	local size, max, gap = opts.size or 18, opts.max or 6, opts.gap or 2
 	local row = CreateFrame("Frame", nil, parent)
 	row:SetSize(max * (size + gap) - gap, size)
 	row.max, row.filter = max, opts.filter or "HARMFUL|PLAYER"
+	row.pred, row.dispel = opts.pred, opts.dispel
 	row.debuff = row.filter:find("HARMFUL") ~= nil
 	row.icons = {}
 	for i = 1, max do
@@ -231,7 +250,10 @@ function HUI:CreateAuraContainer(parent, opts)
 		pcall(C_AddOns.LoadAddOn, "Blizzard_AuraContainer")
 	end
 	local ok, c = pcall(CreateFrame, "AuraContainer", nil, parent, "CustomAuraContainerTemplate")
-	if not ok or not c or not c.AddAuraGroup then return nil end
+	if not ok or not c or not c.AddAuraGroup then
+		HUI.auraContainerErr = "CreateFrame: " .. tostring(ok and "sin AddAuraGroup" or c)
+		return nil
+	end
 
 	local size, gap = opts.size or 22, opts.gap or 3
 	opts.size = size
@@ -242,14 +264,20 @@ function HUI:CreateAuraContainer(parent, opts)
 		c:SetFlowLayoutMaximumLineSize((opts.perLine or opts.max or 8) * (size + gap))
 	end)
 
-	local okGroup = pcall(c.AddAuraGroup, c, "main", opts.filter or "HELPFUL", {
+	local okGroup, gErr = pcall(c.AddAuraGroup, c, "main", opts.filter or "HELPFUL", {
 		maxFrameCount = opts.max or 8,
 		sortMethod = opts.sort or (AuraContainerSortMethod and AuraContainerSortMethod.Default) or 0,
 		sortDirection = (AuraContainerSortDirection and AuraContainerSortDirection.Normal) or 0,
 		initializeFrame = function(button) pcall(StyleAuraButton, button, opts) end,
-		layout = { elementSpacing = gap, lineSpacing = opts.timeBelow and (gap + 12) or gap },
+		-- Tamaño de cada icono: sin él, algunos clientes (Forever) rechazan el
+		-- grupo y el módulo caía al respaldo (sin auras en combate)
+		layout = { elementSpacing = gap, lineSpacing = opts.timeBelow and (gap + 12) or gap,
+			elementWidth = size, elementHeight = size },
 	})
-	if not okGroup then return nil end
+	if not okGroup then
+		HUI.auraContainerErr = "AddAuraGroup: " .. tostring(gErr)
+		return nil
+	end
 
 	-- Encantamientos temporales de arma (veneno, aceites...)
 	if opts.enchants and AuraContainerItemEnchantmentSlot then

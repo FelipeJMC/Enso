@@ -112,6 +112,9 @@ function BF:Diag()
 	HUI:Print(string.format(L["BF-1: %s · combate %s · auras secretas %s"],
 		self.container and L["CONTENEDOR DE BLIZZARD"] or L["RESPALDO (botones propios)"],
 		InCombatLockdown() and L["SÍ"] or "NO", tostring(secret)))
+	if not self.container and HUI.auraContainerErr then
+		HUI:Print(L["  contenedor no disponible: "] .. HUI.auraContainerErr)
+	end
 	local okA, a1 = pcall(C_UnitAuras.GetAuraDataByIndex, "player", 1, "HELPFUL")
 	HUI:Print(L["  lectura aura 1: "] .. (okA and (a1 and "OK" or L["vacía"]) or ("ERROR " .. tostring(a1))))
 	if self.container then

@@ -31,14 +31,28 @@ local function PwH()
 	local c = HUI.db.raid or {}
 	return c.pwHeight or 2
 end
+-- Con el diseño de HUB-1 (HUI.GroupDesign, Party.lua): b.designKind = "20" o "40"
+local function GD() return HUI.GroupDesign end
 local function PlaceBars(b)
 	local pw = PwH()
+	local hx, hy, px, py = 0, 0, 0, 0
+	if GD() then hx, hy, px, py = GD():BarOffsets(b.designKind or "20") end
 	local up = pw > 0 and (pw + 1) or 0
 	b.power:SetShown(pw > 0)
 	b.power:SetHeight(math.max(1, pw))
+	b.power:ClearAllPoints()
+	b.power:SetPoint("BOTTOMLEFT", 5 + px, 5 + py)
+	b.power:SetPoint("BOTTOMRIGHT", -5 + px, 5 + py)
 	b.hp:ClearAllPoints()
-	b.hp:SetPoint("BOTTOMLEFT", 5, 5 + up)
-	b.hp:SetPoint("BOTTOMRIGHT", -5, 5 + up)
+	b.hp:SetPoint("BOTTOMLEFT", 5 + hx, 5 + up + hy)
+	b.hp:SetPoint("BOTTOMRIGHT", -5 + hx, 5 + up + hy)
+end
+local function ApplyGD(b, preview)
+	if GD() and not (InCombatLockdown() and not b.isPreview) then
+		GD():Apply(b, b.designKind or "20", preview)
+		return true
+	end
+	RD.pendingDesign = true
 end
 local ROLE_ICON = { TANK = "shield", HEALER = "heart_pulse", DAMAGER = "swords" }
 local OUT_OF_RANGE = 0.4
@@ -100,6 +114,7 @@ function RD:AddDispel(b)
 		b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -16)
 		local u = b:GetAttribute("unit")
 		if u then pcall(b.dispel.SetUnit, b.dispel, u) pcall(b.dispel.SetEnabled, b.dispel, true) end
+		ApplyGD(b)
 	end
 end
 
@@ -215,7 +230,11 @@ function RD:ScanChildren()
 		local base = h:GetName() .. "UnitButton"
 		local b = h:GetAttribute("child" .. i) or _G[base .. i]
 		while b do
+			b.designKind = h.sizeKey
 			local ok, err = pcall(Style, b)
+			if ok and skinned[b] and not b.huiGDDone then
+				if ApplyGD(b) then b.huiGDDone = true end
+			end
 			if not ok then RD.lastError = "style: " .. tostring(err) end
 			local u = b:GetAttribute("unit")
 			if u and skinned[b] then
@@ -276,7 +295,7 @@ function RD:Build()
 			C_Timer.After(0.1, function() RD:ScanChildren() end)
 		elseif event == "PLAYER_REGEN_ENABLED" then
 			RD:FlushScripts()
-			if RD.pendingSize then RD:ApplySize() end
+			if RD.pendingSize or RD.pendingDesign then RD:ApplySize() end
 			if RD.pendingScale then
 				RD.pendingScale = false
 				RD.headers[1]:SetScale(RD.holder20:GetScale())
@@ -325,7 +344,7 @@ end
 function RD:ApplySize()
 	if not self.headers then return end
 	if InCombatLockdown() then self.pendingSize = true return end
-	self.pendingSize = false
+	self.pendingSize, self.pendingDesign = false, false
 	for _, hd in ipairs(self.headers) do
 		local key = hd.sizeKey
 		local w, h = Dims(key)
@@ -335,8 +354,10 @@ function RD:ApplySize()
 		local b = hd:GetAttribute("child" .. i) or _G[base .. i]
 		while b do
 			b:SetSize(w, h)
+			b.designKind = key
 			if b.name then b.name:SetWidth(math.max(20, w - 24)) end
 			if b.power then PlaceBars(b) end
+			if skinned[b] then ApplyGD(b) b.huiGDDone = true end
 			i = i + 1
 			b = hd:GetAttribute("child" .. i) or _G[base .. i]
 		end
@@ -351,6 +372,7 @@ function RD:ApplySize()
 			b:SetSize(w, h)
 			b.name:SetWidth(math.max(20, w - 24))
 			PlaceBars(b)
+			ApplyGD(b)
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", col * (w + GAP), -row * (h + GAP))
@@ -378,7 +400,9 @@ function RD:TogglePreview()
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
 			b:SetPoint("TOPLEFT", col * (pw + GAP), -row * (ph + GAP))
 			p.members[i] = b
+			b.designKind = "20"
 			Style(b)
+			ApplyGD(b)
 			b.name:SetText("MEMBER " .. i)
 			local role = (i % 5 == 1) and "TANK" or (i % 5 == 2) and "HEALER" or "DAMAGER"
 			b.role:SetTexture(HUI:IconPath(ROLE_ICON[role]))
@@ -406,6 +430,51 @@ function RD:TogglePreview()
 end
 
 HUI:RegisterTest("raid", function() RD:TogglePreview() end)
+
+---------------------------------------------------------------------------
+-- Diseño (HUB-1 > UNIT FRAMES > GRUPO Y BANDA)
+---------------------------------------------------------------------------
+function RD:ApplyDesign()
+	for key in pairs(self.dpreviews or {}) do self:PaintDesignPreview(key) end
+	if not self.headers then return end
+	if InCombatLockdown() then self.pendingDesign = true return end
+	self:ApplySize()
+end
+
+-- Un miembro de muestra para el diseñador (key = "20" o "40")
+function RD:CreateDesignPreview(parent, key)
+	local b = CreateFrame("Frame", nil, parent)
+	b.isPreview, b.designKind = true, key
+	b:SetSize(Dims(key))
+	Style(b)
+	b.dispel = GD():FakeDispel(b, 13, true)
+	b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -16)
+	b.name:SetText("MASAKARI")
+	b.role:SetTexture(HUI:IconPath(ROLE_ICON.TANK))
+	b.status:SetText("OFF")
+	b.hp:SetMinMaxValues(0, 1)
+	b.hp:SetValue(0.68)
+	local c = RAID_CLASS_COLORS.WARRIOR
+	b.hp:SetStatusBarColor(c.r, c.g, c.b)
+	local pc = PowerBarColor and PowerBarColor.RAGE
+	b.power:SetMinMaxValues(0, 1)
+	b.power:SetValue(0.45)
+	if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+	self.dpreviews = self.dpreviews or {}
+	self.dpreviews[key] = b
+	self:PaintDesignPreview(key)
+	return b
+end
+
+function RD:PaintDesignPreview(key)
+	local b = self.dpreviews[key]
+	local w, h = Dims(key)
+	b:SetSize(w, h)
+	b.name:SetWidth(math.max(20, w - 24))
+	PlaceBars(b)
+	GD():Apply(b, key, true)
+	HUI:ApplyFontScale(b, HUI.db.raid and HUI.db.raid.font or 1)
+end
 
 ---------------------------------------------------------------------------
 -- /hui raid: diagnóstico de las cabeceras de banda (chat + HUI.db.debug.raid)

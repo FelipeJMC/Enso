@@ -406,6 +406,7 @@ local function DiamondPort(sk, size, side, x, y, gemSize)
 	-- Tamaño y posición en vivo (HUB-1 > UNIT FRAMES > ROMBO):
 	-- scale × tamaño base · dx > 0 = hacia las barras · dy > 0 = arriba
 	local dir = side == "LEFT" and 1 or -1
+	sk.portDir = dir -- el diseñador de HUB-1 lo usa al arrastrar el rombo
 	gemSize = gemSize or 11
 	function sk.LayoutPort(scale, dx, dy)
 		local sz = math.max(16, math.floor(size * (scale or 1) + 0.5))
@@ -444,6 +445,7 @@ local function BuildSkinB(f)
 	local outer2
 	sk.hp, sk.hpOuter = WedgeSlot(sk, flip, B_X, B_TOP, hpW, hpH, HEALTH)
 	sk.power, outer2 = WedgeSlot(sk, flip, B_X, pwTop, pwW - 6, pwH)
+	sk.powerOuter = outer2
 	sk.huiBorder = { sk.hpOuter, outer2 }
 	HUI:AttachPrediction(sk.hp, flip) -- sanación entrante y absorciones
 
@@ -481,6 +483,7 @@ local function BuildSkinB(f)
 
 	-- Etiqueta de nivel con punta  [LV 40>
 	local lv = CreateFrame("Frame", nil, sk)
+	sk.lv = lv
 	lv:SetSize(54, 16)
 	lv:SetPoint("TOP" .. side, sk, "TOP" .. side, (B_X + 6) * dir, -lvTop)
 	local lbg = lv:CreateTexture(nil, "BACKGROUND")
@@ -838,6 +841,7 @@ function UF:ApplyShape(f)
 		f.cp:ClearAllPoints()
 		sk.placeCP(f.cp)
 	end
+	self:ApplyDesign(f)
 end
 
 -- Medidas en vivo (ANCHO, ALTO VIDA, ALTO PODER): se descartan las pieles de
@@ -2571,3 +2575,200 @@ function UF:Enable()
 	end
 	self:Build()
 end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR de UF-1 / UF-2 (HUB-1 > UNIT FRAMES > DISEÑADOR)
+-- Cada pieza: mostrar (alfa 0, así nada la vuelve a enseñar), tamaño y
+-- desplazamiento. Reutiliza lo que ya había: el rombo es portScale/portX/
+-- portY_<unidad> y los textos, textOff[unidad][texto]. Lanzamiento, auras y
+-- recurso de clase son piezas aparte (se encienden y apagan; se mueven en MOVE).
+-- db.unitframes.design[unidad][pieza] = { show = false, size = 1.2 }
+---------------------------------------------------------------------------
+UF.DESIGN_PARTS = { "portrait", "name", "level", "hpText", "power", "xp", "combat", "cast", "auras", "classPower" }
+UF.DESIGN_LABEL = { portrait = L["RETRATO"], name = L["NOMBRE"], level = L["NIVEL"], hpText = L["TEXTO DE VIDA"],
+	power = L["PODER"], xp = L["EXPERIENCIA"], combat = L["EN COMBATE"], cast = L["LANZAMIENTO"], auras = L["AURAS"],
+	classPower = L["RECURSO DE CLASE"] }
+UF.DESIGN_DESC = {
+	portrait = L["Rombo con icono de clase o retrato (estilo DIAMOND). TAMAÑO y DESPLAZAMIENTO son los de ROMBO."],
+	name = L["Nombre (con el código UF-1 / UF-2)."],
+	level = L["Etiqueta de nivel."],
+	hpText = L["Vida en número o porcentaje (UNIT FRAMES > TEXTO DE VIDA)."],
+	power = L["Barra de maná, ira, energía..."],
+	xp = L["Línea de experiencia bajo el nivel (solo UF-1 y DIAMOND, hasta el nivel máximo)."],
+	combat = L["Aviso de combate junto al nivel."],
+	cast = L["Barra de lanzamiento del marco (pieza aparte: se mueve con MOVE)."],
+	auras = L["Auras del objetivo (solo UF-2; pieza aparte)."],
+	classPower = L["Combos, runas, chi... (solo UF-1; pieza aparte)."],
+}
+-- Qué piezas admiten tamaño / desplazamiento y en qué marco existen
+UF.DESIGN_MOVE = { portrait = true, name = true, level = true, hpText = true }
+UF.DESIGN_ONLY = { xp = "player", classPower = "player", auras = "target" }
+
+local function DSlot(unit, part, create)
+	local u = HUI.db.unitframes
+	if create then
+		u.design = u.design or {}
+		u.design[unit] = u.design[unit] or {}
+		u.design[unit][part] = u.design[unit][part] or {}
+	end
+	return u.design and u.design[unit] and u.design[unit][part]
+end
+
+function UF:PartShown(unit, part)
+	if part == "cast" then return CastOn(unit) end
+	if part == "auras" then return Opt("auras") ~= false end
+	if part == "classPower" then return Opt("classPower") ~= false end
+	local d = DSlot(unit, part)
+	return not (d and d.show == false)
+end
+
+function UF:SetPartShown(unit, part, on)
+	local u = HUI.db.unitframes
+	if part == "cast" then u["cast_" .. unit] = on and true or false return self:ApplyParts() end
+	if part == "auras" then u.auras = on and true or false return self:ApplyParts() end
+	if part == "classPower" then u.classPower = on and true or false return self:ApplyParts() end
+	DSlot(unit, part, true).show = (not on) and false or nil
+	self:ApplyDesignAll()
+end
+
+-- Tamaño y desplazamiento (el rombo usa sus claves de siempre)
+function UF:PartGeom(unit, part)
+	local u = HUI.db.unitframes
+	if part == "portrait" then
+		return u["portScale_" .. unit] or 1, u["portX_" .. unit] or 0, u["portY_" .. unit] or 0
+	end
+	local d = DSlot(unit, part)
+	local o = u.textOff and u.textOff[unit] and u.textOff[unit][part]
+	return (d and d.size) or 1, o and o[1] or 0, o and o[2] or 0
+end
+
+function UF:SetPartGeom(unit, part, field, v)
+	local u = HUI.db.unitframes
+	if part == "portrait" then
+		local key = ({ size = "portScale_", dx = "portX_", dy = "portY_" })[field] .. unit
+		u[key] = (v ~= (field == "size" and 1 or 0)) and v or nil
+		return self:LayoutPorts()
+	end
+	if field == "size" then
+		DSlot(unit, part, true).size = (v ~= 1) and v or nil
+		return self:ApplyDesignAll()
+	end
+	u.textOff = u.textOff or {}
+	u.textOff[unit] = u.textOff[unit] or {}
+	local o = u.textOff[unit][part] or { 0, 0 }
+	o[field == "dx" and 1 or 2] = v
+	u.textOff[unit][part] = o
+	self:ApplyTextOffsets()
+	if self.preview then self:ApplyTextOffsets(self.preview) end
+end
+
+function UF:ResetDesign(unit)
+	local u = HUI.db.unitframes
+	if u.design then u.design[unit] = nil end
+	if u.textOff then u.textOff[unit] = nil end
+	for _, k in ipairs({ "portScale_", "portX_", "portY_" }) do u[k .. unit] = nil end
+	u["cast_" .. unit] = nil
+	if unit == "target" then u.auras = nil else u.classPower = nil end
+	self:ApplyParts()
+	self:LayoutPorts()
+	self:ApplyTextOffsets()
+	self:ApplyDesignAll()
+end
+
+-- Texto más grande o más pequeño sin pelearse con AutoFit
+local function ScaleText(fs, s)
+	if not fs then return end
+	if fs.SetTextScale then
+		pcall(fs.SetTextScale, fs, s)
+		return
+	end
+	local font, size, flags = fs:GetFont()
+	if not font then return end
+	fs.huiDesignBase = fs.huiDesignBase or fs.huiFitBase or size
+	local want = fs.huiDesignBase * s
+	if fs.huiFitBase then fs.huiFitBase = want end
+	fs:SetFont(font, want, flags)
+end
+
+function UF:ApplyDesign(f)
+	local sk = f and f.skins and f.skins[f.shape]
+	if not sk then return end
+	local unit = f.designUnit or f.unit
+	-- En la vista previa lo oculto se ve tenue (para poder pulsarlo y volver a encenderlo)
+	local off = (f == self.preview) and 0.2 or 0
+	local function A(region, part)
+		if region and region.SetAlpha then region:SetAlpha(self:PartShown(unit, part) and 1 or off) end
+	end
+	A(sk.pf, "portrait")
+	if sk.orn then A(sk.orn, "portrait") end
+	A(sk.name, "name")
+	A(sk.code, "name")
+	A(sk.led, "name")
+	A(sk.lv or sk.level, "level")
+	A(sk.hpText, "hpText")
+	A(sk.power, "power")
+	A(sk.powerOuter, "power")
+	A(sk.xp, "xp")
+	A(sk.xpRest, "xp")
+	A(sk.combat, "combat")
+	local function Size(part) local d = DSlot(unit, part) return (d and d.size) or 1 end
+	ScaleText(sk.name, Size("name"))
+	ScaleText(sk.hpText, Size("hpText"))
+	if sk.lv then sk.lv:SetScale(Size("level")) else ScaleText(sk.level, Size("level")) end
+end
+
+function UF:ApplyDesignAll()
+	for _, f in ipairs({ self.player, self.target, self.preview }) do
+		if f then self:ApplyDesign(f) end
+	end
+end
+
+-- Vista previa: una piel de verdad (la misma función que UF-1 / UF-2) en un
+-- marco normal, con los datos del jugador (o del objetivo si lo hay)
+function UF:CreatePreview(parent)
+	local f = CreateFrame("Frame", nil, parent)
+	f.skins = {}
+	self.preview = f
+	return f
+end
+
+function UF:PaintPreview(f, unit)
+	local shape = Shape()
+	Dims(unit)
+	local fh, _, fw = Metrics()
+	local key = shape .. unit .. W .. "/" .. HP_H .. "/" .. PW_H
+	f.unit, f.designUnit, f.mirror = unit, unit, unit == "target"
+	f.code_text = unit == "target" and "UF-2" or "UF-1"
+	if f.builtKey ~= key then
+		for _, old in pairs(f.skins) do old:Hide() end
+		wipe(f.skins)
+		f.skins[shape] = (shape == "DIAMOND" and BuildSkinB or BuildSkin)(f)
+		f.builtKey = key
+	end
+	local sk = f.skins[shape]
+	sk:Show()
+	f:SetSize(fw, fh)
+	for _, k in ipairs(SKIN_FIELDS) do f[k] = sk[k] end
+	f.shape = shape
+	if shape == "DIAMOND" then self:LayoutPort(f) end
+	self:ApplyTextOffsets(f)
+	-- Datos: los de la unidad si existe; si no, los tuyos
+	local data = UnitExists(unit) and unit or "player"
+	f.unit = data
+	self:UpdateInfo(f)
+	self:UpdateHealth(f)
+	self:UpdatePower(f)
+	f.unit = unit
+	if sk.combat then sk.combat:Show() end
+	if sk.xp and unit == "player" then
+		sk.xp:SetMinMaxValues(0, 1)
+		sk.xp:SetValue(0.38)
+		sk.xpRest:SetMinMaxValues(0, 1)
+		sk.xpRest:SetValue(0.55)
+		sk.xp:Show()
+		sk.xpRest:Show()
+	end
+	self:ApplyDesign(f)
+	return sk
+end
+

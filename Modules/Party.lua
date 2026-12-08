@@ -27,14 +27,188 @@ local function Dims()
 	return c.width or DEF_W, c.height or DEF_H, c.hpHeight or DEF_HP, c.gap or DEF_GAP, c.pwHeight or DEF_PW
 end
 
+
+---------------------------------------------------------------------------
+-- DISEÑO de los miembros de grupo y banda (HUB-1 > UNIT FRAMES > GRUPO Y
+-- BANDA): cada pieza se muestra u oculta, cambia de tamaño y se desplaza.
+-- PF-1, RD-1 y RD-2 tienen cada uno el suyo: db.party.design,
+-- db.raid.design20 y db.raid.design40 = { [pieza] = { show, size, dx, dy } }.
+-- Raid.lua lo usa también (HUI.GroupDesign). Se aplica fuera de combate.
+---------------------------------------------------------------------------
+local GD = {}
+HUI.GroupDesign = GD
+GD.KINDS = { "party", "20", "40" }
+GD.KIND_LABEL = { party = "PF-1", ["20"] = "RD-1", ["40"] = "RD-2" }
+GD.PARTS = { "name", "level", "role", "leader", "status", "hp", "power", "dispel" }
+GD.LABEL = {
+	name = L["NOMBRE"], level = L["NIVEL"], role = L["ROL"], leader = L["LÍDER"], status = L["ESTADO"],
+	hp = L["VIDA"], power = L["RECURSO"], dispel = L["DISIPABLES"],
+}
+GD.DESC = {
+	name = L["Nombre del miembro."],
+	level = L["Nivel: gris si es el tuyo, amarillo si no."],
+	role = L["Icono de rol: tanque, sanador o daño."],
+	leader = L["Corona del líder del grupo."],
+	status = L["DEAD u OFF cuando está muerto o desconectado."],
+	hp = L["Barra de vida con sanación entrante y absorciones. El alto se cambia en TAMAÑO."],
+	power = L["Barra de recurso. El alto se cambia en TAMAÑO (0 = sin ella)."],
+	dispel = L["Debuffs que tú puedes disipar, con borde del color del tipo."],
+}
+GD.ONLY = { level = "party", leader = "party" } -- la banda no los tiene
+GD.NOSIZE = { hp = true, power = true }
+GD.RANGE = { -80, 80, -40, 40 }
+
+local function Root(kind)
+	if kind == "party" then
+		HUI.db.party = HUI.db.party or {}
+		return HUI.db.party, "design"
+	end
+	HUI.db.raid = HUI.db.raid or {}
+	return HUI.db.raid, "design" .. kind
+end
+
+function GD:Slot(kind, part, create)
+	local db, key = Root(kind)
+	if not db[key] then
+		if not create then return nil end
+		db[key] = {}
+	end
+	if create and not db[key][part] then db[key][part] = {} end
+	return db[key][part]
+end
+
+-- show, tamaño, dx, dy
+function GD:Get(kind, part)
+	local d = self:Slot(kind, part)
+	return not (d and d.show == false), (d and d.size) or 1, (d and d.dx) or 0, (d and d.dy) or 0
+end
+
+-- quiet: solo la vista previa (mientras se arrastra; al soltar, Refresh)
+function GD:Set(kind, part, field, v, quiet)
+	local d = self:Slot(kind, part, true)
+	if field == "show" then d.show = (v == false) and false or nil
+	elseif field == "size" then d.size = (v ~= 1) and v or nil
+	else d[field] = (v ~= 0) and v or nil end
+	if not next(d) then
+		local db, key = Root(kind)
+		db[key][part] = nil
+	end
+	if quiet then
+		if kind == "party" then
+			local pf = HUI.modules.Party
+			if pf and pf.dpreview then pf:PaintDesignPreview() end
+		else
+			local rd = HUI.modules.Raid
+			if rd and rd.dpreviews and rd.dpreviews[kind] then rd:PaintDesignPreview(kind) end
+		end
+		return
+	end
+	self:Refresh(kind)
+end
+
+function GD:Reset(kind)
+	local db, key = Root(kind)
+	db[key] = nil
+	self:Refresh(kind)
+end
+
+function GD:Refresh(kind)
+	local m = (kind == "party") and HUI.modules.Party or HUI.modules.Raid
+	if m and m.ApplyDesign then m:ApplyDesign() end
+end
+
+-- Desplazamiento de las barras (lo leen los PlaceBars de cada módulo)
+function GD:BarOffsets(kind)
+	local _, _, hx, hy = self:Get(kind, "hp")
+	local _, _, px, py = self:Get(kind, "power")
+	return hx, hy, px, py
+end
+
+local function ScaleText(fs, s)
+	if fs.SetTextScale then
+		pcall(fs.SetTextScale, fs, s)
+		return
+	end
+	local font, size, flags = fs:GetFont()
+	if not font then return end
+	fs.huiGDBase = fs.huiGDBase or fs.huiFitBase or size
+	fs:SetFont(font, fs.huiGDBase * s, flags)
+end
+
+-- Puntos originales de una pieza (la primera vez) y desplazarla desde ahí
+local function Place(r, dx, dy, div)
+	if not r.huiGDPts then
+		r.huiGDPts = {}
+		for i = 1, r:GetNumPoints() do r.huiGDPts[i] = { r:GetPoint(i) } end
+	end
+	if #r.huiGDPts == 0 then return end
+	r:ClearAllPoints()
+	for _, pt in ipairs(r.huiGDPts) do
+		r:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + dx / div, (pt[5] or 0) + dy / div)
+	end
+end
+
+-- Aplicar el diseño a un miembro (las barras las coloca PlaceBars).
+-- preview: lo oculto se ve tenue (para poder elegirlo en HUB-1).
+function GD:Apply(f, kind, preview)
+	local off = preview and 0.2 or 0
+	for _, part in ipairs(self.PARTS) do
+		local r = f[part]
+		if r then
+			local show, size, dx, dy = self:Get(kind, part)
+			if r.SetAlpha then r:SetAlpha(show and 1 or off) end
+			if part == "dispel" then
+				r:SetScale(size)
+				Place(r, dx, dy, size)
+			elseif not self.NOSIZE[part] then
+				if r.GetObjectType and r:GetObjectType() == "FontString" then
+					ScaleText(r, size)
+				else
+					r.huiGDSize = r.huiGDSize or { r:GetSize() }
+					r:SetSize(r.huiGDSize[1] * size, r.huiGDSize[2] * size)
+				end
+				Place(r, dx, dy, 1)
+			end
+		end
+	end
+end
+
+-- Debuffs de muestra (vista previa: magia, maldición, enfermedad)
+local FAKE_DEBUFFS = {
+	{ [[Interface\Icons\Spell_Frost_FrostNova]], { 0.2, 0.6, 1, 1 } },
+	{ [[Interface\Icons\Spell_Shadow_CurseOfTounges]], { 0.6, 0, 1, 1 } },
+	{ [[Interface\Icons\Spell_Nature_NullifyDisease]], { 0.6, 0.4, 0, 1 } },
+}
+function GD:FakeDispel(parent, size, growLeft)
+	local d = CreateFrame("Frame", nil, parent)
+	d:SetSize(3 * (size + 3) - 3, size)
+	for i, fd in ipairs(FAKE_DEBUFFS) do
+		local b = CreateFrame("Frame", nil, d)
+		b:SetSize(size, size)
+		local x = (i - 1) * (size + 3)
+		if growLeft then b:SetPoint("TOPRIGHT", -x, 0) else b:SetPoint("TOPLEFT", x, 0) end
+		local ic = b:CreateTexture(nil, "ARTWORK")
+		ic:SetPoint("TOPLEFT", 1, -1)
+		ic:SetPoint("BOTTOMRIGHT", -1, 1)
+		ic:SetTexture(fd[1])
+		ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		HUI:CreateBorder(b, fd[2])
+	end
+	return d
+end
+
 -- Vida encima de la barra de recurso (alto 0 = sin recurso)
 local function PlaceBars(f, H, HP, PW)
+	local hx, hy, px, py = GD:BarOffsets("party")
 	local up = PW > 0 and (PW + 2) or 0
 	f.power:SetShown(PW > 0)
 	f.power:SetHeight(math.max(1, PW))
+	f.power:ClearAllPoints()
+	f.power:SetPoint("BOTTOMLEFT", 6 + px, 6 + py)
+	f.power:SetPoint("BOTTOMRIGHT", -6 + px, 6 + py)
 	f.hp:ClearAllPoints()
-	f.hp:SetPoint("BOTTOMLEFT", 6, 6 + up)
-	f.hp:SetPoint("BOTTOMRIGHT", -6, 6 + up)
+	f.hp:SetPoint("BOTTOMLEFT", 6 + hx, 6 + up + hy)
+	f.hp:SetPoint("BOTTOMRIGHT", -6 + hx, 6 + up + hy)
 	f.hp:SetHeight(math.max(2, math.min(HP, H - 14 - up)))
 end
 local UNITS = { "player", "party1", "party2", "party3", "party4" }
@@ -68,7 +242,24 @@ local function CreateMember(container, unit, index)
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", GameTooltip_Hide)
+	PF.Skin(f, W, H, HP, PW)
+	-- Debuffs que TÚ puedes disipar (borde del color del tipo), a la derecha
+	f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
+		size = 18, max = 3, perLine = 3, debuff = true })
+	if f.dispel then f.dispel:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -6) end
 
+	if unit == "player" then
+		-- Tú: solo mientras estés en grupo
+		RegisterStateDriver(f, "visibility", "[group] show; hide")
+	else
+		RegisterUnitWatch(f)
+	end
+	GD:Apply(f, "party")
+	return f
+end
+
+-- Aspecto de un miembro (también para la vista previa de HUB-1)
+function PF.Skin(f, W, H, HP, PW)
 	HUI:CreateBackground(f)
 	HUI:CreateBorder(f)
 
@@ -103,18 +294,6 @@ local function CreateMember(container, unit, index)
 
 	-- Sanación entrante y absorciones
 	HUI:AttachPrediction(f.hp)
-	-- Debuffs que TÚ puedes disipar (borde del color del tipo), a la derecha
-	f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
-		size = 18, max = 3, perLine = 3, debuff = true })
-	if f.dispel then f.dispel:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -6) end
-
-	if unit == "player" then
-		-- Tú: solo mientras estés en grupo
-		RegisterStateDriver(f, "visibility", "[group] show; hide")
-	else
-		RegisterUnitWatch(f)
-	end
-	return f
 end
 
 ---------------------------------------------------------------------------
@@ -266,6 +445,54 @@ end
 HUI:RegisterTest("party", function() PF:SetTestMode(not PF.test) end)
 
 ---------------------------------------------------------------------------
+-- Diseño (HUB-1): aplicar a los marcos y a la vista previa del diseñador
+---------------------------------------------------------------------------
+function PF:ApplyDesign()
+	if self.dpreview then self:PaintDesignPreview() end
+	if not self.frames then return end
+	if InCombatLockdown() then self.pendingSize = true return end
+	self:ApplySize()
+end
+
+-- Un miembro de muestra (marco normal, no seguro) para el diseñador
+function PF:CreateDesignPreview(parent)
+	local W, H, HP, _, PW = Dims()
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetSize(W, H)
+	PF.Skin(f, W, H, HP, PW)
+	f.dispel = GD:FakeDispel(f, 18)
+	f.dispel:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -6)
+	local d = FAKE[1]
+	f.name:SetText(d.name)
+	f.level:SetText(tostring((UnitLevel("player") or 1) + 1))
+	f.level:SetTextColor(unpack(C.warn or C.text))
+	f.role:SetTexture(HUI:IconPath(ROLE_ICON[d.role]))
+	f.leader:Show()
+	f.status:SetText("OFF")
+	f.hp:SetMinMaxValues(0, 1)
+	f.hp:SetValue(0.72)
+	local col = RAID_CLASS_COLORS[d.class]
+	f.hp:SetStatusBarColor(col.r, col.g, col.b)
+	local pc = PowerBarColor and PowerBarColor.RAGE
+	f.power:SetMinMaxValues(0, 1)
+	f.power:SetValue(0.45)
+	if pc then f.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+	self.dpreview = f
+	self:PaintDesignPreview()
+	return f
+end
+
+function PF:PaintDesignPreview()
+	local f = self.dpreview
+	local W, H, HP, _, PW = Dims()
+	f:SetSize(W, H)
+	f.name:SetWidth(math.max(20, W - 64))
+	PlaceBars(f, H, HP, PW)
+	GD:Apply(f, "party", true)
+	HUI:ApplyFontScale(f, HUI.db.party and HUI.db.party.font or 1)
+end
+
+---------------------------------------------------------------------------
 -- Arranque
 ---------------------------------------------------------------------------
 local function HideBlizzard()
@@ -286,8 +513,10 @@ function PF:ApplySize()
 		f:SetPoint("TOPLEFT", self.container, "TOPLEFT", 0, -(i - 1) * (H + GAP))
 		f.name:SetWidth(math.max(20, W - 64))
 		PlaceBars(f, H, HP, PW)
+		GD:Apply(f, "party")
 		if not self.test then self:UpdatePower(f) end
 	end
+	if self.dpreview then self:PaintDesignPreview() end
 	self.container:SetSize(W, #UNITS * (H + GAP) - GAP)
 	self:ApplyFonts()
 end

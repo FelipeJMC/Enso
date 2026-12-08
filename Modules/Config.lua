@@ -20,7 +20,7 @@ local C, M = HUI.colors, HUI.media
 
 local CF = HUI:NewModule("Config")
 
-local W, H, NAV_W = 880, 660, 168 -- (alto 600 → 660: la barra lateral ya no cabía)
+local W, H, NAV_W = 1180, 700, 168 -- (2026-12-08: más ancho y alto para los diseñadores en dos columnas, sin desplazarse)
 local HEADER_H = 58          -- cabecera grande (título + sección)
 local CARD_PAD = 12          -- margen interior de cada recuadro
 local CARD_GAP = 26          -- espacio extra entre recuadros
@@ -336,13 +336,19 @@ local function LayoutCards(p)
 end
 
 -- Al mostrar la página: el último recuadro llega hasta el contenido más bajo
--- y el área de desplazamiento se ajusta a la altura real.
+-- y el área de desplazamiento se ajusta a la altura real. Con pestañas
+-- (PageTabs) se mide solo la pestaña visible.
 local function FitPage(p)
 	local top = p:GetTop()
 	if not top then return end
+	local target = p.activeSub or p
 	local low = top
-	local objs = { p:GetChildren() }
-	for _, r in ipairs({ p:GetRegions() }) do objs[#objs + 1] = r end
+	local objs = { target:GetChildren() }
+	for _, r in ipairs({ target:GetRegions() }) do objs[#objs + 1] = r end
+	if target ~= p then
+		for _, b in ipairs(p.tabButtons or {}) do objs[#objs + 1] = b end
+	end
+	for _, c in ipairs(target.colCards or {}) do objs[#objs + 1] = c end
 	for _, o in ipairs(objs) do
 		if o:IsShown() then
 			local b = o:GetBottom()
@@ -350,10 +356,210 @@ local function FitPage(p)
 		end
 	end
 	local extent = top - low
-	local secs = p.sections
+	local secs = target.sections
 	local last = secs and secs[#secs]
-	if last then last.card:SetHeight(last.y + 10 + extent + CARD_PAD) end
+	if last then last.card:SetHeight(last.y + 10 - (target.tabOffset or 0) + extent + CARD_PAD) end
 	p.scrollChild:SetHeight(extent + CARD_PAD + 24)
+end
+
+---------------------------------------------------------------------------
+-- Pestañas dentro de una página (para no tener que desplazarse): cada
+-- pestaña es un marco con sus propios recuadros y su LayoutCards.
+---------------------------------------------------------------------------
+local TAB_H = 36
+-- Columnas de los diseñadores: izquierda la vista previa, derecha la pieza
+local COL_L, COL_RX, COL_RW = 620, 652, 292
+
+local function PageTabs(p, names)
+	local subs, btns = {}, {}
+	local host = p.cardHost or p
+	local tw = 170
+	for i, name in ipairs(names) do
+		local sub = CreateFrame("Frame", nil, p)
+		sub:SetPoint("TOPLEFT", 0, -TAB_H)
+		sub:SetPoint("TOPRIGHT", 0, -TAB_H)
+		sub:SetHeight(1)
+		local cards = CreateFrame("Frame", nil, host)
+		cards:SetAllPoints(host)
+		sub.cardHost, sub.sections, sub.words = cards, {}, p.words
+		sub.tabOffset = TAB_H
+		subs[i] = sub
+		local b = Button(p, name, tw, 24, function() CF:SelectTab(p, i) end)
+		b:SetPoint("TOPLEFT", (i - 1) * (tw + 4), 0)
+		b.mark = b:CreateTexture(nil, "OVERLAY")
+		b.mark:SetTexture(M.white)
+		b.mark:SetVertexColor(unpack(C.accent))
+		b.mark:SetHeight(2)
+		b.mark:SetPoint("BOTTOMLEFT", 1, 1)
+		b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+		btns[i] = b
+	end
+	p.subs, p.tabButtons, p.tabIndex = subs, btns, 1
+	return subs
+end
+
+function CF:SelectTab(p, i)
+	p.tabIndex = i
+	for j, sub in ipairs(p.subs) do
+		local on = j == i
+		sub:SetShown(on)
+		sub.cardHost:SetShown(on)
+		local b = p.tabButtons[j]
+		b:SetColor(on and SEL or nil)
+		b.mark:SetShown(on)
+		b.text:SetTextColor(unpack(on and C.text or C.dim))
+	end
+	p.activeSub = p.subs[i]
+	if p.scroll then p.scroll:SetVerticalScroll(0) end
+	FitPage(p)
+	C_Timer.After(0, function() FitPage(p) CF:UpdateScrollbar() end)
+	if self.UpdateScrollbar then self:UpdateScrollbar() end
+end
+
+-- Recuadro de columna (ancho y alto fijos, no lo mueve LayoutCards)
+local function ColCard(parent, text, x, y, w, h)
+	local card = CreateFrame("Frame", nil, parent.cardHost or parent)
+	HUI:CreateBackground(card, CARD)
+	HUI:CreateBorder(card)
+	card:SetPoint("TOPLEFT", parent, "TOPLEFT", x - CARD_PAD, y + 10)
+	card:SetSize(w + 2 * CARD_PAD, h)
+	local t = HUI:CreateText(card, 9, C.dim, true)
+	t:SetPoint("TOPLEFT", CARD_PAD, -10)
+	t:SetText(text)
+	local led = HUI:CreateLED(card, 5)
+	led:SetPoint("TOPRIGHT", -CARD_PAD, -12)
+	local line = HUI:CreateLine(card)
+	line:SetPoint("LEFT", t, "RIGHT", 8, 0)
+	line:SetPoint("RIGHT", led, "LEFT", -8, 0)
+	AddWords(parent, text)
+	parent.colCards = parent.colCards or {}
+	parent.colCards[#parent.colCards + 1] = card
+	return card
+end
+
+-- Fondo cuadriculado de las vistas previas
+local function PreviewBox(parent, w, h)
+	local box = CreateFrame("Frame", nil, parent)
+	box:SetSize(w, h)
+	box:SetClipsChildren(true)
+	local bg = box:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(0.15, 0.11, 0.085, 1)
+	HUI:CreateBorder(box)
+	for x = 20, w - 1, 20 do
+		local t = box:CreateTexture(nil, "BORDER")
+		t:SetTexture(M.white)
+		t:SetVertexColor(1, 1, 1, 0.04)
+		t:SetSize(1, h)
+		t:SetPoint("TOPLEFT", x, 0)
+	end
+	for yy = 10, h - 1, 20 do
+		local t = box:CreateTexture(nil, "BORDER")
+		t:SetTexture(M.white)
+		t:SetVertexColor(1, 1, 1, 0.04)
+		t:SetSize(w, 1)
+		t:SetPoint("TOPLEFT", 0, -yy)
+	end
+	local tag = HUI:CreateText(box, 8, C.dim, true)
+	tag:SetPoint("TOPLEFT", 8, -6)
+	tag:SetText(L["VISTA PREVIA · PULSA O ARRASTRA UNA PIEZA"])
+	return box
+end
+
+-- Zona clicable sobre una pieza de la vista previa. Con drag se puede
+-- además arrastrar con el ratón:
+--   drag.can()        ¿se mueve esta pieza? (si falta, siempre)
+--   drag.get()        → dx, dy actuales
+--   drag.set(dx, dy)  guarda (ya redondeados y dentro del rango)
+--   drag.scale()      escala efectiva del marco de la pieza (unidades)
+--   drag.dir()        1 o -1 si el eje X va al revés (rombo de UF-2)
+--   drag.range        { xmin, xmax, ymin, ymax }
+--   drag.done()       al soltar (aplicar a lo de verdad)
+local function HitZone(box, level, title, desc, onClick, drag)
+	local hb = CreateFrame("Button", nil, box)
+	hb:SetFrameLevel(level)
+	hb:RegisterForClicks("LeftButtonUp")
+	hb:SetScript("OnClick", function(s) if not s.moved then HUI:Sound("click") end s.moved = nil end)
+	hb:SetScript("OnEnter", function(s)
+		GameTooltip:SetOwner(s, "ANCHOR_TOP")
+		GameTooltip:AddLine(title, 1, 1, 1)
+		if desc then GameTooltip:AddLine(desc, 0.75, 0.75, 0.75, true) end
+		if drag and (not drag.can or drag.can()) then
+			GameTooltip:AddLine(L["Arrastra para moverla."], C.accent[1], C.accent[2], C.accent[3])
+		end
+		GameTooltip:Show()
+	end)
+	hb:SetScript("OnLeave", GameTooltip_Hide)
+	local function Stop(s)
+		if not s.dragging then return end
+		s.dragging = nil
+		s:SetScript("OnUpdate", nil)
+		if s.moved and drag.done then drag.done() end
+	end
+	hb:SetScript("OnMouseDown", function(s, button)
+		if button ~= "LeftButton" then return end
+		onClick() -- elegir la pieza al apretar
+		s.moved = nil
+		if not drag or (drag.can and not drag.can()) then return end
+		local cx, cy = GetCursorPosition()
+		local dx, dy = drag.get()
+		s.dragging = { cx = cx, cy = cy, dx = dx or 0, dy = dy or 0, lx = dx, ly = dy }
+		GameTooltip_Hide()
+		s:SetScript("OnUpdate", function(self)
+			local d = self.dragging
+			if not d then return end
+			if not IsMouseButtonDown("LeftButton") then return Stop(self) end
+			local x, y = GetCursorPosition()
+			local mx, my = x - d.cx, y - d.cy
+			if not self.moved and math.abs(mx) + math.abs(my) < 3 then return end
+			self.moved = true
+			local sc = math.max(drag.scale() or 1, 0.01)
+			local r = drag.range
+			local nx = d.dx + mx / sc * (drag.dir and drag.dir() or 1)
+			local ny = d.dy + my / sc
+			nx = math.max(r[1], math.min(r[2], math.floor(nx + 0.5)))
+			ny = math.max(r[3], math.min(r[4], math.floor(ny + 0.5)))
+			if nx ~= d.lx or ny ~= d.ly then
+				d.lx, d.ly = nx, ny
+				drag.set(nx, ny)
+			end
+		end)
+	end)
+	hb:SetScript("OnMouseUp", Stop)
+	hb:SetScript("OnHide", Stop)
+	return hb
+end
+
+-- Contorno naranja de la pieza elegida, con su nombre encima
+local function SelBox(box, level)
+	local sel = CreateFrame("Frame", nil, box)
+	sel:SetFrameLevel(level)
+	for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+		{ "TOPLEFT", "BOTTOMLEFT", 1 }, { "TOPRIGHT", "BOTTOMRIGHT", 1 } }) do
+		local t = sel:CreateTexture(nil, "OVERLAY")
+		t:SetTexture(M.white)
+		t:SetVertexColor(unpack(C.accent))
+		t:SetPoint(e[1])
+		t:SetPoint(e[2])
+		if e[3] then t:SetWidth(e[3]) else t:SetHeight(e[4]) end
+	end
+	sel.label = HUI:CreateText(sel, 8, C.bg, true)
+	sel.label:SetShadowOffset(0, 0)
+	sel.label:SetPoint("BOTTOMLEFT", sel, "TOPLEFT", 3, 2)
+	sel.tag = sel:CreateTexture(nil, "ARTWORK")
+	sel.tag:SetTexture(M.white)
+	sel.tag:SetVertexColor(unpack(C.accent))
+	sel.tag:SetPoint("TOPLEFT", sel.label, "TOPLEFT", -3, 1)
+	sel.tag:SetPoint("BOTTOMRIGHT", sel.label, "BOTTOMRIGHT", 3, -1)
+	return sel
+end
+
+-- Mostrar u ocultar una fila (Choice o interruptor)
+local function ShowRow(row, on)
+	on = on and true or false
+	if row.track then row.track:SetShown(on) end
+	for _, b in ipairs(row.buttons or {}) do b:SetShown(on) end
 end
 
 ---------------------------------------------------------------------------
@@ -975,6 +1181,10 @@ end
 -- GENERAL
 ---------------------------------------------------------------------------
 function CF:BuildGeneral(p)
+	-- Pestañas: GENERAL · IP-1 (diseñador de la barra de datos)
+	local subs = PageTabs(p, { "GENERAL", L["IP-1 · BARRA DE DATOS"] })
+	self:BuildDataDesigner(subs[2])
+	p = subs[1]
 	local st = HUI.db.style
 	Section(p, L["ESCALA"], 0)
 	local l1 = Label(p, L["PANELES DE HARDWAREUI"])
@@ -1119,6 +1329,7 @@ function CF:RefreshGeneral()
 	self.fontScaleSl:Refresh()
 	self.gameScale:Refresh()
 	for _, c in ipairs(self.generalChoices) do c:Refresh() end
+	self:RefreshDataDesigner()
 end
 
 ---------------------------------------------------------------------------
@@ -1340,6 +1551,12 @@ function CF:BuildUnits(p)
 	end
 	local function Connector() if HUI.UF and HUI.UF.ApplyConnector then HUI.UF:ApplyConnector() end end
 	local function Parts() if HUI.UF and HUI.UF.ApplyParts then HUI.UF:ApplyParts() end end
+	-- Pestañas: DISEÑADOR (UF-1/UF-2) · GRUPO Y BANDA · AJUSTES · TAMAÑO
+	local subs = PageTabs(p, { L["DISEÑADOR"], L["GRUPO Y BANDA"], L["AJUSTES"], L["TAMAÑO"] })
+	self:BuildUFDesigner(subs[1])
+	self:BuildGroupDesigner(subs[2])
+	p = subs[3] -- todo lo de abajo va a AJUSTES (las ayudas de arriba leen p)
+
 	Section(p, L["LÍNEA ENTRE UF-1 Y UF-2"], y) y = y - 22
 	Row(L["ESTILO"], { { "SOLID", L["CONTINUA"] }, { "DOTTED", L["PUNTEADA"] }, { "OFF", L["SIN LÍNEA"] } }, 96, "line", Connector)
 	Row("COLOR", { { "ACCENT", L["ACENTO"] }, { "WHITE", L["BLANCO"] }, { "DIM", L["GRIS"] } }, 96, "lineColor", Connector)
@@ -1484,8 +1701,8 @@ function CF:BuildUnits(p)
 	Row(L["RECURSO DE CLASE"], { { true, L["SÍ"] }, { false, "NO" } }, 70, "classPower", Parts)
 	self.unitRows = rows
 
-	-- Tamaños, cada grupo en su recuadro, en esta misma página
-	self:BuildUnitSizes(p, y)
+	-- Tamaños, cada grupo en su recuadro, en su propia pestaña
+	self:BuildUnitSizes(subs[4], 0)
 end
 
 function CF:RefreshCastPreview()
@@ -1496,12 +1713,678 @@ function CF:RefreshCastPreview()
 	end
 end
 
+-- Diseñador de UF: vista previa, piezas e inspector
+---------------------------------------------------------------------------
+-- DISEÑADOR de UF-1 / UF-2 (pestaña de UNIT FRAMES): izquierda la vista
+-- previa clicable, derecha la pieza elegida.
+---------------------------------------------------------------------------
+function CF:BuildUFDesigner(d)
+	local UFm = HUI.UF
+	if not (UFm and UFm.CreatePreview) then return end
+	self.ufdUnit = self.ufdUnit or "player"
+	self.ufdSel = self.ufdSel or "portrait"
+	self.ufdRows, self.ufdSliders = {}, {}
+	local function Pick(key) CF.ufdSel = key CF:RefreshUFDesigner() end
+
+	local BOX_H = 300
+	local left = ColCard(d, L["DISEÑADOR"], 0, 0, COL_L, 10)
+	local y = -24
+	local tabs = Choice(d, { { "player", "UF-1" }, { "target", "UF-2" } }, 100,
+		function() return CF.ufdUnit end,
+		function(v) CF.ufdUnit = v CF:RefreshUFDesigner() end)
+	tabs:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+	self.ufdRows[#self.ufdRows + 1] = tabs
+	y = y - 30
+	self.ufdChips = {}
+	for i, key in ipairs(UFm.DESIGN_PARTS) do
+		local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
+		local b = Button(d, UFm.DESIGN_LABEL[key], 120, 22, function() Pick(key) end)
+		b:SetPoint("TOPLEFT", col * 125, y - row * 26)
+		HUI:FitText(b.text, 104, 6)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("CENTER", 4, 0)
+		b.led = HUI:CreateLED(b, 5)
+		b.led:SetPoint("LEFT", 6, 0)
+		b.key = key
+		self.ufdChips[i] = b
+	end
+	y = y - 56
+	local box = PreviewBox(d, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	local pf = UFm:CreatePreview(box)
+	pf:SetScale(1.25)
+	pf:ClearAllPoints()
+	pf:SetPoint("CENTER", box, "CENTER", 0, -6 / 1.25)
+	self.ufdPreview = pf
+	self.ufdHits = {}
+	for i, key in ipairs({ "power", "xp", "hpText", "level", "name", "combat", "portrait" }) do
+		self.ufdHits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, UFm.DESIGN_LABEL[key], UFm.DESIGN_DESC[key],
+			function() Pick(key) end, {
+				can = function() return UFm.DESIGN_MOVE[key] and true or false end,
+				get = function() return select(2, UFm:PartGeom(CF.ufdUnit, key)) end,
+				set = function(dx, dy)
+					UFm:SetPartGeom(CF.ufdUnit, key, "dx", dx)
+					UFm:SetPartGeom(CF.ufdUnit, key, "dy", dy)
+					CF:RefreshUFDesigner()
+				end,
+				scale = function() return pf:GetEffectiveScale() end,
+				dir = function() return key == "portrait" and CF.ufdSkin and CF.ufdSkin.portDir or 1 end,
+				range = { -150, 150, -60, 60 },
+			})
+	end
+	self.ufdSelBox = SelBox(box, box:GetFrameLevel() + 70)
+	y = y - BOX_H - 10
+	local n = Label(d, L["Rombo y textos usan los mismos ajustes que ROMBO y POSICIÓN DE TEXTOS. Lo oculto se ve tenue aquí."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(COL_L)
+	n:SetJustifyH("LEFT")
+	y = y - 24
+
+	-- Columna derecha: la pieza elegida
+	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 10)
+	local ry = -24
+	self.ufdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.ufdTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	self.ufdTitle:SetWidth(COL_RW)
+	self.ufdTitle:SetJustifyH("LEFT")
+	ry = ry - 20
+	self.ufdDesc = Label(d, "", 8)
+	self.ufdDesc:SetPoint("TOPLEFT", COL_RX, ry)
+	self.ufdDesc:SetWidth(COL_RW)
+	self.ufdDesc:SetJustifyH("LEFT")
+	self.ufdDesc:SetWordWrap(true)
+	ry = ry - 52
+	local ml = Label(d, L["MOSTRAR"])
+	ml:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return UFm:PartShown(CF.ufdUnit, CF.ufdSel) end,
+		function(v) UFm:SetPartShown(CF.ufdUnit, CF.ufdSel, v) CF:RefreshUFDesigner() end)
+	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+	self.ufdRows[#self.ufdRows + 1] = show
+	ry = ry - 30
+	self.ufdGeom = {}
+	for i, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f" }, { "dx", L["DESPLAZ. X"], -150, 150, 1, "%d" },
+		{ "dy", L["DESPLAZ. Y"], -60, 60, 1, "%d" } }) do
+		local l = Label(d, def[2])
+		l:SetPoint("TOPLEFT", COL_RX, ry)
+		local sl = Slider(d, COL_RW, def[3], def[4], def[5],
+			function() return select(i, UFm:PartGeom(CF.ufdUnit, CF.ufdSel)) end,
+			function(v) UFm:SetPartGeom(CF.ufdUnit, CF.ufdSel, def[1], v) CF:RefreshUFDesigner() end, def[6])
+		sl:SetPoint("TOPLEFT", COL_RX, ry - 14)
+		self.ufdSliders[i] = sl
+		self.ufdGeom[i] = { label = l, slider = sl }
+		ry = ry - 42
+	end
+	self.ufdFixed = Label(d, L["Esta pieza no se mueve: solo MOSTRAR."], 8)
+	self.ufdFixed:SetPoint("TOPLEFT", COL_RX, ry + 126)
+	self.ufdFixed:SetWidth(COL_RW)
+	self.ufdFixed:SetJustifyH("LEFT")
+	ry = ry - 6
+	local rs = Button(d, L["RESTABLECER ESTE MARCO"], COL_RW, 20, function()
+		UFm:ResetDesign(CF.ufdUnit)
+		CF:RefreshUFDesigner()
+	end)
+	rs:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 30
+	local h = math.max(10 - y, 10 - ry)
+	left:SetHeight(h)
+	right:SetHeight(h)
+end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR de GRUPO Y BANDA (pestaña de UNIT FRAMES): PF-1, RD-1 y RD-2,
+-- cada uno con su diseño. Izquierda un miembro de muestra, derecha la pieza.
+---------------------------------------------------------------------------
+function CF:BuildGroupDesigner(d)
+	local GDm = HUI.GroupDesign
+	if not GDm then return end
+	local PFm, RDm = HUI.modules.Party, HUI.modules.Raid
+	self.gdKind = self.gdKind or "party"
+	self.gdSel = self.gdSel or "name"
+	self.gdRows, self.gdSliders = {}, {}
+	local function Pick(key) CF.gdSel = key CF:RefreshGroupDesigner() end
+
+	local BOX_H = 300
+	local left = ColCard(d, L["GRUPO Y BANDA"], 0, 0, COL_L, 10)
+	local y = -24
+	local kinds = {}
+	for _, k in ipairs(GDm.KINDS) do kinds[#kinds + 1] = { k, GDm.KIND_LABEL[k] } end
+	local tabs = Choice(d, kinds, 100, function() return CF.gdKind end,
+		function(v) CF.gdKind = v CF:RefreshGroupDesigner() end)
+	tabs:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+	self.gdRows[#self.gdRows + 1] = tabs
+	y = y - 30
+	self.gdChips = {}
+	for i, key in ipairs(GDm.PARTS) do
+		local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+		local b = Button(d, GDm.LABEL[key], 150, 22, function() Pick(key) end)
+		b:SetPoint("TOPLEFT", col * 156, y - row * 26)
+		HUI:FitText(b.text, 130, 6)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("CENTER", 4, 0)
+		b.led = HUI:CreateLED(b, 5)
+		b.led:SetPoint("LEFT", 6, 0)
+		b.key = key
+		self.gdChips[i] = b
+	end
+	y = y - 56
+	local box = PreviewBox(d, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	-- Un miembro de muestra por marco (solo se ve el elegido)
+	self.gdPreviews = {}
+	if PFm and PFm.CreateDesignPreview then
+		local f = PFm:CreateDesignPreview(box)
+		f:SetScale(2.4)
+		f:ClearAllPoints()
+		f:SetPoint("CENTER", box, "CENTER", -70 / 2.4, -8 / 2.4)
+		self.gdPreviews.party = f
+	end
+	if RDm and RDm.CreateDesignPreview then
+		for _, k in ipairs({ "20", "40" }) do
+			local f = RDm:CreateDesignPreview(box, k)
+			f:SetScale(2.6)
+			f:ClearAllPoints()
+			f:SetPoint("CENTER", box, "CENTER", 0, -8 / 2.6)
+			self.gdPreviews[k] = f
+		end
+	end
+	local function Avail(key) return not GDm.ONLY[key] or GDm.ONLY[key] == CF.gdKind end
+	self.gdHits = {}
+	for i, key in ipairs(GDm.PARTS) do
+		self.gdHits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, GDm.LABEL[key], GDm.DESC[key],
+			function() Pick(key) end, {
+				can = function() return Avail(key) end,
+				get = function() return select(3, GDm:Get(CF.gdKind, key)) end,
+				set = function(dx, dy)
+					GDm:Set(CF.gdKind, key, "dx", dx, true)
+					GDm:Set(CF.gdKind, key, "dy", dy, true)
+					CF:RefreshGroupDesigner()
+				end,
+				scale = function()
+					local f = CF.gdPreviews[CF.gdKind]
+					return f and f:GetEffectiveScale() or 1
+				end,
+				range = GDm.RANGE,
+				done = function() GDm:Refresh(CF.gdKind) end,
+			})
+	end
+	self.gdSelBox = SelBox(box, box:GetFrameLevel() + 70)
+	y = y - BOX_H - 10
+	local n = Label(d, L["Se aplica a los marcos de verdad fuera de combate. Para verlos sin grupo: /hui test party y /hui test raid."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(COL_L)
+	n:SetJustifyH("LEFT")
+	y = y - 24
+
+	-- Columna derecha: la pieza elegida
+	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 10)
+	local ry = -24
+	self.gdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.gdTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	self.gdTitle:SetWidth(COL_RW)
+	self.gdTitle:SetJustifyH("LEFT")
+	ry = ry - 20
+	self.gdDesc = Label(d, "", 8)
+	self.gdDesc:SetPoint("TOPLEFT", COL_RX, ry)
+	self.gdDesc:SetWidth(COL_RW)
+	self.gdDesc:SetJustifyH("LEFT")
+	self.gdDesc:SetWordWrap(true)
+	ry = ry - 52
+	local ml = Label(d, L["MOSTRAR"])
+	ml:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return (GDm:Get(CF.gdKind, CF.gdSel)) end,
+		function(v) GDm:Set(CF.gdKind, CF.gdSel, "show", v) CF:RefreshGroupDesigner() end)
+	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+	self.gdRows[#self.gdRows + 1] = show
+	ry = ry - 30
+	self.gdGeom = {}
+	local R = GDm.RANGE
+	for i, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f" }, { "dx", L["DESPLAZ. X"], R[1], R[2], 1, "%d" },
+		{ "dy", L["DESPLAZ. Y"], R[3], R[4], 1, "%d" } }) do
+		local l = Label(d, def[2])
+		l:SetPoint("TOPLEFT", COL_RX, ry)
+		local sl = Slider(d, COL_RW, def[3], def[4], def[5],
+			function() return select(i + 1, GDm:Get(CF.gdKind, CF.gdSel)) end,
+			function(v) GDm:Set(CF.gdKind, CF.gdSel, def[1], v) CF:RefreshGroupDesigner() end, def[6])
+		sl:SetPoint("TOPLEFT", COL_RX, ry - 14)
+		self.gdSliders[i] = sl
+		self.gdGeom[i] = { label = l, slider = sl, field = def[1] }
+		ry = ry - 42
+	end
+	self.gdNoSize = Label(d, L["El alto de las barras se cambia en la pestaña TAMAÑO."], 8)
+	self.gdNoSize:SetPoint("TOPLEFT", COL_RX, ry + 126)
+	self.gdNoSize:SetWidth(COL_RW)
+	self.gdNoSize:SetJustifyH("LEFT")
+	ry = ry - 6
+	local rs = Button(d, L["RESTABLECER ESTE MARCO"], COL_RW, 20, function()
+		GDm:Reset(CF.gdKind)
+		CF:RefreshGroupDesigner()
+	end)
+	rs:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 30
+	local h = math.max(10 - y, 10 - ry)
+	left:SetHeight(h)
+	right:SetHeight(h)
+end
+
+function CF:RefreshGroupDesigner()
+	local GDm = HUI.GroupDesign
+	if not (GDm and self.gdChips) then return end
+	local kind, sel = self.gdKind, self.gdSel
+	local function Avail(key) return not GDm.ONLY[key] or GDm.ONLY[key] == kind end
+	for _, b in ipairs(self.gdChips) do
+		local avail = Avail(b.key)
+		local shown = avail and (GDm:Get(kind, b.key))
+		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
+		local on = b.key == sel
+		b:SetColor(on and SEL or nil)
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
+		b.text:SetTextColor(unpack(shown and C.text or C.dim))
+		b:SetAlpha(avail and 1 or 0.4)
+	end
+	for k, f in pairs(self.gdPreviews) do f:SetShown(k == kind) end
+	local f = self.gdPreviews[kind]
+	if f then
+		if kind == "party" then HUI.modules.Party:PaintDesignPreview()
+		else HUI.modules.Raid:PaintDesignPreview(kind) end
+	end
+	for key, hb in pairs(self.gdHits) do
+		local r = f and f[key]
+		hb:ClearAllPoints()
+		if r and Avail(key) then
+			hb:SetAllPoints(r)
+			hb:Show()
+		else
+			hb:Hide()
+		end
+	end
+	local r = f and f[sel]
+	local box = self.gdSelBox
+	if r and Avail(sel) then
+		box:ClearAllPoints()
+		box:SetPoint("TOPLEFT", r, "TOPLEFT", -3, 3)
+		box:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 3, -3)
+		box.label:SetText(GDm.LABEL[sel])
+		box:Show()
+	else
+		box:Hide()
+	end
+	self.gdTitle:SetText(GDm.LABEL[sel] .. "  ·  " .. GDm.KIND_LABEL[kind])
+	local desc = GDm.DESC[sel] or ""
+	if not Avail(sel) then desc = desc .. "  " .. L["(No existe en este marco.)"] end
+	self.gdDesc:SetText(desc)
+	local avail = Avail(sel)
+	for _, g in ipairs(self.gdGeom) do
+		local on = avail and not (g.field == "size" and GDm.NOSIZE[sel])
+		g.label:SetShown(on)
+		g.slider:SetShown(on)
+	end
+	self.gdNoSize:SetShown(avail and GDm.NOSIZE[sel] or false)
+	for _, row in ipairs(self.gdRows) do row:Refresh() end
+	for _, sl in ipairs(self.gdSliders) do sl:Refresh() end
+end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR de IP-1 (pestaña de GENERAL): las celdas en tres carriles
+-- (IZQUIERDA / CENTRO / DERECHA, como en la barra de abajo); se arrastran
+-- para cambiar el orden o el lado. Derecha: la celda elegida.
+---------------------------------------------------------------------------
+local IP_LANE_H, IP_LANE_GAP, IP_LABEL_W, IP_TOP = 34, 8, 86, 26
+
+function CF:BuildDataDesigner(d)
+	local DB = HUI.modules.DataBar
+	if not (DB and DB.Order and DB.bar) then
+		local n = Label(d, L["IP-1 está desactivado (HUB-1 > MODULES)."], 9)
+		n:SetPoint("TOPLEFT", 0, -4)
+		return
+	end
+	self.ipSel = self.ipSel or "time"
+	self.ipRows, self.ipSliders = {}, {}
+	local SIDE_LABEL = { LEFT = L["IZQUIERDA"], CENTER = L["CENTRO"], RIGHT = L["DERECHA"] }
+
+	local left = ColCard(d, L["CELDAS DE IP-1"], 0, 0, COL_L, 10)
+	local y = -24
+	local BOX_H = IP_TOP + 3 * (IP_LANE_H + IP_LANE_GAP) + 4
+	local box = PreviewBox(d, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	self.ipBox = box
+	self.ipLanes = {}
+	for i, side in ipairs(DB.SIDES) do
+		local ly = -IP_TOP - (i - 1) * (IP_LANE_H + IP_LANE_GAP)
+		local lane = CreateFrame("Frame", nil, box)
+		lane:SetPoint("TOPLEFT", IP_LABEL_W, ly)
+		lane:SetPoint("TOPRIGHT", -10, ly)
+		lane:SetHeight(IP_LANE_H)
+		local bg = lane:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetTexture(M.white)
+		bg:SetVertexColor(0, 0, 0, 0.28)
+		HUI:CreateBorder(lane)
+		local t = HUI:CreateText(box, 8, C.dim, true)
+		t:SetPoint("LEFT", lane, "LEFT", -IP_LABEL_W + 10, 0)
+		t:SetText(SIDE_LABEL[side])
+		lane.side = side
+		self.ipLanes[i] = lane
+	end
+	local mark = box:CreateTexture(nil, "OVERLAY")
+	mark:SetTexture(M.white)
+	mark:SetVertexColor(unpack(C.accent))
+	mark:SetSize(2, IP_LANE_H)
+	mark:Hide()
+	self.ipMark = mark
+
+	-- Cajas de celda: clic = elegir, arrastrar = mover
+	self.ipBoxes = {}
+	local function BoxXY()
+		local x, yy = GetCursorPosition()
+		local sc = box:GetEffectiveScale()
+		return x / sc - box:GetLeft(), box:GetTop() - yy / sc
+	end
+	local function Drop(b, x, yy)
+		local li = math.floor((yy - IP_TOP + IP_LANE_GAP / 2) / (IP_LANE_H + IP_LANE_GAP)) + 1
+		li = math.max(1, math.min(3, li))
+		local side = DB.SIDES[li]
+		local lane = DB:Lanes(false)[side]
+		local idx, lastRight, firstLeft = 1, nil, nil
+		for _, k in ipairs(lane) do
+			local o = self.ipBoxes[k]
+			if k ~= b.key and o then
+				if o.x0 + o.w / 2 < x then
+					idx = idx + 1
+					lastRight = o.x0 + o.w
+				elseif not firstLeft then
+					firstLeft = o.x0
+				end
+			end
+		end
+		local mx = firstLeft and (firstLeft - 2) or lastRight and (lastRight + 1) or (IP_LABEL_W + (COL_L - IP_LABEL_W - 10) / 2)
+		mark:ClearAllPoints()
+		mark:SetPoint("TOPLEFT", box, "TOPLEFT", mx, -IP_TOP - (li - 1) * (IP_LANE_H + IP_LANE_GAP))
+		mark:Show()
+		return side, idx
+	end
+	for _, key in ipairs(DB:Order()) do
+		local b = CreateFrame("Button", nil, box)
+		b:SetHeight(IP_LANE_H - 8)
+		b:SetFrameLevel(box:GetFrameLevel() + 10)
+		b.bg = HUI:CreateBackground(b, C.bgHi)
+		HUI:CreateBorder(b)
+		function b:SetColor(col) self.col = col self.bg:SetVertexColor(unpack(col or C.bgHi)) end
+		b.led = HUI:CreateLED(b, 5)
+		b.led:SetPoint("LEFT", 5, 0)
+		b.text = HUI:CreateText(b, 8, C.text, true)
+		b.text:SetPoint("LEFT", b.led, "RIGHT", 4, 0)
+		b.text:SetPoint("RIGHT", -3, 0)
+		b.text:SetJustifyH("LEFT")
+		b.text:SetWordWrap(false)
+		local cell = DB.cells[key]
+		local code = DB.ITEM_CODE[key] or (cell and cell.def.label) or key:upper()
+		b.text:SetText(code ~= "" and code or key:upper())
+		b.key = key
+		b:SetScript("OnEnter", function(s)
+			if s.dragging then return end
+			GameTooltip:SetOwner(s, "ANCHOR_TOP")
+			GameTooltip:AddLine(DB.ITEM_LABEL[key] or key, 1, 1, 1)
+			if DB.ITEM_DESC[key] then GameTooltip:AddLine(DB.ITEM_DESC[key], 0.75, 0.75, 0.75, true) end
+			GameTooltip:AddLine(L["Arrastra para cambiar el orden o el lado."], C.accent[1], C.accent[2], C.accent[3])
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		local function Finish(s)
+			if not s.dragging then return end
+			local drop = s.drop
+			s.dragging, s.drop = nil, nil
+			s:SetScript("OnUpdate", nil)
+			mark:Hide()
+			s:SetFrameLevel(box:GetFrameLevel() + 10)
+			if s.moved and drop then
+				if InCombatLockdown() then HUI:Print(L["No disponible en combate."]) end
+				DB:MoveItem(key, drop[1], drop[2])
+			end
+			s.moved = nil
+			CF:RefreshDataDesigner()
+		end
+		b:SetScript("OnMouseDown", function(s, button)
+			if button ~= "LeftButton" then return end
+			HUI:Sound("click")
+			CF.ipSel = key
+			CF:RefreshDataDesigner()
+			local x, yy = BoxXY()
+			s.dragging = { x = x, y = yy }
+			s.moved = nil
+			GameTooltip_Hide()
+			s:SetScript("OnUpdate", function(self)
+				if not IsMouseButtonDown("LeftButton") then return Finish(self) end
+				local cx, cy = BoxXY()
+				if not self.moved and math.abs(cx - self.dragging.x) + math.abs(cy - self.dragging.y) < 4 then return end
+				self.moved = true
+				self:SetFrameLevel(box:GetFrameLevel() + 30)
+				self:ClearAllPoints()
+				self:SetPoint("CENTER", box, "TOPLEFT", cx, -cy)
+				local side, idx = Drop(self, cx, cy)
+				self.drop = { side, idx }
+			end)
+		end)
+		b:SetScript("OnMouseUp", Finish)
+		b:SetScript("OnHide", Finish)
+		self.ipBoxes[key] = b
+	end
+	y = y - BOX_H - 10
+	local n = Label(d, L["Arrastra una celda para cambiarla de orden o de lado. Con IP-1 ARRIBA van todas en fila, en el orden de los tres carriles seguidos. Se aplica al momento (fuera de combate)."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(COL_L)
+	n:SetJustifyH("LEFT")
+	n:SetWordWrap(true)
+	y = y - 34
+
+	-- Columna derecha: la celda elegida
+	local right = ColCard(d, L["CELDA ELEGIDA"], COL_RX, 0, COL_RW, 10)
+	local ry = -24
+	self.ipTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.ipTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	self.ipTitle:SetWidth(COL_RW)
+	self.ipTitle:SetJustifyH("LEFT")
+	ry = ry - 20
+	self.ipDesc = Label(d, "", 8)
+	self.ipDesc:SetPoint("TOPLEFT", COL_RX, ry)
+	self.ipDesc:SetWidth(COL_RW)
+	self.ipDesc:SetJustifyH("LEFT")
+	self.ipDesc:SetWordWrap(true)
+	ry = ry - 40
+	local ml = Label(d, L["MOSTRAR"])
+	ml:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return (DB:Item(CF.ipSel)) end,
+		function(v) DB:SetItem(CF.ipSel, "show", v) CF:RefreshDataDesigner() end)
+	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+	self.ipRows[#self.ipRows + 1] = show
+	ry = ry - 30
+	self.ipWLabel = Label(d, L["ANCHO"])
+	self.ipWLabel:SetPoint("TOPLEFT", COL_RX, ry)
+	self.ipW = Slider(d, COL_RW, 60, 320, 2,
+		function() return select(2, DB:Item(CF.ipSel)) end,
+		function(v) DB:SetItem(CF.ipSel, "w", v) CF:RefreshDataDesigner() end, "%d")
+	self.ipW:SetPoint("TOPLEFT", COL_RX, ry - 14)
+	self.ipSliders[1] = self.ipW
+	self.ipWAuto = Label(d, L["Ancho automático: según tus profesiones."], 8)
+	self.ipWAuto:SetPoint("TOPLEFT", COL_RX, ry - 14)
+	ry = ry - 42
+	local sl = Label(d, L["LADO (IP-1 ABAJO)"])
+	sl:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 14
+	local side = Choice(d, { { "LEFT", L["IZQUIERDA"] }, { "CENTER", L["CENTRO"] }, { "RIGHT", L["DERECHA"] } }, 94,
+		function() return select(3, DB:Item(CF.ipSel)) end,
+		function(v) DB:MoveItem(CF.ipSel, v, 999) CF:RefreshDataDesigner() end)
+	side:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
+	self.ipRows[#self.ipRows + 1] = side
+	ry = ry - 32
+	local function Step(delta)
+		local _, _, s = DB:Item(CF.ipSel)
+		local lane = DB:Lanes(false)[s]
+		for i, k in ipairs(lane) do
+			if k == CF.ipSel then
+				local to = i + delta
+				if to >= 1 and to <= #lane then DB:MoveItem(CF.ipSel, s, to) end
+				break
+			end
+		end
+		CF:RefreshDataDesigner()
+	end
+	local before = Button(d, "< " .. L["ANTES"], 142, 20, function() Step(-1) end)
+	before:SetPoint("TOPLEFT", COL_RX, ry)
+	local after = Button(d, L["DESPUÉS"] .. " >", 142, 20, function() Step(1) end)
+	after:SetPoint("TOPLEFT", COL_RX + 150, ry)
+	ry = ry - 30
+	right:SetHeight(10 - ry + 4)
+
+	-- Debajo: posición de IP-1 y restablecer
+	ry = ry - 22
+	local card2 = ColCard(d, "IP-1", COL_RX, ry, COL_RW, 10)
+	local top2 = ry
+	ry = ry - 24
+	local pl = Label(d, L["POSICIÓN"])
+	pl:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 14
+	local pos = Choice(d, { { "BOTTOM", L["ABAJO · TODO EL ANCHO"] }, { "TOP", L["ARRIBA"] } }, 142,
+		function() return DB:IsDocked() and "BOTTOM" or "TOP" end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			if (v == "TOP") == (not DB:IsDocked()) then return end
+			DB:SetDock(v)
+			if HUI.Arrange then HUI:Arrange(HUI.db.arrangePreset or "CENTER") end
+		end)
+	pos:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
+	self.ipRows[#self.ipRows + 1] = pos
+	ry = ry - 32
+	local rs = Button(d, L["RESTABLECER IP-1"], COL_RW, 20, function()
+		DB:ResetDesign()
+		CF:RefreshDataDesigner()
+	end)
+	rs:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 28
+	card2:SetHeight(top2 - ry + 10)
+	left:SetHeight(math.max(10 - y, 10 - ry))
+end
+
+function CF:RefreshDataDesigner()
+	local DB = HUI.modules.DataBar
+	if not (DB and self.ipBoxes) then return end
+	local sel = self.ipSel
+	-- Escala: el carril más largo cabe en el ancho
+	local laneW = COL_L - IP_LABEL_W - 10
+	local lanes = DB:Lanes(false)
+	local function W(k)
+		if k == "profs" then return ((DB.profW or 0) > 1) and DB.profW or 344 end
+		return (select(2, DB:Item(k)))
+	end
+	local maxT = 1
+	for _, side in ipairs(DB.SIDES) do
+		local t = 0
+		for _, k in ipairs(lanes[side]) do t = t + W(k) end
+		maxT = math.max(maxT, t)
+	end
+	local s = math.min(0.62, (laneW - 4) / maxT)
+	for li, side in ipairs(DB.SIDES) do
+		local list = lanes[side]
+		local total = 0
+		for _, k in ipairs(list) do total = total + math.floor(W(k) * s) end
+		local x
+		if side == "LEFT" then x = IP_LABEL_W + 2
+		elseif side == "CENTER" then x = IP_LABEL_W + (laneW - total) / 2
+		else x = IP_LABEL_W + laneW - total - 2 end
+		for _, k in ipairs(list) do
+			local b = self.ipBoxes[k]
+			if b then
+				local w = math.floor(W(k) * s)
+				b.x0, b.w = x, w
+				if not b.dragging then
+					b:ClearAllPoints()
+					b:SetPoint("TOPLEFT", self.ipBox, "TOPLEFT", x + 1, -IP_TOP - (li - 1) * (IP_LANE_H + IP_LANE_GAP) - 4)
+				end
+				b:SetWidth(math.max(18, w - 2))
+				local show = DB:ItemShown(k)
+				b.led:SetVertexColor(unpack(show and C.led or C.ledOff))
+				b:SetAlpha(show and 1 or 0.45)
+				local on = k == sel
+				b:SetColor(on and SEL or nil)
+				for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
+				b.text:SetTextColor(unpack(on and C.text or C.dim))
+			end
+			x = x + math.floor(W(k) * s)
+		end
+	end
+	self.ipTitle:SetText(DB.ITEM_LABEL[sel] or sel)
+	self.ipDesc:SetText(DB.ITEM_DESC[sel] or "")
+	local auto = sel == "profs"
+	self.ipW:SetShown(not auto)
+	self.ipWAuto:SetShown(auto)
+	for _, r in ipairs(self.ipRows) do r:Refresh() end
+	for _, sl in ipairs(self.ipSliders) do sl:Refresh() end
+end
+
+function CF:RefreshUFDesigner()
+	local UFm = HUI.UF
+	if not (UFm and self.ufdChips) then return end
+	local unit, sel = self.ufdUnit, self.ufdSel
+	local only = UFm.DESIGN_ONLY[sel]
+	for _, b in ipairs(self.ufdChips) do
+		local avail = not UFm.DESIGN_ONLY[b.key] or UFm.DESIGN_ONLY[b.key] == unit
+		local shown = avail and UFm:PartShown(unit, b.key)
+		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
+		local on = b.key == sel
+		b:SetColor(on and SEL or nil)
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
+		b.text:SetTextColor(unpack(shown and C.text or C.dim))
+		b:SetAlpha(avail and 1 or 0.4)
+	end
+	local sk = self.ufdPreview and UFm:PaintPreview(self.ufdPreview, unit)
+	self.ufdSkin = sk
+	local regions = sk and { portrait = sk.pf, name = sk.name, level = sk.lv or sk.level, hpText = sk.hpText,
+		power = sk.power, xp = sk.xpRest, combat = sk.combat } or {}
+	for key, hb in pairs(self.ufdHits or {}) do
+		local r = regions[key]
+		hb:ClearAllPoints()
+		if r and not (key == "xp" and unit ~= "player") then
+			hb:SetAllPoints(r)
+			hb:Show()
+		else
+			hb:Hide()
+		end
+	end
+	local r = regions[sel]
+	local box = self.ufdSelBox
+	if r and not (only and only ~= unit) then
+		box:ClearAllPoints()
+		box:SetPoint("TOPLEFT", r, "TOPLEFT", -3, 3)
+		box:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 3, -3)
+		box:Show()
+	else
+		box:Hide()
+	end
+	local tag = unit == "target" and "UF-2" or "UF-1"
+	self.ufdTitle:SetText(UFm.DESIGN_LABEL[sel] .. "  ·  " .. tag)
+	local desc = UFm.DESIGN_DESC[sel] or ""
+	if only and only ~= unit then desc = desc .. "  " .. L["(No existe en este marco.)"] end
+	self.ufdDesc:SetText(desc)
+	local movable = UFm.DESIGN_MOVE[sel] and true or false
+	for _, g in ipairs(self.ufdGeom) do
+		g.label:SetShown(movable)
+		g.slider:SetShown(movable)
+	end
+	if self.ufdFixed then self.ufdFixed:SetShown(not movable) end
+	for _, row in ipairs(self.ufdRows) do row:Refresh() end
+	for _, sl in ipairs(self.ufdSliders) do sl:Refresh() end
+end
+
 function CF:RefreshUnits()
 	self:RefreshCastPreview()
 	for _, r in ipairs(self.unitRows) do r:Refresh() end
 	self.gapSlider:Refresh()
 	for _, sl in ipairs(self.sizeSliders or {}) do sl:Refresh() end
 	for _, sl in ipairs(self.portSliders or {}) do sl:Refresh() end
+	self:RefreshUFDesigner()
+	self:RefreshGroupDesigner()
 end
 
 ---------------------------------------------------------------------------
@@ -1794,47 +2677,276 @@ function CF:BuildUnitSizes(p, y)
 end
 
 ---------------------------------------------------------------------------
--- NAMEPLATES (placas de nombre): tamaño, objetivo, aggro · todo en vivo
+-- NAMEPLATES (placas de nombre): DISEÑADOR con vista previa + tamaño,
+-- objetivo, aggro y comportamiento · todo en vivo
+--
+--  ESTILO  [A · ROMBO][B · BLOQUE][C · FINA]
+--  [ENEMIGO PNJ][ENEMIGO JUGADOR][ALIADO JUGADOR][ALIADO PNJ]
+--  (VIDA)(ROMBO)(NOMBRE)(NIVEL)(LANZAMIENTO)... ← piezas (LED = visible)
+--  ┌──────────── vista previa (placa de verdad, clicable) ────────────┐
+--  │                ★                                                 │
+--  │         ◆ [LV 60> RAZORMANE ...   ▣▣▣                            │
+--  └──────────────────────────────────────────────────────────────────┘
+--  (OBJETIVO)(LANZANDO)(NO CORTABLE)...      ← estado de la muestra
+--  PIEZA: MOSTRAR · TAMAÑO · DESPLAZ. X / Y · opciones de la pieza
 ---------------------------------------------------------------------------
 local function ApplyPlates()
 	local np = HUI.modules.Nameplates
 	if np and np.ApplySettings then np:ApplySettings() end
+	if CF.RefreshDesigner then CF:RefreshDesigner() end
 end
+
+-- Hasta dónde se puede desplazar una pieza de la placa (deslizador y arrastre)
+local NP_DX, NP_DY = -150, -70
+
+local PREVIEW_STATES = {
+	{ "target", L["OBJETIVO"] }, { "cast", L["LANZANDO"] }, { "locked", L["NO CORTABLE"] }, { "quest", L["MISIÓN"] },
+	{ "shield", L["ESCUDO"] }, { "exec", L["EJECUCIÓN"] }, { "range", L["LEJOS"] }, { "marker", L["MARCA"] },
+}
 
 function CF:BuildPlates(p)
 	local np = HUI.db.nameplates
-	local y = 0
+	local NPm = HUI.modules.Nameplates
 	self.plateRows, self.plateSliders = {}, {}
-	local function SliderRow(label, minV, maxV, step, key, default, fmt)
-		local l = Label(p, label)
+	self.npUT = self.npUT or "ENEMY_NPC"
+	self.npSel = self.npSel or "hp"
+	self.npState = self.npState or { target = true, cast = true, locked = false, quest = true, shield = true,
+		exec = false, range = false, marker = true, rank = "ELITE" }
+	local subs = PageTabs(p, { L["DISEÑADOR"], L["TAMAÑO Y OBJETIVO"], L["COMPORTAMIENTO"] })
+	local P, y = subs[1], 0 -- pestaña y altura en curso (las ayudas los leen)
+	local function Track(c) self.plateRows[#self.plateRows + 1] = c return c end
+	local function SliderRow(label, minV, maxV, step, get, set, fmt)
+		local l = Label(P, label)
 		l:SetPoint("TOPLEFT", 0, y - 4)
-		local sl = Slider(p, 300, minV, maxV, step,
-			function() return np[key] or default end,
-			function(v) np[key] = v ApplyPlates() end, fmt or "%.2f")
+		local sl = Slider(P, 300, minV, maxV, step, get, set, fmt or "%.2f")
 		sl:SetPoint("TOPLEFT", 150, y)
 		self.plateSliders[#self.plateSliders + 1] = sl
 		y = y - 28
+		return sl, l
+	end
+	local function KeySlider(label, minV, maxV, step, key, default, fmt)
+		return SliderRow(label, minV, maxV, step,
+			function() return np[key] or default end,
+			function(v) np[key] = v ApplyPlates() end, fmt)
+	end
+	local function ChoiceRow(label, items, w, get, set)
+		local l = Label(P, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		local c = Track(Choice(P, items, w, get, set))
+		c:SetPoint("TOPLEFT", P, "TOPLEFT", 150, y)
+		y = y - 26
+		return c, l
 	end
 	local function Row(label, key, default, items, w)
-		local l = Label(p, label)
-		l:SetPoint("TOPLEFT", 0, y - 4)
-		local c = Choice(p, items or { { true, L["SÍ"] }, { false, "NO" } }, w or 70,
+		return ChoiceRow(label, items or { { true, L["SÍ"] }, { false, "NO" } }, w or 70,
 			function() if np[key] == nil then return default end return np[key] end,
 			function(v) np[key] = v ApplyPlates() end)
-		c:SetPoint("TOPLEFT", p, "TOPLEFT", 150, y)
-		self.plateRows[#self.plateRows + 1] = c
-		y = y - 26
 	end
-	Section(p, L["TAMAÑO"], y) y = y - 22
-	SliderRow(L["ESCALA PLACAS"], 0.6, 2, 0.05, "scale", 1)
-	SliderRow(L["EXTRA OBJETIVO"], 1, 1.6, 0.05, "targetScale", 1.1)
-	SliderRow(L["ANCHO PLACA"], 120, 320, 2, "width", 180, "%d")
-	SliderRow(L["ALTO PLACA"], 18, 44, 1, "height", 24, "%d")
-	local n1 = Label(p, L["EXTRA OBJETIVO = tu objetivo se ve más grande que el resto (1.00 = igual)."], 8)
-	n1:SetPoint("TOPLEFT", 0, y)
-	y = y - 22
+	local function Note(text, x, w)
+		local n = Label(P, text, 8)
+		n:SetPoint("TOPLEFT", x or 0, y)
+		n:SetWidth(w or CW)
+		n:SetJustifyH("LEFT")
+		y = y - 22
+		return n
+	end
 
-	Section(p, L["OBJETIVO"], y) y = y - 22
+	-------------------------------------------------------------------
+	-- Pestaña 1 · DISEÑADOR: izquierda la placa, derecha la pieza elegida
+	-------------------------------------------------------------------
+	local d = P
+	local left = ColCard(d, L["DISEÑO"], 0, 0, COL_L, 506)
+	y = -24
+	local stl = Label(d, L["ESTILO"])
+	stl:SetPoint("TOPLEFT", 0, y - 4)
+	Track(Choice(d, { { "DIAMOND", L["A · ROMBO"] }, { "BLOCK", L["B · BLOQUE"] }, { "THIN", L["C · FINA"] } }, 100,
+		function() return np.style or "DIAMOND" end,
+		function(v) np.style = v ApplyPlates() end)):SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
+	y = y - 30
+	-- Tipo de unidad
+	local tabs = {}
+	for _, ut in ipairs(NPm and NPm.UTYPES or {}) do tabs[#tabs + 1] = { ut, NPm.UTYPE_LABEL[ut] } end
+	Track(Choice(d, tabs, 150, function() return CF.npUT end,
+		function(v) CF.npUT = v CF:RefreshDesigner() end)):SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+	y = y - 32
+	-- Piezas: pulsar = elegir; el LED dice si se ve
+	self.npChips = {}
+	for i, key in ipairs(NPm and NPm.PARTS or {}) do
+		local col, row = (i - 1) % 7, math.floor((i - 1) / 7)
+		local b = Button(d, NPm.PART_LABEL[key], 85, 22, function() CF.npSel = key CF:RefreshDesigner() end)
+		b:SetPoint("TOPLEFT", col * 89, y - row * 26)
+		HUI:FitText(b.text, 70, 6)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("CENTER", 4, 0)
+		b.led = HUI:CreateLED(b, 5)
+		b.led:SetPoint("LEFT", 6, 0)
+		b.key = key
+		self.npChips[#self.npChips + 1] = b
+	end
+	y = y - 56
+
+	-- Vista previa: una placa de verdad con datos de muestra
+	local BOX_H = 230
+	local box = PreviewBox(d, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	self.npBox = box
+	if NPm and NPm.CreatePreview then
+		local pf = NPm:CreatePreview(box)
+		pf:SetScale(1.5)
+		pf:ClearAllPoints()
+		pf:SetPoint("CENTER", box, "CENTER", -10 / 1.5, -14 / 1.5)
+		self.npPreview = pf
+		-- Zonas clicables sobre cada pieza (las de después quedan encima)
+		self.npHits = {}
+		for i, key in ipairs(NPm.PARTS) do
+			self.npHits[key] = HitZone(box, pf:GetFrameLevel() + 40 + i, NPm.PART_LABEL[key], NPm.PART_DESC[key],
+				function() CF.npSel = key CF:RefreshDesigner() end, {
+					get = function() return select(3, NPm:Part(CF.npUT, key)) end,
+					set = function(dx, dy)
+						NPm:SetPart(CF.npUT, key, "dx", dx)
+						NPm:SetPart(CF.npUT, key, "dy", dy)
+						CF:RefreshDesigner() -- solo la vista previa mientras se arrastra
+					end,
+					scale = function() return pf:GetEffectiveScale() end,
+					range = { NP_DX, -NP_DX, NP_DY, -NP_DY },
+					done = ApplyPlates,
+				})
+			self.npHits[key]:SetAllPoints(pf.P[key])
+		end
+		self.npSelBox = SelBox(box, pf:GetFrameLevel() + 70)
+	end
+	y = y - BOX_H - 8
+
+	-- Estado de la muestra
+	self.npStateChips = {}
+	for i, st in ipairs(PREVIEW_STATES) do
+		local b = Button(d, st[2], 74, 22, function()
+			CF.npState[st[1]] = not CF.npState[st[1]]
+			CF:RefreshDesigner()
+		end)
+		b:SetPoint("TOPLEFT", (i - 1) * 78, y)
+		HUI:FitText(b.text, 68, 6)
+		b.key = st[1]
+		self.npStateChips[i] = b
+	end
+	y = y - 30
+	local ml = Label(d, L["MUESTRA"])
+	ml:SetPoint("TOPLEFT", 0, y - 4)
+	Track(Choice(d, { { "NORMAL", L["NORMAL"] }, { "ELITE", L["ÉLITE"] }, { "RARE", L["RARO"] },
+		{ "BOSS", L["JEFE"] }, { "NEUTRAL", L["NEUTRAL"] } }, 78,
+		function() return CF.npState.rank end,
+		function(v) CF.npState.rank = v CF:RefreshDesigner() end)):SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
+	y = y - 30
+	Note(L["La muestra solo cambia la vista previa. Lo demás se aplica al momento en las placas reales del tipo elegido."], 0, COL_L)
+
+	-- Columna derecha: la pieza elegida
+	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 300)
+	local ry = -24
+	self.npSelTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.npSelTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	self.npSelTitle:SetWidth(COL_RW)
+	self.npSelTitle:SetJustifyH("LEFT")
+	ry = ry - 20
+	self.npSelDesc = Label(d, "", 8)
+	self.npSelDesc:SetPoint("TOPLEFT", COL_RX, ry)
+	self.npSelDesc:SetWidth(COL_RW)
+	self.npSelDesc:SetJustifyH("LEFT")
+	self.npSelDesc:SetWordWrap(true)
+	ry = ry - 40
+	local function PartGet(field, default)
+		return function()
+			local show, size, dx, dy = NPm:Part(CF.npUT, CF.npSel)
+			local v = ({ show = show, size = size, dx = dx, dy = dy })[field]
+			if v == nil then return default end
+			return v
+		end
+	end
+	local function PartSet(field)
+		return function(v) NPm:SetPart(CF.npUT, CF.npSel, field, v) ApplyPlates() end
+	end
+	local shl = Label(d, L["MOSTRAR"])
+	shl:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	Track(Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70, PartGet("show", true), PartSet("show")))
+		:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+	ry = ry - 28
+	for _, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f", 1 }, { "dx", L["DESPLAZ. X"], NP_DX, -NP_DX, 1, "%d", 0 },
+		{ "dy", L["DESPLAZ. Y"], NP_DY, -NP_DY, 1, "%d", 0 } }) do
+		local l = Label(d, def[2])
+		l:SetPoint("TOPLEFT", COL_RX, ry)
+		local sl = Slider(d, COL_RW, def[3], def[4], def[5], PartGet(def[1], def[7]), PartSet(def[1]), def[6])
+		sl:SetPoint("TOPLEFT", COL_RX, ry - 14)
+		self.plateSliders[#self.plateSliders + 1] = sl
+		ry = ry - 42
+	end
+	-- Opciones de la pieza (hasta 4; se rellenan al elegir pieza)
+	self.npOpts = {}
+	for i = 1, 4 do
+		local function opt() return (NPm.PART_OPTS[CF.npSel] or {})[i] end
+		local l = Label(d, "")
+		l:SetPoint("TOPLEFT", COL_RX, ry - 4)
+		l:SetWidth(COL_RW - 56)
+		l:SetJustifyH("LEFT")
+		local c = Track(Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+			function() local o = opt() return o and NPm:Opt(CF.npUT, CF.npSel, o[1]) or false end,
+			function(v) local o = opt() if o then NPm:SetOpt(CF.npUT, CF.npSel, o[1], v) ApplyPlates() end end))
+		c:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+		self.npOpts[i] = { row = c, label = l }
+		ry = ry - 24
+	end
+	right:SetHeight(10 - ry + 4)
+
+	-- Columna derecha, abajo: color y copia del tipo de unidad
+	ry = ry - 22
+	local typeCard = ColCard(d, L["TIPO DE UNIDAD"], COL_RX, ry, COL_RW, 10)
+	local top2 = ry
+	ry = ry - 24
+	local cbl = Label(d, L["COLOR DE BARRA"])
+	cbl:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 14
+	Track(Choice(d, { { "AUTO", L["AUTO"] }, { "REACTION", L["REACCIÓN"] }, { "CLASS", L["CLASE"] },
+		{ "THREAT", L["AMENAZA"] } }, 68,
+		function() return NPm:ColorMode(CF.npUT) end,
+		function(v) NPm:SetColorMode(CF.npUT, v) ApplyPlates() end)):SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
+	ry = ry - 32
+	local cl = Label(d, L["COPIAR ESTE DISEÑO A"])
+	cl:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 14
+	self.npCopy = {}
+	for i, ut in ipairs(NPm and NPm.UTYPES or {}) do
+		local b = Button(d, NPm.UTYPE_LABEL[ut], 142, 20, function()
+			if ut == CF.npUT then return end
+			NPm:CopyDesign(CF.npUT, ut)
+			ApplyPlates()
+			HUI:Print(string.format(L["Placas: diseño de %s copiado a %s."], NPm.UTYPE_LABEL[CF.npUT], NPm.UTYPE_LABEL[ut]))
+		end)
+		b:SetPoint("TOPLEFT", COL_RX + ((i - 1) % 2) * 150, ry - math.floor((i - 1) / 2) * 24)
+		HUI:FitText(b.text, 134, 6)
+		b.ut = ut
+		self.npCopy[i] = b
+	end
+	ry = ry - 54
+	local rt = Button(d, L["RESTABLECER ESTE TIPO"], COL_RW, 20, function()
+		NPm:ResetDesign(CF.npUT)
+		ApplyPlates()
+		CF:RefreshPlates()
+	end)
+	rt:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 26
+	typeCard:SetHeight(top2 - ry + 10)
+	left:SetHeight(10 - ry)
+
+	-------------------------------------------------------------------
+	-- Pestaña 2 · TAMAÑO Y OBJETIVO
+	-------------------------------------------------------------------
+	P, y = subs[2], 0
+	Section(P, L["TAMAÑO"], y) y = y - 22
+	KeySlider(L["ESCALA PLACAS"], 0.6, 2, 0.05, "scale", 1)
+	KeySlider(L["EXTRA OBJETIVO"], 1, 1.6, 0.05, "targetScale", 1.1)
+	KeySlider(L["ANCHO PLACA"], 120, 320, 2, "width", 180, "%d")
+	KeySlider(L["ALTO PLACA"], 18, 44, 1, "height", 24, "%d")
+	Note(L["EXTRA OBJETIVO = tu objetivo se ve más grande que el resto (1.00 = igual)."])
+
+	Section(P, L["OBJETIVO"], y) y = y - 22
 	Row(L["FLECHAS"], "arrows", true)
 	Row(L["ESTILO DE FLECHA"], "arrowStyle", "CHEVRON",
 		{ { "CHEVRON", ">" }, { "DOUBLE", ">>" }, { "ARROW", "-->" }, { "TRIANGLE", L["TRIÁNGULO"] } }, 70)
@@ -1844,25 +2956,93 @@ function CF:BuildPlates(p)
 	Row(L["ANIMADA"], "arrowAnim", true)
 	Row(L["ATENUAR LAS DEMÁS"], "dimOthers", false)
 
-	Section(p, L["AGGRO"], y) y = y - 22
+	Section(P, L["AGGRO"], y) y = y - 22
 	Row(L["QUIÉN TIENE EL AGGRO"], "aggro", true)
-	local n2 = Label(p, L["Nombre a la derecha de la placa · franja izquierda con tu amenaza (tanque: verde = lo tienes)."], 8)
-	n2:SetPoint("TOPLEFT", 0, y)
-	y = y - 22
+	Note(L["Nombre a la derecha de la placa · franja izquierda con tu amenaza (tanque: verde = lo tienes)."])
 
-	local reset = Button(p, L["RESTABLECER"], 130, 20, function()
+	-------------------------------------------------------------------
+	-- Pestaña 3 · COMPORTAMIENTO
+	-------------------------------------------------------------------
+	P, y = subs[3], 0
+	Section(P, L["COMPORTAMIENTO"], y) y = y - 22
+	Row(L["ATENUAR SI ESTÁ LEJOS"], "fadeRange", true)
+	KeySlider(L["EJECUCIÓN %"], 0, 50, 1, "execPct", 20, "%d")
+	ChoiceRow(L["APILAR PLACAS"], { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function()
+			if np.stack ~= nil then return np.stack end
+			return GetCVar and GetCVar("nameplateMotion") == "1"
+		end,
+		function(v) np.stack = v ApplyPlates() end)
+	SliderRow(L["SEPARACIÓN"], 0.3, 2, 0.05,
+		function() return np.overlapV or tonumber(GetCVar and GetCVar("nameplateOverlapV") or "") or 1.1 end,
+		function(v) np.overlapV = v ApplyPlates() end)
+	Note(L["LEJOS = fuera del alcance de tu hechizo más largo (25 yd o más). EJECUCIÓN 0 = sin raya. APILAR = una encima de otra en vez de superponerse (no en combate)."])
+	y = y - 8
+
+	Section(P, L["RESTABLECER"], y) y = y - 22
+	local reset = Button(P, L["RESTABLECER TODAS LAS PLACAS"], 220, 20, function()
 		np.scale, np.targetScale, np.arrows, np.dimOthers, np.aggro = 1, 1.1, true, false, true
 		np.width, np.height = nil, nil
 		np.arrowStyle, np.arrowColor, np.arrowAnim = "CHEVRON", "WHITE", true
+		np.style, np.execPct, np.fadeRange, np.design = "DIAMOND", 20, true, nil
 		ApplyPlates()
 		CF:RefreshPlates()
 	end)
-	reset:SetPoint("TOPLEFT", 0, y - 6)
+	reset:SetPoint("TOPLEFT", 0, y - 2)
+	y = y - 28
+	Note(L["Estilo, diseño de todos los tipos, tamaño, objetivo y comportamiento vuelven a los de serie."])
+end
+
+-- Vista previa, piezas e inspector
+function CF:RefreshDesigner()
+	local NPm = HUI.modules.Nameplates
+	if not (NPm and self.npChips) then return end
+	local ut, sel = self.npUT, self.npSel
+	for _, b in ipairs(self.npChips) do
+		local show = NPm:Part(ut, b.key)
+		b.led:SetVertexColor(unpack(show and C.led or C.ledOff))
+		local on = b.key == sel
+		b:SetColor(on and SEL or nil)
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
+		b.text:SetTextColor(unpack(show and C.text or C.dim))
+	end
+	for _, b in ipairs(self.npStateChips or {}) do
+		local on = self.npState[b.key]
+		b:SetColor(on and GREEN or nil)
+	end
+	for _, b in ipairs(self.npCopy or {}) do
+		b:SetAlpha(b.ut == ut and 0.35 or 1)
+	end
+	local pf = self.npPreview
+	if pf then
+		NPm:PaintPreview(pf, ut, self.npState)
+		for key, hb in pairs(self.npHits) do hb:SetShown(pf.P[key]:IsShown()) end
+		local part = pf.P[sel]
+		local box = self.npSelBox
+		box:ClearAllPoints()
+		box:SetPoint("TOPLEFT", part, "TOPLEFT", -3, 3)
+		box:SetPoint("BOTTOMRIGHT", part, "BOTTOMRIGHT", 3, -3)
+		box.label:SetText(NPm.PART_LABEL[sel])
+		box:SetShown(part:IsShown())
+	end
+	self.npSelTitle:SetText(NPm.PART_LABEL[sel] .. "  ·  " .. NPm.UTYPE_LABEL[ut])
+	self.npSelDesc:SetText(NPm.PART_DESC[sel] or "")
+	local opts = NPm.PART_OPTS[sel] or {}
+	for i, o in ipairs(self.npOpts or {}) do
+		local def = opts[i]
+		o.label:SetText(def and def[2] or "")
+		o.label:SetShown(def and true or false)
+		if o.row.SetShown then o.row:SetShown(def and true or false) end
+		if o.row.buttons then for _, b in ipairs(o.row.buttons) do b:SetShown(def and true or false) end end
+	end
+	for _, r in ipairs(self.plateRows or {}) do r:Refresh() end
+	for _, sl in ipairs(self.plateSliders or {}) do sl:Refresh() end
 end
 
 function CF:RefreshPlates()
 	for _, r in ipairs(self.plateRows or {}) do r:Refresh() end
 	for _, sl in ipairs(self.plateSliders or {}) do sl:Refresh() end
+	self:RefreshDesigner()
 end
 
 ---------------------------------------------------------------------------
@@ -3383,9 +4563,17 @@ function CF:Build()
 		HUI.db.configScaleV2 = true
 		HUI.db.configScale = math.min(1.8, (HUI.db.configScale or 1.0) + 0.2)
 	end
-	f:SetScale(HUI.db.configScale or 1.2)
+	-- Nunca más grande que la pantalla (la ventana es ancha: 1180 × 700)
+	local function FitScale(v)
+		local sw, sh = UIParent:GetWidth() or W, UIParent:GetHeight() or H
+		return math.min(v, math.min(sw / W, sh / H) * 0.97)
+	end
+	self.FitScale = function() f:SetScale(FitScale(HUI.db.configScale or 1.2)) end
+	f:SetScale(FitScale(HUI.db.configScale or 1.2))
+	f:HookScript("OnShow", function() f:SetScale(FitScale(HUI.db.configScale or 1.2)) end)
 	local function ScaleWheel(delta)
 		local v = math.max(0.7, math.min(2.2, (HUI.db.configScale or 1.2) + delta * 0.05))
+		v = math.max(0.7, FitScale(v))
 		HUI.db.configScale = v
 		f:SetScale(v)
 	end
@@ -3536,6 +4724,13 @@ function CF:Build()
 		local page = self.pages[sdef[1]]
 		self[BUILDERS[sdef[1]]](self, page)
 		LayoutCards(page)
+		for _, sub in ipairs(page.subs or {}) do LayoutCards(sub) end
+		if page.subs then
+			for _, sub in ipairs(page.subs) do sub:Hide() sub.cardHost:Hide() end
+			page.subs[page.tabIndex or 1]:Show()
+			page.subs[page.tabIndex or 1].cardHost:Show()
+			page.activeSub = page.subs[page.tabIndex or 1]
+		end
 		page.search = Norm(table.concat(page.words, " "))
 	end
 
@@ -3693,10 +4888,22 @@ end
 -- Modo mover: clic derecho en la capa de un panel (Core.lua MakeMovable)
 function HUI:OpenSettingsFor(frame) CF:OpenFor(frame) end
 
+-- Pestaña de la página para algunos paneles (y qué marco elegir en ella)
+local TAB_BY_KEY = { databar = 2, unitframes = 1, party = 2, raid20 = 2, raid40 = 2 }
+local GD_KIND_BY_KEY = { party = "party", raid20 = "20", raid40 = "40" }
+
 function CF:OpenFor(panel)
 	local page, bar = self:PageFor(panel)
 	if bar then self.selBar = bar end
+	local key = panel.huiKey
+	if key and GD_KIND_BY_KEY[key] then self.gdKind = GD_KIND_BY_KEY[key] end
 	HUI:ToggleConfig(page)
+	local pg = self.pages and self.pages[page]
+	local tab = key and TAB_BY_KEY[key]
+	if pg and pg.subs and tab and pg.subs[tab] then
+		self:SelectTab(pg, tab)
+		if page == "UNIT FRAMES" then self:RefreshGroupDesigner() end
+	end
 end
 
 -- Botón del compartimento de addons del minimapa (## AddonCompartmentFunc)

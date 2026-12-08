@@ -88,7 +88,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 
 ## Primeros pasos
 
-1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración.
+1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica); los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con la vista previa a la izquierda y la pieza elegida a la derecha, sin desplazarse.
    También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
 2. En **STYLE** elige paleta, color de acento, escala y fuente.
 3. En **MODULES** activa o desactiva los módulos que quieras usar.
@@ -113,13 +113,13 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 
 | Código | Qué es |
 |---|---|
-| **UF-1 / UF-2** | Jugador y objetivo. Estilo **ROMBO** (retrato o icono de clase en rombo, vida y recurso en cuña con degradado) o **TACTICAL**. Línea de conexión entre ambos, vida en número o porcentaje, sanación entrante y absorciones, recurso de clase (combos, runas, esencia…), experiencia, auras y barra de lanzamiento propias. |
+| **UF-1 / UF-2** | Jugador y objetivo. Estilo **ROMBO** (retrato o icono de clase en rombo, vida y recurso en cuña con degradado) o **TACTICAL**. Línea de conexión entre ambos, vida en número o porcentaje, sanación entrante y absorciones, recurso de clase (combos, runas, esencia…), experiencia, auras y barra de lanzamiento propias. **Diseñador** en HUB-1 > UNIT FRAMES (pestañas DISEÑADOR · GRUPO Y BANDA · AJUSTES · TAMAÑO): vista previa con la piel real, pulsa una pieza (retrato, nombre, nivel, texto de vida, poder, experiencia, combate, lanzamiento, auras, recurso de clase) para mostrarla u ocultarla, cambiarle el tamaño o moverla (el rombo y los textos también se arrastran con el ratón). |
 | Blasón y dragón | En estilo ROMBO, **blasón de clase** alrededor del rombo de los jugadores y **dragón de rango** para PNJ raros (plata), élite (oro), raros élite (plata → oro) y jefes (rojo, 3 cuernos), con o sin ala. |
 | **UF-3** | Foco. |
 | ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). |
-| **PF-1** | Grupo compacto. |
-| **RD-1 / RD-2** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. |
-| Placas de nombre | Estilo «nav tape»: regla de distancia en tu objetivo, vida punteada, nivel y clasificación en color, quién tiene el aggro. |
+| **PF-1** | Grupo compacto. **Diseñador** en HUB-1 > UNIT FRAMES > GRUPO Y BANDA: nombre, nivel, rol, líder, estado, vida, recurso y disipables se muestran u ocultan, cambian de tamaño y se arrastran. |
+| **RD-1 / RD-2** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. Cada una con su propio diseño en el mismo diseñador que PF-1. |
+| Placas de nombre | Piel DIAMOND como UF-1/UF-2 (A · ROMBO por defecto; también B · BLOQUE y C · FINA): rombo con icono de clase o retrato y borde por rango, vida en cuña con cifra, %, absorción y raya de ejecución, nivel en color, lanzamiento KICK y a quién apunta (> TÚ), debuffs con borde por tipo, buffs purgables, hueco de control, marca de banda, progreso de misión, facción y combate, DR sobre jugadores enemigos, aliados en solo nombre, atenuado fuera de alcance, regla de distancia en tu objetivo y quién tiene el aggro. **Diseñador** en HUB-1 > NAMEPLATES (pestañas DISEÑADOR · TAMAÑO Y OBJETIVO · COMPORTAMIENTO): por tipo de unidad (enemigo PNJ, enemigo jugador, aliado jugador, aliado PNJ) cada pieza se muestra, cambia de tamaño y se desplaza (con deslizadores o arrastrándola con el ratón en la vista previa), con vista previa clicable, estados de muestra, color de barra, copiar y restablecer. |
 | Barras de lanzamiento | Propias para UF-1 y UF-2, con el icono del hechizo en rombo y aviso de interrupción. |
 
 ### Acción y combate
@@ -162,7 +162,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 
 | Código | Qué es |
 |---|---|
-| **IP-1** | Barra de datos: hora, FPS y latencia, amigos, hermandad, oro, emblemas, nivel de objeto, durabilidad, volumen, especialización y posición, más las profesiones y el micromenú. |
+| **IP-1** | Barra de datos: hora, FPS y latencia, amigos, hermandad, oro, emblemas, nivel de objeto, durabilidad, volumen, especialización y posición, más las profesiones y el micromenú. **Diseñador** en HUB-1 > GENERAL > IP-1: cada celda se muestra u oculta, cambia de ancho y se arrastra entre IZQUIERDA, CENTRO y DERECHA para cambiar orden y lado. |
 | **NV-1** | Minimapa cuadrado con la zona y botón de aplicaciones. |
 | **MN-1** | Micromenú: dentro de IP-1 cuando va abajo; en panel propio si IP-1 va arriba. |
 | **PA-1** | Menú de mascota: un solo botón que despliega todas las habilidades de mascota que conoces (cazador: llamar mascota 1-5, revivir, aliviar, retirar, alimentar, domesticar…; también brujo, caballero de la muerte y mago). Funciona en combate y se cierra al lanzar una; ahorra una barra entera. |

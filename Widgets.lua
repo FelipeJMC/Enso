@@ -307,6 +307,7 @@ function HUI:RecolorFrames() self:RecolorHud() end
 local function OnFit(f, fn)
 	local function Fit(frame, w, h)
 		w, h = w or frame:GetWidth(), h or frame:GetHeight()
+		if issecretvalue and (issecretvalue(w) or issecretvalue(h)) then return end -- tooltip con tamaño secreto
 		fn(math.min(w or 0, h or 0))
 	end
 	f:HookScript("OnSizeChanged", Fit)
@@ -441,7 +442,10 @@ function HUI:TactileSurface(frame, inset)
 	grain:SetPoint("BOTTOMRIGHT", -inset, inset)
 	grain:SetVertexColor(1, 1, 1, 0.06)
 	local function Fit()
-		local w, h = (frame:GetWidth() or 0) - inset * 2, (frame:GetHeight() or 0) - inset * 2
+		-- El tamaño del tooltip puede ser secreto (Midnight): entonces no se toca
+		local fw, fh = frame:GetWidth(), frame:GetHeight()
+		if issecretvalue and (issecretvalue(fw) or issecretvalue(fh)) then return end
+		local w, h = (fw or 0) - inset * 2, (fh or 0) - inset * 2
 		local f = PixelUtil and PixelUtil.GetPixelToUIUnitFactor and PixelUtil.GetPixelToUIUnitFactor() or 1
 		local tile = 64 * f / math.max(frame:GetEffectiveScale() or 1, 0.01)
 		if w > 0 and h > 0 then grain:SetTexCoord(0, w / tile, 0, h / tile) end
