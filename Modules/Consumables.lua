@@ -31,6 +31,7 @@ local CN = HUI:NewModule("Consumables")
 
 local MAX, PAD, HEAD = 24, 6, 22
 local CONSUMABLE = Enum.ItemClass and Enum.ItemClass.Consumable or 0
+local TRADEGOODS = Enum.ItemClass and Enum.ItemClass.Tradegoods or 7
 
 -- Orden por tipo (subclase de consumible)
 local ORDER = { [1] = 1, [3] = 2, [2] = 3, [5] = 4, [7] = 5, [9] = 6, [8] = 7 } -- poción, frasco, elixir, comida, venda, vantus, otros
@@ -63,10 +64,16 @@ function CN:Scan()
 			local id = info and info.itemID
 			if id and not found[id] and not ignore[id] then
 				local _, _, _, _, icon, classID, subClassID = C_Item.GetItemInfoInstant(id)
-				if classID == CONSUMABLE and C_Item.IsUsableItem and select(1, C_Item.IsUsableItem(id)) ~= nil
-					and not IsQuestItem(bag, slot, id) then
+				local ok = classID == CONSUMABLE and C_Item.IsUsableItem and select(1, C_Item.IsUsableItem(id)) ~= nil
+				-- En Forever (contenido clásico) las piedras de afilar, contrapesos y
+				-- aceites son «Objetos comerciables»: entran si se aplican a una pieza
+				if not ok and classID == TRADEGOODS then
+					local CP = HUI.Character
+					ok = CP and CP.ApplyKind and CP:ApplyKind(id) ~= nil
+				end
+				if ok and not IsQuestItem(bag, slot, id) then
 					found[id] = true
-					list[#list + 1] = { id = id, icon = icon, order = ORDER[subClassID] or 8 }
+					list[#list + 1] = { id = id, icon = icon, order = classID == CONSUMABLE and ORDER[subClassID] or 8 }
 				end
 			end
 		end
@@ -152,6 +159,16 @@ local function CreateButton(parent, i)
 		if not self.itemID or IsAltKeyDown() then return end
 		local CP = HUI.Character
 		if not (CP and CP.NoteUsed) then return end
+		-- Respaldo de DIRECTO: si tras el clic el juego sigue esperando la pieza
+		-- (el macro no llegó o el objeto aún no se reconocía como «de arma»),
+		-- se aplica aquí a la mano principal (clic) o secundaria (clic derecho)
+		if CN:Cfg().apply == "DIRECT" and SpellIsTargeting and SpellIsTargeting()
+			and not InCombatLockdown() and CP.ApplyKind and CP:ApplyKind(self.itemID) == "weapon" then
+			CP:NoteUsed(self.itemID)
+			PickupInventoryItem(button == "RightButton" and 17 or 16)
+			if self.applyMode ~= "DIRECT" then CN:Rebuild() end
+			return
+		end
 		if self.applyMode == "PANEL" and button == "LeftButton" then
 			CP:OpenForApply(self.itemID)
 		elseif self.applyMode then

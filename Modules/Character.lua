@@ -1838,7 +1838,11 @@ function CP:ApplyKind(id)
 	if not id then return nil end
 	if applyCache[id] ~= nil then return applyCache[id] or nil end
 	local _, spellID = C_Item.GetItemSpell(id)
-	if not spellID then applyCache[id] = false return nil end
+	if not spellID then
+		-- sin hechizo: solo se guarda si los datos del objeto ya llegaron
+		if not C_Item.IsItemDataCachedByID or C_Item.IsItemDataCachedByID(id) then applyCache[id] = false end
+		return nil
+	end
 	local t = ApplyText(id)
 	if t == "" then return nil end -- sin datos aún: no se guarda
 	local kind = false
