@@ -193,6 +193,7 @@ end
 local function StyleAuraButton(button, opts)
 	local size = opts.size
 	button:SetSize(size, size)
+	button.huiNoPress = true -- sin ganchos de script (ver Relief, Widgets.lua)
 	HUI:CreateBackground(button, C.bgHi)
 	HUI:CreateBorder(button)
 
@@ -243,6 +244,8 @@ local function StyleAuraButton(button, opts)
 	if button.SetTooltipAnchorPoint then
 		pcall(button.SetTooltipAnchorPoint, button, opts.growLeft and "BOTTOMLEFT" or "BOTTOMRIGHT", 0, 0)
 	end
+	button.huiTime = time
+	if opts.onButton then opts.onButton(button) end
 end
 
 function HUI:CreateAuraContainer(parent, opts)
@@ -290,6 +293,223 @@ function HUI:CreateAuraContainer(parent, opts)
 	-- no registra UNIT_AURA ni muestra nada.
 	if opts.unit and c.SetEnabled then pcall(c.SetEnabled, c, true) end
 	return c
+end
+
+---------------------------------------------------------------------------
+-- BLOQUE DE BUFFS pegado a un marco (UF-1, PF-1, RD-1/RD-2), del diseñador:
+--   local b = HUI:CreateBuffBlock(frame, { unit = "player", size = 24, max = 12,
+--       perLine = 12, cancel = true, enchants = true })
+--   b:Place("BOTTOM", 1.0, dx, dy)   -- TOP · BOTTOM · LEFT · RIGHT
+--   b:SetTimer(false)                -- sin tiempo restante
+--   b:SetFilter("HELPFUL|PLAYER")    -- solo los tuyos
+-- Contenedor de Blizzard (tiempo y cancelar en combate); si no existe, una
+-- fila propia que se lee con UNIT_AURA (si en combate no deja leer, se queda
+-- como estaba). Colocar y cambiar: solo fuera de combate.
+---------------------------------------------------------------------------
+local BlockMixin = {}
+
+local FLOW = {
+	-- punto del bloque, punto del marco, x, y, esquina del flujo, crece a la izquierda, hacia arriba
+	BOTTOM = { "TOPLEFT", "BOTTOMLEFT", 0, -4, "TOPLEFT", false, false },
+	TOP = { "BOTTOMLEFT", "TOPLEFT", 0, 4, "BOTTOMLEFT", false, true },
+	LEFT = { "BOTTOMRIGHT", "BOTTOMLEFT", -4, 0, "BOTTOMRIGHT", true, true },
+	RIGHT = { "BOTTOMLEFT", "BOTTOMRIGHT", 4, 0, "BOTTOMLEFT", false, true },
+	BOTTOM_RIGHT = { "TOPRIGHT", "BOTTOMRIGHT", 0, -4, "TOPRIGHT", true, false },
+	TOP_RIGHT = { "BOTTOMRIGHT", "TOPRIGHT", 0, 4, "BOTTOMRIGHT", true, true },
+	-- dentro del marco, abajo a la izquierda (banda)
+	INSIDE = { "BOTTOMLEFT", "BOTTOMLEFT", 3, 3, "BOTTOMLEFT", false, true },
+}
+HUI.BUFF_ANCHORS = { "TOP", "BOTTOM", "TOP_RIGHT", "BOTTOM_RIGHT", "LEFT", "RIGHT", "INSIDE" }
+
+function BlockMixin:Place(anchor, scale, dx, dy)
+	local fl = FLOW[anchor] or FLOW.BOTTOM
+	scale = scale or 1
+	self.anchor, self.scale, self.dx, self.dy = anchor, scale, dx, dy
+	local o, size, gap = self.opts, self.opts.size, self.opts.gap
+	local per = (anchor == "LEFT" or anchor == "RIGHT") and (o.sidePerLine or o.perLine) or o.perLine
+	local frame = self.c or self.row
+	frame:SetScale(scale)
+	frame:ClearAllPoints()
+	local F = AnchorUtil and AnchorUtil.FlowDirection
+	local point, corner, up = fl[1], fl[5], fl[7]
+	local y = fl[4]
+	-- encima con el tiempo debajo de cada icono: dejar sitio al texto
+	if (anchor == "TOP" or anchor == "TOP_RIGHT") and self.timer ~= false then y = y + 12 end
+	-- Sin dirección «arriba» en el contenedor: se reserva el alto de todas las líneas
+	if up and self.c and not (F and F.Up) then
+		local lines = math.ceil(o.max / per)
+		y = y + lines * (size + gap + (self.timer ~= false and 12 or 0)) - gap
+		point, corner, up = point:gsub("BOTTOM", "TOP"), corner:gsub("BOTTOM", "TOP"), false
+	end
+	frame:SetPoint(point, self.parent, fl[2], (fl[3] + (dx or 0)) / scale, (y + (dy or 0)) / scale)
+	if self.c then
+		pcall(function()
+			self.c:SetFlowLayoutAnchorPoint(corner)
+			if F then self.c:SetFlowLayoutGrowthDirection(fl[6] and F.Left or F.Right, up and F.Up or F.Down) end
+			self.c:SetFlowLayoutMaximumLineSize(per * (size + gap))
+		end)
+		if self.c.UpdateAllAuras then pcall(self.c.UpdateAllAuras, self.c) end
+	else
+		-- fila propia: una o varias líneas desde la esquina
+		local row = self.row
+		local lines = math.ceil(row.max / per)
+		local lh = size + gap + (self.timer ~= false and 11 or 0)
+		row:SetSize(per * (size + gap) - gap, lines * lh - gap)
+		for i, b in ipairs(row.icons) do
+			local col, line = (i - 1) % per, math.floor((i - 1) / per)
+			local x = col * (size + gap) * (fl[6] and -1 or 1)
+			local yy = line * lh * (fl[7] and 1 or -1)
+			b:ClearAllPoints()
+			b:SetPoint(fl[5], row, fl[5], x, yy)
+		end
+	end
+end
+
+function BlockMixin:SetTimer(on)
+	self.timer = on and true or false
+	if self.c then
+		for _, b in ipairs(self.buttons) do
+			if b.huiTime then b.huiTime:SetAlpha(on and 1 or 0) end
+		end
+	else
+		-- fila propia: el tiempo va debajo de cada icono (como en la vista previa)
+		for _, b in ipairs(self.row.icons) do
+			pcall(b.cd.SetHideCountdownNumbers, b.cd, true)
+			if b.huiTime then b.huiTime:SetShown(on) end
+		end
+		if self.anchor then self:Place(self.anchor, self.scale, self.dx, self.dy) end
+	end
+end
+
+function BlockMixin:SetFilter(filter)
+	if filter == self.filter then return end
+	self.filter = filter
+	if self.c then
+		HUI:SetAuraFilter(self.c, filter)
+		if self.c.UpdateAllAuras then pcall(self.c.UpdateAllAuras, self.c) end
+	else
+		self.row.filter = filter
+		self:Update()
+	end
+end
+
+function BlockMixin:SetUnit(unit)
+	self.unit = unit
+	if self.c then
+		pcall(self.c.SetUnit, self.c, unit)
+		pcall(self.c.SetEnabled, self.c, true)
+		if self.c.UpdateAllAuras then pcall(self.c.UpdateAllAuras, self.c) end
+	else
+		self:Update()
+	end
+end
+
+function BlockMixin:Update()
+	if self.c or not self.unit then return end
+	-- Forever en combate: si no se puede leer, se queda como estaba
+	local ok = pcall(C_UnitAuras.GetAuraDataByIndex, self.unit, 1, "HELPFUL")
+	if not ok then return end
+	self.row:Update(self.unit)
+end
+
+function BlockMixin:SetShown(on)
+	local f = self.c or self.row
+	f:SetShown(on)
+	if on then
+		if self.c and self.c.UpdateAllAuras then pcall(self.c.UpdateAllAuras, self.c) else self:Update() end
+	end
+end
+
+function HUI:CreateBuffBlock(parent, opts)
+	opts.size, opts.gap = opts.size or 22, opts.gap or 3
+	opts.max, opts.perLine = opts.max or 8, opts.perLine or opts.max or 8
+	opts.filter = opts.filter or "HELPFUL"
+	opts.timeBelow = true
+	local o = Mixin({ parent = parent, opts = opts, buttons = {}, filter = opts.filter, unit = opts.unit }, BlockMixin)
+	opts.onButton = function(b)
+		o.buttons[#o.buttons + 1] = b
+		if b.huiTime and o.timer == false then b.huiTime:SetAlpha(0) end
+	end
+	o.c = self:CreateAuraContainer(parent, opts)
+	if not o.c then
+		o.row = self:CreateAuraRow(parent, { size = opts.size, max = opts.max, gap = opts.gap, filter = opts.filter })
+		-- Tiempo restante debajo de cada icono (los números del enfriamiento,
+		-- dentro del icono, se ocultan). Se lee del propio enfriamiento.
+		for _, b in ipairs(o.row.icons) do
+			pcall(b.cd.SetHideCountdownNumbers, b.cd, true)
+			local t = b:CreateFontString(nil, "OVERLAY")
+			t:SetFont(M.fontBold, math.max(8, math.floor(opts.size * 0.42)), "OUTLINE")
+			t:SetPoint("TOP", b, "BOTTOM", 0, -1)
+			b.huiTime = t
+		end
+		local acc = 0
+		o.row:HookScript("OnUpdate", function(_, dt)
+			acc = acc + dt
+			if acc < 0.2 then return end
+			acc = 0
+			if o.timer == false then return end
+			local now = GetTime()
+			for _, b in ipairs(o.row.icons) do
+				if b:IsShown() then
+					local ok, start, dur = pcall(b.cd.GetCooldownTimes, b.cd)
+					local txt = ""
+					if ok and start and dur and not IsSecret(start) and not IsSecret(dur) and dur > 0 then
+						local left = (start + dur) / 1000 - now
+						if left >= 3600 then txt = math.floor(left / 3600) .. "h"
+						elseif left >= 60 then txt = math.ceil(left / 60) .. "m"
+						elseif left > 0 then txt = math.floor(left) .. "s" end
+					end
+					b.huiTime:SetText(txt)
+				end
+			end
+		end)
+		local ev = CreateFrame("Frame", nil, o.row)
+		ev:RegisterEvent("UNIT_AURA")
+		ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+		ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+		ev:RegisterEvent("GROUP_ROSTER_UPDATE")
+		ev:SetScript("OnEvent", function(_, event, unit)
+			if not o.unit or (event == "UNIT_AURA" and unit ~= o.unit) then return end
+			if o.row:IsVisible() then o:Update() end
+		end)
+	end
+	o:Place("BOTTOM", 1, 0, 0)
+	o:Update()
+	return o
+end
+
+-- Bloque de MUESTRA (vistas previas de HUB-1): iconos fijos con su tiempo
+local FAKE_BUFFS = {
+	{ [[Interface\Icons\Spell_Holy_WordFortitude]], "59m" }, { [[Interface\Icons\Spell_Nature_Rejuvenation]], "12s" },
+	{ [[Interface\Icons\Spell_Holy_PowerWordShield]], "8s" }, { [[Interface\Icons\Spell_Nature_Regeneration]], "1h" },
+	{ [[Interface\Icons\Spell_Holy_MagicalSentry]], "45m" }, { [[Interface\Icons\Ability_Warrior_BattleShout]], "2m" },
+	{ [[Interface\Icons\Spell_Holy_Renew]], "9s" }, { [[Interface\Icons\Spell_Nature_LightningShield]], "6m" },
+	{ [[Interface\Icons\Spell_Holy_GreaterBlessingofKings]], "1h" }, { [[Interface\Icons\Spell_Frost_FrostArmor02]], "30m" },
+}
+function HUI:CreateFakeBuffBlock(parent, opts)
+	opts.size, opts.gap = opts.size or 22, opts.gap or 3
+	opts.max, opts.perLine = opts.max or 8, opts.perLine or opts.max or 8
+	local o = Mixin({ parent = parent, opts = opts, buttons = {}, fake = true }, BlockMixin)
+	o.row = self:CreateAuraRow(parent, { size = opts.size, max = opts.max, gap = opts.gap, filter = "HELPFUL" })
+	o.times = {}
+	for i, b in ipairs(o.row.icons) do
+		local fb = FAKE_BUFFS[(i - 1) % #FAKE_BUFFS + 1]
+		b.icon:SetTexture(fb[1])
+		local t = b:CreateFontString(nil, "OVERLAY")
+		t:SetFont(M.fontBold, math.max(8, math.floor(opts.size * 0.42)), "OUTLINE")
+		t:SetPoint("TOP", b, "BOTTOM", 0, -1)
+		t:SetText(fb[2])
+		o.times[i] = t
+		b:Show()
+	end
+	o.Update = function() end
+	o.SetTimer = function(self, on)
+		self.timer = on and true or false
+		for _, t in ipairs(self.times) do t:SetShown(on) end
+	end
+	o.SetFilter = function() end
+	o:Place("BOTTOM", 1, 0, 0)
+	return o
 end
 
 -- Cambiar el filtro (p. ej. objetivo amistoso u hostil)

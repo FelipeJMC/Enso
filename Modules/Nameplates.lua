@@ -285,11 +285,13 @@ NP.UTYPE_LABEL = {
 	ENEMY_NPC = L["ENEMIGO PNJ"], ENEMY_PLAYER = L["ENEMIGO JUGADOR"],
 	FRIEND_PLAYER = L["ALIADO JUGADOR"], FRIEND_NPC = L["ALIADO PNJ"],
 }
-NP.PARTS = { "hp", "rombo", "name", "level", "cast", "ctgt", "debuffs", "buffs", "cc", "marker", "threat", "quest", "icons", "dr" }
+NP.PARTS = { "hp", "rombo", "name", "level", "cast", "ctgt", "debuffs", "buffs", "cc", "marker", "threat", "quest", "icons", "dr",
+	"tape" }
 NP.PART_LABEL = {
 	hp = L["VIDA"], rombo = L["ROMBO"], name = L["NOMBRE"], level = L["NIVEL"], cast = L["LANZAMIENTO"],
 	ctgt = L["A QUIÉN APUNTA"], debuffs = L["DEBUFFS"], buffs = L["BUFFS"], cc = L["CONTROL"],
 	marker = L["MARCA"], threat = L["AMENAZA"], quest = L["MISIÓN"], icons = L["ICONOS"], dr = L["DR"],
+	tape = L["REGLA"],
 }
 NP.PART_DESC = {
 	hp = L["Barra de vida en cuña con cifra y %, absorción y raya de ejecución. Sin ella la placa queda en solo nombre."],
@@ -306,6 +308,7 @@ NP.PART_DESC = {
 	quest = L["Progreso de misión del bicho (3/10 o %)."],
 	icons = L["Iconos pequeños: facción del jugador y en combate."],
 	dr = L["Rendimientos decrecientes del control sobre jugadores enemigos (necesita el registro de combate)."],
+	tape = L["Regla de distancia sobre tu objetivo (MELEE, 30 YD...), según el alcance de tus hechizos."],
 }
 -- { clave, etiqueta, por defecto }
 NP.PART_OPTS = {
@@ -321,7 +324,7 @@ NP.PART_OPTS = {
 }
 -- Piezas ocultas de serie. Aliados: solo nombre (y marca).
 local NAME_ONLY = { hp = true, rombo = true, level = true, cast = true, ctgt = true, debuffs = true, buffs = true,
-	cc = true, threat = true, quest = true, icons = true, dr = true }
+	cc = true, threat = true, quest = true, icons = true, dr = true, tape = true }
 local HIDDEN = {
 	ENEMY_NPC = { icons = true, dr = true },
 	ENEMY_PLAYER = { quest = true },
@@ -586,6 +589,9 @@ local function CreatePlateFrame(plate, preview)
 
 	-- Vida en cuña: borde · fondo oscuro · barra (con su máscara)
 	local hpF = NewPart(f, "hp", 1)
+	-- Sitio fijo de la barra: las demás piezas se anclan aquí, no a la barra,
+	-- así mover la VIDA no arrastra al resto
+	f.hpBase = CreateFrame("Frame", nil, f)
 	hpF.outer = hpF:CreateTexture(nil, "BACKGROUND", nil, 2)
 	hpF.outer:SetTexture(M.white)
 	hpF.outer:SetAllPoints()
@@ -750,6 +756,7 @@ local function CreatePlateFrame(plate, preview)
 	tape.label:SetPoint("BOTTOM", tape.pointer, "TOP", 0, 2)
 	tape:Hide()
 	f.tape = tape
+	f.P.tape = tape
 
 	-- Flechas a los costados del objetivo
 	f.arrowL = NewArrow(f, 1)
@@ -763,8 +770,10 @@ end
 
 -- Regla: encima de la fila de auras (y de la marca si la hay)
 local function PlaceTape(f)
+	local _, s, dx, dy = NP:Part(f.utype or "ENEMY_NPC", "tape")
+	f.tape:SetScale(s)
 	f.tape:ClearAllPoints()
-	f.tape:SetPoint("BOTTOM", f.P.hp, "TOP", 0, (f.topY or 20) + (f.mark:IsShown() and 24 or 0) + 2)
+	f.tape:SetPoint("BOTTOM", f.hpBase or f.P.hp, "TOP", dx / s, ((f.topY or 20) + (f.mark:IsShown() and 24 or 0) + 2 + dy) / s)
 end
 
 -- Coloca todas las piezas según el estilo y el diseño del tipo de unidad
@@ -797,6 +806,10 @@ function NP:Layout(f)
 	P.hp:SetSize(w - half, oh)
 	P.hp:SetPoint("LEFT", f, "LEFT", half + hpX, hpY)
 	P.hp:SetShown(hpOn)
+	local B = f.hpBase
+	B:ClearAllPoints()
+	B:SetSize(w - half, oh)
+	B:SetPoint("LEFT", f, "LEFT", half, 0)
 	local ii = math.max(1, ins - 1)
 	P.hp.ink:ClearAllPoints()
 	P.hp.ink:SetPoint("TOPLEFT", ii, -ii)
@@ -816,7 +829,7 @@ function NP:Layout(f)
 	local rr = P.rombo
 	rr:ClearAllPoints()
 	rr:SetSize(R, R)
-	rr:SetPoint("CENTER", P.hp, "LEFT", rX, rY)
+	rr:SetPoint("CENTER", B, "LEFT", rX, rY)
 	rr:SetShown(rOn)
 	local rw = math.max(1, math.floor(R * 0.06 + 0.5))
 	rr.ring:SetSize(R, R)
@@ -832,7 +845,7 @@ function NP:Layout(f)
 	local lift = 2
 	P.level:ClearAllPoints()
 	P.level:SetScale(lS)
-	P.level:SetPoint("BOTTOMLEFT", P.hp, "TOPLEFT", (x0 + lX) / lS, (lift + lY) / lS)
+	P.level:SetPoint("BOTTOMLEFT", B, "TOPLEFT", (x0 + lX) / lS, (lift + lY) / lS)
 	P.level:SetShown(lvOn)
 	P.level.bg:SetShown(sname == "DIAMOND")
 	P.level:SetSize(math.max(20, f.lvl:GetStringWidth() + 14), 14)
@@ -843,9 +856,12 @@ function NP:Layout(f)
 		HUI:TacFont(f.name, 12)
 		P.name:SetSize(math.max(40, w - half - x0 - 70), 14)
 		if lvOn then
-			P.name:SetPoint("LEFT", P.level, "RIGHT", (4 + nX) / nS, nY / nS)
+			-- Sigue al ANCHO del nivel (cambia con el texto) pero no a su
+			-- desplazamiento: mover el nivel ya no arrastra el nombre
+			local dy = nY - lY + 7 - 7 * lS
+			P.name:SetPoint("LEFT", P.level, "RIGHT", (4 + nX - lX) / nS, dy / nS)
 		else
-			P.name:SetPoint("BOTTOMLEFT", P.hp, "TOPLEFT", (x0 + nX) / nS, (lift + nY) / nS)
+			P.name:SetPoint("BOTTOMLEFT", B, "TOPLEFT", (x0 + nX) / nS, (lift + nY) / nS)
 		end
 		f.name:SetPoint("LEFT", P.name, "LEFT")
 		f.name:SetPoint("RIGHT", P.name, "RIGHT")
@@ -868,7 +884,7 @@ function NP:Layout(f)
 		f.hpText:SetPoint("CENTER", f.hp, "CENTER", -4, 0)
 	else
 		HUI:TacFont(f.hpText, 10)
-		f.hpText:SetPoint("BOTTOMRIGHT", P.hp, "TOPRIGHT", -4, lift)
+		f.hpText:SetPoint("BOTTOMRIGHT", B, "TOPRIGHT", -4, lift)
 	end
 
 	-- Iconos y misión, de derecha a izquierda en la línea del nombre
@@ -877,14 +893,15 @@ function NP:Layout(f)
 	P.icons:ClearAllPoints()
 	P.icons:SetScale(iS)
 	if st.text then
-		P.icons:SetPoint("BOTTOMRIGHT", P.hp, "TOPRIGHT", (-10 + iX) / iS, (lift + iY) / iS)
+		P.icons:SetPoint("BOTTOMRIGHT", B, "TOPRIGHT", (-10 + iX) / iS, (lift + iY) / iS)
 	else
 		P.icons:SetPoint("BOTTOMRIGHT", f.hpText, "BOTTOMLEFT", (-4 + iX) / iS, iY / iS)
 	end
 	P.icons:SetShown(iOn and hpOn)
 	P.quest:ClearAllPoints()
 	P.quest:SetScale(qS)
-	P.quest:SetPoint("BOTTOMRIGHT", P.icons, "BOTTOMLEFT", (-4 + qX) / qS, qY / qS)
+	-- sigue al ANCHO de los iconos, no a su desplazamiento
+	P.quest:SetPoint("BOTTOMRIGHT", P.icons, "BOTTOMLEFT", (-4 + qX - iX) / qS, (qY - iY) / qS)
 	P.quest:SetShown(qOn and hpOn)
 
 	-- Auras encima de la línea del nombre: control · debuffs ...... buffs
@@ -894,19 +911,20 @@ function NP:Layout(f)
 	P.debuffs:ClearAllPoints()
 	P.debuffs:SetScale(dS)
 	P.debuffs:SetSize(6 * 21, 18)
-	P.debuffs:SetPoint("BOTTOMLEFT", P.hp, "TOPLEFT", (x0 + dX) / dS, (ay + dY) / dS)
+	P.debuffs:SetPoint("BOTTOMLEFT", B, "TOPLEFT", (x0 + dX) / dS, (ay + dY) / dS)
 	P.debuffs:SetShown(dOn and hpOn)
 	local bOn, bS, bX, bY = G("buffs")
 	P.buffs:ClearAllPoints()
 	P.buffs:SetScale(bS)
 	P.buffs:SetSize(4 * 19, 16)
-	P.buffs:SetPoint("BOTTOMRIGHT", P.hp, "TOPRIGHT", (-10 + bX) / bS, (ay + bY) / bS)
+	P.buffs:SetPoint("BOTTOMRIGHT", B, "TOPRIGHT", (-10 + bX) / bS, (ay + bY) / bS)
 	P.buffs:SetShown(bOn and hpOn)
 	local cOn, cS, cX, cY = G("cc")
 	P.cc:ClearAllPoints()
 	P.cc:SetScale(cS)
 	P.cc:SetSize(24, 24)
-	P.cc:SetPoint("BOTTOMRIGHT", P.debuffs, "BOTTOMLEFT", (-4 + cX) / cS, cY / cS)
+	-- a la izquierda del sitio de los debuffs (moverlos no lo arrastra)
+	P.cc:SetPoint("BOTTOMRIGHT", B, "TOPLEFT", (x0 - 4 + cX) / cS, (ay + cY) / cS)
 	P.cc:SetShown(cOn and hpOn)
 	f.topY = ay + ((dOn or bOn or cOn) and hpOn and 24 or 0)
 
@@ -916,7 +934,7 @@ function NP:Layout(f)
 	P.marker:SetScale(mS)
 	P.marker:SetSize(20, 20)
 	if hpOn then
-		P.marker:SetPoint("BOTTOM", P.hp, "TOP", (-half / 2 + mX) / mS, (f.topY + 2 + mY) / mS)
+		P.marker:SetPoint("BOTTOM", B, "TOP", (-half / 2 + mX) / mS, (f.topY + 2 + mY) / mS)
 	else
 		P.marker:SetPoint("BOTTOM", f.name, "TOP", mX / mS, (4 + mY) / mS)
 	end
@@ -929,19 +947,20 @@ function NP:Layout(f)
 	P.cast:ClearAllPoints()
 	P.cast:SetScale(caS)
 	P.cast:SetSize(cw, 20)
-	P.cast:SetPoint("TOPRIGHT", P.hp, "BOTTOMRIGHT", (-6 + caX) / caS, (-5 + caY) / caS)
+	P.cast:SetPoint("TOPRIGHT", B, "BOTTOMRIGHT", (-6 + caX) / caS, (-5 + caY) / caS)
 	P.cast:SetShown(caOn and hpOn)
 	local tOn, tS, tX, tY = G("ctgt")
 	P.ctgt:ClearAllPoints()
 	P.ctgt:SetScale(tS)
 	P.ctgt:SetSize(110, 13)
-	P.ctgt:SetPoint("TOPRIGHT", P.cast, "BOTTOMRIGHT", tX / tS, (-2 + tY) / tS)
+	-- bajo el lanzamiento: sigue su tamaño, no su desplazamiento
+	P.ctgt:SetPoint("TOPRIGHT", P.cast, "BOTTOMRIGHT", (tX - caX) / tS, (-2 + tY - caY) / tS)
 	P.ctgt:SetShown(tOn and caOn and hpOn)
 	local drOn, drS, drX, drY = G("dr")
 	P.dr:ClearAllPoints()
 	P.dr:SetScale(drS)
 	P.dr:SetSize(150, 13)
-	P.dr:SetPoint("TOPLEFT", P.cast, "BOTTOMLEFT", drX / drS, (-2 + drY) / drS)
+	P.dr:SetPoint("TOPLEFT", P.cast, "BOTTOMLEFT", (drX - caX) / drS, (-2 + drY - caY) / drS)
 	P.dr:SetShown(drOn and hpOn)
 
 	-- Amenaza: franja vertical a la izquierda del rombo
@@ -949,7 +968,7 @@ function NP:Layout(f)
 	P.threat:ClearAllPoints()
 	P.threat:SetScale(1)
 	P.threat:SetSize(math.max(2, math.floor(3 * thS + 0.5)), oh + 4)
-	P.threat:SetPoint("RIGHT", P.hp, "LEFT", -(rOn and math.floor(R / 2) or 0) - 3 + thX, thY)
+	P.threat:SetPoint("RIGHT", B, "LEFT", -(rOn and math.floor(R / 2) or 0) - 3 + thX, thY)
 	P.threat:SetShown(thOn and hpOn)
 
 	-- Regla (solo objetivo)
@@ -965,6 +984,7 @@ function NP:Layout(f)
 	on.cast, on.ctgt, on.dr, on.threat = caOn and hpOn, tOn and caOn and hpOn, drOn and hpOn, thOn and hpOn
 	on.debuffs, on.buffs, on.cc = dOn and hpOn, bOn and hpOn, cOn and hpOn
 	on.marker, on.quest, on.icons = mOn, qOn and hpOn, iOn and hpOn
+	on.tape = G("tape") and hpOn
 
 	-- Filtros
 	f.auras:SetFilter(NP:Opt(ut, "debuffs", "mine") and "HARMFUL|PLAYER" or "HARMFUL")
@@ -1454,7 +1474,14 @@ function NP:UpdateTarget(f)
 		elseif cl then line:SetVertexColor(cl.r, cl.g, cl.b, 1)
 		else line:SetVertexColor(unpack(C.border)) end
 	end
-	f.tape:SetShown(isTarget and #steps > 0 and f.on.hp and not f.preview or false)
+	f.tape:SetShown(isTarget and f.on.tape and (f.preview or #steps > 0) or false)
+	if f.preview and f.tape:IsShown() then
+		-- muestra: cuerpo a cuerpo
+		f.tape.label:SetText("MELEE")
+		f.tape.pointer:ClearAllPoints()
+		f.tape.pointer:SetPoint("BOTTOM", f.tape, "BOTTOMLEFT", 0, 0)
+		f.tape.pointer:SetVertexColor(unpack(C.led))
+	end
 	if not f.preview then f:SetFrameLevel(isTarget and 20 or 5) end
 	self:ApplyLook(f)
 	if isTarget and not f.preview then self:UpdateRange(f) end
@@ -1878,7 +1905,10 @@ function NP:Enable()
 		"UNIT_FLAGS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "UNIT_AURA",
 		"UNIT_TARGET", "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
 		"PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_LEVEL_UP",
-		"RAID_TARGET_UPDATE", "QUEST_LOG_UPDATE", "UNIT_PORTRAIT_UPDATE", "COMBAT_LOG_EVENT_UNFILTERED")
+		"RAID_TARGET_UPDATE", "QUEST_LOG_UPDATE", "UNIT_PORTRAIT_UPDATE")
+	-- Registro de combate (DR): en Forever ya es una función protegida
+	-- (ADDON_ACTION_FORBIDDEN): allí no se registra y el DR no se muestra
+	if not HUI.IS_FOREVER then HUI:SafeRegister(ev, "COMBAT_LOG_EVENT_UNFILTERED") end
 	for _, e in ipairs(HUI.PREDICTION_EVENTS or EMPTY) do HUI:SafeRegister(ev, e) end
 	for e in pairs(HUI.CAST_EVENTS) do HUI:SafeRegister(ev, e) end
 	local PRED = {}

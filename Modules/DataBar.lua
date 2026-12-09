@@ -849,7 +849,7 @@ function DataBar:SetItem(key, field, v)
 	db.cells = db.cells or {}
 	db.cells[key] = db.cells[key] or {}
 	local d = db.cells[key]
-	if field == "show" then d.show = (v == false) and false or nil
+	if field == "show" then if v == false then d.show = false else d.show = nil end
 	elseif field == "w" then
 		local cell = self.cells and self.cells[key]
 		d.w = (not cell or v ~= cell.def.width) and v or nil

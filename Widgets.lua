@@ -79,12 +79,42 @@ local BAR_TEX = {
 	BRUSHED = M.path .. [[Textures\Bars\brushed.tga]],
 	LINES = M.path .. [[Textures\Bars\lines.tga]],
 	GRAIN = M.path .. [[Textures\Bars\grain.tga]],
+	-- 2026-12-08 (arte propio)
+	CARBON = M.path .. [[Textures\Bars\carbon.tga]],
+	HAZARD = M.path .. [[Textures\Bars\hazard.tga]],
+	RIDGE = M.path .. [[Textures\Bars\ridge.tga]],
+	DOTS = M.path .. [[Textures\Bars\dots.tga]],
+	SCAN = M.path .. [[Textures\Bars\scan.tga]],
+	SEGMENTS = M.path .. [[Textures\Bars\segments.tga]],
 }
-HUI.BAR_TEXTURES = { "FLAT", "SOFT", "BEVEL", "BRUSHED", "LINES", "GRAIN" }
+HUI.BAR_TEXTURES = { "FLAT", "SOFT", "BEVEL", "BRUSHED", "LINES", "GRAIN",
+	"CARBON", "HAZARD", "RIDGE", "DOTS", "SCAN", "SEGMENTS" }
 
 function HUI:BarTex()
 	local k = self.db and self.db.style and self.db.style.barTex
 	return BAR_TEX[k or "BEVEL"] or M.white -- por defecto, en relieve
+end
+
+-- Barras que siguen la TEXTURA DE BARRAS: se cambian todas al momento
+local texBars = setmetatable({}, { __mode = "k" })
+function HUI:UseBarTex(bar)
+	texBars[bar] = true
+	bar:SetStatusBarTexture(self:BarTex())
+end
+function HUI:IsTexBar(bar) return texBars[bar] and true or false end
+function HUI:BarTexFile(key) return key and BAR_TEX[key] end
+function HUI:SetBarTex(key)
+	self.db.style.barTex = key
+	local file = self:BarTex()
+	for bar in pairs(texBars) do
+		-- (las barras con textura propia de su marco no siguen a STYLE)
+		if not bar.huiTexOwn then
+			-- el mismo objeto de textura: máscaras y degradados se conservan
+			local t = bar:GetStatusBarTexture()
+			if t then t:SetTexture(file) else bar:SetStatusBarTexture(file) end
+		end
+	end
+	if self.UF and self.UF.RefreshAll then pcall(self.UF.RefreshAll, self.UF) end
 end
 
 -- La parte vacía de la barra se ve hundida (sombra interior arriba).
@@ -99,7 +129,7 @@ end
 
 function HUI:CreatePowerBar(parent)
 	local bar = CreateFrame("StatusBar", nil, parent)
-	bar:SetStatusBarTexture(self:BarTex())
+	self:UseBarTex(bar)
 	bar:SetStatusBarColor(0.3, 0.5, 1)
 	bar:SetMinMaxValues(0, 1)
 	bar:SetValue(0)
@@ -360,6 +390,7 @@ end
 -- Fuente condensada (Rajdhani): títulos, etiquetas y números grandes
 function HUI:TacFont(fs, size)
 	fs:SetFont(self.media.fontTac or self.media.fontBold, self:FS(size), "")
+	fs.huiTac = true -- (la letra en vivo no la toca)
 	return fs
 end
 
@@ -512,7 +543,10 @@ local function Relief(f)
 	end
 	local isButton = f.IsObjectType and f:IsObjectType("Button")
 	Press(not isButton)
-	if isButton then
+	-- huiNoPress: botones de los contenedores de auras de Blizzard. Con
+	-- cualquier script (aunque sea un gancho) el contenedor no puede
+	-- mostrarlos/ocultarlos con datos secretos y falla entero (Forever).
+	if isButton and not f.huiNoPress then
 		f:HookScript("OnMouseDown", function() Press(true) end)
 		f:HookScript("OnMouseUp", function() Press(false) end)
 		f:HookScript("OnHide", function() Press(false) end)

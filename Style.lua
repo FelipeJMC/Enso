@@ -15,10 +15,38 @@ local FONT_PATH = [[Interface\AddOns\HardwareUI\Media\Fonts\]]
 -- Fuente FIJA: Chakra Petch (OFL). La interfaz está diseñada con sus medidas;
 -- otras fuentes descuadraban los espacios. El tamaño de los textos sigue a la
 -- escala de cada panel (HardwareUI, UF, etc.), así que crecen con la UI.
+-- 2026-12-08: vuelve a poder elegirse entre fuentes de licencia abierta (OFL,
+-- cada una con su licencia en Media/Fonts). fit compensa la altura de las
+-- mayúsculas frente a Chakra Petch (todas son igual o más estrechas, así que
+-- caben en los mismos huecos). Se aplica al recargar.
 HUI.FONTS = {
 	{ key = "CHAKRA", fit = 1, name = "Chakra Petch",
 		regular = FONT_PATH .. "ChakraPetch-Medium.ttf", bold = FONT_PATH .. "ChakraPetch-SemiBold.ttf" },
+	{ key = "RAJDHANI", fit = 1.08, name = "Rajdhani",
+		regular = FONT_PATH .. "Rajdhani-SemiBold.ttf", bold = FONT_PATH .. "Rajdhani-Bold.ttf" },
+	{ key = "FIRA", fit = 1.0, name = "Fira Sans Condensed",
+		regular = FONT_PATH .. "FiraSansCondensed-Medium.ttf", bold = FONT_PATH .. "FiraSansCondensed-SemiBold.ttf" },
+	{ key = "ARCHIVO", fit = 1.0, name = "Archivo Narrow",
+		regular = FONT_PATH .. "ArchivoNarrow-Bold.ttf", bold = FONT_PATH .. "ArchivoNarrow-Bold.ttf" },
+	{ key = "OPENSANS", fit = 0.98, name = "Open Sans Condensed",
+		regular = FONT_PATH .. "OpenSans-CondensedRegular.ttf", bold = FONT_PATH .. "OpenSans-CondensedBold.ttf" },
+	{ key = "FIRAMONO", fit = 0.94, name = "Fira Mono",
+		regular = FONT_PATH .. "FiraMono-Medium.ttf", bold = FONT_PATH .. "FiraMono-Medium.ttf" },
+	-- Descargadas de Google Fonts (google/fonts, OFL). Oswald: grosores fijos
+	-- 500 / 600 sacados de su fuente variable (el juego no elige grosor).
+	{ key = "OSWALD", fit = 0.88, name = "Oswald",
+		regular = FONT_PATH .. "Oswald-Medium.ttf", bold = FONT_PATH .. "Oswald-SemiBold.ttf" },
+	{ key = "BARLOW", fit = 1.02, name = "Barlow Condensed",
+		regular = FONT_PATH .. "BarlowCondensed-Medium.ttf", bold = FONT_PATH .. "BarlowCondensed-SemiBold.ttf" },
+	{ key = "SAIRA", fit = 1.02, name = "Saira Condensed",
+		regular = FONT_PATH .. "SairaCondensed-Medium.ttf", bold = FONT_PATH .. "SairaCondensed-SemiBold.ttf" },
+	{ key = "SHARETECH", fit = 1.0, name = "Share Tech Mono",
+		regular = FONT_PATH .. "ShareTechMono-Regular.ttf", bold = FONT_PATH .. "ShareTechMono-Regular.ttf" },
 }
+function HUI:FontByKey(key)
+	for _, f in ipairs(self.FONTS) do if f.key == key then return f end end
+	return self.FONTS[1]
+end
 
 -- Temas: valores de HUI.colors
 --   ink    = color de contraste para brillos/resaltados
@@ -171,7 +199,7 @@ function HUI:ApplyStyle(live)
 	for _, t in ipairs(self.THEMES) do if t.key == st.theme then known = true end end
 	if not known then st.theme = "DARK" end
 	if self.db.chat then self.db.chat.lightMode = nil end
-	st.font = "CHAKRA" -- fuente fija (antes se podía elegir)
+	if not (st.font and self:FontByKey(st.font).key == st.font) then st.font = "CHAKRA" end
 	-- LETRA DE LOS PANELES (GENERAL > ESCALA): 0.8–1.4, al recargar
 	st.fontScale = math.max(0.8, math.min(1.4, tonumber(st.fontScale) or 1))
 
@@ -186,7 +214,9 @@ function HUI:ApplyStyle(live)
 	end
 	Set(self.colors.accent, Find(self.ACCENTS, st.accent).color)
 
-	local font = self.FONTS[1]
+	-- La fuente se elige al cargar; HUI:SetFontLive la cambia en vivo
+	local font = live and self.activeFont or self:FontByKey(st.font)
+	self.activeFont = font
 	self.media.font, self.media.fontBold = font.regular, font.bold
 	self.media.fontTac = FONT_PATH .. "Rajdhani-Bold.ttf" -- títulos y números de TACTICAL (OFL)
 	self.fontFit = font.fit or 1
@@ -337,8 +367,10 @@ local function RegisterSharedMedia()
 	local LSM = LibStub and LibStub("LibSharedMedia-3.0", true)
 	if not LSM then return false end
 	local western = LSM.LOCALE_BIT_western
-	LSM:Register("font", "Chakra Petch", HUI.media.font, western)
-	LSM:Register("font", "Chakra Petch SemiBold", HUI.media.fontBold, western)
+	for _, f in ipairs(HUI.FONTS) do
+		LSM:Register("font", f.name, f.regular, western)
+		if f.bold ~= f.regular then LSM:Register("font", f.name .. " Bold", f.bold, western) end
+	end
 	LSM:Register("statusbar", "HardwareUI Flat", [[Interface\Buttons\WHITE8x8]])
 	HUI.lsmDone = true
 	return true
@@ -366,6 +398,137 @@ function HUI:ApplyGlobalFont()
 			end
 		end
 	end
+end
+
+---------------------------------------------------------------------------
+-- LETRA EN VIVO (HUB-1 > STYLE y APARIENCIA de los diseñadores)
+-- Recorre todos los marcos del juego y cambia los textos que usan la letra
+-- anterior por la nueva (regular → regular, negrita → negrita), con el
+-- tamaño corregido por el ajuste de altura (fit) de cada fuente. Los textos
+-- que se achican solos guardan su tamaño base: también se corrige. Lo que se
+-- cree después ya nace con la nueva (HUI.media).
+---------------------------------------------------------------------------
+local function NormPath(p) return p and tostring(p):lower():gsub("/", "\\") end
+
+function HUI:SetFontLive(key)
+	local old, new = self.activeFont, self:FontByKey(key)
+	self.db.style.font = new.key
+	if not old or old.key == new.key then return end
+	local ratio = (new.fit or 1) / (old.fit or 1)
+	local map = {}
+	map[NormPath(old.regular)] = new.regular
+	map[NormPath(old.bold)] = new.bold -- (si eran el mismo archivo, gana la negrita)
+	self.activeFont = new
+	self.media.font, self.media.fontBold = new.regular, new.bold
+	self.fontFit = new.fit or 1
+	self.fontScale = (self.db.style.fontScale or 1) * self.fontFit
+	local function Fix(obj)
+		-- Letra propia de su marco (APARIENCIA del diseñador): solo cambia la
+		-- que tendría sin ella
+		if obj.huiLookNat then
+			obj.huiLookNat = map[NormPath(obj.huiLookNat)] or obj.huiLookNat
+			return
+		end
+		if obj.huiTac then return end
+		local file, size, flags = obj:GetFont()
+		local to = file and map[NormPath(file)]
+		if not (to and size) then return end
+		for _, k in ipairs({ "huiFitBase", "huiFontBase", "huiDesignBase", "huiGDBase", "huiCastBase" }) do
+			if type(obj[k]) == "number" then obj[k] = obj[k] * ratio end
+		end
+		obj:SetFont(to, math.max(5, size * ratio), flags or "")
+		if obj.huiAutoFit and obj.huiFitW then pcall(HUI.FitText, HUI, obj, obj.huiFitW, obj.huiFitMin) end
+	end
+	local f = EnumerateFrames()
+	while f do
+		if not (f.IsForbidden and f:IsForbidden()) then
+			for _, r in ipairs({ f:GetRegions() }) do
+				if r.IsObjectType and r:IsObjectType("FontString") then pcall(Fix, r) end
+			end
+			if f.IsObjectType and f:IsObjectType("EditBox") then pcall(Fix, f) end
+		end
+		f = EnumerateFrames(f)
+	end
+	-- Objetos de fuente (temporizadores, y los del juego con LETRA GLOBAL)
+	if _G.HardwareUI_CooldownFont then
+		_G.HardwareUI_CooldownFont:SetFont(new.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
+	end
+	for _, name in ipairs(GetFonts and GetFonts() or {}) do
+		local fo = _G[name]
+		if type(fo) == "table" and fo.GetFont and fo.SetFont then pcall(Fix, fo) end
+	end
+	self:ApplyGlobalFont()
+end
+
+---------------------------------------------------------------------------
+-- APARIENCIA POR MARCO (diseñadores de HUB-1): letra y textura de barras
+-- propias de un marco (UF-1, UF-2, cada lanzamiento, grupo, banda, ToT...).
+-- Sin ajuste propio, el marco sigue a STYLE. Cambiar una no toca nada más.
+--   HUI.db.style.per[clave] = { font = "OSWALD", tex = "CARBON" }
+-- Claves: "player", "target" (UF-1/UF-2) y los tipos del motor de diseño
+-- ("party", "20", "40", "tot", "pet", "focus", "boss", "cast_player"...).
+---------------------------------------------------------------------------
+function HUI:FrameLook(key)
+	local per = key and self.db.style.per
+	return per and per[key]
+end
+
+function HUI:SetFrameLook(key, field, v)
+	local st = self.db.style
+	st.per = st.per or {}
+	local t = st.per[key] or {}
+	t[field] = v
+	st.per[key] = next(t) and t or nil
+end
+
+local function IsBoldFile(file)
+	local n = NormPath(file)
+	if n == NormPath(HUI.media.fontTac) then return true end
+	for _, f in ipairs(HUI.FONTS) do
+		if f.bold ~= f.regular and NormPath(f.bold) == n then return true end
+	end
+	return false
+end
+
+-- Recorre el marco y sus hijos: textos con la letra propia (regular o negrita
+-- según la que tenían) y barras con la textura propia. huiLookNat = la letra
+-- que tendría sin ajuste propio (si otro código la cambia, esa pasa a ser la
+-- natural); al quitar el ajuste se le devuelve.
+function HUI:ApplyFrameLook(root, key)
+	if not (root and root.GetChildren) then return end
+	local look = self:FrameLook(key) or {}
+	local F = look.font and self:FontByKey(look.font)
+	local texFile = look.tex and self:BarTexFile(look.tex)
+	local function Font(fs)
+		local file, size, flags = fs:GetFont()
+		if not (file and size) then return end
+		if F then
+			if not fs.huiLookNat or NormPath(file) ~= NormPath(fs.huiLookCur) then fs.huiLookNat = file end
+			local want = IsBoldFile(fs.huiLookNat) and F.bold or F.regular
+			fs.huiLookCur = want
+			if NormPath(file) ~= NormPath(want) then fs:SetFont(want, size, flags or "") end
+		elseif fs.huiLookNat then
+			if NormPath(file) == NormPath(fs.huiLookCur) then fs:SetFont(fs.huiLookNat, size, flags or "") end
+			fs.huiLookNat, fs.huiLookCur = nil, nil
+		end
+	end
+	local function Bar(b)
+		if not self:IsTexBar(b) then return end
+		if not texFile and not b.huiTexOwn then return end
+		b.huiTexOwn = texFile
+		local want = texFile or self:BarTex()
+		local t = b:GetStatusBarTexture()
+		if t then t:SetTexture(want) else b:SetStatusBarTexture(want) end
+	end
+	local function Walk(f, depth)
+		if depth > 14 or (f.IsForbidden and f:IsForbidden()) then return end
+		if f:IsObjectType("StatusBar") then Bar(f) end
+		for _, r in ipairs({ f:GetRegions() }) do
+			if r.IsObjectType and r:IsObjectType("FontString") then pcall(Font, r) end
+		end
+		for _, c in ipairs({ f:GetChildren() }) do Walk(c, depth + 1) end
+	end
+	pcall(Walk, root, 0)
 end
 
 do

@@ -37,12 +37,38 @@ end
 ---------------------------------------------------------------------------
 local GD = {}
 HUI.GroupDesign = GD
+-- Tipos de marco y sus piezas. tot/pet/focus/boss: UnitFrames.lua
+-- (HUB-1 > UNIT FRAMES > OTROS MARCOS); se guardan en db.unitframes.gd_<tipo>.
 GD.KINDS = { "party", "20", "40" }
-GD.KIND_LABEL = { party = "PF-1", ["20"] = "RD-1", ["40"] = "RD-2" }
-GD.PARTS = { "name", "level", "role", "leader", "status", "hp", "power", "dispel" }
+GD.KIND_LABEL = { party = "PF-1", ["20"] = "RD-1", ["40"] = "RD-2", tot = "TOT", pet = L["MASCOTA"],
+	focus = L["FOCO"], boss = L["JEFES"], cast_player = "UF-1", cast_target = "UF-2", cast_focus = "UF-3", uf1 = "UF-1", uf2 = "UF-2" }
+GD.KIND_PARTS = {
+	party = { "name", "level", "role", "leader", "status", "hp", "power", "dispel", "buffs" },
+	["20"] = { "name", "role", "status", "hp", "power", "dispel", "buffs" },
+	["40"] = { "name", "role", "status", "hp", "power", "dispel", "buffs" },
+	-- barras de lanzamiento (UnitFrames.lua) y buffs en UF-1 (diseñador de UF)
+	cast_player = { "icon", "text", "time", "shield", "bar" },
+	cast_target = { "icon", "text", "time", "shield", "bar" },
+	cast_focus = { "icon", "text", "time", "shield", "bar" },
+	uf1 = { "buffs" },
+	uf2 = { "auras" }, -- debuffs y buffs del objetivo (diseñador de UF)
+	tot = { "portrait", "name", "hpText", "led" },
+	pet = { "portrait", "name", "hpText", "led" },
+	focus = { "portrait", "name", "hpText", "led" },
+	boss = { "led", "code", "name", "pct", "hp", "cast" },
+}
+-- Unidad de los marcos con retrato (su rombo usa los ajustes de UnitFrames)
+GD.KIND_UNIT = { tot = "targettarget", pet = "pet", focus = "focus",
+	cast_player = "cast_player", cast_target = "cast_target", cast_focus = "cast_focus" }
+-- Forma del retrato que sigue cada tipo (APARIENCIA): la barra de lanzamiento, la de su marco
+GD.KIND_SHAPE = { cast_player = "player", cast_target = "target", cast_focus = "focus" }
+GD.PARTS = GD.KIND_PARTS.party
 GD.LABEL = {
 	name = L["NOMBRE"], level = L["NIVEL"], role = L["ROL"], leader = L["LÍDER"], status = L["ESTADO"],
 	hp = L["VIDA"], power = L["RECURSO"], dispel = L["DISIPABLES"],
+	portrait = L["RETRATO"], hpText = L["TEXTO DE VIDA"], led = "LED", code = L["CÓDIGO"],
+	pct = L["PORCENTAJE"], cast = L["LANZAMIENTO"], buffs = L["BUFFS"],
+	icon = L["ICONO"], text = L["HECHIZO"], time = L["TIEMPO"], shield = L["ESCUDO"], bar = L["BARRA"],
 }
 GD.DESC = {
 	name = L["Nombre del miembro."],
@@ -53,18 +79,63 @@ GD.DESC = {
 	hp = L["Barra de vida con sanación entrante y absorciones. El alto se cambia en TAMAÑO."],
 	power = L["Barra de recurso. El alto se cambia en TAMAÑO (0 = sin ella)."],
 	dispel = L["Debuffs que tú puedes disipar, con borde del color del tipo."],
+	portrait = L["Retrato con la forma elegida en APARIENCIA. Tamaño y posición son los mismos que en ROMBO."],
+	hpText = L["Vida en número o porcentaje."],
+	led = L["Luz de estado: verde amistoso, roja hostil."],
+	code = L["Código del marco (BS-1...)."],
+	pct = L["Porcentaje de vida del jefe."],
+	cast = L["Barra de lanzamiento del jefe, pegada debajo."],
+	buffs = L["Buffs del miembro (apagados de serie). Elige dónde van, si se ve el tiempo y si solo los tuyos."],
+	icon = L["Icono del hechizo. Con DIAMOND, tamaño y posición son los de ROMBO (CAST)."],
+	text = L["Nombre del hechizo."],
+	time = L["Tiempo que falta."],
+	shield = L["Escudo: el lanzamiento no se puede interrumpir."],
+	bar = L["La barra de progreso (las demás piezas no la siguen). El alto se cambia en TAMAÑO."],
 }
-GD.ONLY = { level = "party", leader = "party" } -- la banda no los tiene
-GD.NOSIZE = { hp = true, power = true }
+GD.NOSIZE = { hp = true, power = true, bar = true }
 GD.RANGE = { -80, 80, -40, 40 }
+GD.KIND_RANGE = { boss = { -150, 150, -60, 60 }, tot = { -120, 120, -50, 50 }, pet = { -120, 120, -50, 50 },
+	focus = { -120, 120, -50, 50 }, cast_player = { -150, 150, -60, 60 }, cast_target = { -150, 150, -60, 60 },
+	cast_focus = { -150, 150, -60, 60 }, uf1 = { -200, 200, -150, 150 }, uf2 = { -200, 200, -150, 150 } }
+-- Piezas apagadas de serie y sus opciones de más (POSICIÓN, TIEMPO, SOLO TUYOS)
+GD.DEFAULT_OFF = { buffs = true }
+GD.EXTRA = { buffs = { "anchor", "timer", "mine" }, auras = { "anchor", "timer", "mine" } }
+GD.KIND_ANCHOR = { party = "RIGHT", ["20"] = "INSIDE", ["40"] = "INSIDE", uf1 = "BOTTOM", uf2 = "BOTTOM_RIGHT" }
+GD.BUFF_OPTS = {
+	party = { size = 16, max = 6, perLine = 6, sidePerLine = 6 },
+	["20"] = { size = 12, max = 3, perLine = 3, sidePerLine = 3 },
+	["40"] = { size = 10, max = 3, perLine = 3, sidePerLine = 3 },
+}
+function GD:HasExtra(kind, part, field)
+	if field == "mine" and kind == "uf1" then return false end
+	for _, f in ipairs(self.EXTRA[part] or {}) do if f == field then return true end end
+	return false
+end
+local EXTRA_DEFAULT = { timer = true }
+function GD:Opt(kind, part, field)
+	local d = self:Slot(kind, part)
+	local v = d and d[field]
+	if v ~= nil then return v end
+	if field == "anchor" then return self.KIND_ANCHOR[kind] or "BOTTOM" end
+	if field == "mine" then return kind ~= "uf1" end
+	return EXTRA_DEFAULT[field]
+end
+function GD:Range(kind) return self.KIND_RANGE[kind] or self.RANGE end
+function GD:HasPart(kind, part)
+	for _, p in ipairs(self.KIND_PARTS[kind] or {}) do if p == part then return true end end
+	return false
+end
 
 local function Root(kind)
 	if kind == "party" then
 		HUI.db.party = HUI.db.party or {}
 		return HUI.db.party, "design"
+	elseif kind == "20" or kind == "40" then
+		HUI.db.raid = HUI.db.raid or {}
+		return HUI.db.raid, "design" .. kind
 	end
-	HUI.db.raid = HUI.db.raid or {}
-	return HUI.db.raid, "design" .. kind
+	HUI.db.unitframes = HUI.db.unitframes or {}
+	return HUI.db.unitframes, "gd_" .. kind
 end
 
 function GD:Slot(kind, part, create)
@@ -77,44 +148,92 @@ function GD:Slot(kind, part, create)
 	return db[key][part]
 end
 
+-- Retrato de los marcos pequeños: tamaño y posición = ROMBO de UnitFrames
+local function PortraitGeom(kind, part)
+	return (part == "portrait" or part == "icon") and GD.KIND_UNIT[kind] and HUI.UF and HUI.UF.PartGeom
+end
+
 -- show, tamaño, dx, dy
 function GD:Get(kind, part)
 	local d = self:Slot(kind, part)
-	return not (d and d.show == false), (d and d.size) or 1, (d and d.dx) or 0, (d and d.dy) or 0
+	local show = not (d and d.show == false)
+	if self.DEFAULT_OFF[part] then show = (d and d.show) == true end
+	if PortraitGeom(kind, part) then
+		local size, dx, dy = HUI.UF:PartGeom(self.KIND_UNIT[kind], "portrait")
+		return show, size, dx, dy
+	end
+	return show, (d and d.size) or 1, (d and d.dx) or 0, (d and d.dy) or 0
 end
 
 -- quiet: solo la vista previa (mientras se arrastra; al soltar, Refresh)
 function GD:Set(kind, part, field, v, quiet)
-	local d = self:Slot(kind, part, true)
-	if field == "show" then d.show = (v == false) and false or nil
-	elseif field == "size" then d.size = (v ~= 1) and v or nil
-	else d[field] = (v ~= 0) and v or nil end
-	if not next(d) then
-		local db, key = Root(kind)
-		db[key][part] = nil
-	end
-	if quiet then
-		if kind == "party" then
-			local pf = HUI.modules.Party
-			if pf and pf.dpreview then pf:PaintDesignPreview() end
-		else
-			local rd = HUI.modules.Raid
-			if rd and rd.dpreviews and rd.dpreviews[kind] then rd:PaintDesignPreview(kind) end
+	if field ~= "show" and PortraitGeom(kind, part) then
+		HUI.UF:SetPartGeom(self.KIND_UNIT[kind], "portrait", field, v)
+	else
+		local d = self:Slot(kind, part, true)
+		if field == "show" and self.DEFAULT_OFF[part] then d.show = v and true or nil
+		elseif field == "show" then if v == false then d.show = false else d.show = nil end
+		elseif field == "anchor" or field == "timer" or field == "mine" then
+			d[field] = nil
+			if v ~= self:Opt(kind, part, field) then d[field] = v end
+		elseif field == "size" then d.size = (v ~= 1) and v or nil
+		else d[field] = (v ~= 0) and v or nil end
+		if not next(d) then
+			local db, key = Root(kind)
+			db[key][part] = nil
 		end
-		return
 	end
+	if quiet then return self:RefreshPreview(kind) end
 	self:Refresh(kind)
 end
 
 function GD:Reset(kind)
 	local db, key = Root(kind)
 	db[key] = nil
+	local unit = self.KIND_UNIT[kind]
+	if unit and HUI.UF then
+		for _, k in ipairs({ "portScale_", "portX_", "portY_" }) do HUI.db.unitframes[k .. unit] = nil end
+		if HUI.UF.LayoutPorts then HUI.UF:LayoutPorts() end
+	end
 	self:Refresh(kind)
 end
 
 function GD:Refresh(kind)
-	local m = (kind == "party") and HUI.modules.Party or HUI.modules.Raid
-	if m and m.ApplyDesign then m:ApplyDesign() end
+	if kind == "party" then
+		local m = HUI.modules.Party
+		if m and m.ApplyDesign then m:ApplyDesign() end
+	elseif kind == "20" or kind == "40" then
+		local m = HUI.modules.Raid
+		if m and m.ApplyDesign then m:ApplyDesign() end
+	elseif HUI.UF and HUI.UF.ApplyGDDesign then
+		HUI.UF:ApplyGDDesign(kind)
+	end
+end
+
+function GD:RefreshPreview(kind)
+	if kind == "party" then
+		local pf = HUI.modules.Party
+		if pf and pf.dpreview then pf:PaintDesignPreview() end
+	elseif kind == "20" or kind == "40" then
+		local rd = HUI.modules.Raid
+		if rd and rd.dpreviews and rd.dpreviews[kind] then rd:PaintDesignPreview(kind) end
+	elseif HUI.UF and HUI.UF.gdPreviews and HUI.UF.gdPreviews[kind] then
+		HUI.UF:PaintGDPreview(kind)
+	end
+end
+
+-- Pieza de un marco (el retrato de los marcos pequeños vive en su piel)
+function GD:Region(f, kind, part)
+	if f.isCastBar then return HUI.UF:CastRegion(f, part) end
+	if part == "buffs" then
+		local o = f.buffBlock
+		return o and (o.c or o.row)
+	end
+	if part == "portrait" then
+		local sk = f.skins and f.skins[f.shape]
+		return sk and sk.pf
+	end
+	return f[part]
 end
 
 -- Desplazamiento de las barras (lo leen los PlaceBars de cada módulo)
@@ -136,7 +255,9 @@ local function ScaleText(fs, s)
 end
 
 -- Puntos originales de una pieza (la primera vez) y desplazarla desde ahí
-local function Place(r, dx, dy, div)
+-- moved: lo que se movió cada pieza; si esta va anclada a otra (líder al
+-- rol, estado al líder...) se descuenta, así mover una no arrastra a la otra
+local function Place(r, dx, dy, div, moved)
 	if not r.huiGDPts then
 		r.huiGDPts = {}
 		for i = 1, r:GetNumPoints() do r.huiGDPts[i] = { r:GetPoint(i) } end
@@ -144,22 +265,40 @@ local function Place(r, dx, dy, div)
 	if #r.huiGDPts == 0 then return end
 	r:ClearAllPoints()
 	for _, pt in ipairs(r.huiGDPts) do
-		r:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + dx / div, (pt[5] or 0) + dy / div)
+		local a = moved and moved[pt[2]]
+		local ax, ay = a and a[1] or 0, a and a[2] or 0
+		r:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + (dx - ax) / div, (pt[5] or 0) + (dy - ay) / div)
 	end
 end
 
 -- Aplicar el diseño a un miembro (las barras las coloca PlaceBars).
--- preview: lo oculto se ve tenue (para poder elegirlo en HUB-1).
+-- preview: vista previa de HUB-1 (lo apagado no se ve; se elige por su ficha).
 function GD:Apply(f, kind, preview)
-	local off = preview and 0.2 or 0
-	for _, part in ipairs(self.PARTS) do
-		local r = f[part]
-		if r then
+	if HUI.UF and HUI.UF.CAST_KINDS and HUI.UF.CAST_KINDS[kind] then
+		return HUI.UF:ApplyCastDesign(f, kind, preview)
+	end
+	local off = 0 -- apagado = invisible también en la vista previa (se elige por su ficha)
+	local moved = {}
+	for _, part in ipairs(self.KIND_PARTS[kind] or self.PARTS) do
+		local r = part ~= "buffs" and self:Region(f, kind, part)
+		if r and not PortraitGeom(kind, part) and not self.NOSIZE[part] then
+			local _, _, dx, dy = self:Get(kind, part)
+			moved[r] = { dx, dy }
+		end
+	end
+	for _, part in ipairs(self.KIND_PARTS[kind] or self.PARTS) do
+		local r = part ~= "buffs" and self:Region(f, kind, part)
+		if part == "buffs" then
+			self:ApplyBuffs(f, kind, preview)
+		elseif r then
 			local show, size, dx, dy = self:Get(kind, part)
 			if r.SetAlpha then r:SetAlpha(show and 1 or off) end
-			if part == "dispel" then
+			if part == "portrait" and r.SetShown then r:SetShown(show) end -- el rombo, oculto del todo
+			if PortraitGeom(kind, part) then
+				-- tamaño y posición: UF:LayoutPort (ajustes de ROMBO)
+			elseif part == "dispel" or part == "cast" then
 				r:SetScale(size)
-				Place(r, dx, dy, size)
+				Place(r, dx, dy, size, moved)
 			elseif not self.NOSIZE[part] then
 				if r.GetObjectType and r:GetObjectType() == "FontString" then
 					ScaleText(r, size)
@@ -167,10 +306,39 @@ function GD:Apply(f, kind, preview)
 					r.huiGDSize = r.huiGDSize or { r:GetSize() }
 					r:SetSize(r.huiGDSize[1] * size, r.huiGDSize[2] * size)
 				end
-				Place(r, dx, dy, 1)
+				Place(r, dx, dy, 1, moved)
 			end
 		end
 	end
+	HUI:ApplyFrameLook(f, kind) -- letra y textura propias de este tipo de marco
+end
+
+-- BUFFS de un miembro: bloque de auras (o de muestra en la vista previa),
+-- creado la primera vez que se enciende
+function GD:ApplyBuffs(f, kind, preview)
+	local show, size, dx, dy = self:Get(kind, "buffs")
+	local o = f.buffBlock
+	if not o and (show or preview) then
+		local opts = CopyTable(self.BUFF_OPTS[kind] or self.BUFF_OPTS.party)
+		if preview then
+			o = HUI:CreateFakeBuffBlock(f, opts)
+		else
+			opts.unit = f.buffUnit or f.unit or (f.GetAttribute and f:GetAttribute("unit"))
+			o = HUI:CreateBuffBlock(f, opts)
+		end
+		f.buffBlock = o
+	end
+	if not o then return end
+	if preview then
+		o.row:Show()
+		o.row:SetAlpha(show and 1 or 0)
+	else
+		o:SetShown(show)
+		if not show then return end
+	end
+	o:SetTimer(self:Opt(kind, "buffs", "timer"))
+	o:SetFilter(self:Opt(kind, "buffs", "mine") and "HELPFUL|PLAYER" or "HELPFUL")
+	o:Place(self:Opt(kind, "buffs", "anchor"), size, dx, dy)
 end
 
 -- Debuffs de muestra (vista previa: magia, maldición, enfermedad)
@@ -280,7 +448,7 @@ function PF.Skin(f, W, H, HP, PW)
 	f.status:SetPoint("RIGHT", f.leader, "LEFT", -4, 0)
 
 	f.hp = CreateFrame("StatusBar", nil, f)
-	f.hp:SetStatusBarTexture(HUI:BarTex())
+	HUI:UseBarTex(f.hp)
 	-- Recurso (maná, ira, energía...) bajo la vida
 	f.power = HUI:CreatePowerBar(f)
 	f.power:SetPoint("BOTTOMLEFT", 6, 6)

@@ -88,7 +88,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 
 ## Primeros pasos
 
-1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica); los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con la vista previa a la izquierda y la pieza elegida a la derecha, sin desplazarse.
+1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica); los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha, sin desplazarse. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella.
    También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
 2. En **STYLE** elige paleta, color de acento, escala y fuente.
 3. En **MODULES** activa o desactiva los módulos que quieras usar.
@@ -106,20 +106,20 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 - Aspecto **TACTICAL / TÁCTIL**: paneles planos, borde de 1 px, cabecera con LED cuadrado y etiqueta de código.
 - Paletas oscuras: **GUNMETAL**, **CARBON**, **GRAPHITE**, **DARK**, **MONO**.
 - Acento: **naranja**, rojo, amarillo, verde, azul, morado o cobre.
-- Fuentes **Chakra Petch** y **Rajdhani** (incluidas, licencia OFL), escala de fuente y de toda la UI.
+- Fuentes de licencia abierta (OFL) a elegir en STYLE o en los diseñadores: **Chakra Petch** (por defecto), **Rajdhani**, **Fira Sans Condensed**, **Archivo Narrow**, **Open Sans Condensed**, **Fira Mono**, **Oswald**, **Barlow Condensed**, **Saira Condensed** y **Share Tech Mono**; escala de fuente y de toda la UI. Doce texturas de barra propias (plana, suave, bisel, cepillado, líneas, grano, carbono, rayas, relieve, puntos, escáner, segmentos) que cambian al momento.
 - Texturas de barra propias: soft, bevel, brushed, lines, grain.
 
 ### Marcos de unidad
 
 | Código | Qué es |
 |---|---|
-| **UF-1 / UF-2** | Jugador y objetivo. Estilo **ROMBO** (retrato o icono de clase en rombo, vida y recurso en cuña con degradado) o **TACTICAL**. Línea de conexión entre ambos, vida en número o porcentaje, sanación entrante y absorciones, recurso de clase (combos, runas, esencia…), experiencia, auras y barra de lanzamiento propias. **Diseñador** en HUB-1 > UNIT FRAMES (pestañas DISEÑADOR · GRUPO Y BANDA · AJUSTES · TAMAÑO): vista previa con la piel real, pulsa una pieza (retrato, nombre, nivel, texto de vida, poder, experiencia, combate, lanzamiento, auras, recurso de clase) para mostrarla u ocultarla, cambiarle el tamaño o moverla (el rombo y los textos también se arrastran con el ratón). |
+| **UF-1 / UF-2** | Jugador y objetivo. Estilo **ROMBO** (retrato o icono de clase en rombo, vida y recurso en cuña con degradado) o **TACTICAL**. Línea de conexión entre ambos, vida en número o porcentaje, sanación entrante y absorciones, recurso de clase (combos, runas, esencia…), experiencia, auras y barra de lanzamiento propias. **Diseñador** en HUB-1 > UNIT FRAMES (pestañas DISEÑADOR · GRUPO Y BANDA · OTROS MARCOS · LANZAMIENTO · AJUSTES; cada diseñador lleva debajo el TAMAÑO del marco elegido; en AJUSTES la vista previa queda fija a la derecha). La **letra** de la interfaz se cambia en vivo. **Forma del retrato**: rombo, círculo, cuadrado, chaflán, hexágono, escudo o cuña, una para todos o una por marco: vista previa con la piel real, pulsa una pieza (retrato, nombre, nivel, texto de vida, poder, experiencia, combate, auras, recurso de clase, buffs) para mostrarla u ocultarla (lo apagado tampoco se ve en la vista previa), cambiarle el tamaño o moverla (el rombo, los textos, la etiqueta de nivel, el aviso de combate y los buffs también se arrastran con el ratón). **Buffs en UF-1**: tus buffs pegados al marco en vez de BF-1 (arriba, abajo, a un lado o dentro; con o sin tiempo; clic derecho = cancelar). **Auras de UF-2**: debuffs y buffs del objetivo con el tiempo debajo, que se mueven, cambian de tamaño y se colocan igual (también arriba o abajo a la derecha; en enemigos, solo tus debuffs si quieres). **Diseñador de lanzamiento** (UF-1, UF-2 y UF-3, en su propia pestaña; no aparece en la vista previa de UF-1/UF-2): icono, hechizo, tiempo, escudo y barra se muestran, cambian de tamaño y se mueven. **Apariencia por marco**: en cada diseñador, la letra y la textura de barras se eligen solo para ese marco (UF-1, UF-2, cada lanzamiento, grupo, banda, ToT...); COMO STYLE sigue a la de toda la interfaz. |
 | Blasón y dragón | En estilo ROMBO, **blasón de clase** alrededor del rombo de los jugadores y **dragón de rango** para PNJ raros (plata), élite (oro), raros élite (plata → oro) y jefes (rojo, 3 cuernos), con o sin ala. |
 | **UF-3** | Foco. |
-| ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). |
-| **PF-1** | Grupo compacto. **Diseñador** en HUB-1 > UNIT FRAMES > GRUPO Y BANDA: nombre, nivel, rol, líder, estado, vida, recurso y disipables se muestran u ocultan, cambian de tamaño y se arrastran. |
+| ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). Con los jefes (BS-1) y el foco, en el diseñador **OTROS MARCOS** de HUB-1 > UNIT FRAMES. |
+| **PF-1** | Grupo compacto. **Diseñador** en HUB-1 > UNIT FRAMES > GRUPO Y BANDA: nombre, nivel, rol, líder, estado, vida, recurso, disipables y buffs (apagados de serie; posición, tiempo y solo los tuyos) se muestran u ocultan, cambian de tamaño y se arrastran. |
 | **RD-1 / RD-2** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. Cada una con su propio diseño en el mismo diseñador que PF-1. |
-| Placas de nombre | Piel DIAMOND como UF-1/UF-2 (A · ROMBO por defecto; también B · BLOQUE y C · FINA): rombo con icono de clase o retrato y borde por rango, vida en cuña con cifra, %, absorción y raya de ejecución, nivel en color, lanzamiento KICK y a quién apunta (> TÚ), debuffs con borde por tipo, buffs purgables, hueco de control, marca de banda, progreso de misión, facción y combate, DR sobre jugadores enemigos, aliados en solo nombre, atenuado fuera de alcance, regla de distancia en tu objetivo y quién tiene el aggro. **Diseñador** en HUB-1 > NAMEPLATES (pestañas DISEÑADOR · TAMAÑO Y OBJETIVO · COMPORTAMIENTO): por tipo de unidad (enemigo PNJ, enemigo jugador, aliado jugador, aliado PNJ) cada pieza se muestra, cambia de tamaño y se desplaza (con deslizadores o arrastrándola con el ratón en la vista previa), con vista previa clicable, estados de muestra, color de barra, copiar y restablecer. |
+| Placas de nombre | Piel DIAMOND como UF-1/UF-2 (A · ROMBO por defecto; también B · BLOQUE y C · FINA): rombo con icono de clase o retrato y borde por rango, vida en cuña con cifra, %, absorción y raya de ejecución, nivel en color, lanzamiento KICK y a quién apunta (> TÚ), debuffs con borde por tipo, buffs purgables, hueco de control, marca de banda, progreso de misión, facción y combate, DR sobre jugadores enemigos, aliados en solo nombre, atenuado fuera de alcance, regla de distancia en tu objetivo y quién tiene el aggro. **Diseñador** en HUB-1 > NAMEPLATES (pestañas DISEÑADOR · TAMAÑO Y OBJETIVO · COMPORTAMIENTO): por tipo de unidad (enemigo PNJ, enemigo jugador, aliado jugador, aliado PNJ) cada pieza (también la regla de distancia) se muestra, cambia de tamaño y se desplaza (con deslizadores o arrastrándola con el ratón en la vista previa), con vista previa clicable, estados de muestra, color de barra, copiar y restablecer. |
 | Barras de lanzamiento | Propias para UF-1 y UF-2, con el icono del hechizo en rombo y aviso de interrupción. |
 
 ### Acción y combate
@@ -152,7 +152,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **CP-1 / CP-2** | Panel de personaje e inspección: nivel de objeto, conjunto de tier, prioridad de estadísticas, conjuntos, títulos, monedas, reputación y alts. Con el addon *ClassCodex* instalado, añade la pestaña **CODEX** (guía de clase, talentos, equipo). |
 | **ST-1** | Qué lleva cada personaje (bolsas, banco, equipado, correo, banda), en el tooltip y con `/hui buscar`. |
 | **TM-1** | Marcas de objetivo para tanques: calavera, cruz, cuadrado, luna, triángulo, rombo, círculo y estrella con un clic (clic derecho: marca de suelo del mismo color) y CLR para quitarlas. Funciona en combate y solo aparece en grupo o dentro de mazmorras y bandas. |
-| **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles; RM-1 solo aparece en mazmorras (también M+) y bandas. |
+| **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles; RM-1 solo aparece en mazmorras (también M+) y bandas. Piedras de afilar, aceites y venenos: al arma con un clic (clic = mano principal, clic derecho = secundaria) o abriendo CP-1 con las piezas válidas marcadas («APLICAR AQUÍ»; HUB-1 > CONSUMABLES > APLICAR A UNA PIEZA). |
 | **LT-1 · LR-1 · FD-1** | Ventana de botín, tiradas de grupo y registro de botín con oro por hora. |
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**YC-1**). |
 | **Profesiones (en IP-1)** | Las dos principales con su barra de progreso; al pasar el ratón se despliegan las secundarias (cocina, pesca, arqueología). Clic: abrir la profesión (pesca: pescar); clic derecho: su segunda habilidad. Sin IP-1 vuelven al panel PR-1. Habilidad necesaria en los nodos de recolección (Forever). |
@@ -169,7 +169,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. |
 | **OT-1** | Seguimiento de misiones. |
 | **TT-1** | Tooltips con color de clase o reacción, hermandad y objetivo. Salen en su soporte fijo (movible); junto al cursor es opcional. |
-| **BF-1** | Bufos del jugador. |
+| **BF-1** | Bufos del jugador (se oculta si los llevas en UF-1). |
 | **SK-1** | Ventanas de Blizzard con el aspecto de la UI (menú del juego, mapa y más). |
 | **QA-1** | Misiones automáticas: aceptar y entregar. Teclas para diálogos (ESPACIO acepta o continúa). |
 | Escenas | Saltar las cinemáticas ya vistas y control de la cabeza parlante. |
@@ -298,6 +298,13 @@ HardwareUI/
 - **HardwareUI** (código y arte propio): licencia [MIT](LICENSE) © 2026 Felipe Morales Candia.
 - **Chakra Petch:** © The Chakra Petch Project Authors, [SIL Open Font License 1.1](Media/Fonts/OFL.txt).
 - **Rajdhani:** © Indian Type Foundry, [SIL Open Font License 1.1](Media/Fonts/Rajdhani-OFL.txt).
+- **Fira Sans Condensed** y **Fira Mono:** © The Mozilla Foundation / Telefonica S.A. / Carrois, [SIL Open Font License 1.1](Media/Fonts/FiraSans-OFL.txt) ([Fira Mono](Media/Fonts/FiraMono-OFL.txt)).
+- **Archivo Narrow:** © The Archivo Narrow Project Authors, [SIL Open Font License 1.1](Media/Fonts/ArchivoNarrow-OFL.txt).
+- **Open Sans Condensed:** © The Open Sans Project Authors, [SIL Open Font License 1.1](Media/Fonts/OpenSans-OFL.txt).
+- **Oswald:** © The Oswald Project Authors, [SIL Open Font License 1.1](Media/Fonts/Oswald-OFL.txt) (grosores 500 y 600 fijados a partir de la fuente variable).
+- **Barlow Condensed:** © The Barlow Project Authors, [SIL Open Font License 1.1](Media/Fonts/BarlowCondensed-OFL.txt).
+- **Saira Condensed:** © The Saira Project Authors, nombre reservado «Saira», [SIL Open Font License 1.1](Media/Fonts/SairaCondensed-OFL.txt).
+- **Share Tech Mono:** © Carrois Type Design, nombre reservado «Share», [SIL Open Font License 1.1](Media/Fonts/ShareTechMono-OFL.txt).
 - **Iconos base:** [Lucide](https://lucide.dev), licencia [ISC](Media/Icons/LICENSE-lucide.txt).
 - **CODEX** solo lee en tiempo de ejecución los datos del addon *ClassCodex* (MIT) si lo tienes instalado; no incluye su código.
 

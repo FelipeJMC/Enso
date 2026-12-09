@@ -109,7 +109,7 @@ end
 local function CreateBar(parent, height, color)
 	local bar = CreateFrame("StatusBar", nil, parent)
 	bar:SetHeight(height)
-	bar:SetStatusBarTexture(HUI:BarTex())
+	HUI:UseBarTex(bar)
 	bar:SetStatusBarColor(unpack(color or HEALTH))
 	bar:SetMinMaxValues(0, 1)
 	bar:SetValue(0)
@@ -376,15 +376,54 @@ local function WedgeSlot(sk, flip, x, top, w, h, color)
 	return bar, outer
 end
 
+-- FORMA DEL RETRATO (2026-12-08): rombo de siempre u otras formas propias
+-- (Media/Textures/port_*.tga). Una general (db.unitframes.portShape) y, si se
+-- quiere, una por marco (portShape_<unidad>: player, target, targettarget,
+-- pet, focus; las barras de lanzamiento siguen a su marco).
+UF.PORT_SHAPES = { "DIAMOND", "CIRCLE", "SQUARE", "CHAMFER", "HEX", "SHIELD", "SLANT" }
+local PORT_FILE = { DIAMOND = "diamond.tga", CIRCLE = "port_circle.tga", SQUARE = "port_square.tga",
+	CHAMFER = "port_chamfer.tga", HEX = "port_hex.tga", SHIELD = "port_shield.tga", SLANT = "port_slant.tga" }
+local portSkins = setmetatable({}, { __mode = "k" })
+
+function UF:PortShape(key)
+	local u = HUI.db.unitframes
+	local v = (key and u["portShape_" .. key]) or u.portShape
+	return PORT_FILE[v or ""] and v or "DIAMOND"
+end
+local function PortFile(key) return TEX .. PORT_FILE[UF:PortShape(key)] end
+
+-- key = nil: forma general (y quita las de cada marco)
+function UF:SetPortShape(key, shape)
+	local u = HUI.db.unitframes
+	if not key then
+		u.portShape = (shape ~= "DIAMOND") and shape or nil
+		for k in pairs(u) do if type(k) == "string" and k:match("^portShape_") then u[k] = nil end end
+	else
+		u["portShape_" .. key] = (shape ~= (u.portShape or "DIAMOND")) and shape or nil
+	end
+	self:ApplyPortShapes()
+end
+
+function UF:ApplyPortShapes()
+	for sk in pairs(portSkins) do
+		local file = PortFile(sk.portKey)
+		for _, t in ipairs(sk.portTex) do t:SetTexture(file) end
+		sk.portMask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	end
+end
+
 -- Rombo de retrato (UF-1/UF-2 y marcos pequeños): anillo oscuro · borde ·
 -- fondo teñido · retrato o icono recortado · gema de acento. Deja en sk:
 -- portBg, portrait, portSize, gem. Devuelve el borde (para élite / raro).
-local function DiamondPort(sk, size, side, x, y, gemSize)
+-- key: unidad cuya FORMA DEL RETRATO sigue.
+local function DiamondPort(sk, size, side, x, y, gemSize, key)
 	local pf = CreateFrame("Frame", nil, sk)
 	pf:SetFrameLevel(sk:GetFrameLevel() + 6)
+	sk.portKey = key
+	local file = PortFile(key)
 	local function D(layer, sub, col)
 		local t = pf:CreateTexture(nil, layer, nil, sub)
-		t:SetTexture(TEX .. "diamond.tga")
+		t:SetTexture(file)
 		t:SetPoint("CENTER")
 		t:SetVertexColor(unpack(col))
 		return t
@@ -395,9 +434,11 @@ local function DiamondPort(sk, size, side, x, y, gemSize)
 	local pic = pf:CreateTexture(nil, "ARTWORK")
 	pic:SetPoint("CENTER")
 	local pm = pf:CreateMaskTexture()
-	pm:SetTexture(TEX .. "diamond.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	pm:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	pm:SetAllPoints(sk.portBg)
 	pic:AddMaskTexture(pm)
+	sk.portTex, sk.portMask = { ring, border, sk.portBg }, pm
+	portSkins[sk] = true
 	sk.portrait = pic
 	sk.gem = pf:CreateTexture(nil, "OVERLAY")
 	sk.gem:SetTexture(TEX .. "diamond.tga")
@@ -548,12 +589,13 @@ local function BuildSkinB(f)
 	end
 
 	-- Rombo: anillo oscuro · borde · fondo teñido · retrato / icono · gema
-	local pBorder = DiamondPort(sk, B_PORT, side, 0, -8)
+	local pBorder = DiamondPort(sk, B_PORT, side, 0, -8, nil, f.unit)
 	table.insert(sk.huiBorder, pBorder)
 	-- Adorno del rombo (arte propio, Media\Textures\Crests y \Dragons):
 	-- blasón de clase (jugadores) o dragón de rango (raro / élite / jefe).
 	-- Por debajo de la piel: barras, textos y anillo del rombo quedan encima.
 	local of = CreateFrame("Frame", nil, sk)
+	sk.ornFrame = of
 	of:SetFrameLevel(math.max(0, sk:GetFrameLevel() - 1))
 	of:SetAllPoints(sk.pf)
 	sk.orn = of:CreateTexture(nil, "ARTWORK")
@@ -667,10 +709,8 @@ function UF:LayoutPorts()
 		if f then self:LayoutPort(f) end
 	end
 	-- Rombos de las barras de lanzamiento
-	for _, which in ipairs({ "player", "target" }) do
-		local f = self[which]
-		local cb = f and (f.cast or f.castOff)
-		if cb and cb.bOn then self:LayoutCast(cb) end
+	for _, cb in pairs(self:CastBars()) do
+		if cb.bOn then self:LayoutCast(cb) end
 	end
 end
 
@@ -788,7 +828,7 @@ end
 -- desplazamiento X / Y sobre donde los deja cada forma. Se guardan los
 -- puntos originales de cada texto (por piel) y se vuelven a poner sumando.
 -- db.unitframes.textOff = { player = { name = { x, y }, ... }, target = {...} }
-UF.TEXT_KEYS = { "name", "level", "hpText", "label" }
+UF.TEXT_KEYS = { "name", "level", "hpText", "label", "combat" }
 function UF:ApplyTextOffsets(f)
 	if not f then
 		for _, fr in ipairs({ self.player, self.target }) do if fr then self:ApplyTextOffsets(fr) end end
@@ -798,19 +838,35 @@ function UF:ApplyTextOffsets(f)
 	if not sk then return end
 	local all = HUI.db.unitframes.textOff
 	local mine = all and all[f.unit] or {}
+	-- Región que se mueve por cada pieza (en DIAMOND B el nivel es la
+	-- etiqueta entera, no solo su texto)
+	local reg, off = {}, {}
 	for _, key in ipairs(self.TEXT_KEYS) do
-		local fs = sk[key]
-		if fs and fs.GetNumPoints then
+		local r = (key == "level" and sk.lv) or sk[key]
+		if r and r.GetNumPoints then
+			reg[key] = r
+			local o = mine[key]
+			off[r] = { o and o[1] or 0, o and o[2] or 0 }
+		end
+	end
+	for _, key in ipairs(self.TEXT_KEYS) do
+		local fs = reg[key]
+		if fs then
 			if not fs.huiPts then
 				fs.huiPts = {}
 				for i = 1, fs:GetNumPoints() do fs.huiPts[i] = { fs:GetPoint(i) } end
 			end
-			local o = mine[key]
-			local dx, dy = o and o[1] or 0, o and o[2] or 0
+			local dx, dy = off[fs][1], off[fs][2]
+			-- La etiqueta escalada guarda su esquina en el sitio
+			local s = (fs == sk.lv) and (fs:GetScale() or 1) or 1
 			if #fs.huiPts > 0 then
 				fs:ClearAllPoints()
 				for _, pt in ipairs(fs.huiPts) do
-					fs:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + dx, (pt[5] or 0) + dy)
+					-- Anclada a otra pieza: se descuenta lo que esa se movió,
+					-- así mover una no arrastra a la otra
+					local a = off[pt[2]]
+					local ax, ay = a and a[1] or 0, a and a[2] or 0
+					fs:SetPoint(pt[1], pt[2], pt[3], ((pt[4] or 0) + dx - ax) / s, ((pt[5] or 0) + dy - ay) / s)
 				end
 			end
 		end
@@ -928,9 +984,8 @@ function UF:ApplyParts()
 	self:ApplyCastParts()
 	-- Auras del objetivo
 	local aurasOn = Opt("auras") ~= false
-	if aurasOn and not (self.targetAuras or self.target.auraHolder) then self:CreateTargetAuras() end
-	for _, c in pairs(self.targetAuras or {}) do c:SetShown(aurasOn) end
-	if self.target.auraHolder then self.target.auraHolder:SetShown(aurasOn) end
+	if aurasOn and not self.targetBlocks then self:CreateTargetAuras() end
+	for _, b in pairs(self.targetBlocks or {}) do b:SetShown(aurasOn) end
 	if aurasOn then self:UpdateAuras(self.target) end
 	-- Recurso de clase
 	self:UpdateClassPower()
@@ -1419,7 +1474,7 @@ local function BuildMiniSkinB(t)
 	sk.name:SetJustifyH(side)
 	sk.name:SetPoint(side, sk.led, other, 5 * dir, 0)
 	sk.name:SetPoint(other, sk.hpText, side, -4 * dir, 0)
-	DiamondPort(sk, P, side, 0, 3, 8)
+	DiamondPort(sk, P, side, 0, 3, 8, t.unit)
 	-- Mascota del cazador (Forever): experiencia en una línea bajo la vida
 	if t.unit == "pet" and GetPetExperience then
 		sk.xp = CreateFrame("StatusBar", nil, sk)
@@ -1438,6 +1493,7 @@ local function BuildMiniSkinB(t)
 end
 
 local MINI_FIELDS = { "led", "name", "hpText", "hp", "power" }
+UF.MINI_KIND = { targettarget = "tot", pet = "pet", focus = "focus" }
 
 function UF:ApplyMiniShape(t)
 	if not t then return end
@@ -1460,6 +1516,11 @@ function UF:ApplyMiniShape(t)
 	t.shape = shape
 	t.portAt = nil -- volver a pintar el rombo
 	if shape == "DIAMOND" then self:LayoutPort(t) end
+	-- Diseño de HUB-1 (OTROS MARCOS); la vista previa lo aplica ella misma
+	local kind = UF.MINI_KIND[t.unit]
+	if kind and not t.isGDPreview and HUI.GroupDesign then
+		if InCombatLockdown() then self.gdPending = true else HUI.GroupDesign:Apply(t, kind) end
+	end
 end
 
 -- Poder de los marcos pequeños (si la piel lo tiene; hoy no lo muestra)
@@ -1628,7 +1689,7 @@ function UF:StyleCast(cb, flip, on)
 		-- Rombo del icono
 		P.port = CreateFrame("Frame", nil, cb)
 		P.port:SetAllPoints(cb)
-		P.pborder = DiamondPort(P.port, 30, side, 0, 0, 7)
+		P.pborder = DiamondPort(P.port, 30, side, 0, 0, 7, cb.bWhichFixed or cb.bWhich or (flip and "target" or "player"))
 		P.port.gem:Hide()
 		P.port.portBg:SetVertexColor(unpack(C.bgHi))
 		cb.bParts = P
@@ -1640,9 +1701,9 @@ function UF:StyleCast(cb, flip, on)
 		end
 	end
 	local P = cb.bParts
-	if not P then return end
+	if not P then return self:ApplyCastDesign(cb) end
 	cb.bOn, cb.bFlip = on, flip
-	cb.bWhich = flip and "target" or "player"
+	cb.bWhich = cb.bWhichFixed or (flip and "target" or "player")
 	-- Fondo del panel: OCULTO (no alfa 0: al recolorear la paleta el color
 	-- trae su alfa y el fondo volvía a verse detrás del texto). La sombra de
 	-- STYLE también respeta huiNoPanel.
@@ -1682,6 +1743,9 @@ function UF:StyleCast(cb, flip, on)
 		cb.text:SetPoint("BOTTOMLEFT", cb.bar, "TOPLEFT", 0, 3)
 		cb.text:SetPoint("RIGHT", cb.shield, "LEFT", -4, 0)
 		cb.text:SetJustifyH("LEFT")
+		cb.shield:ClearAllPoints()
+		cb.shield:SetPoint("RIGHT", cb.time, "LEFT", -4, 0)
+		self:ApplyCastDesign(cb, nil, nil, true)
 	end
 end
 
@@ -1723,6 +1787,111 @@ function UF:LayoutCast(cb)
 	cb.time:SetPoint("BOTTOM" .. other, P.outer, "TOP" .. other, -4 * dir, 2)
 	cb.shield:ClearAllPoints()
 	cb.shield:SetPoint(other, cb.time, side, -4 * dir, 0)
+	self:ApplyCastDesign(cb, nil, nil, true)
+end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR de las barras de lanzamiento (HUB-1 > UNIT FRAMES >
+-- LANZAMIENTO): icono, hechizo, tiempo, escudo y barra de UF-1, UF-2 y UF-3
+-- con el motor de Party.lua (kinds cast_player / cast_target / cast_focus).
+-- El icono usa los ajustes de ROMBO (portScale_cast_<marco>...); el resto se
+-- desplaza desde su sitio de siempre (que se vuelve a tomar tras cada
+-- LayoutCast o al volver a TACTICAL).
+---------------------------------------------------------------------------
+UF.CAST_KINDS = { cast_player = "player", cast_target = "target", cast_focus = "focus" }
+
+function UF:CastRegion(cb, part)
+	local P = cb.bOn and cb.bParts
+	if part == "icon" then return P and P.port.pf or cb.iconHolder end
+	if part == "bar" then return P and P.outer or cb.bar end
+	return cb[part]
+end
+
+-- moved: cuánto se movió cada pieza (en el marco); si esta va anclada a
+-- otra (hechizo y tiempo a la barra, escudo al tiempo...) se descuenta: así
+-- mover una pieza no arrastra a las demás. div: escala propia de la pieza.
+local function CastPlace(r, dx, dy, fresh, moved, div)
+	div = div or 1
+	if fresh or not r.huiCastPts then
+		r.huiCastPts = {}
+		for i = 1, r:GetNumPoints() do r.huiCastPts[i] = { r:GetPoint(i) } end
+	end
+	if #r.huiCastPts == 0 then return end
+	r:ClearAllPoints()
+	for _, pt in ipairs(r.huiCastPts) do
+		local a = moved and moved[pt[2]]
+		local ax, ay = a and a[1] or 0, a and a[2] or 0
+		r:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + (dx - ax) / div, (pt[5] or 0) + (dy - ay) / div)
+	end
+end
+
+local function CastTextScale(fs, s)
+	if fs.SetTextScale then pcall(fs.SetTextScale, fs, s) return end
+	local font, size, flags = fs:GetFont()
+	if not font then return end
+	fs.huiCastBase = fs.huiCastBase or size
+	fs:SetFont(font, fs.huiCastBase * s, flags)
+end
+
+-- fresh: las piezas acaban de volver a su sitio (LayoutCast / TACTICAL)
+function UF:ApplyCastDesign(cb, kind, preview, fresh)
+	local GD = HUI.GroupDesign
+	kind = kind or (cb and cb.castKind)
+	if not (cb and GD and kind and GD.KIND_PARTS[kind]) then return end
+	preview = preview or cb.isPreview
+	local off = 0 -- apagado = invisible, también en la vista previa
+	local P = cb.bOn and cb.bParts
+	local moved = {}
+	for _, part in ipairs(GD.KIND_PARTS[kind]) do
+		local r = not (part == "icon" and P) and self:CastRegion(cb, part)
+		if r then
+			local _, _, dx, dy = GD:Get(kind, part)
+			moved[r] = { dx, dy }
+		end
+	end
+	for _, part in ipairs(GD.KIND_PARTS[kind]) do
+		local show, size, dx, dy = GD:Get(kind, part)
+		local a = show and 1 or off
+		if part == "icon" then
+			if P then
+				P.port.pf:SetAlpha(a) -- tamaño y sitio: LayoutCast (ROMBO)
+			else
+				local ih = cb.iconHolder
+				ih:SetAlpha(a)
+				ih:SetScale(size)
+				CastPlace(ih, dx, dy, nil, moved, size) -- nada más lo mueve: su sitio se toma una vez
+			end
+		elseif part == "bar" then
+			cb.bar:SetAlpha(a)
+			if P then P.outer:SetAlpha(a) P.ink:SetAlpha(a) end
+			CastPlace(P and P.outer or cb.bar, dx, dy, fresh, moved)
+		elseif part == "shield" then
+			-- el lanzamiento cambia su alfa (interrumpible): se oculta del todo
+			local r = cb.shield
+			if preview then r:Show() r:SetAlpha(a) else r:SetShown(show) end
+			r.huiCastSize = r.huiCastSize or { r:GetSize() }
+			r:SetSize(r.huiCastSize[1] * size, r.huiCastSize[2] * size)
+			CastPlace(r, dx, dy, fresh, moved)
+		else
+			local r = cb[part]
+			if r then
+				r:SetAlpha(a)
+				CastTextScale(r, size)
+				CastPlace(r, dx, dy, fresh, moved)
+			end
+		end
+	end
+	HUI:ApplyFrameLook(cb, kind) -- letra y textura propias de este lanzamiento
+end
+
+function UF:CastBars()
+	local out = {}
+	for kind, which in pairs(self.CAST_KINDS) do
+		local f = which == "focus" and { cast = self.focusCast } or self[which]
+		local cb = f and (f.cast or f.castOff)
+		if cb then out[kind] = cb end
+	end
+	return out
 end
 
 -- Piel de las barras de lanzamiento de UF-1 / UF-2 según el ESTILO
@@ -1734,6 +1903,7 @@ function UF:ApplyCastStyle()
 		local cb = f and (f.cast or f.castOff)
 		if cb then self:StyleCast(cb, which == "target", on) end
 	end
+	for _, cb in pairs(self:CastBars()) do self:ApplyCastDesign(cb) end
 end
 
 function UF:CreateCastHolder(key, label, default)
@@ -1745,6 +1915,8 @@ function UF:CreateCastHolder(key, label, default)
 	h:SetFrameLevel(50)
 	local cb = HUI:CreateCastBar(h, W, CAST_H, 10)
 	cb:SetAllPoints(h)
+	cb.castKind = "cast_" .. key
+	if key == "focus" then cb.bWhichFixed = "focus" end
 	HUI:MakeMovable(h, "cast_" .. key, default, { mouseOnlyUnlocked = true, label = label })
 	return cb
 end
@@ -1793,21 +1965,36 @@ local function CreateAuraButton(parent)
 	return b
 end
 
--- 12.1: contenedores de auras de Blizzard (temporizador en combate).
--- Si no están disponibles, nuestro sistema anterior como respaldo.
+-- Auras de UF-2: dos bloques (debuffs encima, buffs después) como los
+-- buffs de UF-1 (Auras.lua: contenedor de Blizzard o fila propia con el
+-- tiempo debajo). Posición, tiempo, solo tuyos, tamaño y desplazamiento:
+-- diseñador de UF (pieza AURAS · motor GroupDesign, tipo "uf2").
+local TBUFF = { size = 24, max = 8, perLine = 8, sidePerLine = 4, gap = 3 }
 function UF:CreateTargetAuras()
 	local t = self.target
-	local deb = HUI:CreateAuraContainer(t, { unit = "target", filter = "HARMFUL|PLAYER",
-		size = 24, max = 8, perLine = 8, growLeft = true, debuff = true })
-	if deb then
-		deb:SetPoint("TOPRIGHT", t, "BOTTOMRIGHT", 0, -4)
-		local buf = HUI:CreateAuraContainer(t, { unit = "target", filter = "HELPFUL",
-			size = 24, max = 8, perLine = 8, growLeft = true })
-		if buf then buf:SetPoint("TOPRIGHT", t, "BOTTOMRIGHT", 0, -32) end
-		self.targetAuras = { debuffs = deb, buffs = buf }
-	else
-		self:CreateAuras(t)
+	local function Block(filter, debuff)
+		return HUI:CreateBuffBlock(t, { unit = "target", filter = filter, size = TBUFF.size, max = TBUFF.max,
+			perLine = TBUFF.perLine, sidePerLine = TBUFF.sidePerLine, gap = TBUFF.gap, growLeft = true, debuff = debuff })
 	end
+	self.targetBlocks = { debuffs = Block("HARMFUL|PLAYER", true), buffs = Block("HELPFUL") }
+	self:PlaceTargetAuras()
+end
+
+local UP_ANCHOR = { TOP = true, TOP_RIGHT = true, LEFT = true, RIGHT = true, INSIDE = true }
+function UF:PlaceTargetAuras()
+	local B, GD = self.targetBlocks, HUI.GroupDesign
+	if not (B and GD) then return end
+	if InCombatLockdown() then self.gdPending = true return end
+	local _, size, dx, dy = GD:Get("uf2", "auras")
+	local anchor = GD:Opt("uf2", "auras", "anchor")
+	local timer = GD:Opt("uf2", "auras", "timer")
+	local per = (anchor == "LEFT" or anchor == "RIGHT") and TBUFF.sidePerLine or TBUFF.perLine
+	-- alto del bloque de debuffs (en el marco): los buffs van a continuación
+	local lh = math.ceil(TBUFF.max / per) * (TBUFF.size + TBUFF.gap + (timer and 12 or 0)) * size
+	for _, b in pairs(B) do b:SetTimer(timer) end
+	B.debuffs:Place(anchor, size, dx, dy)
+	B.buffs:Place(anchor, size, dx, dy + (UP_ANCHOR[anchor] and lh or -lh))
+	self:UpdateAuras(self.target)
 end
 
 function UF:CreateAuras(f)
@@ -1865,12 +2052,13 @@ end
 function UF:UpdateAuras(f)
 	-- Con contenedores de Blizzard: solo cambiar el filtro según el objetivo
 	-- (aliado: todos sus debuffs · enemigo: solo los tuyos) y refrescar
-	if self.targetAuras and f == self.target then
+	local B = self.targetBlocks
+	if B and f == self.target then
+		-- aliado: todos sus debuffs · enemigo: solo los tuyos (SOLO TUYOS)
 		local friendly = HUI:SafeBool(UnitIsFriend, "player", "target")
-		HUI:SetAuraFilter(self.targetAuras.debuffs, friendly and "HARMFUL" or "HARMFUL|PLAYER")
-		for _, c in pairs(self.targetAuras) do
-			if c.UpdateAllAuras then pcall(c.UpdateAllAuras, c) end
-		end
+		local mine = HUI.GroupDesign and HUI.GroupDesign:Opt("uf2", "auras", "mine")
+		B.debuffs:SetFilter((friendly or not mine) and "HARMFUL" or "HARMFUL|PLAYER")
+		for _, b in pairs(B) do b:SetUnit("target") end
 		return
 	end
 	if not f.auraRows then return end
@@ -2120,7 +2308,15 @@ local function CreateBoss(container, i)
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", GameTooltip_Hide)
+	UF.SkinBoss(f, i)
+	f.cast:SetUnit(unit)
+	RegisterUnitWatch(f)
+	if HUI.GroupDesign then HUI.GroupDesign:Apply(f, "boss") end
+	return f
+end
 
+-- Aspecto de un jefe (también para la vista previa de HUB-1)
+function UF.SkinBoss(f, i)
 	HUI:CreateBackground(f)
 	HUI:CreateBorder(f)
 	f.led = HUI:CreateLED(f)
@@ -2128,6 +2324,7 @@ local function CreateBoss(container, i)
 	local code = HUI:CreateText(f, 9, C.text, true)
 	code:SetPoint("LEFT", f.led, "RIGHT", 5, 0)
 	code:SetText("BS-" .. i)
+	f.code = code
 	f.name = HUI:CreateText(f, 10, C.text, true)
 	f.name:SetPoint("LEFT", code, "RIGHT", 6, 0)
 	f.name:SetWidth(BOSS_W - 100)
@@ -2141,10 +2338,6 @@ local function CreateBoss(container, i)
 	-- Barra de lanzamiento propia, pegada debajo (se oculta con el jefe)
 	f.cast = HUI:CreateCastBar(f, BOSS_W, BOSS_CAST_H, 8)
 	f.cast:SetPoint("TOP", f, "BOTTOM", 0, -2)
-	f.cast:SetUnit(unit)
-
-	RegisterUnitWatch(f)
-	return f
 end
 
 function UF:UpdateBoss(f)
@@ -2331,10 +2524,9 @@ function UF:ApplyFonts()
 	if self.target then HUI:ApplyFontScale(self.target, u.fontTarget) end
 	if self.tot then HUI:ApplyFontScale(self.tot, u.fontTot) end
 	if self.pet then HUI:ApplyFontScale(self.pet, u.fontPet) end
-	for _, which in ipairs({ "player", "target" }) do
-		local owner = self[which]
-		local cb = owner and (owner.cast or owner.castOff)
-		if cb then HUI:ApplyFontScale(cb:GetParent(), u["fontCast_" .. which]) end
+	if self.focus then HUI:ApplyFontScale(self.focus, u.fontFocus) end
+	for kind, cb in pairs(self:CastBars()) do
+		HUI:ApplyFontScale(cb:GetParent(), u["fontCast_" .. self.CAST_KINDS[kind]])
 	end
 end
 
@@ -2353,8 +2545,8 @@ end
 
 function UF:ApplySizes()
 	local u = HUI.db.unitframes
-	for _, which in ipairs({ "player", "target" }) do
-		local owner = self[which]
+	for _, which in ipairs({ "player", "target", "focus" }) do
+		local owner = which == "focus" and { cast = self.focusCast } or self[which]
 		local cb = owner and owner.cast
 		if cb then
 			local w, h = self:CastSize(which)
@@ -2407,6 +2599,7 @@ function UF:Build()
 		{ mouseOnlyUnlocked = true, label = "UF-1  ·  UNIT FRAMES  ·  UF-2" })
 	self:CreateGapHandle()
 	self:ApplyScales()
+	self:ApplyPlayerBuffs()
 	local sw = CreateFrame("Frame")
 	sw:RegisterEvent("PLAYER_REGEN_ENABLED")
 	sw:SetScript("OnEvent", function()
@@ -2492,7 +2685,7 @@ function UF:Build()
 				HUI:UpdatePrediction(f.hp, unit)
 			elseif event == "UNIT_AURA" then
 				-- (los contenedores de Blizzard se actualizan solos)
-				if unit == "target" and not UF.targetAuras and Opt("auras") ~= false then UF:UpdateAuras(f) end
+				-- (los bloques de auras de UF-2 se actualizan solos)
 			elseif event == "UNIT_FLAGS" then
 				UF:UpdateHealth(f)
 				UF:UpdateCombat(f)
@@ -2584,10 +2777,14 @@ end
 -- recurso de clase son piezas aparte (se encienden y apagan; se mueven en MOVE).
 -- db.unitframes.design[unidad][pieza] = { show = false, size = 1.2 }
 ---------------------------------------------------------------------------
-UF.DESIGN_PARTS = { "portrait", "name", "level", "hpText", "power", "xp", "combat", "cast", "auras", "classPower" }
+-- Buffs del jugador en UF-1 (pieza BUFFS): medidas del bloque
+local PBUFF = { size = 26, max = 20, perLine = 10, sidePerLine = 5 }
+
+-- (el LANZAMIENTO de UF-1 / UF-2 no va aquí: tiene su propio diseñador)
+UF.DESIGN_PARTS = { "portrait", "name", "level", "hpText", "power", "xp", "combat", "auras", "classPower", "buffs" }
 UF.DESIGN_LABEL = { portrait = L["RETRATO"], name = L["NOMBRE"], level = L["NIVEL"], hpText = L["TEXTO DE VIDA"],
 	power = L["PODER"], xp = L["EXPERIENCIA"], combat = L["EN COMBATE"], cast = L["LANZAMIENTO"], auras = L["AURAS"],
-	classPower = L["RECURSO DE CLASE"] }
+	classPower = L["RECURSO DE CLASE"], buffs = L["BUFFS"] }
 UF.DESIGN_DESC = {
 	portrait = L["Rombo con icono de clase o retrato (estilo DIAMOND). TAMAÑO y DESPLAZAMIENTO son los de ROMBO."],
 	name = L["Nombre (con el código UF-1 / UF-2)."],
@@ -2596,13 +2793,14 @@ UF.DESIGN_DESC = {
 	power = L["Barra de maná, ira, energía..."],
 	xp = L["Línea de experiencia bajo el nivel (solo UF-1 y DIAMOND, hasta el nivel máximo)."],
 	combat = L["Aviso de combate junto al nivel."],
-	cast = L["Barra de lanzamiento del marco (pieza aparte: se mueve con MOVE)."],
-	auras = L["Auras del objetivo (solo UF-2; pieza aparte)."],
+	cast = L["Barra de lanzamiento del marco (pieza aparte: se mueve con MOVE; sus piezas, en LANZAMIENTO)."],
+	auras = L["Debuffs y buffs del objetivo (solo UF-2), con el tiempo debajo: posición, tiempo y solo los tuyos en enemigos."],
 	classPower = L["Combos, runas, chi... (solo UF-1; pieza aparte)."],
+	buffs = L["Tus buffs pegados a UF-1 en vez de BF-1 arriba (clic derecho = cancelar). Al encenderlos, BF-1 se oculta."],
 }
 -- Qué piezas admiten tamaño / desplazamiento y en qué marco existen
-UF.DESIGN_MOVE = { portrait = true, name = true, level = true, hpText = true }
-UF.DESIGN_ONLY = { xp = "player", classPower = "player", auras = "target" }
+UF.DESIGN_MOVE = { portrait = true, name = true, level = true, hpText = true, combat = true, buffs = true, auras = true }
+UF.DESIGN_ONLY = { xp = "player", classPower = "player", auras = "target", buffs = "player" }
 
 local function DSlot(unit, part, create)
 	local u = HUI.db.unitframes
@@ -2615,6 +2813,7 @@ local function DSlot(unit, part, create)
 end
 
 function UF:PartShown(unit, part)
+	if part == "buffs" then return (HUI.GroupDesign:Get("uf1", "buffs")) end
 	if part == "cast" then return CastOn(unit) end
 	if part == "auras" then return Opt("auras") ~= false end
 	if part == "classPower" then return Opt("classPower") ~= false end
@@ -2624,15 +2823,19 @@ end
 
 function UF:SetPartShown(unit, part, on)
 	local u = HUI.db.unitframes
+	if part == "buffs" then return HUI.GroupDesign:Set("uf1", "buffs", "show", on) end
 	if part == "cast" then u["cast_" .. unit] = on and true or false return self:ApplyParts() end
 	if part == "auras" then u.auras = on and true or false return self:ApplyParts() end
 	if part == "classPower" then u.classPower = on and true or false return self:ApplyParts() end
-	DSlot(unit, part, true).show = (not on) and false or nil
+	-- (ojo: «x and false or nil» siempre da nil en Lua)
+	if on then DSlot(unit, part, true).show = nil else DSlot(unit, part, true).show = false end
 	self:ApplyDesignAll()
 end
 
 -- Tamaño y desplazamiento (el rombo usa sus claves de siempre)
 function UF:PartGeom(unit, part)
+	if part == "buffs" then return select(2, HUI.GroupDesign:Get("uf1", "buffs")) end
+	if part == "auras" then return select(2, HUI.GroupDesign:Get("uf2", "auras")) end
 	local u = HUI.db.unitframes
 	if part == "portrait" then
 		return u["portScale_" .. unit] or 1, u["portX_" .. unit] or 0, u["portY_" .. unit] or 0
@@ -2643,6 +2846,8 @@ function UF:PartGeom(unit, part)
 end
 
 function UF:SetPartGeom(unit, part, field, v)
+	if part == "buffs" then return HUI.GroupDesign:Set("uf1", "buffs", field, v) end
+	if part == "auras" then return HUI.GroupDesign:Set("uf2", "auras", field, v) end
 	local u = HUI.db.unitframes
 	if part == "portrait" then
 		local key = ({ size = "portScale_", dx = "portX_", dy = "portY_" })[field] .. unit
@@ -2669,6 +2874,7 @@ function UF:ResetDesign(unit)
 	for _, k in ipairs({ "portScale_", "portX_", "portY_" }) do u[k .. unit] = nil end
 	u["cast_" .. unit] = nil
 	if unit == "target" then u.auras = nil else u.classPower = nil end
+	if unit == "player" then HUI.GroupDesign:Reset("uf1") else HUI.GroupDesign:Reset("uf2") end
 	self:ApplyParts()
 	self:LayoutPorts()
 	self:ApplyTextOffsets()
@@ -2694,13 +2900,17 @@ function UF:ApplyDesign(f)
 	local sk = f and f.skins and f.skins[f.shape]
 	if not sk then return end
 	local unit = f.designUnit or f.unit
-	-- En la vista previa lo oculto se ve tenue (para poder pulsarlo y volver a encenderlo)
-	local off = (f == self.preview) and 0.2 or 0
+	-- Apagado = invisible, también en la vista previa (se vuelve a elegir por su ficha)
+	local off = 0
 	local function A(region, part)
 		if region and region.SetAlpha then region:SetAlpha(self:PartShown(unit, part) and 1 or off) end
 	end
 	A(sk.pf, "portrait")
 	if sk.orn then A(sk.orn, "portrait") end
+	-- El rombo apagado se oculta del todo (su zona clicable sigue anclada)
+	local portOn = self:PartShown(unit, "portrait")
+	if sk.pf then sk.pf:SetShown(portOn) end
+	if sk.ornFrame then sk.ornFrame:SetShown(portOn) end
 	A(sk.name, "name")
 	A(sk.code, "name")
 	A(sk.led, "name")
@@ -2715,6 +2925,14 @@ function UF:ApplyDesign(f)
 	ScaleText(sk.name, Size("name"))
 	ScaleText(sk.hpText, Size("hpText"))
 	if sk.lv then sk.lv:SetScale(Size("level")) else ScaleText(sk.level, Size("level")) end
+	if sk.combat then
+		local c = 10 * Size("combat")
+		sk.combat:SetSize(c, c)
+	end
+	-- La etiqueta de nivel escalada recoloca su esquina
+	if sk.lv then self:ApplyTextOffsets(f) end
+	-- Letra y textura propias de este marco (APARIENCIA del diseñador)
+	HUI:ApplyFrameLook(f, unit)
 end
 
 function UF:ApplyDesignAll()
@@ -2769,6 +2987,248 @@ function UF:PaintPreview(f, unit)
 		sk.xpRest:Show()
 	end
 	self:ApplyDesign(f)
+	self:PaintPreviewBuffs(f, unit)
+	self:PaintPreviewExtras(f, unit, sk)
 	return sk
 end
 
+-- Piezas aparte en la vista previa del diseñador de UF: barra de lanzamiento
+-- (encima, como en pantalla), auras del objetivo y recurso de clase de
+-- muestra. Lo apagado no se ve, como las demás piezas.
+local function Dim(on) return on and 1 or 0 end
+function UF:PaintPreviewExtras(f, unit, sk)
+	-- (la barra de lanzamiento se diseña en su pestaña, no aquí)
+	for _, cb in pairs(f.castPrev or {}) do cb:Hide() end
+	-- Auras del objetivo (UF-2): debajo, desde la derecha
+	if not f.fakeAuras then
+		f.fakeAuras = HUI:CreateFakeBuffBlock(f, { size = 24, max = 16, perLine = 8, sidePerLine = 4 })
+	end
+	local fa = f.fakeAuras
+	fa.row:SetShown(unit == "target")
+	if unit == "target" then
+		local GD = HUI.GroupDesign
+		local _, size, dx, dy = GD:Get("uf2", "auras")
+		fa:SetTimer(GD:Opt("uf2", "auras", "timer"))
+		fa:Place(GD:Opt("uf2", "auras", "anchor"), size, dx, dy)
+		fa.row:SetAlpha(Dim(self:PartShown(unit, "auras")))
+	end
+	-- Recurso de clase (UF-1): cinco segmentos en su sitio de la piel
+	if not f.fakeCP then
+		local cp = CreateFrame("Frame", nil, f)
+		cp:SetHeight(6)
+		cp.segs = {}
+		for i = 1, 5 do
+			local t = cp:CreateTexture(nil, "ARTWORK")
+			t:SetTexture(M.white)
+			t:SetVertexColor(unpack(i <= 3 and C.accent or C.bgHi))
+			cp.segs[i] = t
+		end
+		cp:SetScript("OnSizeChanged", function(self, w)
+			local sw = (w - 8) / 5
+			for i, t in ipairs(self.segs) do
+				t:ClearAllPoints()
+				t:SetPoint("TOPLEFT", (i - 1) * (sw + 2), 0)
+				t:SetSize(math.max(1, sw), 6)
+			end
+		end)
+		f.fakeCP = cp
+	end
+	local cp = f.fakeCP
+	cp:SetParent(sk or f)
+	cp:SetFrameLevel((sk or f):GetFrameLevel() + 8)
+	cp:ClearAllPoints()
+	if sk and sk.placeCP then
+		sk.placeCP(cp)
+	else
+		cp:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4)
+		cp:SetWidth(f:GetWidth() * 0.5)
+	end
+	cp:GetScript("OnSizeChanged")(cp, cp:GetWidth())
+	cp:SetShown(unit == "player")
+	cp:SetAlpha(Dim(self:PartShown(unit, "classPower")))
+end
+
+-- Buffs de muestra junto a la vista previa de UF-1 (pieza BUFFS)
+function UF:PaintPreviewBuffs(f, unit)
+	local GD = HUI.GroupDesign
+	if not f.fakeBuffs then
+		f.fakeBuffs = HUI:CreateFakeBuffBlock(f, { size = PBUFF.size, max = PBUFF.perLine, perLine = PBUFF.perLine,
+			sidePerLine = PBUFF.sidePerLine })
+	end
+	local fb = f.fakeBuffs
+	if unit ~= "player" then fb.row:Hide() return end
+	fb.row:Show()
+	local show, size, dx, dy = GD:Get("uf1", "buffs")
+	fb:SetTimer(GD:Opt("uf1", "buffs", "timer"))
+	fb:Place(GD:Opt("uf1", "buffs", "anchor"), size, dx, dy)
+	fb.row:SetAlpha(show and 1 or 0)
+end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR de OTROS MARCOS (HUB-1 > UNIT FRAMES): ToT, mascota, foco y
+-- jefes con el motor de Party.lua (HUI.GroupDesign). Vistas previas no
+-- seguras; los marcos de verdad se cambian fuera de combate.
+---------------------------------------------------------------------------
+function UF:GDFrames(kind)
+	if kind == "boss" then return self.bosses or {} end
+	if self.CAST_KINDS[kind] then
+		local cb = self:CastBars()[kind]
+		return cb and { cb } or {}
+	end
+	local f = (kind == "tot" and self.tot) or (kind == "pet" and self.pet) or (kind == "focus" and self.focus)
+	return f and { f } or {}
+end
+
+local gdWait
+function UF:ApplyGDDesign(kind)
+	local GD = HUI.GroupDesign
+	if not GD then return end
+	if self.gdPreviews and self.gdPreviews[kind] then self:PaintGDPreview(kind) end
+	if InCombatLockdown() then
+		self.gdPending = true
+		if not gdWait then
+			gdWait = CreateFrame("Frame")
+			gdWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+			gdWait:SetScript("OnEvent", function()
+				if not UF.gdPending then return end
+				UF.gdPending = false
+				for _, k in ipairs({ "tot", "pet", "focus", "boss", "cast_player", "cast_target", "cast_focus", "uf1", "uf2" }) do
+					UF:ApplyGDDesign(k)
+				end
+			end)
+		end
+		return
+	end
+	if kind == "uf1" then return self:ApplyPlayerBuffs() end
+	if kind == "uf2" then return self:PlaceTargetAuras() end
+	for _, f in ipairs(self:GDFrames(kind)) do GD:Apply(f, kind) end
+end
+
+-- BUFFS en UF-1 (en vez de BF-1): bloque de auras del jugador pegado al
+-- marco; se crea la primera vez que se enciende. Fuera de combate.
+function UF:ApplyPlayerBuffs()
+	local GD, f = HUI.GroupDesign, self.player
+	if not (GD and f) then return end
+	if self.preview then self:PaintPreviewBuffs(self.preview, self.preview.designUnit or "player") end
+	if InCombatLockdown() then self.gdPending = true return end
+	local show, size, dx, dy = GD:Get("uf1", "buffs")
+	if show and not f.buffBlock then
+		f.buffBlock = HUI:CreateBuffBlock(f, { unit = "player", filter = "HELPFUL", size = PBUFF.size, max = PBUFF.max,
+			perLine = PBUFF.perLine, sidePerLine = PBUFF.sidePerLine, cancel = true, enchants = true })
+	end
+	local b = f.buffBlock
+	if b then
+		b:SetShown(show)
+		if show then
+			b:SetTimer(GD:Opt("uf1", "buffs", "timer"))
+			b:Place(GD:Opt("uf1", "buffs", "anchor"), size, dx, dy)
+		end
+	end
+	local BF = HUI.modules.Buffs
+	if BF and BF.SetSuppressed then BF:SetSuppressed(show) end
+end
+
+local GD_NAMES = { tot = "TARGET", pet = "WOLF", focus = "FOCUS" }
+local CAST_FAKE = { cast_player = { 136243, "FROSTBOLT", "1.4" }, cast_target = { 136197, "SHADOW BOLT", "2.1" },
+	cast_focus = { 135808, "PYROBLAST", "3.0" } }
+-- Barra de lanzamiento de muestra (diseñadores LANZAMIENTO y UF)
+function UF:NewCastPreview(parent, kind)
+	local w, h = self:CastSize(self.CAST_KINDS[kind])
+	local cb = HUI:CreateCastBar(parent, w, h, 10)
+	cb.isPreview, cb.isCastBar, cb.castKind = true, true, kind
+	if kind == "cast_focus" then cb.bWhichFixed = "focus" end
+	cb:SetScript("OnUpdate", nil)
+	cb.Clear = function() end
+	local fk = CAST_FAKE[kind]
+	cb.icon:SetTexture(fk[1])
+	cb.text:SetText(fk[2])
+	cb.time:SetText(fk[3])
+	cb.bar:SetMinMaxValues(0, 1)
+	cb.bar:SetValue(0.6)
+	cb.barBG:SetVertexColor(unpack(C.bgHi))
+	cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+	cb.shield:SetAlpha(1)
+	cb:Show()
+	self:PaintCastPreview(cb, kind)
+	return cb
+end
+
+function UF:PaintCastPreview(f, kind)
+	local which = self.CAST_KINDS[kind]
+	local w, h = self:CastSize(which)
+	if which == "focus" and self.focusCast then w, h = self.focusCast:GetSize() end
+	if math.abs(f:GetWidth() - w) > 0.5 or math.abs(f:GetHeight() - h) > 0.5 then
+		f:SetSize(w, h)
+		f:Resize(nil, h)
+	end
+	local on = IsDiamond()
+	if f.bOn ~= on and (on or f.bParts) then
+		self:StyleCast(f, which == "target", on)
+	elseif f.bOn then
+		self:LayoutCast(f)
+	else
+		self:ApplyCastDesign(f, kind, true)
+	end
+	HUI:ApplyFontScale(f, HUI.db.unitframes["fontCast_" .. which] or 1)
+end
+
+function UF:CreateGDPreview(parent, kind)
+	self.gdPreviews = self.gdPreviews or {}
+	if self.CAST_KINDS[kind] then
+		local cb = self:NewCastPreview(parent, kind)
+		self.gdPreviews[kind] = cb
+		return cb
+	end
+	local f = CreateFrame("Frame", nil, parent)
+	f.isGDPreview, f.huiCode = true, "PREVIEW"
+	if kind == "boss" then
+		f:SetSize(BOSS_W, BOSS_H)
+		UF.SkinBoss(f, 1)
+		f.name:SetText(BOSS_FAKE[1][1])
+		f.hp:SetMinMaxValues(0, 100)
+		f.hp:SetValue(BOSS_FAKE[1][2])
+		f.pct:SetText(BOSS_FAKE[1][2])
+		f.led:SetState("alert")
+		local cb = f.cast
+		cb.icon:SetTexture(136197)
+		cb.text:SetText("CASTING")
+		cb.time:SetText("1.5")
+		cb.bar:SetMinMaxValues(0, 1)
+		cb.bar:SetValue(0.55)
+		cb.barBG:SetVertexColor(unpack(C.bgHi))
+		cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+		cb.shield:SetAlpha(0)
+		cb:Show()
+		-- la barra de muestra no se apaga sola
+		cb.Clear = function() end
+	else
+		f.unit = ({ tot = "targettarget", pet = "pet", focus = "focus" })[kind]
+		f:SetSize(kind == "tot" and TOT_W or MINI_W, kind == "tot" and TOT_H or MINI_H)
+	end
+	self.gdPreviews[kind] = f
+	self:PaintGDPreview(kind)
+	return f
+end
+
+function UF:PaintGDPreview(kind)
+	local f = self.gdPreviews and self.gdPreviews[kind]
+	if not f then return end
+	if self.CAST_KINDS[kind] then return self:PaintCastPreview(f, kind) end
+	if kind ~= "boss" then
+		local real = self:GDFrames(kind)[1]
+		if real then f:SetSize(real:GetWidth(), real:GetHeight()) end
+		self:ApplyMiniShape(f)
+		f.name:SetText(GD_NAMES[kind])
+		f.hp:SetMinMaxValues(0, 1)
+		f.hp:SetValue(0.7)
+		f.hp:SetStatusBarColor(unpack(HEALTH))
+		f.hpText:SetText("70%")
+		f.led:SetState(kind == "tot" and "alert" or "on")
+		local sk = f.skins and f.skins.DIAMOND
+		if f.shape == "DIAMOND" and sk then
+			Gradient(f.hp, false)
+			PaintPortrait(sk, "player")
+		end
+	end
+	HUI.GroupDesign:Apply(f, kind, true)
+end

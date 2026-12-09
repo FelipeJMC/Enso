@@ -11,6 +11,9 @@
 --
 -- Clic = usar · Alt + clic derecho = ocultar ese objeto (la lista se guarda por
 -- personaje; /hui consumibles reset la vacía).
+-- Piedras de afilar, aceites y venenos (HUB-1 > CONSUMABLES > APLICAR): al
+-- arma al momento (clic = mano principal, clic derecho = secundaria) o abrir
+-- CP-1 con las piezas válidas marcadas.
 --
 -- Son botones SEGUROS (uso de objetos): la lista solo se reorganiza fuera de
 -- combate; en combate se actualizan cantidades y cooldowns.
@@ -82,6 +85,7 @@ end
 local DEFAULTS = {
 	buttons = 16, lines = 1, orient = "H", reverse = false, size = 30, gap = 4,
 	header = true, bg = true, counts = true, vis = "ALWAYS",
+	apply = "DIRECT", -- piedras/aceites/venenos: DIRECT al arma · PANEL abre CP-1 · OFF normal
 }
 
 function CN:Cfg()
@@ -124,6 +128,11 @@ local function CreateButton(parent, i)
 		if not self.itemID then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetItemByID(self.itemID)
+		if self.applyMode == "DIRECT" then
+			GameTooltip:AddLine(L["Clic: aplicar a la mano principal · clic derecho: a la secundaria"], 0.4, 0.85, 0.48)
+		elseif self.applyMode == "PANEL" then
+			GameTooltip:AddLine(L["Clic: usar y elegir la pieza en CP-1"], 0.4, 0.85, 0.48)
+		end
 		GameTooltip:AddLine(L["Alt + clic derecho: ocultar de CN-1"], 0.6, 0.6, 0.6)
 		GameTooltip:Show()
 	end)
@@ -137,8 +146,52 @@ local function CreateButton(parent, i)
 			CN:Rebuild()
 		end
 	end)
+	-- Objetos que se aplican a una pieza: recordar cuál es (para el resalte
+	-- de CP-1) y, en modo PANEL, abrir CP-1 en el equipo
+	b:HookScript("PostClick", function(self, button)
+		if not self.itemID or IsAltKeyDown() then return end
+		local CP = HUI.Character
+		if not (CP and CP.NoteUsed) then return end
+		if self.applyMode == "PANEL" and button == "LeftButton" then
+			CP:OpenForApply(self.itemID)
+		elseif self.applyMode then
+			CP:NoteUsed(self.itemID)
+		end
+	end)
 	b:Hide()
 	return b
+end
+
+-- Qué hace el clic. Piedras de afilar, aceites y venenos (ARMA):
+--   DIRECT → macro «/use objeto» + «/use 16» (clic) o «/use 17» (clic derecho):
+--            se aplica al momento, sin elegir la pieza
+--   PANEL  → se usa normal y se abre CP-1 con las piezas válidas marcadas
+-- Kits de armadura (varias piezas posibles): siempre como PANEL salvo OFF.
+function CN:SetUse(b, id, mode)
+	local CP = HUI.Character
+	local kind = (mode ~= "OFF") and CP and CP.ApplyKind and CP:ApplyKind(id)
+	b:SetAttribute("type1", nil)
+	b:SetAttribute("type2", nil)
+	b:SetAttribute("macrotext1", nil)
+	b:SetAttribute("macrotext2", nil)
+	b:SetAttribute("alt-type2", nil)
+	b:SetAttribute("alt-macrotext2", nil)
+	b.applyMode = nil
+	if kind == "weapon" and mode == "DIRECT" then
+		local use = "/use item:" .. id .. "\n"
+		b:SetAttribute("type1", "macro")
+		b:SetAttribute("macrotext1", use .. "/use 16")
+		b:SetAttribute("type2", "macro")
+		b:SetAttribute("macrotext2", use .. "/use 17")
+		-- Alt + clic derecho = ocultar (no aplicar)
+		b:SetAttribute("alt-type2", "macro")
+		b:SetAttribute("alt-macrotext2", "")
+		b.applyMode = "DIRECT"
+	else
+		b:SetAttribute("type1", "item")
+		b:SetAttribute("item", "item:" .. id)
+		if kind then b.applyMode = "PANEL" end
+	end
 end
 
 -- Reorganiza la lista (solo fuera de combate)
@@ -153,13 +206,13 @@ function CN:Rebuild()
 		local e = list[i]
 		if e and i <= limit then
 			b.itemID = e.id
-			b:SetAttribute("type1", "item")
-			b:SetAttribute("item", "item:" .. e.id)
+			self:SetUse(b, e.id, cfg.apply)
 			b.icon:SetTexture(e.icon)
 			b:Show()
 		else
-			b.itemID = nil
+			b.itemID, b.applyMode = nil, nil
 			b:SetAttribute("type1", nil)
+			b:SetAttribute("type2", nil)
 			b:Hide()
 		end
 	end
@@ -275,6 +328,8 @@ function CN:Enable()
 		else
 			CN:UpdateCounts()
 			CN:Rebuild()
+			-- el texto de «Uso:» (piedras, aceites...) puede llegar tarde
+			if event == "PLAYER_ENTERING_WORLD" then C_Timer.After(4, function() CN:Rebuild() end) end
 		end
 	end)
 

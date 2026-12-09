@@ -161,6 +161,7 @@ function BF:Build()
 		c:SetPoint("TOPRIGHT", holder, "TOPRIGHT")
 		self.container = c
 		if BuffFrame then BuffFrame:SetParent(hidden) end
+		if self.suppressed then self:SetSuppressed(true) end
 		return
 	end
 
@@ -221,6 +222,7 @@ function BF:Build()
 		BuffFrame:SetParent(hidden)
 	end
 	self:Update()
+	if self.suppressed then self:SetSuppressed(true) end
 end
 
 -- El de Blizzard justo en el sitio de BF-1 (sin depender del Edit Mode).
@@ -234,9 +236,36 @@ function BF:PinBlizzard()
 	end)
 end
 
+-- Buffs en UF-1 (HUB-1 > UNIT FRAMES > DISEÑADOR > BUFFS): BF-1 se oculta.
+-- El soporte puede tener botones seguros: solo fuera de combate.
+function BF:SetSuppressed(on)
+	self.suppressed = on and true or nil
+	local h = self.holder
+	if not h then return end
+	if InCombatLockdown() then
+		self.pendingSuppress = true
+		if not self.suppressWait then
+			self.suppressWait = CreateFrame("Frame")
+			self.suppressWait:RegisterEvent("PLAYER_REGEN_ENABLED")
+			self.suppressWait:SetScript("OnEvent", function()
+				if BF.pendingSuppress then BF.pendingSuppress = nil BF:SetSuppressed(BF.suppressed) end
+			end)
+		end
+		return
+	end
+	if on then
+		UnregisterStateDriver(h, "visibility")
+		h:Hide()
+	else
+		RegisterStateDriver(h, "visibility", "[petbattle] hide; show")
+	end
+	if self.container and self.container.SetEnabled then pcall(self.container.SetEnabled, self.container, not on) end
+	if self.blizzCombat then self:SwapCombat(self.inCombat) end
+end
+
 function BF:SwapCombat(on)
 	self.inCombat = on or nil
-	self.wantAlpha = on and 1 or 0
+	self.wantAlpha = (on and not self.suppressed) and 1 or 0
 	if on then self:PinBlizzard() end
 	BuffFrame:SetAlpha(self.wantAlpha)
 	if on then

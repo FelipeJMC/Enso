@@ -20,7 +20,7 @@ local C, M = HUI.colors, HUI.media
 
 local CF = HUI:NewModule("Config")
 
-local W, H, NAV_W = 1180, 700, 168 -- (2026-12-08: más ancho y alto para los diseñadores en dos columnas, sin desplazarse)
+local W, H, NAV_W = 1340, 760, 168 -- (2026-12-08: más ancho y alto para que los diseñadores tengan sitio)
 local HEADER_H = 58          -- cabecera grande (título + sección)
 local CARD_PAD = 12          -- margen interior de cada recuadro
 local CARD_GAP = 26          -- espacio extra entre recuadros
@@ -259,6 +259,12 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 	end)
 	bar:SetScript("OnUpdate", function(self) if self.drag then show(fromCursor()) end end)
 	function holder:Refresh() show(get()) end
+	-- Cambiar el rango (diseñadores: cada tipo de marco tiene el suyo)
+	function holder:SetRange(a, b)
+		if a == minV and b == maxV then return end
+		minV, maxV = a, b
+		bar:SetMinMaxValues(a, b)
+	end
 	return holder
 end
 
@@ -368,7 +374,7 @@ end
 ---------------------------------------------------------------------------
 local TAB_H = 36
 -- Columnas de los diseñadores: izquierda la vista previa, derecha la pieza
-local COL_L, COL_RX, COL_RW = 620, 652, 292
+local COL_L, COL_RX, COL_RW = 780, 812, 292
 
 local function PageTabs(p, names)
 	local subs, btns = {}, {}
@@ -398,7 +404,111 @@ local function PageTabs(p, names)
 	return subs
 end
 
+---------------------------------------------------------------------------
+-- VISTA PREVIA FIJA en las pestañas de ajustes (UNIT FRAMES, NAMEPLATES):
+-- esas pestañas se estrechan y a la derecha queda un recuadro que no se
+-- desplaza, con las mismas vistas previas de los diseñadores (se mueven
+-- allí y vuelven al diseñador al cambiar de pestaña). Se repinta solo.
+--   items() = lista de { frame, escala máx., margen derecho extra }
+--   paint() = repintar las vistas previas
+---------------------------------------------------------------------------
+local DOCK_W = 292
+function CF:PageDock(p, tabs, items, paint)
+	p.dockTabs, p.dockItems, p.dockPaint = tabs, items, paint
+	for i in pairs(tabs) do
+		local sub = p.subs[i]
+		sub:ClearAllPoints()
+		sub:SetPoint("TOPLEFT", 0, -TAB_H)
+		sub:SetPoint("TOPRIGHT", -(DOCK_W + 2 * CARD_PAD + 12), -TAB_H)
+	end
+	local scroll = p.scroll
+	local dock = CreateFrame("Frame", nil, scroll)
+	dock:SetFrameLevel(p:GetFrameLevel() + 5)
+	HUI:CreateBackground(dock, CARD)
+	HUI:CreateBorder(dock)
+	dock:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -1, -12 - TAB_H + 10)
+	dock:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", -1, 4)
+	dock:SetWidth(DOCK_W + 2 * CARD_PAD)
+	local t = HUI:CreateText(dock, 9, C.dim, true)
+	t:SetPoint("TOPLEFT", CARD_PAD, -10)
+	t:SetText(L["VISTA PREVIA"])
+	local led = HUI:CreateLED(dock, 5)
+	led:SetPoint("TOPRIGHT", -CARD_PAD, -12)
+	local line = HUI:CreateLine(dock)
+	line:SetPoint("LEFT", t, "RIGHT", 8, 0)
+	line:SetPoint("RIGHT", led, "LEFT", -8, 0)
+	local box = CreateFrame("Frame", nil, dock)
+	box:SetPoint("TOPLEFT", CARD_PAD, -28)
+	box:SetPoint("BOTTOMRIGHT", -CARD_PAD, CARD_PAD)
+	box:SetClipsChildren(true)
+	local bg = box:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(0.15, 0.11, 0.085, 1)
+	HUI:CreateBorder(box)
+	local note = HUI:CreateText(dock, 8, C.dim, true)
+	note:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 6)
+	note:SetText(L["SE ACTUALIZA SOLA"])
+	dock.box = box
+	dock:Hide()
+	local acc = 0
+	dock:SetScript("OnUpdate", function(_, dt)
+		acc = acc + dt
+		if acc < 0.25 then return end
+		acc = 0
+		pcall(paint)
+	end)
+	p.dock = dock
+end
+
+-- Llevar las vistas previas al recuadro fijo (y devolverlas)
+local function DockIn(p)
+	local box = p.dock.box
+	local y = -10
+	for _, it in ipairs(p.dockItems()) do
+		local f, maxS, extra = it[1], it[2], it[3] or 0
+		if f then
+			if not f.mdSaved then
+				local pts = {}
+				for i = 1, f:GetNumPoints() do pts[i] = { f:GetPoint(i) } end
+				f.mdSaved = { parent = f:GetParent(), scale = f:GetScale(), pts = pts, shown = f:IsShown() }
+			end
+			local w, h = f:GetWidth() or 1, f:GetHeight() or 1
+			local sc = math.min(maxS, (DOCK_W - 20) / math.max(1, w + extra))
+			f:SetParent(box)
+			f:SetScale(sc)
+			f:ClearAllPoints()
+			f:SetPoint("TOP", box, "TOP", -extra / 2, y / sc)
+			f.mdDocked = true
+			f:Show()
+			y = y - h * sc - (it[4] or 22)
+		end
+	end
+end
+local function DockOut(p)
+	for _, it in ipairs(p.dockItems()) do
+		local f = it[1]
+		local sv = f and f.mdSaved
+		if sv then
+			f:SetParent(sv.parent)
+			f:SetScale(sv.scale)
+			f:ClearAllPoints()
+			for _, pt in ipairs(sv.pts) do f:SetPoint(unpack(pt)) end
+			f:SetShown(sv.shown)
+			f.mdSaved, f.mdDocked = nil, nil
+		end
+	end
+end
+
 function CF:SelectTab(p, i)
+	if p.dock then
+		local want = p.dockTabs[i] and true or false
+		if want ~= p.dock:IsShown() then
+			if want then DockIn(p) else DockOut(p) end
+			p.dock:SetShown(want)
+			if want then pcall(p.dockPaint) else C_Timer.After(0, function() CF:RefreshDesigners() end) end
+		end
+	end
 	p.tabIndex = i
 	for j, sub in ipairs(p.subs) do
 		local on = j == i
@@ -426,6 +536,7 @@ local function ColCard(parent, text, x, y, w, h)
 	local t = HUI:CreateText(card, 9, C.dim, true)
 	t:SetPoint("TOPLEFT", CARD_PAD, -10)
 	t:SetText(text)
+	card.title = t
 	local led = HUI:CreateLED(card, 5)
 	led:SetPoint("TOPRIGHT", -CARD_PAD, -12)
 	local line = HUI:CreateLine(card)
@@ -515,7 +626,7 @@ local function HitZone(box, level, title, desc, onClick, drag)
 			if not self.moved and math.abs(mx) + math.abs(my) < 3 then return end
 			self.moved = true
 			local sc = math.max(drag.scale() or 1, 0.01)
-			local r = drag.range
+			local r = drag.clamp and drag.clamp() or drag.range
 			local nx = d.dx + mx / sc * (drag.dir and drag.dir() or 1)
 			local ny = d.dy + my / sc
 			nx = math.max(r[1], math.min(r[2], math.floor(nx + 0.5)))
@@ -553,6 +664,58 @@ local function SelBox(box, level)
 	sel.tag:SetPoint("TOPLEFT", sel.label, "TOPLEFT", -3, 1)
 	sel.tag:SetPoint("BOTTOMRIGHT", sel.label, "BOTTOMRIGHT", 3, -1)
 	return sel
+end
+
+-- Opciones compartidas (STYLE y diseñadores)
+function CF.FontItems()
+	local short = { CHAKRA = "CHAKRA", RAJDHANI = "RAJDHANI", FIRA = "FIRA", ARCHIVO = "ARCHIVO",
+		OPENSANS = "OPEN SANS", FIRAMONO = "FIRA MONO", OSWALD = "OSWALD", BARLOW = "BARLOW", SAIRA = "SAIRA",
+		SHARETECH = "SHARE TECH" }
+	local out = {}
+	for _, f in ipairs(HUI.FONTS) do out[#out + 1] = { f.key, short[f.key] or f.name:upper() } end
+	return out
+end
+CF.BAR_TEX_NAMES = { FLAT = L["PLANA"], SOFT = L["SUAVE"], BEVEL = L["BISEL"], BRUSHED = L["CEPILLADO"],
+	LINES = L["LÍNEAS"], GRAIN = L["GRANO"], CARBON = L["CARBONO"], HAZARD = L["RAYAS"], RIDGE = L["RELIEVE"],
+	DOTS = L["PUNTOS"], SCAN = L["ESCÁNER"], SEGMENTS = L["SEGMENTOS"] }
+function CF.BarTexItems()
+	local out = {}
+	for _, k in ipairs(HUI.BAR_TEXTURES) do out[#out + 1] = { k, CF.BAR_TEX_NAMES[k] or k } end
+	return out
+end
+
+-- Selector compacto  [<]  VALOR  [>]  (para listas largas en poco ancho)
+local function Cycler(parent, w, items, get, set)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetSize(w, 20)
+	local bg = HUI:CreateBackground(f, TRACK)
+	HUI:CreateBorder(f)
+	local val = HUI:CreateText(f, 9, C.text, true)
+	val:SetPoint("CENTER")
+	local function Index()
+		local cur = get()
+		for i, it in ipairs(items) do if it[1] == cur then return i end end
+		return 1
+	end
+	local function Step(d)
+		local i = Index() + d
+		if i < 1 then i = #items elseif i > #items then i = 1 end
+		set(items[i][1])
+		f:Refresh()
+	end
+	local prev = Button(f, "<", 22, 20, function() Step(-1) end)
+	prev:SetPoint("LEFT", 0, 0)
+	local nxt = Button(f, ">", 22, 20, function() Step(1) end)
+	nxt:SetPoint("RIGHT", 0, 0)
+	f:EnableMouseWheel(true)
+	f:SetScript("OnMouseWheel", function(_, d) Step(-d) end)
+	function f:Refresh()
+		local it = items[Index()]
+		val:SetText(it and it[2] or "")
+	end
+	for _, it in ipairs(items) do AddWords(parent, it[2]) end
+	f:Refresh()
+	return f
 end
 
 -- Mostrar u ocultar una fila (Choice o interruptor)
@@ -1375,9 +1538,25 @@ function CF:BuildStyle(p)
 		function(v) st.shadowMode = v HUI:ApplyShapeAll() end)
 	self.shadowChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -172)
 
-	Section(p, L["FUENTE CHAKRA PETCH EN OTROS ADDONS"], -206)
-	local lf = Label(p, L["Ya está en LibSharedMedia: elígela en el menú de fuentes de Details, WeakAuras, Plater, BigWigs..."], 8)
-	lf:SetPoint("TOPLEFT", 0, -226)
+	Section(p, L["FUENTE"], -206)
+	-- Fuentes de licencia abierta (Style.lua HUI.FONTS); al recargar
+	local fonts, f1, f2 = CF.FontItems(), {}, {}
+	for i, it in ipairs(fonts) do table.insert(i <= 5 and f1 or f2, it) end
+	local function FontRow(items, yy)
+		local c = Choice(p, items, 118,
+			function() return HUI.db.style.font or "CHAKRA" end,
+			function(v)
+				HUI:SetFontLive(v)
+				if CF.fontChoice2 then CF.fontChoice:Refresh() CF.fontChoice2:Refresh() end
+				CF:RefreshDesigners()
+			end)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 0, yy)
+		return c
+	end
+	self.fontChoice = FontRow(f1, -226)
+	self.fontChoice2 = FontRow(f2, -250)
+	local lf = Label(p, L["Todas de licencia abierta (OFL). También en LibSharedMedia: elígelas en el menú de fuentes de Details, WeakAuras, Plater, BigWigs..."], 8)
+	lf:SetPoint("TOPLEFT", 0, -280)
 	self.globalFontChoice = Choice(p, { { false, L["SOLO HARDWAREUI"] }, { true, L["EN TODO EL JUEGO"] } }, 160,
 		function() return HUI.db.style.globalFont and true or false end,
 		function(v)
@@ -1385,14 +1564,14 @@ function CF:BuildStyle(p)
 			-- Activar se aplica al momento; devolver las fuentes de Blizzard, al recargar
 			if v then HUI:ApplyGlobalFont() else CF:NeedReload() end
 		end)
-	self.globalFontChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -244)
+	self.globalFontChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -298)
 	local lg = Label(p, L["EN TODO EL JUEGO: menús y ventanas de Blizzard, nombres, números de daño y addons que usan las fuentes del juego. Sin cirílico/asiático."], 8)
-	lg:SetPoint("TOPLEFT", 0, -270)
+	lg:SetPoint("TOPLEFT", 0, -324)
 	lg:SetWidth(CW)
 	lg:SetWordWrap(true)
 	lg:SetJustifyH("LEFT")
 
-	self:BuildFrameColors(p, -314)
+	self:BuildFrameColors(p, -368)
 end
 
 ---------------------------------------------------------------------------
@@ -1515,6 +1694,7 @@ function CF:RefreshStyle()
 	self.themeChoice:Refresh()
 	self.shadowChoice:Refresh()
 	self.globalFontChoice:Refresh()
+	if self.fontChoice then self.fontChoice:Refresh() self.fontChoice2:Refresh() end
 	for _, b in ipairs(self.swatches) do
 		local sel = b.key == HUI.db.style.accent
 		for _, l in ipairs(b.huiBorder) do l:SetVertexColor(unpack(sel and C.text or C.border)) end
@@ -1551,11 +1731,29 @@ function CF:BuildUnits(p)
 	end
 	local function Connector() if HUI.UF and HUI.UF.ApplyConnector then HUI.UF:ApplyConnector() end end
 	local function Parts() if HUI.UF and HUI.UF.ApplyParts then HUI.UF:ApplyParts() end end
-	-- Pestañas: DISEÑADOR (UF-1/UF-2) · GRUPO Y BANDA · AJUSTES · TAMAÑO
-	local subs = PageTabs(p, { L["DISEÑADOR"], L["GRUPO Y BANDA"], L["AJUSTES"], L["TAMAÑO"] })
+	-- Pestañas: DISEÑADOR (UF-1/UF-2) · GRUPO Y BANDA · OTROS MARCOS · LANZAMIENTO · AJUSTES · TAMAÑO
+	local subs = PageTabs(p, { L["DISEÑADOR"], L["GRUPO Y BANDA"], L["OTROS MARCOS"], L["LANZAMIENTO"], L["AJUSTES"] })
+	self.unitsPage = p
 	self:BuildUFDesigner(subs[1])
-	self:BuildGroupDesigner(subs[2])
-	p = subs[3] -- todo lo de abajo va a AJUSTES (las ayudas de arriba leen p)
+	self:BuildMemberDesigner(subs[2], "gd", { "party", "20", "40" }, L["GRUPO Y BANDA"])
+	self:BuildMemberDesigner(subs[3], "om", { "tot", "pet", "focus", "boss" }, L["OTROS MARCOS"])
+	self:BuildMemberDesigner(subs[4], "cb", { "cast_player", "cast_target", "cast_focus" }, L["LANZAMIENTO"])
+	-- AJUSTES y TAMAÑO: vista previa fija a la derecha (UF, ToT, grupo, banda, jefe)
+	self:PageDock(p, { [5] = true }, function()
+		local gd, om = CF.mdes and CF.mdes.gd, CF.mdes and CF.mdes.om
+		return {
+			{ CF.ufdPreview, 1.0, 0, 26 },
+			{ om and om.previews.tot, 1.6, 0 },
+			{ gd and gd.previews.party, 1.5, 62 },
+			{ gd and gd.previews["20"], 1.5, 0 },
+			{ om and om.previews.boss, 1.1, 0, 40 },
+		}
+	end, function()
+		local UFm, GDm = HUI.UF, HUI.GroupDesign
+		if UFm and CF.ufdPreview then UFm:PaintPreview(CF.ufdPreview, CF.ufdUnit or "player") end
+		if GDm then for _, k in ipairs({ "tot", "party", "20", "boss" }) do GDm:RefreshPreview(k) end end
+	end)
+	p = subs[5] -- todo lo de abajo va a AJUSTES (las ayudas de arriba leen p)
 
 	Section(p, L["LÍNEA ENTRE UF-1 Y UF-2"], y) y = y - 22
 	Row(L["ESTILO"], { { "SOLID", L["CONTINUA"] }, { "DOTTED", L["PUNTEADA"] }, { "OFF", L["SIN LÍNEA"] } }, 96, "line", Connector)
@@ -1662,13 +1860,15 @@ function CF:BuildUnits(p)
 	hn:SetWordWrap(true)
 	hn:SetJustifyH("LEFT")
 	y = y - 30
-	local names = { FLAT = L["PLANA"], SOFT = L["SUAVE"], BEVEL = L["BISEL"], BRUSHED = L["CEPILLADO"],
-		LINES = L["LÍNEAS"], GRAIN = L["GRANO"] }
-	local items = {}
-	for _, k in ipairs(HUI.BAR_TEXTURES) do items[#items + 1] = { k, names[k] } end
-	StyleRow(L["TEXTURA DE BARRAS"], items, 76, function() return st.barTex or "BEVEL" end,
-		function(v) st.barTex = v CF:NeedReload() end)
-	local tn = Label(p, L["UF, grupo, banda, lanzamiento... Se aplica al recargar."], 8)
+	-- 12 texturas: en dos filas de 6
+	local items = CF.BarTexItems()
+	local row1, row2 = {}, {}
+	for i, it in ipairs(items) do table.insert(i <= 6 and row1 or row2, it) end
+	StyleRow(L["TEXTURA DE BARRAS"], row1, 76, function() return st.barTex or "BEVEL" end,
+		function(v) HUI:SetBarTex(v) CF:RefreshUnits() end)
+	StyleRow("", row2, 76, function() return st.barTex or "BEVEL" end,
+		function(v) HUI:SetBarTex(v) CF:RefreshUnits() end)
+	local tn = Label(p, L["UF, grupo, banda, lanzamiento... Se aplica al momento."], 8)
 	tn:SetPoint("TOPLEFT", 150, y + 2)
 	y = y - 18
 
@@ -1700,9 +1900,6 @@ function CF:BuildUnits(p)
 	rows[#rows + 1] = petRow
 	Row(L["RECURSO DE CLASE"], { { true, L["SÍ"] }, { false, "NO" } }, 70, "classPower", Parts)
 	self.unitRows = rows
-
-	-- Tamaños, cada grupo en su recuadro, en su propia pestaña
-	self:BuildUnitSizes(subs[4], 0)
 end
 
 function CF:RefreshCastPreview()
@@ -1711,6 +1908,281 @@ function CF:RefreshCastPreview()
 		b:SetColor(on and GREEN or nil)
 		b.text:SetText(on and L["OCULTAR CAST"] or L["VER CAST"])
 	end
+end
+
+---------------------------------------------------------------------------
+-- TAMAÑO dentro de los diseñadores: cada marco (UF-1, UF-2, ToT, mascota,
+-- foco, grupo, banda, barras de lanzamiento) tiene sus medidas en un
+-- recuadro bajo la vista previa; se ve el del marco elegido.
+-- CF:SizeDefs(kind) = { rows = { {etiqueta, min, max, paso, get, set, fmt} },
+--   reset = función, buttons = { {texto, función} }, note = texto }
+---------------------------------------------------------------------------
+local function UFApplySizes() if HUI.UF and HUI.UF.ApplyScales then HUI.UF:ApplyScales() end end
+local function UFRebuild() if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end end
+local function UFFonts() if HUI.UF and HUI.UF.ApplyFonts then HUI.UF:ApplyFonts() end end
+
+-- Escala de un panel movible (la de la rueda en MOVE, por diseño)
+local function LayoutScaleRow(label, key, frameName, after)
+	return { label, 0.5, 2, 0.05,
+		function() return HUI.layout and HUI.layout.scales[key] or 1 end,
+		function(v)
+			if not HUI.layout then return end
+			HUI.layout.scales[key] = v
+			local fr = _G[frameName]
+			if fr then HUI:ApplyLayout(fr) end
+			HUI:NotifyUnlockUI()
+			if after then after() end
+		end, "%.2f" }
+end
+local function ClearLayoutScale(key, frameName)
+	if not HUI.layout then return end
+	HUI.layout.scales[key] = nil
+	if _G[frameName] then HUI:ApplyLayout(_G[frameName]) end
+end
+
+function CF:SizeDefs(kind)
+	local u = HUI.db.unitframes
+	local function UKey(key, default, apply, fmtStep)
+		return function() local v = u[key] if v == nil then v = type(default) == "function" and default() or default end return v end,
+			function(v) u[key] = v apply() end
+	end
+	local function Row(label, minV, maxV, step, key, default, apply, fmt)
+		local g, st = UKey(key, default, apply)
+		return { label, minV, maxV, step, g, st, fmt or "%.2f" }
+	end
+	if kind == "player" or kind == "target" then
+		local which = kind
+		local tag = which == "player" and "UF-1" or "UF-2"
+		local scaleKey, fontKey = which == "player" and "scalePlayer" or "scaleTarget", which == "player" and "fontPlayer" or "fontTarget"
+		return {
+			rows = {
+				Row(L["ESCALA " .. tag], 0.6, 2, 0.05, scaleKey, 1, UFApplySizes),
+				Row(L["LETRA " .. tag], 0.6, 1.8, 0.05, fontKey, 1, UFFonts),
+				Row(L["ANCHO"], 180, 400, 4, "width_" .. which, function() return u.width or 232 end, UFRebuild, "%d"),
+				-- ALTO (marco entero) y ALTO VIDA van ligados: fijar el ALTO hace
+				-- que la vida ocupe lo que falte; mover ALTO VIDA lo vuelve automático
+				{ L["ALTO"], 16, 140, 1,
+					function() return HUI.UF and HUI.UF.FrameHeight and HUI.UF:FrameHeight(which) or 40 end,
+					function(v) u["frameH_" .. which] = v UFRebuild() end, "%d" },
+				{ L["ALTO VIDA"], 3, 60, 1,
+					function() return HUI.UF and HUI.UF.HpHeight and HUI.UF:HpHeight(which) or (u.hpHeight or 6) end,
+					function(v) u["hpHeight_" .. which] = v u["frameH_" .. which] = nil UFRebuild() end, "%d" },
+				Row(L["ALTO PODER"], 2, 12, 1, "powerHeight_" .. which, function() return u.powerHeight or 3 end, UFRebuild, "%d"),
+			},
+			reset = function()
+				for _, k in ipairs({ scaleKey, fontKey, "width_" .. which, "frameH_" .. which, "hpHeight_" .. which,
+					"powerHeight_" .. which }) do u[k] = nil end
+				UFApplySizes()
+				UFRebuild()
+			end,
+		}
+	end
+	local castWhich = HUI.UF and HUI.UF.CAST_KINDS and HUI.UF.CAST_KINDS[kind]
+	if castWhich then
+		local which = castWhich
+		local function Def(i)
+			return function() return HUI.UF and HUI.UF.CastSize and (select(i, HUI.UF:CastSize(which))) or (i == 1 and 232 or 32) end
+		end
+		local function CastApply()
+			UFApplySizes()
+			-- lanzamiento de muestra mientras se ajusta
+			local uf = HUI.UF
+			if uf and uf.PreviewCast and not uf:IsPreviewingCast() then uf:PreviewCast(true) CF:RefreshCastPreview() end
+		end
+		return {
+			rows = {
+				LayoutScaleRow(L["ESCALA CAST"], "cast_" .. which, "HardwareUI_Cast_" .. which),
+				Row(L["LETRA CAST"], 0.6, 1.8, 0.05, "fontCast_" .. which, 1, UFFonts),
+				Row(L["ANCHO CAST"], 100, 500, 2, "castW_" .. which, Def(1), CastApply, "%d"),
+				Row(L["ALTO CAST"], 16, 64, 1, "castH_" .. which, Def(2), CastApply, "%d"),
+			},
+			reset = function()
+				for _, k in ipairs({ "fontCast_", "castW_", "castH_" }) do u[k .. which] = nil end
+				ClearLayoutScale("cast_" .. which, "HardwareUI_Cast_" .. which)
+				UFApplySizes()
+			end,
+			buttons = { { L["VER CAST"], ToggleCastPreview, true } },
+		}
+	end
+	local function MiniH(which)
+		return function() return HUI.UF and HUI.UF.MiniDefaultH and HUI.UF:MiniDefaultH(which) or 30 end
+	end
+	if kind == "tot" or kind == "pet" then
+		local T = kind == "tot" and "TOT" or "PET"
+		local s, w, h, f = kind == "tot" and "scaleTot" or "scalePet", kind .. "W", kind .. "H", kind == "tot" and "fontTot" or "fontPet"
+		return {
+			rows = {
+				Row(L["ESCALA " .. T], 0.6, 2, 0.05, s, 1, UFApplySizes),
+				Row(L["LETRA " .. T], 0.6, 1.8, 0.05, f, 1, UFFonts),
+				Row(L["ANCHO " .. T], 80, 300, 2, w, kind == "tot" and 120 or 140, UFApplySizes, "%d"),
+				Row(L["ALTO " .. T], 20, 90, 1, h, MiniH(kind), UFApplySizes, "%d"),
+			},
+			reset = function() for _, k in ipairs({ s, w, h, f }) do u[k] = nil end UFApplySizes() end,
+		}
+	end
+	if kind == "focus" then
+		return {
+			rows = {
+				LayoutScaleRow(L["ESCALA"], "unitfocus", "HardwareUI_unitfocusHolder"),
+				Row(L["LETRA"], 0.6, 1.8, 0.05, "fontFocus", 1, UFFonts),
+				Row(L["ANCHO"], 80, 300, 2, "focusW", 140, UFApplySizes, "%d"),
+				Row(L["ALTO"], 20, 90, 1, "focusH", MiniH("focus"), UFApplySizes, "%d"),
+			},
+			reset = function()
+				for _, k in ipairs({ "fontFocus", "focusW", "focusH" }) do u[k] = nil end
+				ClearLayoutScale("unitfocus", "HardwareUI_unitfocusHolder")
+				UFApplySizes()
+			end,
+		}
+	end
+	if kind == "boss" then
+		return { rows = { LayoutScaleRow(L["ESCALA"], "bosses", "HardwareUI_Bosses") },
+			reset = function() ClearLayoutScale("bosses", "HardwareUI_Bosses") end,
+			buttons = { { L["VER JEFES"], function() if HUI.tests.boss then HUI.tests.boss() end end } } }
+	end
+	-- Grupo y banda: en vivo fuera de combate
+	local function G(label, minV, maxV, step, db, key, default, mod, fontRow)
+		return { label, minV, maxV, step,
+			function() local t = HUI.db[db] or {} return t[key] or default end,
+			function(v)
+				HUI.db[db] = HUI.db[db] or {}
+				HUI.db[db][key] = v
+				local m = HUI.modules[mod]
+				if fontRow then
+					if m and m.ApplyFonts then m:ApplyFonts() end
+				elseif m and m.ApplySize then m:ApplySize() end
+			end, fontRow and "%.2f" or "%d" }
+	end
+	local function ApplyMod(name)
+		local m = HUI.modules[name]
+		if m and m.ApplySize then m:ApplySize() end
+		if m and m.ApplyFonts then m:ApplyFonts() end
+	end
+	if kind == "party" then
+		return {
+			rows = {
+				LayoutScaleRow(L["ESCALA GRUPO"], "party", "HardwareUI_Party"),
+				G(L["LETRA GRUPO"], 0.6, 1.8, 0.05, "party", "font", 1, "Party", true),
+				G(L["ANCHO GRUPO"], 80, 260, 2, "party", "width", 130, "Party"),
+				G(L["ALTO GRUPO"], 20, 60, 1, "party", "height", 32, "Party"),
+				G(L["ALTO VIDA GRUPO"], 3, 30, 1, "party", "hpHeight", 7, "Party"),
+				G(L["ALTO PODER GRUPO"], 0, 10, 1, "party", "pwHeight", 3, "Party"),
+				G(L["SEPARACIÓN GRUPO"], 0, 20, 1, "party", "gap", 5, "Party"),
+			},
+			reset = function()
+				for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight" }) do
+					if HUI.db.party then HUI.db.party[k] = nil end
+				end
+				ClearLayoutScale("party", "HardwareUI_Party")
+				ApplyMod("Party")
+			end,
+			buttons = { { L["VER GRUPO"], function() if HUI.tests.party then HUI.tests.party() end end } },
+			note = L["ALTO PODER 0 = sin barra de recurso. En combate el cambio espera a que salgas."],
+		}
+	end
+	if kind == "20" or kind == "40" then
+		local tag = kind == "20" and "RD-1" or "RD-2"
+		return {
+			rows = {
+				LayoutScaleRow(L["ESCALA " .. tag], "raid" .. kind, "HardwareUI_raid" .. kind),
+				G(L["LETRA BANDA"], 0.6, 1.8, 0.05, "raid", "font", 1, "Raid", true),
+				G(L["ANCHO " .. tag], 50, 200, 2, "raid", "w" .. kind, 96, "Raid"),
+				G(L["ALTO " .. tag], 16, 64, 1, "raid", "h" .. kind, 36, "Raid"),
+				G(L["ALTO PODER BANDA"], 0, 8, 1, "raid", "pwHeight", 2, "Raid"),
+			},
+			reset = function()
+				for _, k in ipairs({ "w" .. kind, "h" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
+				ClearLayoutScale("raid" .. kind, "HardwareUI_raid" .. kind)
+				ApplyMod("Raid")
+			end,
+			buttons = { { L["VER BANDA"], function() if HUI.tests.raid then HUI.tests.raid() end end } },
+			note = L["LETRA BANDA y ALTO PODER BANDA valen para RD-1 y RD-2."],
+		}
+	end
+end
+
+-- Recuadro TAMAÑO bajo la vista previa de un diseñador: un grupo de filas por
+-- marco (kinds), se ve el de kindFn(). after() = repintar el diseñador.
+function CF:SizeCard(d, y, kinds, kindFn, labelFn, after)
+	local card = ColCard(d, L["TAMAÑO"], 0, y, COL_L, 10)
+	local top = y
+	y = y - 24
+	local SC = { card = card, groups = {}, kindFn = kindFn, labelFn = labelFn }
+	local maxY = y
+	self.sizeSliders = self.sizeSliders or {}
+	for _, kind in ipairs(kinds) do
+		local def = self:SizeDefs(kind)
+		local g = { items = {}, sliders = {} }
+		SC.groups[kind] = g
+		local gy = y
+		for i, r in ipairs(def and def.rows or {}) do
+			local col = (i - 1) % 2
+			local x = col * 310
+			local l = Label(d, r[1])
+			l:SetPoint("TOPLEFT", x, gy - 4)
+			local sl = Slider(d, 190, r[2], r[3], r[4], r[5], function(v)
+				r[6](v)
+				for _, o in ipairs(g.sliders) do o:Refresh() end
+				if after then after() end
+			end, r[7])
+			sl:SetPoint("TOPLEFT", x + 110, gy)
+			g.items[#g.items + 1] = l
+			g.items[#g.items + 1] = sl
+			g.sliders[#g.sliders + 1] = sl
+			self.sizeSliders[#self.sizeSliders + 1] = sl
+			if col == 1 or i == #def.rows then gy = gy - 26 end
+		end
+		if not def then
+			local n = Label(d, L["Este marco no tiene medidas propias."], 8)
+			n:SetPoint("TOPLEFT", 0, gy - 2)
+			g.items[#g.items + 1] = n
+			gy = gy - 20
+		end
+		gy = gy - 2
+		local bx = 0
+		if def and def.reset then
+			local rs = Button(d, L["RESTABLECER TAMAÑO"], 160, 20, function()
+				def.reset()
+				for _, o in ipairs(g.sliders) do o:Refresh() end
+				if after then after() end
+			end)
+			rs:SetPoint("TOPLEFT", bx, gy)
+			g.items[#g.items + 1] = rs
+			bx = bx + 166
+		end
+		for _, bdef in ipairs(def and def.buttons or {}) do
+			local b = Button(d, bdef[1], 120, 20, function() bdef[2]() end)
+			b:SetPoint("TOPLEFT", bx, gy)
+			g.items[#g.items + 1] = b
+			if bdef[3] then self.castPreviewButtons = self.castPreviewButtons or {} table.insert(self.castPreviewButtons, b) end
+			bx = bx + 126
+		end
+		if def and def.note then
+			local n = Label(d, def.note, 8)
+			n:SetPoint("TOPLEFT", bx + 4, gy - 4)
+			n:SetWidth(COL_L - bx - 4)
+			n:SetJustifyH("LEFT")
+			g.items[#g.items + 1] = n
+		end
+		gy = gy - 26
+		if gy < maxY then maxY = gy end
+	end
+	card:SetHeight(top - maxY + 6)
+	self.sizeCards = self.sizeCards or {}
+	self.sizeCards[#self.sizeCards + 1] = SC
+	self:RefreshSizeCard(SC)
+	return SC, maxY
+end
+
+function CF:RefreshSizeCard(SC)
+	if not SC then return end
+	local cur = SC.kindFn()
+	for kind, g in pairs(SC.groups) do
+		local on = kind == cur
+		for _, it in ipairs(g.items) do it:SetShown(on) end
+		if on then for _, sl in ipairs(g.sliders) do sl:Refresh() end end
+	end
+	SC.card.title:SetText(L["TAMAÑO"] .. "  ·  " .. (SC.labelFn and SC.labelFn(cur) or cur))
 end
 
 -- Diseñador de UF: vista previa, piezas e inspector
@@ -1726,7 +2198,7 @@ function CF:BuildUFDesigner(d)
 	self.ufdRows, self.ufdSliders = {}, {}
 	local function Pick(key) CF.ufdSel = key CF:RefreshUFDesigner() end
 
-	local BOX_H = 300
+	local BOX_H = 340
 	local left = ColCard(d, L["DISEÑADOR"], 0, 0, COL_L, 10)
 	local y = -24
 	local tabs = Choice(d, { { "player", "UF-1" }, { "target", "UF-2" } }, 100,
@@ -1748,7 +2220,7 @@ function CF:BuildUFDesigner(d)
 		b.key = key
 		self.ufdChips[i] = b
 	end
-	y = y - 56
+	y = y - 26 * math.ceil(#UFm.DESIGN_PARTS / 5) - 4
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
 	local pf = UFm:CreatePreview(box)
@@ -1757,7 +2229,8 @@ function CF:BuildUFDesigner(d)
 	pf:SetPoint("CENTER", box, "CENTER", 0, -6 / 1.25)
 	self.ufdPreview = pf
 	self.ufdHits = {}
-	for i, key in ipairs({ "power", "xp", "hpText", "level", "name", "combat", "portrait" }) do
+	for i, key in ipairs({ "power", "xp", "hpText", "level", "name", "combat", "portrait", "buffs", "auras",
+		"classPower" }) do
 		self.ufdHits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, UFm.DESIGN_LABEL[key], UFm.DESIGN_DESC[key],
 			function() Pick(key) end, {
 				can = function() return UFm.DESIGN_MOVE[key] and true or false end,
@@ -1769,12 +2242,12 @@ function CF:BuildUFDesigner(d)
 				end,
 				scale = function() return pf:GetEffectiveScale() end,
 				dir = function() return key == "portrait" and CF.ufdSkin and CF.ufdSkin.portDir or 1 end,
-				range = { -150, 150, -60, 60 },
+				range = (key == "buffs" or key == "auras") and { -200, 200, -150, 150 } or { -150, 150, -60, 60 },
 			})
 	end
 	self.ufdSelBox = SelBox(box, box:GetFrameLevel() + 70)
 	y = y - BOX_H - 10
-	local n = Label(d, L["Rombo y textos usan los mismos ajustes que ROMBO y POSICIÓN DE TEXTOS. Lo oculto se ve tenue aquí."], 8)
+	local n = Label(d, L["Rombo y textos usan los mismos ajustes que ROMBO y POSICIÓN DE TEXTOS. Lo apagado no se ve aquí: elígelo por su ficha para encenderlo."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(COL_L)
 	n:SetJustifyH("LEFT")
@@ -1798,7 +2271,12 @@ function CF:BuildUFDesigner(d)
 	ml:SetPoint("TOPLEFT", COL_RX, ry - 4)
 	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
 		function() return UFm:PartShown(CF.ufdUnit, CF.ufdSel) end,
-		function(v) UFm:SetPartShown(CF.ufdUnit, CF.ufdSel, v) CF:RefreshUFDesigner() end)
+		function(v)
+			-- (si algo falla al aplicarlo, el diseñador se repinta igual y se ve el error)
+			local ok, err = pcall(UFm.SetPartShown, UFm, CF.ufdUnit, CF.ufdSel, v)
+			CF:RefreshUFDesigner()
+			if not ok then geterrorhandler()(err) end
+		end)
 	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
 	self.ufdRows[#self.ufdRows + 1] = show
 	ry = ry - 30
@@ -1819,44 +2297,233 @@ function CF:BuildUFDesigner(d)
 	self.ufdFixed:SetPoint("TOPLEFT", COL_RX, ry + 126)
 	self.ufdFixed:SetWidth(COL_RW)
 	self.ufdFixed:SetJustifyH("LEFT")
+	self.ufdExtra, ry = self:ExtraRows(d, COL_RX, ry, COL_RW, function() return CF.ufdSel == "auras" and "uf2" or "uf1" end,
+		function() return CF.ufdSel end, function() CF:RefreshUFDesigner() end)
+	-- LANZAMIENTO: sus piezas se diseñan en su pestaña
+	self.ufdCastGo = Button(d, L["DISEÑAR EN LANZAMIENTO"], COL_RW, 20, function()
+		local S = CF.mdes and CF.mdes.cb
+		if S then S.kind = "cast_" .. CF.ufdUnit end
+		if CF.unitsPage then CF:SelectTab(CF.unitsPage, 4) end
+		if S then CF:RefreshMemberDesigner(S) end
+	end)
+	self.ufdCastGo:SetPoint("TOPLEFT", COL_RX, ry + 84)
 	ry = ry - 6
 	local rs = Button(d, L["RESTABLECER ESTE MARCO"], COL_RW, 20, function()
 		UFm:ResetDesign(CF.ufdUnit)
 		CF:RefreshUFDesigner()
 	end)
 	rs:SetPoint("TOPLEFT", COL_RX, ry)
-	ry = ry - 30
-	local h = math.max(10 - y, 10 - ry)
-	left:SetHeight(h)
-	right:SetHeight(h)
+	ry = ry - 28
+	right:SetHeight(10 - ry + 2)
+	ry = ry - 22
+	self.ufdApp, ry = self:AppearanceCard(d, COL_RX, ry, COL_RW, function() return CF.ufdUnit end,
+		function() return CF.ufdUnit end)
+	left:SetHeight(10 - y)
+	self.ufdSize = self:SizeCard(d, y - 22, { "player", "target" }, function() return CF.ufdUnit end,
+		function(k) return k == "target" and "UF-2" or "UF-1" end, function() CF:RefreshUFDesigner() end)
 end
 
 ---------------------------------------------------------------------------
--- DISEÑADOR de GRUPO Y BANDA (pestaña de UNIT FRAMES): PF-1, RD-1 y RD-2,
--- cada uno con su diseño. Izquierda un miembro de muestra, derecha la pieza.
+-- APARIENCIA (en los diseñadores): forma del retrato del marco elegido,
+-- textura de barras (al momento) y letra (al recargar)
 ---------------------------------------------------------------------------
-function CF:BuildGroupDesigner(d)
+local SHAPE_NAMES = { DIAMOND = L["ROMBO"], CIRCLE = L["CÍRCULO"], SQUARE = L["CUADRADO"], CHAMFER = L["CHAFLÁN"],
+	HEX = L["HEXÁGONO"], SHIELD = L["ESCUDO"], SLANT = L["CUÑA"] }
+function CF.ShapeItems()
+	local out = {}
+	for _, k in ipairs(HUI.UF and HUI.UF.PORT_SHAPES or { "DIAMOND" }) do out[#out + 1] = { k, SHAPE_NAMES[k] or k } end
+	return out
+end
+
+-- unitFn() = unidad cuyo retrato se elige (nil = el marco no tiene)
+-- Volver a pintar un marco tras cambiar su letra o textura propia
+function CF:ReapplyLook(key)
+	local UFm, GDm = HUI.UF, HUI.GroupDesign
+	if key == "player" or key == "target" then
+		if UFm then UFm:ApplyDesignAll() end
+	elseif GDm then
+		GDm:Refresh(key)
+		GDm:RefreshPreview(key)
+	end
+	CF:RefreshDesigners()
+end
+
+-- unitFn() = unidad de la FORMA DEL RETRATO; lookFn() = clave de la letra y
+-- la textura propias del marco elegido (solo ese marco; nada más cambia)
+function CF:AppearanceCard(d, x, y, w, unitFn, lookFn)
+	local card = ColCard(d, L["APARIENCIA"], x, y, w, 10)
+	local function LookGet(field)
+		local t = HUI:FrameLook(lookFn())
+		return t and t[field] or ""
+	end
+	local function LookSet(field, v)
+		local key = lookFn()
+		if not key then return end
+		HUI:SetFrameLook(key, field, v ~= "" and v or nil)
+		CF:ReapplyLook(key)
+	end
+	local top = y
+	y = y - 24
+	local sl = Label(d, L["FORMA DEL RETRATO"])
+	sl:SetPoint("TOPLEFT", x, y)
+	y = y - 14
+	local shape = Cycler(d, w - 76, CF.ShapeItems(),
+		function() local u = unitFn() return HUI.UF and HUI.UF:PortShape(u) or "DIAMOND" end,
+		function(v)
+			local u = unitFn()
+			if u and HUI.UF then HUI.UF:SetPortShape(u, v) end
+			CF:RefreshDesigners()
+		end)
+	shape:SetPoint("TOPLEFT", x, y)
+	local all = Button(d, L["A TODOS"], 70, 20, function()
+		if HUI.UF then HUI.UF:SetPortShape(nil, HUI.UF:PortShape(unitFn())) end
+		CF:RefreshDesigners()
+	end)
+	all:SetPoint("TOPLEFT", x + w - 70, y)
+	local na = Label(d, L["Este marco no tiene retrato."], 8)
+	na:SetPoint("TOPLEFT", x, y - 4)
+	y = y - 30
+	local tl = Label(d, L["TEXTURA DE BARRAS"])
+	tl:SetPoint("TOPLEFT", x, y)
+	y = y - 14
+	local texItems = CF.BarTexItems()
+	table.insert(texItems, 1, { "", L["COMO STYLE"] })
+	local tex = Cycler(d, w, texItems, function() return LookGet("tex") end, function(v) LookSet("tex", v) end)
+	tex:SetPoint("TOPLEFT", x, y)
+	y = y - 30
+	local fl = Label(d, L["LETRA"])
+	fl:SetPoint("TOPLEFT", x, y)
+	y = y - 14
+	local fontItems = CF.FontItems()
+	table.insert(fontItems, 1, { "", L["COMO STYLE"] })
+	local font = Cycler(d, w, fontItems, function() return LookGet("font") end, function(v) LookSet("font", v) end)
+	font:SetPoint("TOPLEFT", x, y)
+	y = y - 26
+	local note = Label(d, L["Letra y textura solo de este marco. Las de toda la interfaz, en STYLE."], 8)
+	note:SetPoint("TOPLEFT", x, y)
+	note:SetWidth(w)
+	note:SetJustifyH("LEFT")
+	y = y - 22
+	card:SetHeight(top - y + 4)
+	local ctl = { shape = shape, all = all, na = na, unitFn = unitFn, rows = { shape, tex, font } }
+	self.appCards = self.appCards or {}
+	self.appCards[#self.appCards + 1] = ctl
+	return ctl, y
+end
+
+function CF:RefreshAppearance(ctl)
+	if not ctl then return end
+	local has = ctl.unitFn() ~= nil
+	ctl.shape:SetShown(has)
+	ctl.all:SetShown(has)
+	ctl.na:SetShown(not has)
+	for _, r in ipairs(ctl.rows) do r:Refresh() end
+end
+
+-- Repintar todos los diseñadores (tras cambiar forma, textura...)
+function CF:RefreshDesigners()
+	if self.ufdChips then self:RefreshUFDesigner() end
+	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
+	if self.npChips then self:RefreshDesigner() end
+end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR de MIEMBROS (motor HUI.GroupDesign, Party.lua): un mismo
+-- recuadro para GRUPO Y BANDA (PF-1, RD-1, RD-2) y OTROS MARCOS (ToT,
+-- mascota, foco, jefes). S = estado: kinds, kind, sel, vistas previas...
+---------------------------------------------------------------------------
+local MD_PREVIEW = {
+	party = { 2.4, -70, -8 }, ["20"] = { 2.6, 0, -8 }, ["40"] = { 2.6, 0, -8 },
+	tot = { 3, 0, -8 }, pet = { 3, 0, -8 }, focus = { 3, 0, -8 }, boss = { 2.3, 0, 14 },
+	cast_player = { 2, 0, 0 }, cast_target = { 2, 0, 0 }, cast_focus = { 2, 0, 0 },
+}
+local function MDCreatePreview(kind, box)
+	if kind == "party" then
+		local m = HUI.modules.Party
+		return m and m.CreateDesignPreview and m:CreateDesignPreview(box)
+	elseif kind == "20" or kind == "40" then
+		local m = HUI.modules.Raid
+		return m and m.CreateDesignPreview and m:CreateDesignPreview(box, kind)
+	end
+	return HUI.UF and HUI.UF.CreateGDPreview and HUI.UF:CreateGDPreview(box, kind)
+end
+
+-- Opciones de más de una pieza (BUFFS): POSICIÓN, TIEMPO y SOLO TUYOS.
+-- getKind/getPart() = tipo y pieza elegidos. Devuelve la lista de filas y la y.
+local ANCHOR_NAMES = { TOP = L["ARRIBA"], BOTTOM = L["ABAJO"], LEFT = L["IZQUIERDA"], RIGHT = L["DERECHA"],
+	TOP_RIGHT = L["ARRIBA DCHA."], BOTTOM_RIGHT = L["ABAJO DCHA."],
+	INSIDE = L["DENTRO"] }
+function CF:ExtraRows(d, x, y, w, getKind, getPart, after)
+	local GDm = HUI.GroupDesign
+	local rows = {}
+	local function Opt(field) return GDm:Opt(getKind(), getPart(), field) end
+	local function Set(field, v) GDm:Set(getKind(), getPart(), field, v) after() end
+	local al = Label(d, L["POSICIÓN"])
+	al:SetPoint("TOPLEFT", x, y - 4)
+	local items = {}
+	for _, k in ipairs(HUI.BUFF_ANCHORS or { "TOP", "BOTTOM", "LEFT", "RIGHT" }) do items[#items + 1] = { k, ANCHOR_NAMES[k] or k } end
+	local anchor = Cycler(d, w - 96, items, function() return Opt("anchor") end, function(v) Set("anchor", v) end)
+	anchor:SetPoint("TOPLEFT", x + 96, y)
+	rows[#rows + 1] = { field = "anchor", label = al, ctl = anchor }
+	y = y - 28
+	local tl = Label(d, L["TIEMPO"])
+	tl:SetPoint("TOPLEFT", x, y - 4)
+	local timer = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70, function() return Opt("timer") end,
+		function(v) Set("timer", v) end)
+	timer:SetPoint("TOPLEFT", d, "TOPLEFT", x + w - 46, y)
+	rows[#rows + 1] = { field = "timer", label = tl, ctl = timer }
+	y = y - 28
+	local ml = Label(d, L["SOLO TUYOS"])
+	ml:SetPoint("TOPLEFT", x, y - 4)
+	local mine = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70, function() return Opt("mine") end,
+		function(v) Set("mine", v) end)
+	mine:SetPoint("TOPLEFT", d, "TOPLEFT", x + w - 46, y)
+	rows[#rows + 1] = { field = "mine", label = ml, ctl = mine }
+	y = y - 28
+	return rows, y
+end
+
+function CF:RefreshExtraRows(rows, kind, part)
+	local GDm = HUI.GroupDesign
+	for _, r in ipairs(rows or {}) do
+		local on = GDm and GDm:HasExtra(kind, part, r.field) or false
+		r.label:SetShown(on)
+		if r.ctl.GetObjectType then r.ctl:SetShown(on) else ShowRow(r.ctl, on) end
+		if on then r.ctl:Refresh() end
+	end
+end
+
+function CF:BuildMemberDesigner(d, id, kinds, title)
 	local GDm = HUI.GroupDesign
 	if not GDm then return end
-	local PFm, RDm = HUI.modules.Party, HUI.modules.Raid
-	self.gdKind = self.gdKind or "party"
-	self.gdSel = self.gdSel or "name"
-	self.gdRows, self.gdSliders = {}, {}
-	local function Pick(key) CF.gdSel = key CF:RefreshGroupDesigner() end
+	self.mdes = self.mdes or {}
+	local S = { id = id, kinds = kinds, kind = kinds[1], sel = nil, rows = {}, sliders = {}, previews = {} }
+	self.mdes[id] = S
+	-- piezas de todos sus tipos, en orden
+	local parts, seen = {}, {}
+	for _, k in ipairs(kinds) do
+		for _, part in ipairs(GDm.KIND_PARTS[k]) do
+			if not seen[part] then seen[part] = true parts[#parts + 1] = part end
+		end
+	end
+	S.sel = parts[1]
+	local function Pick(key) S.sel = key CF:RefreshMemberDesigner(S) end
+	local function Avail(key) return GDm:HasPart(S.kind, key) end
 
-	local BOX_H = 300
-	local left = ColCard(d, L["GRUPO Y BANDA"], 0, 0, COL_L, 10)
+	local BOX_H = 340
+	local left = ColCard(d, title, 0, 0, COL_L, 10)
 	local y = -24
-	local kinds = {}
-	for _, k in ipairs(GDm.KINDS) do kinds[#kinds + 1] = { k, GDm.KIND_LABEL[k] } end
-	local tabs = Choice(d, kinds, 100, function() return CF.gdKind end,
-		function(v) CF.gdKind = v CF:RefreshGroupDesigner() end)
+	local items = {}
+	for _, k in ipairs(kinds) do items[#items + 1] = { k, GDm.KIND_LABEL[k] } end
+	local tabs = Choice(d, items, 100, function() return S.kind end,
+		function(v) S.kind = v CF:RefreshMemberDesigner(S) end)
 	tabs:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
-	self.gdRows[#self.gdRows + 1] = tabs
+	S.rows[#S.rows + 1] = tabs
 	y = y - 30
-	self.gdChips = {}
-	for i, key in ipairs(GDm.PARTS) do
-		local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+	S.chips = {}
+	local per = math.floor((COL_L + 6) / 156)
+	for i, key in ipairs(parts) do
+		local col, row = (i - 1) % per, math.floor((i - 1) / per)
 		local b = Button(d, GDm.LABEL[key], 150, 22, function() Pick(key) end)
 		b:SetPoint("TOPLEFT", col * 156, y - row * 26)
 		HUI:FitText(b.text, 130, 6)
@@ -1865,52 +2532,51 @@ function CF:BuildGroupDesigner(d)
 		b.led = HUI:CreateLED(b, 5)
 		b.led:SetPoint("LEFT", 6, 0)
 		b.key = key
-		self.gdChips[i] = b
+		S.chips[i] = b
 	end
-	y = y - 56
+	y = y - 26 * math.ceil(#parts / per) - 4
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
-	-- Un miembro de muestra por marco (solo se ve el elegido)
-	self.gdPreviews = {}
-	if PFm and PFm.CreateDesignPreview then
-		local f = PFm:CreateDesignPreview(box)
-		f:SetScale(2.4)
-		f:ClearAllPoints()
-		f:SetPoint("CENTER", box, "CENTER", -70 / 2.4, -8 / 2.4)
-		self.gdPreviews.party = f
-	end
-	if RDm and RDm.CreateDesignPreview then
-		for _, k in ipairs({ "20", "40" }) do
-			local f = RDm:CreateDesignPreview(box, k)
-			f:SetScale(2.6)
+	S.box = box
+	for _, k in ipairs(kinds) do
+		local f = MDCreatePreview(k, box)
+		if f then
+			local pv = MD_PREVIEW[k] or { 2.4, 0, 0 }
+			f:SetScale(pv[1])
 			f:ClearAllPoints()
-			f:SetPoint("CENTER", box, "CENTER", 0, -8 / 2.6)
-			self.gdPreviews[k] = f
+			f:SetPoint("CENTER", box, "CENTER", pv[2] / pv[1], pv[3] / pv[1])
+			f.mdHome = { box, pv }
+			S.previews[k] = f
 		end
 	end
-	local function Avail(key) return not GDm.ONLY[key] or GDm.ONLY[key] == CF.gdKind end
-	self.gdHits = {}
-	for i, key in ipairs(GDm.PARTS) do
-		self.gdHits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, GDm.LABEL[key], GDm.DESC[key],
+	S.hits = {}
+	for i, key in ipairs(parts) do
+		S.hits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, GDm.LABEL[key], GDm.DESC[key],
 			function() Pick(key) end, {
 				can = function() return Avail(key) end,
-				get = function() return select(3, GDm:Get(CF.gdKind, key)) end,
+				get = function() return select(3, GDm:Get(S.kind, key)) end,
 				set = function(dx, dy)
-					GDm:Set(CF.gdKind, key, "dx", dx, true)
-					GDm:Set(CF.gdKind, key, "dy", dy, true)
-					CF:RefreshGroupDesigner()
+					GDm:Set(S.kind, key, "dx", dx, true)
+					GDm:Set(S.kind, key, "dy", dy, true)
+					CF:RefreshMemberDesigner(S)
 				end,
 				scale = function()
-					local f = CF.gdPreviews[CF.gdKind]
+					local f = S.previews[S.kind]
 					return f and f:GetEffectiveScale() or 1
 				end,
-				range = GDm.RANGE,
-				done = function() GDm:Refresh(CF.gdKind) end,
+				range = { -999, 999, -999, 999 }, -- se recorta con GDm:Range al guardar
+				clamp = function() return GDm:Range(S.kind) end,
+				-- rombo de la barra de UF-2 (en espejo): X al revés
+				dir = function()
+					local f = S.previews[S.kind]
+					return (key == "icon" and f and f.bOn and f.bFlip) and -1 or 1
+				end,
+				done = function() GDm:Refresh(S.kind) end,
 			})
 	end
-	self.gdSelBox = SelBox(box, box:GetFrameLevel() + 70)
+	S.selBox = SelBox(box, box:GetFrameLevel() + 70)
 	y = y - BOX_H - 10
-	local n = Label(d, L["Se aplica a los marcos de verdad fuera de combate. Para verlos sin grupo: /hui test party y /hui test raid."], 8)
+	local n = Label(d, L["Se aplica a los marcos de verdad fuera de combate. Para verlos sin grupo: /hui test party · raid · boss."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(COL_L)
 	n:SetJustifyH("LEFT")
@@ -1919,61 +2585,76 @@ function CF:BuildGroupDesigner(d)
 	-- Columna derecha: la pieza elegida
 	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 10)
 	local ry = -24
-	self.gdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
-	self.gdTitle:SetPoint("TOPLEFT", COL_RX, ry)
-	self.gdTitle:SetWidth(COL_RW)
-	self.gdTitle:SetJustifyH("LEFT")
+	S.title = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	S.title:SetPoint("TOPLEFT", COL_RX, ry)
+	S.title:SetWidth(COL_RW)
+	S.title:SetJustifyH("LEFT")
 	ry = ry - 20
-	self.gdDesc = Label(d, "", 8)
-	self.gdDesc:SetPoint("TOPLEFT", COL_RX, ry)
-	self.gdDesc:SetWidth(COL_RW)
-	self.gdDesc:SetJustifyH("LEFT")
-	self.gdDesc:SetWordWrap(true)
-	ry = ry - 52
+	S.desc = Label(d, "", 8)
+	S.desc:SetPoint("TOPLEFT", COL_RX, ry)
+	S.desc:SetWidth(COL_RW)
+	S.desc:SetJustifyH("LEFT")
+	S.desc:SetWordWrap(true)
+	ry = ry - 44
 	local ml = Label(d, L["MOSTRAR"])
 	ml:SetPoint("TOPLEFT", COL_RX, ry - 4)
 	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
-		function() return (GDm:Get(CF.gdKind, CF.gdSel)) end,
-		function(v) GDm:Set(CF.gdKind, CF.gdSel, "show", v) CF:RefreshGroupDesigner() end)
+		function() return (GDm:Get(S.kind, S.sel)) end,
+		function(v)
+			local ok, err = pcall(GDm.Set, GDm, S.kind, S.sel, "show", v)
+			CF:RefreshMemberDesigner(S)
+			if not ok then geterrorhandler()(err) end
+		end)
 	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
-	self.gdRows[#self.gdRows + 1] = show
-	ry = ry - 30
-	self.gdGeom = {}
-	local R = GDm.RANGE
-	for i, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f" }, { "dx", L["DESPLAZ. X"], R[1], R[2], 1, "%d" },
-		{ "dy", L["DESPLAZ. Y"], R[3], R[4], 1, "%d" } }) do
+	S.rows[#S.rows + 1] = show
+	ry = ry - 28
+	S.geom = {}
+	for i, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f" }, { "dx", L["DESPLAZ. X"], -150, 150, 1, "%d" },
+		{ "dy", L["DESPLAZ. Y"], -60, 60, 1, "%d" } }) do
 		local l = Label(d, def[2])
 		l:SetPoint("TOPLEFT", COL_RX, ry)
 		local sl = Slider(d, COL_RW, def[3], def[4], def[5],
-			function() return select(i + 1, GDm:Get(CF.gdKind, CF.gdSel)) end,
-			function(v) GDm:Set(CF.gdKind, CF.gdSel, def[1], v) CF:RefreshGroupDesigner() end, def[6])
+			function() return select(i + 1, GDm:Get(S.kind, S.sel)) end,
+			function(v) GDm:Set(S.kind, S.sel, def[1], v) CF:RefreshMemberDesigner(S) end, def[6])
 		sl:SetPoint("TOPLEFT", COL_RX, ry - 14)
-		self.gdSliders[i] = sl
-		self.gdGeom[i] = { label = l, slider = sl, field = def[1] }
-		ry = ry - 42
+		S.sliders[i] = sl
+		S.geom[i] = { label = l, slider = sl, field = def[1] }
+		ry = ry - 40
 	end
-	self.gdNoSize = Label(d, L["El alto de las barras se cambia en la pestaña TAMAÑO."], 8)
-	self.gdNoSize:SetPoint("TOPLEFT", COL_RX, ry + 126)
-	self.gdNoSize:SetWidth(COL_RW)
-	self.gdNoSize:SetJustifyH("LEFT")
-	ry = ry - 6
+	S.noSize = Label(d, L["El alto de las barras se cambia en la pestaña TAMAÑO."], 8)
+	S.noSize:SetPoint("TOPLEFT", COL_RX, ry + 120)
+	S.noSize:SetWidth(COL_RW)
+	S.noSize:SetJustifyH("LEFT")
+	local hasExtra = false
+	for _, k in ipairs(kinds) do
+		for _, part in ipairs(GDm.KIND_PARTS[k]) do if GDm.EXTRA[part] then hasExtra = true end end
+	end
+	if hasExtra then
+		S.extra, ry = self:ExtraRows(d, COL_RX, ry, COL_RW, function() return S.kind end, function() return S.sel end,
+			function() CF:RefreshMemberDesigner(S) end)
+	end
+	ry = ry - 4
 	local rs = Button(d, L["RESTABLECER ESTE MARCO"], COL_RW, 20, function()
-		GDm:Reset(CF.gdKind)
-		CF:RefreshGroupDesigner()
+		GDm:Reset(S.kind)
+		CF:RefreshMemberDesigner(S)
 	end)
 	rs:SetPoint("TOPLEFT", COL_RX, ry)
-	ry = ry - 30
-	local h = math.max(10 - y, 10 - ry)
-	left:SetHeight(h)
-	right:SetHeight(h)
+	ry = ry - 26
+	right:SetHeight(10 - ry + 4)
+	ry = ry - 22
+	S.app, ry = self:AppearanceCard(d, COL_RX, ry, COL_RW,
+		function() return GDm.KIND_SHAPE[S.kind] or GDm.KIND_UNIT[S.kind] end, function() return S.kind end)
+	left:SetHeight(10 - y)
+	S.size = self:SizeCard(d, y - 22, kinds, function() return S.kind end,
+		function(k) return GDm.KIND_LABEL[k] or k end, function() CF:RefreshMemberDesigner(S) end)
 end
 
-function CF:RefreshGroupDesigner()
+function CF:RefreshMemberDesigner(S)
 	local GDm = HUI.GroupDesign
-	if not (GDm and self.gdChips) then return end
-	local kind, sel = self.gdKind, self.gdSel
-	local function Avail(key) return not GDm.ONLY[key] or GDm.ONLY[key] == kind end
-	for _, b in ipairs(self.gdChips) do
+	if not (GDm and S and S.chips) then return end
+	local kind, sel = S.kind, S.sel
+	local function Avail(key) return GDm:HasPart(kind, key) end
+	for _, b in ipairs(S.chips) do
 		local avail = Avail(b.key)
 		local shown = avail and (GDm:Get(kind, b.key))
 		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
@@ -1983,14 +2664,23 @@ function CF:RefreshGroupDesigner()
 		b.text:SetTextColor(unpack(shown and C.text or C.dim))
 		b:SetAlpha(avail and 1 or 0.4)
 	end
-	for k, f in pairs(self.gdPreviews) do f:SetShown(k == kind) end
-	local f = self.gdPreviews[kind]
-	if f then
-		if kind == "party" then HUI.modules.Party:PaintDesignPreview()
-		else HUI.modules.Raid:PaintDesignPreview(kind) end
+	for k, f in pairs(S.previews) do
+		if not f.mdDocked then f:SetShown(k == kind) end
 	end
-	for key, hb in pairs(self.gdHits) do
-		local r = f and f[key]
+	local f = S.previews[kind]
+	if f then GDm:RefreshPreview(kind) end
+	-- Lanzamiento: la barra cambia de ancho y alto; la vista previa se
+	-- encoge lo justo para que quepa entera (con el rombo y el texto)
+	if f and not f.mdDocked and f.mdHome and HUI.UF and HUI.UF.CAST_KINDS[kind] then
+		local bx, pv = f.mdHome[1], f.mdHome[2]
+		local w, h = f:GetWidth() or 1, f:GetHeight() or 1
+		local sc = math.min(pv[1], (bx:GetWidth() - 90) / math.max(1, w), (bx:GetHeight() - 110) / math.max(1, h))
+		f:SetScale(math.max(0.5, sc))
+		f:ClearAllPoints()
+		f:SetPoint("CENTER", bx, "CENTER", (pv[2] + 20) / f:GetScale(), pv[3] / f:GetScale())
+	end
+	for key, hb in pairs(S.hits) do
+		local r = f and not f.mdDocked and GDm:Region(f, kind, key)
 		hb:ClearAllPoints()
 		if r and Avail(key) then
 			hb:SetAllPoints(r)
@@ -1999,8 +2689,8 @@ function CF:RefreshGroupDesigner()
 			hb:Hide()
 		end
 	end
-	local r = f and f[sel]
-	local box = self.gdSelBox
+	local r = f and not f.mdDocked and GDm:Region(f, kind, sel)
+	local box = S.selBox
 	if r and Avail(sel) then
 		box:ClearAllPoints()
 		box:SetPoint("TOPLEFT", r, "TOPLEFT", -3, 3)
@@ -2010,19 +2700,26 @@ function CF:RefreshGroupDesigner()
 	else
 		box:Hide()
 	end
-	self.gdTitle:SetText(GDm.LABEL[sel] .. "  ·  " .. GDm.KIND_LABEL[kind])
+	S.title:SetText(GDm.LABEL[sel] .. "  ·  " .. GDm.KIND_LABEL[kind])
 	local desc = GDm.DESC[sel] or ""
 	if not Avail(sel) then desc = desc .. "  " .. L["(No existe en este marco.)"] end
-	self.gdDesc:SetText(desc)
+	S.desc:SetText(desc)
 	local avail = Avail(sel)
-	for _, g in ipairs(self.gdGeom) do
+	local R = GDm:Range(kind)
+	for _, g in ipairs(S.geom) do
 		local on = avail and not (g.field == "size" and GDm.NOSIZE[sel])
 		g.label:SetShown(on)
 		g.slider:SetShown(on)
+		if g.slider.SetRange then
+			if g.field == "dx" then g.slider:SetRange(R[1], R[2]) elseif g.field == "dy" then g.slider:SetRange(R[3], R[4]) end
+		end
 	end
-	self.gdNoSize:SetShown(avail and GDm.NOSIZE[sel] or false)
-	for _, row in ipairs(self.gdRows) do row:Refresh() end
-	for _, sl in ipairs(self.gdSliders) do sl:Refresh() end
+	S.noSize:SetShown(avail and GDm.NOSIZE[sel] or false)
+	self:RefreshExtraRows(S.extra, kind, avail and sel or nil)
+	self:RefreshSizeCard(S.size)
+	for _, row in ipairs(S.rows) do row:Refresh() end
+	for _, sl in ipairs(S.sliders) do sl:Refresh() end
+	self:RefreshAppearance(S.app)
 end
 
 ---------------------------------------------------------------------------
@@ -2340,12 +3037,15 @@ function CF:RefreshUFDesigner()
 	end
 	local sk = self.ufdPreview and UFm:PaintPreview(self.ufdPreview, unit)
 	self.ufdSkin = sk
+	local pv = self.ufdPreview
+	local fb = pv and pv.fakeBuffs
 	local regions = sk and { portrait = sk.pf, name = sk.name, level = sk.lv or sk.level, hpText = sk.hpText,
-		power = sk.power, xp = sk.xpRest, combat = sk.combat } or {}
+		power = sk.power, xp = sk.xpRest, combat = sk.combat, buffs = fb and fb.row,
+		auras = pv.fakeAuras and pv.fakeAuras.row, classPower = pv.fakeCP } or {}
 	for key, hb in pairs(self.ufdHits or {}) do
 		local r = regions[key]
 		hb:ClearAllPoints()
-		if r and not (key == "xp" and unit ~= "player") then
+		if r and not (UFm.DESIGN_ONLY[key] and UFm.DESIGN_ONLY[key] ~= unit) then
 			hb:SetAllPoints(r)
 			hb:Show()
 		else
@@ -2368,11 +3068,20 @@ function CF:RefreshUFDesigner()
 	if only and only ~= unit then desc = desc .. "  " .. L["(No existe en este marco.)"] end
 	self.ufdDesc:SetText(desc)
 	local movable = UFm.DESIGN_MOVE[sel] and true or false
-	for _, g in ipairs(self.ufdGeom) do
+	local wide = sel == "buffs" or sel == "auras"
+	for i, g in ipairs(self.ufdGeom) do
 		g.label:SetShown(movable)
 		g.slider:SetShown(movable)
+		if g.slider.SetRange and i > 1 then
+			if i == 2 then g.slider:SetRange(wide and -200 or -150, wide and 200 or 150)
+			else g.slider:SetRange(wide and -150 or -60, wide and 150 or 60) end
+		end
 	end
 	if self.ufdFixed then self.ufdFixed:SetShown(not movable) end
+	self:RefreshExtraRows(self.ufdExtra, sel == "auras" and "uf2" or "uf1", (not only or only == unit) and sel or nil)
+	self:RefreshSizeCard(self.ufdSize)
+	if self.ufdCastGo then self.ufdCastGo:SetShown(sel == "cast") end
+	self:RefreshAppearance(self.ufdApp)
 	for _, row in ipairs(self.ufdRows) do row:Refresh() end
 	for _, sl in ipairs(self.ufdSliders) do sl:Refresh() end
 end
@@ -2384,296 +3093,7 @@ function CF:RefreshUnits()
 	for _, sl in ipairs(self.sizeSliders or {}) do sl:Refresh() end
 	for _, sl in ipairs(self.portSliders or {}) do sl:Refresh() end
 	self:RefreshUFDesigner()
-	self:RefreshGroupDesigner()
-end
-
----------------------------------------------------------------------------
--- TAMAÑO de UNIT FRAMES (recuadros al final de esa página), en dos columnas (UF-1 | UF-2).
--- Cada deslizador lleva su casilla para escribir el valor exacto.
--- En vivo salvo lo marcado con * (medidas internas de UF-1/UF-2).
----------------------------------------------------------------------------
-local function ApplyUnitSizes()
-	if HUI.UF and HUI.UF.ApplyScales then HUI.UF:ApplyScales() end
-end
-
-local function ShowCastWhileSizing()
-	local uf = HUI.UF
-	if uf and uf.PreviewCast and not uf:IsPreviewingCast() then
-		uf:PreviewCast(true)
-		CF:RefreshCastPreview()
-	end
-end
-
-local SIZE_KEYS = { "textOff", "scalePlayer", "scaleTarget", "scaleTot", "scalePet", "width", "hpHeight", "powerHeight",
-	"width_player", "width_target", "hpHeight_player", "hpHeight_target", "powerHeight_player", "powerHeight_target", "frameH_player", "frameH_target",
-	"castW_player", "castW_target", "castH_player", "castH_target", "totW", "totH", "petW", "petH",
-	"fontPlayer", "fontTarget", "fontTot", "fontPet", "fontCast_player", "fontCast_target" }
-
-function CF:BuildUnitSizes(p, y)
-	local u = HUI.db.unitframes
-	self.sizeSliders = {}
-	self.castPreviewButtons = {}
-	-- col 1 = izquierda (UF-1), col 2 = derecha (UF-2); la fila baja tras la col 2
-	local function Add(col, label, minV, maxV, step, get, set, fmt)
-		local x = col == 1 and 0 or 300
-		local l = Label(p, label)
-		l:SetPoint("TOPLEFT", x, y - 4)
-		local sl = Slider(p, 180, minV, maxV, step, get, set, fmt)
-		sl:SetPoint("TOPLEFT", x + 105, y)
-		self.sizeSliders[#self.sizeSliders + 1] = sl
-		if col == 2 then y = y - 25 end
-	end
-	local function Size(col, label, minV, maxV, step, key, default, live, fmt)
-		Add(col, label, minV, maxV, step,
-			function() local v = u[key] if v == nil then v = type(default) == "function" and default() or default end return v end,
-			function(v)
-				u[key] = v
-				if live == "rebuild" then
-					if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end
-				elseif live == "font" then
-					if HUI.UF and HUI.UF.ApplyFonts then HUI.UF:ApplyFonts() end
-				elseif live then ApplyUnitSizes() else CF:NeedReload() end
-				if live == "cast" then ShowCastWhileSizing() end
-			end, fmt)
-	end
-	-- Barras de lanzamiento: escala = la de la rueda en el modo edición
-	-- (se guarda en el diseño activo, como posición y opacidad)
-	local function CastScale(col, label, which)
-		Add(col, label, 0.5, 2, 0.05,
-			function() return HUI.layout and HUI.layout.scales["cast_" .. which] or 1 end,
-			function(v)
-				if not HUI.layout then return end
-				HUI.layout.scales["cast_" .. which] = v
-				local h = _G["HardwareUI_Cast_" .. which]
-				if h then HUI:ApplyLayout(h) end
-				HUI:NotifyUnlockUI()
-				ShowCastWhileSizing()
-			end, "%.2f")
-	end
-	-- Escala de un panel movible (la de la rueda del modo edición, por diseño)
-	local function LayoutScale(col, label, key, frameName)
-		Add(col, label, 0.5, 2, 0.05,
-			function() return HUI.layout and HUI.layout.scales[key] or 1 end,
-			function(v)
-				if not HUI.layout then return end
-				HUI.layout.scales[key] = v
-				local fr = _G[frameName]
-				if fr then HUI:ApplyLayout(fr) end
-				HUI:NotifyUnlockUI()
-			end, "%.2f")
-	end
-	local function Font(col, label, key)
-		Size(col, label, 0.6, 1.8, 0.05, key, 1, "font", "%.2f")
-	end
-	local function CastDefault(which, i)
-		return function()
-			if HUI.UF and HUI.UF.CastSize then return (select(i, HUI.UF:CastSize(which))) end
-			return i == 1 and (u["width_" .. which] or u.width or 232) or 32
-		end
-	end
-
-	-- Cada marco en su recuadro: UF-1 y UF-2 con sus medidas (ancho, alto de
-	-- las barras: el alto del marco sale de ellas) y su barra de lanzamiento
-	local function Common(key, def)
-		return function() local v = u[key] if v == nil then v = def end return v end
-	end
-	local function Pair(which, tag, scaleKey, fontKey)
-		Section(p, L["TAMAÑO " .. tag], y) y = y - 22
-		Size(1, L["ESCALA " .. tag], 0.6, 2, 0.05, scaleKey, 1, true)
-		Font(2, L["LETRA " .. tag], fontKey)
-		-- ALTO (marco entero) y ALTO VIDA van ligados: fijar el ALTO hace que
-		-- la vida ocupe lo que falte; mover ALTO VIDA vuelve el alto a automático
-		local linked = {}
-		local function Rebuilt()
-			if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end
-			for _, sl in ipairs(linked) do sl:Refresh() end
-		end
-		Size(1, L["ANCHO"], 180, 400, 4, "width_" .. which, Common("width", 232), "rebuild", "%d")
-		Add(2, L["ALTO"], 16, 140, 1,
-			function() return HUI.UF and HUI.UF.FrameHeight and HUI.UF:FrameHeight(which) or 40 end,
-			function(v) u["frameH_" .. which] = v Rebuilt() end, "%d")
-		linked[1] = self.sizeSliders[#self.sizeSliders]
-		Add(1, L["ALTO VIDA"], 3, 60, 1,
-			function() return HUI.UF and HUI.UF.HpHeight and HUI.UF:HpHeight(which) or (u.hpHeight or 6) end,
-			function(v) u["hpHeight_" .. which] = v u["frameH_" .. which] = nil Rebuilt() end, "%d")
-		linked[2] = self.sizeSliders[#self.sizeSliders]
-		Add(2, L["ALTO PODER"], 2, 12, 1,
-			function() local v = u["powerHeight_" .. which] if v == nil then v = u.powerHeight or 3 end return v end,
-			function(v) u["powerHeight_" .. which] = v Rebuilt() end, "%d")
-		CastScale(1, L["ESCALA CAST"], which)
-		Font(2, L["LETRA CAST"], "fontCast_" .. which)
-		Size(1, L["ANCHO CAST"], 100, 500, 2, "castW_" .. which, CastDefault(which, 1), "cast", "%d")
-		Size(2, L["ALTO CAST"], 16, 64, 1, "castH_" .. which, CastDefault(which, 2), "cast", "%d")
-		y = y - 6
-	end
-	Pair("player", "UF-1", "scalePlayer", "fontPlayer")
-	Pair("target", "UF-2", "scaleTarget", "fontTarget")
-
-	Section(p, L["CAST DE MUESTRA"], y) y = y - 22
-	local prev = Button(p, L["VER CAST"], 110, 20, ToggleCastPreview)
-	prev:SetPoint("TOPLEFT", 0, y)
-	self.castPreviewButtons[1] = prev
-	local pn = Label(p, L["Lanzamiento de muestra en bucle sobre UF-1 y UF-2 (se apaga al cerrar)."], 8)
-	pn:SetPoint("LEFT", prev, "RIGHT", 10, 0)
-	y = y - 26
-	y = y - 6
-
-	-- Posición de los textos de UF-1 / UF-2 (X / Y sobre su sitio en la forma)
-	Section(p, L["POSICIÓN DE TEXTOS UF-1 · UF-2"], y) y = y - 22
-	local txtUnit, txtKey = "player", "name"
-	local function Off()
-		u.textOff = u.textOff or {}
-		u.textOff[txtUnit] = u.textOff[txtUnit] or {}
-		return u.textOff[txtUnit]
-	end
-	local function OffGet(i)
-		return function()
-			local t = u.textOff and u.textOff[txtUnit] and u.textOff[txtUnit][txtKey]
-			return t and t[i] or 0
-		end
-	end
-	local function OffSet(i)
-		return function(v)
-			local o = Off()
-			o[txtKey] = o[txtKey] or { 0, 0 }
-			o[txtKey][i] = v
-			if HUI.UF and HUI.UF.ApplyTextOffsets then HUI.UF:ApplyTextOffsets() end
-		end
-	end
-	local offSliders = {}
-	local function RefreshOff() for _, sl in ipairs(offSliders) do sl:Refresh() end end
-	local ul = Label(p, L["MARCO"])
-	ul:SetPoint("TOPLEFT", 0, y - 4)
-	local uc = Choice(p, { { "player", "UF-1" }, { "target", "UF-2" } }, 70,
-		function() return txtUnit end, function(v) txtUnit = v RefreshOff() end)
-	uc:SetPoint("TOPLEFT", p, "TOPLEFT", 105, y)
-	y = y - 26
-	local kl = Label(p, L["TEXTO"])
-	kl:SetPoint("TOPLEFT", 0, y - 4)
-	local kc = Choice(p, { { "name", L["NOMBRE"] }, { "level", L["NIVEL"] }, { "hpText", L["VIDA"] },
-		{ "label", L["CLASE / TIPO"] } }, 90,
-		function() return txtKey end, function(v) txtKey = v RefreshOff() end)
-	kc:SetPoint("TOPLEFT", p, "TOPLEFT", 105, y)
-	y = y - 28
-	Add(1, L["EJE X"], -150, 150, 1, OffGet(1), OffSet(1), "%d")
-	offSliders[#offSliders + 1] = self.sizeSliders[#self.sizeSliders]
-	Add(2, L["EJE Y"], -60, 60, 1, OffGet(2), OffSet(2), "%d")
-	offSliders[#offSliders + 1] = self.sizeSliders[#self.sizeSliders]
-	local ro = Button(p, L["RESTABLECER TEXTOS"], 150, 20, function()
-		u.textOff = nil
-		if HUI.UF and HUI.UF.ApplyTextOffsets then HUI.UF:ApplyTextOffsets() end
-		RefreshOff()
-	end)
-	ro:SetPoint("TOPLEFT", 0, y)
-	local rn = Label(p, L["En px sobre su sitio en la forma (se guarda por UF y texto). El nivel va pegado a la clase en algunas formas: moverla lo arrastra."], 8)
-	rn:SetPoint("LEFT", ro, "RIGHT", 10, 0)
-	y = y - 26
-	y = y - 6
-
-	local function MiniH(which)
-		return function() return HUI.UF and HUI.UF.MiniDefaultH and HUI.UF:MiniDefaultH(which) or 30 end
-	end
-	-- Objetivo del objetivo y mascota, cada uno en su recuadro
-	Section(p, L["TAMAÑO TARGET OF TARGET (TOT)"], y) y = y - 22
-	AddWords(p, L["OBJETIVO DEL OBJETIVO"])
-	Size(1, L["ESCALA TOT"], 0.6, 2, 0.05, "scaleTot", 1, true)
-	Size(2, L["ANCHO TOT"], 80, 300, 2, "totW", 120, true, "%d")
-	Size(1, L["ALTO TOT"], 20, 90, 1, "totH", MiniH("tot"), true, "%d")
-	Font(2, L["LETRA TOT"], "fontTot")
-	y = y - 8
-
-	Section(p, L["TAMAÑO MASCOTA (PET)"], y) y = y - 22
-	Size(1, L["ESCALA PET"], 0.6, 2, 0.05, "scalePet", 1, true)
-	Size(2, L["ANCHO PET"], 80, 300, 2, "petW", 140, true, "%d")
-	Size(1, L["ALTO PET"], 20, 90, 1, "petH", MiniH("pet"), true, "%d")
-	Font(2, L["LETRA PET"], "fontPet")
-	y = y - 8
-
-	-- Grupo (PF-1) y banda (RD-1 hasta 20 · RD-2 de 21 a 40): en vivo fuera de combate
-	Section(p, L["TAMAÑO GRUPO (PF-1)"], y) y = y - 22
-	local function GroupSize(col, label, minV, maxV, step, db, key, default, apply)
-		Add(col, label, minV, maxV, step,
-			function() local t = HUI.db[db] or {} return t[key] or default end,
-			function(v)
-				HUI.db[db] = HUI.db[db] or {}
-				HUI.db[db][key] = v
-				local mod = HUI.modules[apply]
-				if mod and mod.ApplySize then mod:ApplySize() end
-			end, "%d")
-	end
-	local function GroupFont(col, label, db, apply)
-		Add(col, label, 0.6, 1.8, 0.05,
-			function() local t = HUI.db[db] or {} return t.font or 1 end,
-			function(v)
-				HUI.db[db] = HUI.db[db] or {}
-				HUI.db[db].font = v
-				local mod = HUI.modules[apply]
-				if mod and mod.ApplyFonts then mod:ApplyFonts() end
-			end, "%.2f")
-	end
-	LayoutScale(1, L["ESCALA GRUPO"], "party", "HardwareUI_Party")
-	GroupFont(2, L["LETRA GRUPO"], "party", "Party")
-	GroupSize(1, L["ANCHO GRUPO"], 80, 260, 2, "party", "width", 130, "Party")
-	GroupSize(2, L["ALTO GRUPO"], 20, 60, 1, "party", "height", 32, "Party")
-	GroupSize(1, L["ALTO VIDA GRUPO"], 3, 30, 1, "party", "hpHeight", 7, "Party")
-	GroupSize(2, L["ALTO PODER GRUPO"], 0, 10, 1, "party", "pwHeight", 3, "Party")
-	GroupSize(1, L["SEPARACIÓN GRUPO"], 0, 20, 1, "party", "gap", 5, "Party")
-	y = y - 25
-	y = y - 6
-
-	Section(p, L["TAMAÑO BANDA (RD-1 HASTA 20 · RD-2 DE 21 A 40)"], y) y = y - 22
-	LayoutScale(1, L["ESCALA RD-1"], "raid20", "HardwareUI_raid20")
-	LayoutScale(2, L["ESCALA RD-2"], "raid40", "HardwareUI_raid40")
-	GroupSize(1, L["ANCHO RD-1"], 50, 200, 2, "raid", "w20", 96, "Raid")
-	GroupSize(2, L["ANCHO RD-2"], 50, 200, 2, "raid", "w40", 96, "Raid")
-	GroupSize(1, L["ALTO RD-1"], 16, 64, 1, "raid", "h20", 36, "Raid")
-	GroupSize(2, L["ALTO RD-2"], 16, 64, 1, "raid", "h40", 36, "Raid")
-	GroupFont(1, L["LETRA BANDA"], "raid", "Raid")
-	GroupSize(2, L["ALTO PODER BANDA"], 0, 8, 1, "raid", "pwHeight", 2, "Raid")
-	y = y - 6
-	local vp = Button(p, L["VER GRUPO"], 110, 20, function() if HUI.tests.party then HUI.tests.party() end end)
-	vp:SetPoint("TOPLEFT", 0, y)
-	local vr = Button(p, L["VER BANDA"], 110, 20, function() if HUI.tests.raid then HUI.tests.raid() end end)
-	vr:SetPoint("LEFT", vp, "RIGHT", 6, 0)
-	local gr = Button(p, L["RESTABLECER"], 110, 20, function()
-		for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight" }) do if HUI.db.party then HUI.db.party[k] = nil end end
-		for _, k in ipairs({ "w20", "h20", "w40", "h40", "font", "pwHeight" }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
-		if HUI.layout then
-			for _, k in ipairs({ "party", "raid20", "raid40" }) do HUI.layout.scales[k] = nil end
-			for _, n in ipairs({ "HardwareUI_Party", "HardwareUI_raid20", "HardwareUI_raid40" }) do
-				if _G[n] then HUI:ApplyLayout(_G[n]) end
-			end
-		end
-		for _, m in ipairs({ "Party", "Raid" }) do
-			local mod = HUI.modules[m]
-			if mod and mod.ApplySize then mod:ApplySize() end
-			if mod and mod.ApplyFonts then mod:ApplyFonts() end
-		end
-		CF:RefreshUnits()
-	end)
-	gr:SetPoint("LEFT", vr, "RIGHT", 6, 0)
-	y = y - 24
-	local gn = Label(p, L["VER GRUPO / VER BANDA muestran marcos de prueba (repite para quitarlos). ALTO PODER 0 = sin barra de recurso. En combate el cambio espera a que salgas."], 8)
-	gn:SetPoint("TOPLEFT", 0, y)
-	y = y - 18
-
-	local note = Label(p, L["Arrastra la barra o escribe el número en la casilla y pulsa Enter (Esc cancela)."], 8)
-	note:SetPoint("TOPLEFT", 0, y)
-	y = y - 22
-	local reset = Button(p, L["RESTABLECER TAMAÑO"], 170, 20, function()
-		for _, k in ipairs(SIZE_KEYS) do u[k] = nil end
-		if HUI.layout then
-			for _, which in ipairs({ "player", "target" }) do
-				HUI.layout.scales["cast_" .. which] = nil
-				local h = _G["HardwareUI_Cast_" .. which]
-				if h then HUI:ApplyLayout(h) end
-			end
-		end
-		ApplyUnitSizes()
-		if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end
-		CF:RefreshUnits()
-	end)
-	reset:SetPoint("TOPLEFT", 0, y)
+	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
 end
 
 ---------------------------------------------------------------------------
@@ -2713,6 +3133,13 @@ function CF:BuildPlates(p)
 	self.npState = self.npState or { target = true, cast = true, locked = false, quest = true, shield = true,
 		exec = false, range = false, marker = true, rank = "ELITE" }
 	local subs = PageTabs(p, { L["DISEÑADOR"], L["TAMAÑO Y OBJETIVO"], L["COMPORTAMIENTO"] })
+	-- Pestañas 2 y 3: la placa de muestra queda a la vista a la derecha
+	self:PageDock(p, { [2] = true, [3] = true }, function()
+		return { { CF.npPreview, 1.3, 0, 30 } }
+	end, function()
+		local m = HUI.modules.Nameplates
+		if m and CF.npPreview then m:PaintPreview(CF.npPreview, CF.npUT, CF.npState) end
+	end)
 	local P, y = subs[1], 0 -- pestaña y altura en curso (las ayudas los leen)
 	local function Track(c) self.plateRows[#self.plateRows + 1] = c return c end
 	local function SliderRow(label, minV, maxV, step, get, set, fmt)
@@ -2783,7 +3210,7 @@ function CF:BuildPlates(p)
 		b.key = key
 		self.npChips[#self.npChips + 1] = b
 	end
-	y = y - 56
+	y = y - 26 * math.ceil(#(NPm and NPm.PARTS or {}) / 7) - 4
 
 	-- Vista previa: una placa de verdad con datos de muestra
 	local BOX_H = 230
@@ -3353,7 +3780,7 @@ function CF:BuildBars(p)
 		function(v) HUI.db.arrangePreset = v end)
 	CXRow(L["MEMORIA POR DISEÑO"], { { true, L["SÍ"] }, { false, "NO" } }, 70,
 		function() return HUI.db.console.memory ~= false end,
-		function(v) HUI.db.console.memory = (v == false) and false or nil end)
+		function(v) if v == false then HUI.db.console.memory = false else HUI.db.console.memory = nil end end)
 	local forget = Button(p, L["OLVIDAR LA DE ESTE DISEÑO"], 170, 20, function()
 		if HUI.ForgetConsoleMemory then HUI:ForgetConsoleMemory() end
 	end)
@@ -3843,6 +4270,14 @@ function CF:BuildConsumables(p)
 	Row(L["CABECERA"], { YES, NO }, 70, "header")
 	Row(L["FONDO Y MARCO"], { YES, NO }, 70, "bg")
 	Row(L["CANTIDADES"], { YES, NO }, 70, "counts")
+
+	Section(p, L["APLICAR A UNA PIEZA"], y) y = y - 22
+	Row(L["PIEDRAS Y ACEITES"], { { "DIRECT", L["AL ARMA YA"] }, { "PANEL", L["ABRIR CP-1"] }, { "OFF", L["NORMAL"] } }, 100, "apply")
+	local an = Label(p, L["AL ARMA YA: clic = mano principal, clic derecho = secundaria. ABRIR CP-1: abre el equipo y marca las piezas donde se puede aplicar (los kits de armadura siempre así)."], 8)
+	an:SetPoint("TOPLEFT", 0, y + 2)
+	an:SetWidth(CW)
+	an:SetJustifyH("LEFT")
+	y = y - 30
 	y = y - 6
 	local reset = Button(p, L["MOSTRAR LOS OCULTADOS"], 200, 24, function()
 		HUI.char.consumableIgnore = {}
@@ -4563,7 +4998,7 @@ function CF:Build()
 		HUI.db.configScaleV2 = true
 		HUI.db.configScale = math.min(1.8, (HUI.db.configScale or 1.0) + 0.2)
 	end
-	-- Nunca más grande que la pantalla (la ventana es ancha: 1180 × 700)
+	-- Nunca más grande que la pantalla (la ventana es ancha: 1340 × 760)
 	local function FitScale(v)
 		local sw, sh = UIParent:GetWidth() or W, UIParent:GetHeight() or H
 		return math.min(v, math.min(sw / W, sh / H) * 0.97)
@@ -4867,7 +5302,7 @@ local PAGE_BY_KEY = {
 	console = "BARS", stance = "BARS", pet = "BARS", menu = "BARS",
 	consumables = "CONSUMABLES",
 	unitframes = "UNIT FRAMES", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
-	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES",
+	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES", unitfocus = "UNIT FRAMES",
 	databar = "GENERAL", meter = "GENERAL", tooltip = "GENERAL", mythic = "MYTHIC+",
 }
 -- Paneles sin soporte movible (los registra su módulo por nombre)
@@ -4889,20 +5324,24 @@ end
 function HUI:OpenSettingsFor(frame) CF:OpenFor(frame) end
 
 -- Pestaña de la página para algunos paneles (y qué marco elegir en ella)
-local TAB_BY_KEY = { databar = 2, unitframes = 1, party = 2, raid20 = 2, raid40 = 2 }
-local GD_KIND_BY_KEY = { party = "party", raid20 = "20", raid40 = "40" }
+local TAB_BY_KEY = { databar = 2, unitframes = 1, party = 2, raid20 = 2, raid40 = 2,
+	unittot = 3, unitpet = 3, unitfocus = 3, bosses = 3, cast_player = 4, cast_target = 4, cast_focus = 4 }
+local GD_KIND_BY_KEY = { party = { "gd", "party" }, raid20 = { "gd", "20" }, raid40 = { "gd", "40" },
+	unittot = { "om", "tot" }, unitpet = { "om", "pet" }, unitfocus = { "om", "focus" }, bosses = { "om", "boss" },
+	cast_player = { "cb", "cast_player" }, cast_target = { "cb", "cast_target" }, cast_focus = { "cb", "cast_focus" } }
 
 function CF:OpenFor(panel)
 	local page, bar = self:PageFor(panel)
 	if bar then self.selBar = bar end
 	local key = panel.huiKey
-	if key and GD_KIND_BY_KEY[key] then self.gdKind = GD_KIND_BY_KEY[key] end
+	local mk = key and GD_KIND_BY_KEY[key]
+	if mk and self.mdes and self.mdes[mk[1]] then self.mdes[mk[1]].kind = mk[2] end
 	HUI:ToggleConfig(page)
 	local pg = self.pages and self.pages[page]
 	local tab = key and TAB_BY_KEY[key]
 	if pg and pg.subs and tab and pg.subs[tab] then
 		self:SelectTab(pg, tab)
-		if page == "UNIT FRAMES" then self:RefreshGroupDesigner() end
+		if page == "UNIT FRAMES" then self:RefreshUnits() end
 	end
 end
 

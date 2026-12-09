@@ -79,7 +79,7 @@ local function Style(b)
 	b.status:SetPoint("RIGHT", b.role, "LEFT", -3, 0)
 	b.hp = CreateFrame("StatusBar", nil, b)
 	b.hp:SetHeight(8)
-	b.hp:SetStatusBarTexture(HUI:BarTex())
+	HUI:UseBarTex(b.hp)
 	-- Recurso (maná, ira, energía...) bajo la vida
 	b.power = HUI:CreatePowerBar(b)
 	b.power:SetPoint("BOTTOMLEFT", 5, 5)
@@ -244,6 +244,10 @@ function RD:ScanChildren()
 					pcall(b.dispel.SetUnit, b.dispel, u)
 					pcall(b.dispel.SetEnabled, b.dispel, true)
 					pcall(b.dispel.UpdateAllAuras, b.dispel)
+				end
+				if b.buffBlock and b.buffUnit ~= u then
+					b.buffUnit = u
+					pcall(b.buffBlock.SetUnit, b.buffBlock, u)
 				end
 				self.byUnit[u] = self.byUnit[u] or {}
 				table.insert(self.byUnit[u], b)

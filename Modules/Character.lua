@@ -311,6 +311,26 @@ local function NewRow(view, parent, slot, side)
 	r.glow:SetPoint("BOTTOMRIGHT", 2, -2)
 	r.glow:SetColorTexture(GREEN[1], GREEN[2], GREEN[3], 0.35)
 	r.glow:Hide()
+	-- Al aplicar algo (piedra, aceite, veneno, kit...): marco verde sobre toda
+	-- la fila y etiqueta «APLICAR AQUÍ»; las demás filas se atenúan
+	local ap = CreateFrame("Frame", nil, r)
+	ap:SetAllPoints()
+	ap:SetFrameLevel(r:GetFrameLevel() + 3)
+	ap:EnableMouse(false)
+	local apFill = ap:CreateTexture(nil, "BACKGROUND")
+	apFill:SetAllPoints()
+	apFill:SetColorTexture(GREEN[1], GREEN[2], GREEN[3], 0.10)
+	HUI:CreateBorder(ap, GREEN)
+	local tag = CreateFrame("Frame", nil, ap)
+	tag:SetSize(78, 14)
+	tag:SetPoint("BOTTOMRIGHT", -3, 3)
+	HUI:CreateBackground(tag, GREEN)
+	local tt = HUI:CreateText(tag, 8, { 0.05, 0.08, 0.05, 1 }, true)
+	tt:SetShadowOffset(0, 0)
+	tt:SetPoint("CENTER", 0, 0)
+	tt:SetText(L["APLICAR AQUÍ"])
+	ap:Hide()
+	r.applyMark = ap
 
 	-- Nivel de objeto arriba a la derecha; debajo, la marca BIS (ClassCodex)
 	r.ilvl = HUI:CreateText(r, 15, C.text, true)
@@ -1788,19 +1808,107 @@ function CP:QueueRefresh(delay)
 	C_Timer.After(delay or 0.15, function() CP.queued = false CP:Refresh() end)
 end
 
--- Encantando: resaltar las piezas compatibles con el hechizo del cursor
+-- ¿A qué piezas se aplica un objeto? (piedras de afilar, aceites, venenos,
+-- kits de armadura...). Se lee el texto de «Uso:» del objeto (inglés o
+-- español). Devuelve una lista de casillas o nil. Con caché.
+local APPLY_SLOTS = {
+	weapon = { 16, 17, 18 },
+	armor = { 5, 7, 8, 10 },
+}
+local applyCache = {}
+local function ApplyText(id)
+	local parts = {}
+	if C_TooltipInfo and C_TooltipInfo.GetItemByID then
+		local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
+		if ok and data and data.lines then
+			for _, line in ipairs(data.lines) do
+				local t = line.leftText
+				if type(t) == "string" and not (issecretvalue and issecretvalue(t)) then parts[#parts + 1] = t end
+			end
+		end
+	end
+	local spellID = select(2, C_Item.GetItemSpell(id))
+	if spellID and C_Spell and C_Spell.GetSpellDescription then
+		local ok, d = pcall(C_Spell.GetSpellDescription, spellID)
+		if ok and type(d) == "string" then parts[#parts + 1] = d end
+	end
+	return table.concat(parts, " "):lower()
+end
+function CP:ApplyKind(id)
+	if not id then return nil end
+	if applyCache[id] ~= nil then return applyCache[id] or nil end
+	local _, spellID = C_Item.GetItemSpell(id)
+	if not spellID then applyCache[id] = false return nil end
+	local t = ApplyText(id)
+	if t == "" then return nil end -- sin datos aún: no se guarda
+	local kind = false
+	if t:find("weapon") or t:find("%f[%a]armas?%f[%A]") then
+		kind = "weapon"
+	elseif t:find("chest, legs") or t:find("worn on the chest") or t:find("pecho, piernas")
+		or t:find("piernas, manos") then
+		kind = "armor"
+	end
+	applyCache[id] = kind
+	return kind or nil
+end
+function CP:ApplySlots(id)
+	local k = self:ApplyKind(id)
+	return k and APPLY_SLOTS[k]
+end
+
+-- Último objeto usado desde las bolsas o CN-1 (para saber qué hay en el cursor
+-- cuando el juego no dice qué piezas valen)
+function CP:NoteUsed(id)
+	self.lastUsed, self.lastUsedAt = id, GetTime()
+end
+if C_Container and C_Container.UseContainerItem then
+	hooksecurefunc(C_Container, "UseContainerItem", function(bag, slot)
+		local id = C_Container.GetContainerItemID(bag, slot)
+		if id then CP:NoteUsed(id) end
+	end)
+end
+
+-- Encantando / aplicando: resaltar las piezas compatibles con el hechizo del
+-- cursor (marco verde + «APLICAR AQUÍ») y atenuar las demás
 function CP:UpdateEnchantGlow()
 	if not self.view then return end
 	local targeting = SpellIsTargeting and SpellIsTargeting()
 	local can = targeting and C_Item.DoesItemMatchTargetEnchantingSpell and ItemLocation
-	for slot, r in pairs(self.view.rows) do
-		local on = false
-		if can and r.data and not r.data.empty then
-			local loc = ItemLocation:CreateFromEquipmentSlot(slot)
-			on = Safe(C_Item.DoesItemMatchTargetEnchantingSpell, loc) == true
+	local match, any = {}, false
+	if targeting then
+		for slot, r in pairs(self.view.rows) do
+			if can and r.data and not r.data.empty then
+				local loc = ItemLocation:CreateFromEquipmentSlot(slot)
+				if Safe(C_Item.DoesItemMatchTargetEnchantingSpell, loc) == true then
+					match[slot], any = true, true
+				end
+			end
 		end
-		r.glow:SetShown(on)
+		-- Respaldo: el juego no lo dice → por el texto del último objeto usado
+		if not any and self.lastUsed and GetTime() - (self.lastUsedAt or 0) < 30 then
+			for _, slot in ipairs(self:ApplySlots(self.lastUsed) or {}) do
+				local r = self.view.rows[slot]
+				if r and r.data and not r.data.empty then match[slot], any = true, true end
+			end
+		end
 	end
+	for slot, r in pairs(self.view.rows) do
+		local on = match[slot] == true
+		r.glow:Hide()
+		if r.applyMark then r.applyMark:SetShown(on) end
+		r:SetAlpha((any and not on) and 0.35 or 1)
+	end
+end
+
+-- CN-1: usar un objeto «para aplicar» abre CP-1 en el equipo con las piezas
+-- marcadas (fuera de combate: CP-1 es protegida)
+function CP:OpenForApply(id)
+	if id then self:NoteUsed(id) end
+	if not self.frame or InCombatLockdown() then return end
+	if not self.frame:IsShown() then self.frame:Show() end
+	if self.page ~= "GEAR" and self.SelectPage then self:SelectPage("GEAR") end
+	C_Timer.After(0.05, function() CP:UpdateEnchantGlow() end)
+	C_Timer.After(0.3, function() CP:UpdateEnchantGlow() end)
 end
 
 -- CP-1 tiene capas seguras (aplicar a una pieza, abrir pestañas de Blizzard):
