@@ -18,6 +18,15 @@ function HUI:SafeUpper(s)
 	return ok and r or s
 end
 
+-- Clase de una unidad (token en inglés) o nil si llega SECRETA (Midnight /
+-- Forever con PNJ y a veces con el objetivo de tu objetivo): así nunca se usa
+-- un secreto como clave de RAID_CLASS_COLORS, CLASS_ICON_TCOORDS...
+function HUI:UnitClassToken(unit)
+	local ok, _, class = pcall(UnitClass, unit)
+	if not ok or class == nil or (issecretvalue and issecretvalue(class)) then return nil end
+	return class
+end
+
 function HUI:SafeBool(fn, ...)
 	local ok, r = pcall(fn, ...)
 	if not ok then return false end
@@ -86,13 +95,16 @@ local BAR_TEX = {
 	DOTS = M.path .. [[Textures\Bars\dots.tga]],
 	SCAN = M.path .. [[Textures\Bars\scan.tga]],
 	SEGMENTS = M.path .. [[Textures\Bars\segments.tga]],
+	-- 2026-12-09: brillo arriba (estilo ALEGRE)
+	GLOSS = M.path .. [[Textures\Bars\gloss.tga]],
 }
 HUI.BAR_TEXTURES = { "FLAT", "SOFT", "BEVEL", "BRUSHED", "LINES", "GRAIN",
-	"CARBON", "HAZARD", "RIDGE", "DOTS", "SCAN", "SEGMENTS" }
+	"CARBON", "HAZARD", "RIDGE", "DOTS", "SCAN", "SEGMENTS", "GLOSS" }
 
 function HUI:BarTex()
 	local k = self.db and self.db.style and self.db.style.barTex
-	return BAR_TEX[k or "BEVEL"] or M.white -- por defecto, en relieve
+	if not k then k = self.isAlegre and "GLOSS" or "BEVEL" end
+	return BAR_TEX[k] or M.white -- por defecto, en relieve (ALEGRE: con brillo)
 end
 
 -- Barras que siguen la TEXTURA DE BARRAS: se cambian todas al momento
@@ -100,6 +112,33 @@ local texBars = setmetatable({}, { __mode = "k" })
 function HUI:UseBarTex(bar)
 	texBars[bar] = true
 	bar:SetStatusBarTexture(self:BarTex())
+	if self.isAlegre then self:PillBar(bar) end
+end
+
+-- ALEGRE: barra en cápsula (extremos redondos). Máscara sobre el relleno y
+-- sobre las texturas del propio marco de la barra (fondo, hundido...), que
+-- suelen crearse justo después: se aplica también al siguiente fotograma.
+local PILL = M.path .. [[Textures\pill.tga]]
+function HUI:PillBar(bar)
+	if bar.huiPill or not bar.CreateMaskTexture then return end
+	local m = bar:CreateMaskTexture()
+	m:SetTexture(PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	m:SetAllPoints(bar)
+	bar.huiPill = m
+	local function Mask()
+		local done = bar.huiPillDone or {}
+		bar.huiPillDone = done
+		local t = bar:GetStatusBarTexture()
+		if t and not done[t] then pcall(t.AddMaskTexture, t, m) done[t] = true end
+		for _, r in ipairs({ bar:GetRegions() }) do
+			if r ~= m and r.AddMaskTexture and r:IsObjectType("Texture") and not done[r] then
+				pcall(r.AddMaskTexture, r, m)
+				done[r] = true
+			end
+		end
+	end
+	Mask()
+	C_Timer.After(0, Mask)
 end
 function HUI:IsTexBar(bar) return texBars[bar] and true or false end
 function HUI:BarTexFile(key) return key and BAR_TEX[key] end
@@ -260,7 +299,15 @@ end
 ---------------------------------------------------------------------------
 local TEX = [[Interface\AddOns\HardwareUI\Media\Textures\]]
 -- part = "fill" / "edge": paneles con las de radio mayor, el resto pequeñas
-local function SoftFile(part, panel) return (panel and "soft_" or "soft_s_") .. part .. ".tga" end
+local function SoftFile(part, panel)
+	if HUI.isAlegre then return (panel and "round_" or "round_s_") .. part .. ".tga" end
+	return (panel and "soft_" or "soft_s_") .. part .. ".tga"
+end
+-- Corte del 9-slice: ALEGRE tiene esquinas mayores (radio 14 / 7)
+local function SoftMargin(panel)
+	if HUI.isAlegre then return panel and 16 or 8 end
+	return 8
+end
 local function Slice(tex, file, margin)
 	tex:SetTexture(TEX .. file)
 	if tex.SetTextureSliceMargins then
@@ -423,7 +470,7 @@ function HUI:CreateBorder(frame, color)
 	if frame.huiIsPanel then PanelTabs(self, frame) end
 	local t = frame:CreateTexture(nil, "BORDER")
 	t:SetAllPoints()
-	Slice(t, SoftFile("edge", frame.huiIsPanel), 8)
+	Slice(t, SoftFile("edge", frame.huiIsPanel), SoftMargin(frame.huiIsPanel))
 	t:SetVertexColor(unpack(color or C.border))
 	frame.huiBorder = { t }
 end
@@ -467,6 +514,9 @@ HUI.VGrad = function(_, t, top, bottom) VGrad(t, top, bottom) end
 -- de luz. Es público: la piel de los UF (Slant.lua) lo usa también.
 function HUI:TactileSurface(frame, inset)
 	inset = inset or 2
+	-- ALEGRE: superficie lisa (la luz de arriba dejaba una franja detrás
+	-- de los nombres; 2026-12-09)
+	if self.isAlegre then return {} end
 	local grain = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
 	grain:SetTexture(TEX .. "grain_tile.tga", "REPEAT", "REPEAT")
 	grain:SetPoint("TOPLEFT", inset, -inset)
@@ -521,7 +571,49 @@ local function Edge(f, point, r, g, b, a)
 	HUI:Px(t, false, 1)
 	return t
 end
+-- ALEGRE: botón con luz arriba y sombra; al pasar el ratón se aclara con
+-- un aro claro (parece que sube) y al pulsar se oscurece (se hunde). Con
+-- capa HIGHLIGHT y textura «pulsada»: no necesita scripts (los módulos
+-- ponen los suyos con SetScript y borrarían los ganchos).
+local function ReliefAlegre(f)
+	local up = f:CreateTexture(nil, "BACKGROUND", nil, 3)
+	up:SetPoint("TOPLEFT", 1, -1)
+	up:SetPoint("BOTTOMRIGHT", -1, 1)
+	Slice(up, "round_s_fill.tga", 8)
+	if up.SetGradient and CreateColor then
+		up:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.18), CreateColor(1, 1, 1, 0.10))
+	else
+		up:SetVertexColor(1, 1, 1, 0.05)
+	end
+	local drop = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+	drop:SetPoint("TOPLEFT", 0, -2)
+	drop:SetPoint("BOTTOMRIGHT", 0, -2)
+	Slice(drop, "round_s_fill.tga", 8)
+	drop:SetVertexColor(0, 0, 0, 0.45)
+	local isButton = f.IsObjectType and f:IsObjectType("Button")
+	if isButton and not f.huiNoPress then
+		local hl = f:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		Slice(hl, "round_s_fill.tga", 8)
+		hl:SetVertexColor(1, 1, 1, 0.10)
+		hl:SetBlendMode("ADD")
+		local ring = f:CreateTexture(nil, "HIGHLIGHT", nil, 1)
+		ring:SetAllPoints()
+		Slice(ring, "round_s_edge.tga", 8)
+		ring:SetVertexColor(1, 1, 1, 0.55)
+		if f.SetPushedTexture then
+			local pushed = f:CreateTexture(nil, "OVERLAY", nil, 7)
+			pushed:SetAllPoints()
+			Slice(pushed, "round_s_fill.tga", 8)
+			pushed:SetVertexColor(0, 0, 0, 0.30)
+			pcall(f.SetPushedTexture, f, pushed)
+		end
+	end
+	f.huiPress = function() end
+end
+
 local function Relief(f)
+	if HUI.isAlegre then return ReliefAlegre(f) end
 	local up = f:CreateTexture(nil, "BACKGROUND", nil, 3)
 	up:SetPoint("TOPLEFT", 1, -1)
 	up:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -562,7 +654,7 @@ function HUI:CreateBackground(frame, color)
 	frame.huiIsPanel = isPanel
 	local bg = frame:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
-	Slice(bg, SoftFile("fill", isPanel), 8)
+	Slice(bg, SoftFile("fill", isPanel), SoftMargin(isPanel))
 	bg:SetVertexColor(unpack(color or C.bg))
 	frame.huiBg = bg
 	if isPanel then
@@ -573,6 +665,25 @@ function HUI:CreateBackground(frame, color)
 		Relief(frame)
 	end
 	return bg
+end
+
+-- Anclajes de una pieza { {punto, relativo, punto rel., x, y}, ... } para
+-- volver a colocarla con un desplazamiento (diseñadores). Midnight: un texto
+-- que ya mostró un dato SECRETO (hechizo, nombre) devuelve sus anclajes como
+-- secretos y no se puede operar con ellos → nil (quedarse con lo guardado).
+function HUI:ReadPoints(r)
+	local isS = issecretvalue
+	local n = r:GetNumPoints()
+	if isS and isS(n) then return nil end
+	local pts = {}
+	for i = 1, n do
+		local pt = { r:GetPoint(i) }
+		if isS then
+			for k = 1, 5 do if isS(pt[k]) then return nil end end
+		end
+		pts[i] = pt
+	end
+	return pts
 end
 
 -- Icono de línea (Media\Icons\<nombre>.tga, blancos para poder teñirlos)
@@ -658,6 +769,8 @@ function HUI:CreateLED(parent, size)
 	size = size or 5
 	local led = parent:CreateTexture(nil, "ARTWORK")
 	led:SetTexture(M.white)
+	-- ALEGRE: LED redondo
+	if HUI.isAlegre then led:SetTexture(M.path .. [[Textures\port_circle.tga]]) size = size + 1 end
 	led:SetSize(size, size)
 
 	-- LED cuadrado (TACTICAL)
@@ -821,10 +934,78 @@ function HUI:FitText(fs, maxW, minSize)
 	fs:SetFont(font, size, flags)
 	minSize = minSize or 5
 	local n = 0
-	while fs:GetStringWidth() > maxW and size > minSize and n < 24 do
+	-- Texto secreto (p. ej. nombre de un PNJ en Midnight/Forever): su ancho
+	-- también es secreto y no se puede comparar; se queda en su tamaño base
+	while n < 24 and size > minSize do
+		local w = fs:GetStringWidth()
+		if (issecretvalue and issecretvalue(w)) or not (w > maxW) then break end
 		size, n = size - 0.5, n + 1
 		fs:SetFont(font, size, flags)
 	end
+end
+
+---------------------------------------------------------------------------
+-- MARCA DE OBJETIVO (☠ ✕ ■ ...) en los marcos de unidad: UF, ToT, foco,
+-- mascota, jefes, grupo y banda (antes solo la mostraban las placas propias).
+-- owner.huiMarkAt() → marco sobre cuyo borde de arriba va centrada (retrato).
+-- Unidad: atributo "unit" del botón (la banda la reasigna) o owner.unit.
+-- Si el índice llega secreto, no se muestra.
+---------------------------------------------------------------------------
+local raidMarks = setmetatable({}, { __mode = "k" })
+function HUI:AttachRaidMark(owner, size, dy)
+	if owner.huiRaidMark then return owner.huiRaidMark end
+	local h = CreateFrame("Frame", nil, owner)
+	h:SetSize(size or 18, size or 18)
+	h:SetFrameLevel(owner:GetFrameLevel() + 30)
+	local t = h:CreateTexture(nil, "OVERLAY", nil, 7)
+	t:SetAllPoints()
+	t:SetTexture([[Interface\TargetingFrame\UI-RaidTargetingIcons]])
+	h:Hide()
+	h.dy = dy or 0
+	owner.huiRaidMark, h.tex = h, t
+	raidMarks[owner] = true
+	self:UpdateRaidMark(owner)
+	return h
+end
+function HUI:UpdateRaidMark(owner)
+	local h = owner and owner.huiRaidMark
+	if not h then return end
+	local unit = owner.GetAttribute and owner:GetAttribute("unit") or owner.unit
+	if owner.huiMarkFake then unit = nil end
+	local idx
+	if unit then
+		local ok, v = pcall(GetRaidTargetIndex, unit)
+		if ok and v ~= nil and not (issecretvalue and issecretvalue(v)) and type(v) == "number" and v >= 1 and v <= 8 then
+			idx = v
+		end
+	end
+	if not idx then h:Hide() return end
+	local at = owner.huiMarkAt and owner.huiMarkAt() or owner
+	h:ClearAllPoints()
+	h:SetPoint("CENTER", at, "TOP", 0, h.dy)
+	SetRaidTargetIconTexture(h.tex, idx)
+	h:Show()
+end
+function HUI:UpdateRaidMarks()
+	for owner in pairs(raidMarks) do self:UpdateRaidMark(owner) end
+end
+do
+	local ev = CreateFrame("Frame")
+	for _, e in ipairs({ "RAID_TARGET_UPDATE", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE",
+		"PLAYER_ENTERING_WORLD", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "UNIT_PET" }) do
+		pcall(ev.RegisterEvent, ev, e)
+	end
+	pcall(ev.RegisterUnitEvent, ev, "UNIT_TARGET", "target")
+	local queued
+	ev:SetScript("OnEvent", function(_, event)
+		if queued then return end
+		queued = true
+		-- (la banda reasigna sus botones un instante después)
+		C_Timer.After(event == "GROUP_ROSTER_UPDATE" and 0.3 or 0, function()
+			queued = false
+			HUI:UpdateRaidMarks()
+		end)
+	end)
 end
 
 -- Igual, pero se reajusta solo cada vez que cambia el texto

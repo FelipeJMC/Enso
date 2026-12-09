@@ -34,13 +34,62 @@ local function Mix(a, b, t)
 	return { a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 1 }
 end
 -- Se calcula al construir la ventana (después de aplicar el tema guardado).
+--
+-- Estilo DUOTONO (2026-12-09, propuesta B): capas planas con bordes finos,
+-- el ACENTO para lo elegido (relleno suave + contorno) y un segundo color
+-- (violeta; verde azulado si el acento ya es morado) para los títulos de
+-- sección y los botones principales. Sin relieve ni grano dentro de HUB-1.
 local CARD, TRACK, SEL
+local HB = {}
 local function Palette()
-	CARD  = Mix(C.bg, C.bgHi, 0.55)       -- fondo del recuadro
-	TRACK = { C.bg[1], C.bg[2], C.bg[3], 1 } -- carril de los selectores (más hundido)
-	SEL   = Mix(C.bgHi, C.border, 0.9)     -- opción elegida (más clara)
+	HB.win   = { 0.071, 0.075, 0.094, 0.97 } -- ventana
+	HB.panel = { 0.090, 0.094, 0.118, 1 }    -- recuadros y barra lateral
+	HB.ctl   = { 0.110, 0.114, 0.141, 1 }    -- botones
+	HB.hover = { 0.150, 0.155, 0.192, 1 }    -- botón bajo el ratón
+	HB.input = { 0.047, 0.051, 0.067, 1 }    -- casillas, carriles, buscador
+	HB.line  = { 0.165, 0.173, 0.208, 1 }    -- bordes de recuadro
+	HB.edge  = { 0.227, 0.235, 0.282, 1 }    -- bordes de control
+	HB.track = { 0.173, 0.180, 0.220, 1 }    -- carril de los deslizadores
+	local a = C.accent or { 1, 0.5, 0.1, 1 }
+	local purple = a[3] > a[1] and a[3] > a[2] and a[1] > a[2]
+	HB.second   = purple and { 0.184, 0.561, 0.525, 1 } or { 0.427, 0.329, 0.878, 1 }
+	HB.secondLt = purple and { 0.498, 0.839, 0.800, 1 } or { 0.702, 0.639, 1.000, 1 }
+	HB.accTint  = { a[1], a[2], a[3], 0.16 }
+	-- ALEGRE: índigo más claro y redondeado; el segundo color es el propio
+	-- acento (aclarado) y lo elegido va relleno del acento con texto blanco
+	if HUI.isAlegre then
+		HB.win   = { 0.106, 0.110, 0.153, 0.97 }
+		HB.panel = { 0.133, 0.137, 0.200, 1 }
+		HB.ctl   = { 0.149, 0.157, 0.220, 1 }
+		HB.hover = { 0.200, 0.208, 0.294, 1 }
+		HB.input = { 0.071, 0.075, 0.106, 1 }
+		HB.line  = { 0.173, 0.180, 0.251, 1 }
+		HB.edge  = { 0.227, 0.235, 0.322, 1 }
+		HB.track = { 0.196, 0.204, 0.290, 1 }
+		HB.second   = { a[1], a[2], a[3], 1 }
+		HB.secondLt = Mix(a, { 1, 1, 1 }, 0.45)
+		HB.accTint  = { a[1], a[2], a[3], 0.80 }
+	end
+	CARD, TRACK, SEL = HB.panel, HB.input, HB.accTint
 end
 Palette()
+
+-- Fondo y borde planos (sustituyen a los de Widgets en todo HUB-1): sin
+-- color o con el de panel → recuadro; con el de botón → botón.
+-- Texto de lo elegido: del acento (TÁCTICO) o blanco sobre el acento (ALEGRE)
+local WHITE = { 1, 1, 1, 1 }
+local function SelText() return HUI.isAlegre and WHITE or C.accent end
+local function BG(frame, col)
+	if col == nil or col == C.bg then col = HB.panel
+	elseif col == C.bgHi then col = HB.ctl end
+	return HUI:CreateBackground(frame, col)
+end
+local function BD(frame, col)
+	return HUI:CreateBorder(frame, col or HB.line)
+end
+local function EdgeColor(frame, col)
+	for _, l in ipairs(frame.huiBorder or {}) do l:SetVertexColor(unpack(col)) end
+end
 
 -- Búsqueda: minúsculas y sin tildes
 local ACCENTS = { ["á"] = "a", ["é"] = "e", ["í"] = "i", ["ó"] = "o", ["ú"] = "u", ["ñ"] = "n", ["ü"] = "u",
@@ -58,16 +107,40 @@ end
 local function Button(parent, text, w, h, onClick)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(w, h or 20)
-	b.bg = HUI:CreateBackground(b, C.bgHi)
-	HUI:CreateBorder(b)
+	b.bg = BG(b, HB.ctl)
+	BD(b, HB.edge)
 	b.text = HUI:CreateText(b, 9, C.text, true)
 	b.text:SetPoint("CENTER")
 	b.text:SetText(text)
 	AddWords(parent, text)
 	b:SetScript("OnClick", function(self, ...) HUI:Sound("click") onClick(self, ...) end)
-	function b:SetColor(col) self.col = col self.bg:SetVertexColor(unpack(col or C.bgHi)) end
-	b:SetScript("OnEnter", function(self) self.bg:SetVertexColor(C.border[1], C.border[2], C.border[3], 1) end)
-	b:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or C.bgHi)) end)
+	-- SetColor(SEL) = elegido: relleno suave del acento, contorno y texto del
+	-- acento (si después se pone otro color de texto, manda ese)
+	function b:SetColor(col)
+		self.col = col
+		local sel = col == SEL
+		self.bg:SetVertexColor(unpack(col or HB.ctl))
+		if not self.huiEdgeOff then EdgeColor(self, sel and C.accent or self.edgeCol or HB.edge) end
+		if sel then
+			if HUI.isAlegre then self.text:SetTextColor(1, 1, 1, 1) else self.text:SetTextColor(unpack(C.accent)) end
+		end
+	end
+	-- Botón principal (segundo color, relleno)
+	function b:SetPrimary()
+		self.edgeCol = HB.second
+		self:SetColor(HB.second)
+		self.text:SetTextColor(1, 1, 1, 1)
+	end
+	-- Botón de contorno del segundo color
+	function b:SetOutline()
+		self.edgeCol = HB.second
+		self:SetColor(HB.ctl)
+		self.text:SetTextColor(unpack(HB.secondLt))
+	end
+	b:SetScript("OnEnter", function(self)
+		if self.col ~= SEL and self.col ~= HB.second then self.bg:SetVertexColor(unpack(HB.hover)) end
+	end)
+	b:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or HB.ctl)) end)
 	return b
 end
 
@@ -76,8 +149,8 @@ local function Toggle(parent, get, set)
 	local row = {}
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(46, 20)
-	b.bg = HUI:CreateBackground(b, C.bgHi)
-	HUI:CreateBorder(b)
+	b.bg = BG(b, HB.ctl)
+	BD(b, HB.edge)
 	local knob = HUI:CreateLED(b, 14) -- círculo (textura con máscara redonda)
 	b.label = HUI:CreateText(b, 7, C.text, true)
 	b:SetScript("OnClick", function()
@@ -85,20 +158,23 @@ local function Toggle(parent, get, set)
 		set(not get())
 		row:Refresh()
 	end)
-	b:SetScript("OnEnter", function(self) for _, l in ipairs(self.huiBorder) do l:SetVertexColor(unpack(C.dim)) end end)
-	b:SetScript("OnLeave", function(self) for _, l in ipairs(self.huiBorder) do l:SetVertexColor(unpack(C.border)) end end)
+	b:SetScript("OnEnter", function(self) EdgeColor(self, C.dim) end)
+	b:SetScript("OnLeave", function(self) EdgeColor(self, self.on and C.accent or HB.edge) end)
 	row.buttons = { b }
 	function row:SetPoint(pt, rel, rp, ox, oy) b:SetPoint(pt, rel, rp, ox or 0, oy or 0) end
 	function row:Refresh()
 		local on = get() and true or false
-		b.bg:SetVertexColor(unpack(on and GREEN or TRACK))
+		b.on = on
+		-- Encendido: relleno del acento con el botón oscuro; apagado: hundido
+		b.bg:SetVertexColor(unpack(on and C.accent or HB.input))
+		EdgeColor(b, on and C.accent or HB.edge)
 		knob:ClearAllPoints()
 		knob:SetPoint(on and "RIGHT" or "LEFT", on and -3 or 3, 0)
-		knob:SetVertexColor(unpack(on and C.text or C.dim))
+		knob:SetVertexColor(unpack(on and HB.input or C.dim))
 		b.label:ClearAllPoints()
 		b.label:SetPoint(on and "LEFT" or "RIGHT", on and 6 or -5, 0)
 		b.label:SetText(on and "ON" or "OFF")
-		b.label:SetTextColor(unpack(on and C.text or C.dim))
+		if on then b.label:SetTextColor(unpack(HB.input)) else b.label:SetTextColor(unpack(C.dim)) end
 	end
 	return row
 end
@@ -114,8 +190,8 @@ local function Choice(parent, items, w, get, set)
 	local n = #items
 	local track = CreateFrame("Frame", nil, parent)
 	track:SetSize(n * w + (n - 1) * 4 + 4, 24)
-	HUI:CreateBackground(track, TRACK)
-	HUI:CreateBorder(track)
+	BG(track, HB.input)
+	BD(track, HB.line)
 	track.words = parent.words
 	row.track = track
 	local x = 0
@@ -126,6 +202,7 @@ local function Choice(parent, items, w, get, set)
 		end)
 		b:SetPoint("TOPLEFT", 2 + x, -2)
 		HUI:FitText(b.text, w - 4, 6) -- filas largas (FORMA): el texto no se sale
+		b.huiEdgeOff = true -- contorno solo en la elegida
 		for _, l in ipairs(b.huiBorder) do l:Hide() end
 		b.value = it[1]
 		row.buttons[#row.buttons + 1] = b
@@ -141,7 +218,8 @@ local function Choice(parent, items, w, get, set)
 		for _, b in ipairs(self.buttons) do
 			local sel = b.value == v
 			b:SetColor(sel and SEL or CLEAR)
-			b.text:SetTextColor(unpack(sel and C.text or C.dim))
+			for _, l in ipairs(b.huiBorder) do l:SetShown(sel) l:SetVertexColor(unpack(C.accent)) end
+			b.text:SetTextColor(unpack(sel and SelText() or C.dim))
 		end
 	end
 	return row
@@ -154,17 +232,24 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 	local BOX_W = 46
 	local holder = CreateFrame("Frame", nil, parent)
 	holder:SetSize(w, 22)
+	-- Carril fino (4 px) con el tramo del acento y un tirador claro; la zona
+	-- de clic es más alta que el carril
 	local bar = CreateFrame("StatusBar", nil, holder)
-	bar:SetPoint("LEFT")
-	bar:SetSize(w - BOX_W - 8, 8)
+	bar:SetPoint("LEFT", 0, 0)
+	bar:SetSize(w - BOX_W - 14, 4)
 	bar:SetStatusBarTexture(M.white)
-	bar:SetStatusBarColor(0.33, 0.62, 0.36)
+	bar:SetStatusBarColor(unpack(C.accent))
 	bar:SetMinMaxValues(minV, maxV)
+	bar:SetHitRectInsets(-2, -2, -8, -8)
 	local bg = bar:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
-	bg:SetVertexColor(unpack(C.bgHi))
-	HUI:CreateBorder(bar)
+	bg:SetVertexColor(unpack(HB.track))
+	local knob = bar:CreateTexture(nil, "OVERLAY")
+	knob:SetTexture(M.white)
+	knob:SetVertexColor(unpack(C.text))
+	knob:SetSize(8, 14)
+	knob:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 0)
 
 	local box = CreateFrame("EditBox", nil, holder)
 	box:SetSize(BOX_W, 18)
@@ -175,8 +260,8 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 	box:SetJustifyH("CENTER")
 	box:SetTextInsets(3, 3, 0, 0)
 	box:SetMaxLetters(7)
-	HUI:CreateBackground(box, C.bgHi)
-	HUI:CreateBorder(box)
+	BG(box, HB.input)
+	BD(box, HB.edge)
 	holder.box = box
 
 	local integer = step >= 1 and math.floor(step) == step
@@ -191,7 +276,7 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 	local function flash(color)
 		for _, line in ipairs(box.huiBorder or {}) do line:SetVertexColor(unpack(color)) end
 		C_Timer.After(0.6, function()
-			for _, line in ipairs(box.huiBorder or {}) do line:SetVertexColor(unpack(C.border)) end
+			for _, line in ipairs(box.huiBorder or {}) do line:SetVertexColor(unpack(HB.edge)) end
 		end)
 	end
 	local function commit()
@@ -281,17 +366,19 @@ end
 local function Section(parent, text, y)
 	local host = parent.cardHost or parent
 	local card = CreateFrame("Frame", nil, host)
-	HUI:CreateBackground(card, CARD)
-	HUI:CreateBorder(card)
-	local t = HUI:CreateText(card, 9, C.dim, true)
-	t:SetPoint("TOPLEFT", CARD_PAD, -10)
+	BG(card, CARD)
+	BD(card, HB.line)
+	-- Título de sección más grande y del segundo color (DUOTONO)
+	local t = HUI:CreateText(card, 11, HB.secondLt, true)
+	t:SetPoint("TOPLEFT", CARD_PAD, -8)
 	t:SetText(text)
 	AddWords(parent, text) -- el buscador de HUB-1 encuentra también los títulos
-	local led = HUI:CreateLED(card, 5)
-	led:SetPoint("TOPRIGHT", -CARD_PAD, -12)
-	local line = HUI:CreateLine(card)
-	line:SetPoint("LEFT", t, "RIGHT", 8, 0)
-	line:SetPoint("RIGHT", led, "LEFT", -8, 0)
+	local line = card:CreateTexture(nil, "BORDER")
+	line:SetTexture(M.white)
+	line:SetVertexColor(unpack(HB.line))
+	line:SetHeight(1)
+	line:SetPoint("LEFT", t, "RIGHT", 10, 0)
+	line:SetPoint("RIGHT", card, "RIGHT", -CARD_PAD, 0)
 	card:SetPoint("TOPLEFT", parent, "TOPLEFT", -CARD_PAD, y + 10)
 	card:SetPoint("TOPRIGHT", parent, "TOPRIGHT", CARD_PAD, y + 10)
 	card:SetHeight(40)
@@ -390,14 +477,11 @@ local function PageTabs(p, names)
 		sub.cardHost, sub.sections, sub.words = cards, {}, p.words
 		sub.tabOffset = TAB_H
 		subs[i] = sub
-		local b = Button(p, name, tw, 24, function() CF:SelectTab(p, i) end)
-		b:SetPoint("TOPLEFT", (i - 1) * (tw + 4), 0)
-		b.mark = b:CreateTexture(nil, "OVERLAY")
-		b.mark:SetTexture(M.white)
-		b.mark:SetVertexColor(unpack(C.accent))
-		b.mark:SetHeight(2)
-		b.mark:SetPoint("BOTTOMLEFT", 1, 1)
-		b.mark:SetPoint("BOTTOMRIGHT", -1, 1)
+		local b = Button(p, name, tw, 28, function() CF:SelectTab(p, i) end)
+		b:SetPoint("TOPLEFT", (i - 1) * (tw + 6), 0)
+		HUI:SetFont(b.text, 10, true)
+		b.mark = b:CreateTexture(nil, "OVERLAY") -- (sin uso visible: el contorno marca la elegida)
+		b.mark:Hide()
 		btns[i] = b
 	end
 	p.subs, p.tabButtons, p.tabIndex = subs, btns, 1
@@ -424,8 +508,8 @@ function CF:PageDock(p, tabs, items, paint)
 	local scroll = p.scroll
 	local dock = CreateFrame("Frame", nil, scroll)
 	dock:SetFrameLevel(p:GetFrameLevel() + 5)
-	HUI:CreateBackground(dock, CARD)
-	HUI:CreateBorder(dock)
+	BG(dock, CARD)
+	BD(dock)
 	dock:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -1, -12 - TAB_H + 10)
 	dock:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", -1, 4)
 	dock:SetWidth(DOCK_W + 2 * CARD_PAD)
@@ -445,7 +529,7 @@ function CF:PageDock(p, tabs, items, paint)
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(0.15, 0.11, 0.085, 1)
-	HUI:CreateBorder(box)
+	BD(box)
 	local note = HUI:CreateText(dock, 8, C.dim, true)
 	note:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 8, 6)
 	note:SetText(L["SE ACTUALIZA SOLA"])
@@ -516,8 +600,7 @@ function CF:SelectTab(p, i)
 		sub.cardHost:SetShown(on)
 		local b = p.tabButtons[j]
 		b:SetColor(on and SEL or nil)
-		b.mark:SetShown(on)
-		b.text:SetTextColor(unpack(on and C.text or C.dim))
+		b.text:SetTextColor(unpack(on and C.accent or C.text))
 	end
 	p.activeSub = p.subs[i]
 	if p.scroll then p.scroll:SetVerticalScroll(0) end
@@ -529,19 +612,20 @@ end
 -- Recuadro de columna (ancho y alto fijos, no lo mueve LayoutCards)
 local function ColCard(parent, text, x, y, w, h)
 	local card = CreateFrame("Frame", nil, parent.cardHost or parent)
-	HUI:CreateBackground(card, CARD)
-	HUI:CreateBorder(card)
+	BG(card, CARD)
+	BD(card, HB.line)
 	card:SetPoint("TOPLEFT", parent, "TOPLEFT", x - CARD_PAD, y + 10)
 	card:SetSize(w + 2 * CARD_PAD, h)
-	local t = HUI:CreateText(card, 9, C.dim, true)
-	t:SetPoint("TOPLEFT", CARD_PAD, -10)
+	local t = HUI:CreateText(card, 11, HB.secondLt, true)
+	t:SetPoint("TOPLEFT", CARD_PAD, -8)
 	t:SetText(text)
 	card.title = t
-	local led = HUI:CreateLED(card, 5)
-	led:SetPoint("TOPRIGHT", -CARD_PAD, -12)
-	local line = HUI:CreateLine(card)
-	line:SetPoint("LEFT", t, "RIGHT", 8, 0)
-	line:SetPoint("RIGHT", led, "LEFT", -8, 0)
+	local line = card:CreateTexture(nil, "BORDER")
+	line:SetTexture(M.white)
+	line:SetVertexColor(unpack(HB.line))
+	line:SetHeight(1)
+	line:SetPoint("LEFT", t, "RIGHT", 10, 0)
+	line:SetPoint("RIGHT", card, "RIGHT", -CARD_PAD, 0)
 	AddWords(parent, text)
 	parent.colCards = parent.colCards or {}
 	parent.colCards[#parent.colCards + 1] = card
@@ -556,19 +640,19 @@ local function PreviewBox(parent, w, h)
 	local bg = box:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
-	bg:SetVertexColor(0.15, 0.11, 0.085, 1)
-	HUI:CreateBorder(box)
+	bg:SetVertexColor(0.058, 0.062, 0.080, 1)
+	BD(box, HB.line)
 	for x = 20, w - 1, 20 do
 		local t = box:CreateTexture(nil, "BORDER")
 		t:SetTexture(M.white)
-		t:SetVertexColor(1, 1, 1, 0.04)
+		t:SetVertexColor(1, 1, 1, 0.035)
 		t:SetSize(1, h)
 		t:SetPoint("TOPLEFT", x, 0)
 	end
 	for yy = 10, h - 1, 20 do
 		local t = box:CreateTexture(nil, "BORDER")
 		t:SetTexture(M.white)
-		t:SetVertexColor(1, 1, 1, 0.04)
+		t:SetVertexColor(1, 1, 1, 0.035)
 		t:SetSize(w, 1)
 		t:SetPoint("TOPLEFT", 0, -yy)
 	end
@@ -677,7 +761,7 @@ function CF.FontItems()
 end
 CF.BAR_TEX_NAMES = { FLAT = L["PLANA"], SOFT = L["SUAVE"], BEVEL = L["BISEL"], BRUSHED = L["CEPILLADO"],
 	LINES = L["LÍNEAS"], GRAIN = L["GRANO"], CARBON = L["CARBONO"], HAZARD = L["RAYAS"], RIDGE = L["RELIEVE"],
-	DOTS = L["PUNTOS"], SCAN = L["ESCÁNER"], SEGMENTS = L["SEGMENTOS"] }
+	DOTS = L["PUNTOS"], SCAN = L["ESCÁNER"], SEGMENTS = L["SEGMENTOS"], GLOSS = L["BRILLO"] }
 function CF.BarTexItems()
 	local out = {}
 	for _, k in ipairs(HUI.BAR_TEXTURES) do out[#out + 1] = { k, CF.BAR_TEX_NAMES[k] or k } end
@@ -688,8 +772,8 @@ end
 local function Cycler(parent, w, items, get, set)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetSize(w, 20)
-	local bg = HUI:CreateBackground(f, TRACK)
-	HUI:CreateBorder(f)
+	local bg = BG(f, HB.input)
+	BD(f, HB.edge)
 	local val = HUI:CreateText(f, 9, C.text, true)
 	val:SetPoint("CENTER")
 	local function Index()
@@ -738,9 +822,12 @@ end
 -- Tras un cambio de tema: los tonos propios de HUB-1 (recuadros, opción
 -- elegida) se recalculan y se repinta la página abierta
 HUI:OnRestyle(function()
-	local oldCard, oldSel = CARD, SEL
+	local oldSecond, oldSecondLt = HB.second, HB.secondLt
 	Palette()
-	if CF.frame then HUI:RemapColors(HUI:ColorMap({ { oldCard, CARD }, { oldSel, SEL } }), CF.frame) end
+	if CF.frame then
+		HUI:RemapColors(HUI:ColorMap({ { oldSecond, HB.second }, { oldSecondLt, HB.secondLt } }), CF.frame)
+		if CF.ApplyWindowLook then CF:ApplyWindowLook() end
+	end
 	if CF.frame and CF.section then CF:Select(CF.section) end
 	if CF.pending then CF:NeedReload() end -- botón RELOAD con el acento nuevo
 end)
@@ -822,7 +909,7 @@ function CF:BuildKeybinds(p)
 	l2:SetPoint("TOPLEFT", 0, -34)
 	local quick = Button(p, L["MODO TECLAS RÁPIDO"], 190, 24, function() HUI:QuickKeybind() end)
 	quick:SetPoint("TOPLEFT", 0, -54)
-	quick:SetColor(GREEN)
+	quick:SetPrimary()
 	local blizz = Button(p, L["TODOS LOS ATAJOS (BLIZZARD)"], 210, 24, function()
 		if InCombatLockdown() then return end
 		CF.frame:Hide()
@@ -834,13 +921,13 @@ function CF:BuildKeybinds(p)
 	local bar3 = Button(p, L["BARRA 3 → BANK B"], 160, 24, function() StaticPopup_Show("HARDWAREUI_MIGRATE_BAR3") end)
 	bar3:SetPoint("LEFT", blizz, "RIGHT", 8, 0)
 	bar3:SetScript("OnEnter", function(self)
-		self.bg:SetVertexColor(C.border[1], C.border[2], C.border[3], 1)
+		self.bg:SetVertexColor(unpack(HB.hover))
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine(L["Pasar hechizos y teclas de la barra 3 a BANK B"], 1, 1, 1)
 		GameTooltip:AddLine(L["Por personaje · los hechizos se intercambian"], 0.6, 0.6, 0.6)
 		GameTooltip:Show()
 	end)
-	bar3:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or C.bgHi)) GameTooltip:Hide() end)
+	bar3:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or HB.ctl)) GameTooltip:Hide() end)
 
 	Section(p, L["ATAJOS DE HARDWAREUI"], -96)
 	local l3 = Label(p, L["Clic en la tecla y pulsa la combinación (Mayús/Ctrl/Alt + tecla) · clic derecho = borrar · ESC = cancelar."], 8)
@@ -963,8 +1050,8 @@ function CF:BuildClickCast(p)
 	search:SetTextColor(unpack(C.text))
 	search:SetTextInsets(8, 8, 0, 0)
 	search:SetMaxLetters(30)
-	HUI:CreateBackground(search, TRACK)
-	HUI:CreateBorder(search)
+	BG(search, TRACK)
+	BD(search)
 	local ph = HUI:CreateText(search, 9, C.dim)
 	ph:SetPoint("LEFT", 8, 0)
 	ph:SetText(L["Buscar"])
@@ -982,8 +1069,8 @@ function CF:BuildClickCast(p)
 	local list = CreateFrame("Frame", nil, p)
 	list:SetSize(CC_LIST_W, CC_ROWS * CC_ROW_H + 4)
 	list:SetPoint("TOPLEFT", 0, -116)
-	HUI:CreateBackground(list, TRACK)
-	HUI:CreateBorder(list)
+	BG(list, TRACK)
+	BD(list)
 	list:EnableMouseWheel(true)
 	list:SetScript("OnMouseWheel", function(_, delta)
 		local max = math.max(0, #(CF.ccData or {}) - CC_ROWS)
@@ -1022,7 +1109,7 @@ function CF:BuildClickCast(p)
 			CF:RefreshClickCast()
 		end)
 		r:SetScript("OnEnter", function(self)
-			if CF.ccSel ~= self.entry then self.bg:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 1) end
+			if CF.ccSel ~= self.entry then self.bg:SetVertexColor(unpack(HB.hover)) end
 			if self.entry and self.entry.kind == "spell" and self.entry.id then
 				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 				pcall(GameTooltip.SetSpellByID, GameTooltip, self.entry.id)
@@ -1065,8 +1152,8 @@ function CF:BuildClickCast(p)
 	local cap = CreateFrame("Button", nil, p)
 	cap:SetSize(284, 80)
 	cap:SetPoint("TOPLEFT", CC_RIGHT, -188)
-	cap.bg = HUI:CreateBackground(cap, C.bgHi)
-	HUI:CreateBorder(cap)
+	cap.bg = BG(cap, C.bgHi)
+	BD(cap)
 	cap.text = HUI:CreateText(cap, 9, C.text, true)
 	cap.text:SetPoint("CENTER")
 	cap.text:SetWidth(270)
@@ -1076,7 +1163,7 @@ function CF:BuildClickCast(p)
 	-- lo siguiente (botón del ratón sobre el recuadro, tecla o rueda) es lo
 	-- que se asigna. ESC, cambiar de hechizo u ocultar la página cancelan.
 	local function hot(on)
-		local col = C.bgHi
+		local col = HB.ctl
 		if cap.armed then col = { C.accent[1] * 0.55, C.accent[2] * 0.55, C.accent[3] * 0.55, 1 }
 		elseif on and CF.ccSel then col = { C.border[1], C.border[2], C.border[3], 1 } end
 		cap.bg:SetVertexColor(unpack(col))
@@ -1305,7 +1392,7 @@ function CF:RefreshClickCast(reload)
 			r = CreateFrame("Frame", nil, holder)
 			r:SetSize(CW, CC_BIND_H - 2)
 			r:SetPoint("TOPLEFT", 0, -(i - 1) * CC_BIND_H)
-			HUI:CreateBackground(r, TRACK)
+			BG(r, TRACK)
 			r.icon = r:CreateTexture(nil, "ARTWORK")
 			r.icon:SetSize(20, 20)
 			r.icon:SetPoint("LEFT", 4, 0)
@@ -1519,7 +1606,7 @@ function CF:BuildStyle(p)
 		t:SetPoint("TOPLEFT", 3, -3)
 		t:SetPoint("BOTTOMRIGHT", -3, 3)
 		t:SetColorTexture(a.color[1], a.color[2], a.color[3], 1)
-		HUI:CreateBorder(b)
+		BD(b)
 		b.key = a.key
 		b:SetScript("OnClick", function()
 			HUI:Sound("click")
@@ -1592,7 +1679,7 @@ local function ColorPicker(p, x, y, perSection, get, set)
 		b:SetPoint("TOPLEFT", p, "TOPLEFT", cx, y)
 		cx = cx + w + 4
 		if o[2] then
-			HUI:CreateBackground(b, TRACK)
+			BG(b, TRACK)
 			local t = HUI:CreateText(b, 7, C.text, true)
 			t:SetPoint("CENTER")
 			t:SetText(o[2])
@@ -1619,7 +1706,7 @@ local function ColorPicker(p, x, y, perSection, get, set)
 			end)
 			b:SetScript("OnLeave", GameTooltip_Hide)
 		end
-		HUI:CreateBorder(b)
+		BD(b)
 		b.key = o[1]
 		b:SetScript("OnClick", function()
 			HUI:Sound("click")
@@ -1905,7 +1992,8 @@ end
 function CF:RefreshCastPreview()
 	local on = HUI.UF and HUI.UF.IsPreviewingCast and HUI.UF:IsPreviewingCast()
 	for _, b in ipairs(self.castPreviewButtons or {}) do
-		b:SetColor(on and GREEN or nil)
+		b:SetColor(on and SEL or nil)
+		if not on then b.text:SetTextColor(unpack(C.text)) end
 		b.text:SetText(on and L["OCULTAR CAST"] or L["VER CAST"])
 	end
 end
@@ -2660,8 +2748,8 @@ function CF:RefreshMemberDesigner(S)
 		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
 		local on = b.key == sel
 		b:SetColor(on and SEL or nil)
-		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
-		b.text:SetTextColor(unpack(shown and C.text or C.dim))
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+		b.text:SetTextColor(unpack(on and C.accent or (shown and C.text or C.dim)))
 		b:SetAlpha(avail and 1 or 0.4)
 	end
 	for k, f in pairs(S.previews) do
@@ -2757,7 +2845,7 @@ function CF:BuildDataDesigner(d)
 		bg:SetAllPoints()
 		bg:SetTexture(M.white)
 		bg:SetVertexColor(0, 0, 0, 0.28)
-		HUI:CreateBorder(lane)
+		BD(lane)
 		local t = HUI:CreateText(box, 8, C.dim, true)
 		t:SetPoint("LEFT", lane, "LEFT", -IP_LABEL_W + 10, 0)
 		t:SetText(SIDE_LABEL[side])
@@ -2805,9 +2893,9 @@ function CF:BuildDataDesigner(d)
 		local b = CreateFrame("Button", nil, box)
 		b:SetHeight(IP_LANE_H - 8)
 		b:SetFrameLevel(box:GetFrameLevel() + 10)
-		b.bg = HUI:CreateBackground(b, C.bgHi)
-		HUI:CreateBorder(b)
-		function b:SetColor(col) self.col = col self.bg:SetVertexColor(unpack(col or C.bgHi)) end
+		b.bg = BG(b, C.bgHi)
+		BD(b)
+		function b:SetColor(col) self.col = col self.bg:SetVertexColor(unpack(col or HB.ctl)) end
 		b.led = HUI:CreateLED(b, 5)
 		b.led:SetPoint("LEFT", 5, 0)
 		b.text = HUI:CreateText(b, 8, C.text, true)
@@ -3005,8 +3093,8 @@ function CF:RefreshDataDesigner()
 				b:SetAlpha(show and 1 or 0.45)
 				local on = k == sel
 				b:SetColor(on and SEL or nil)
-				for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
-				b.text:SetTextColor(unpack(on and C.text or C.dim))
+				for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+				b.text:SetTextColor(unpack(on and C.accent or C.dim))
 			end
 			x = x + math.floor(W(k) * s)
 		end
@@ -3031,8 +3119,8 @@ function CF:RefreshUFDesigner()
 		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
 		local on = b.key == sel
 		b:SetColor(on and SEL or nil)
-		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
-		b.text:SetTextColor(unpack(shown and C.text or C.dim))
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+		b.text:SetTextColor(unpack(on and C.accent or (shown and C.text or C.dim)))
 		b:SetAlpha(avail and 1 or 0.4)
 	end
 	local sk = self.ufdPreview and UFm:PaintPreview(self.ufdPreview, unit)
@@ -3430,12 +3518,13 @@ function CF:RefreshDesigner()
 		b.led:SetVertexColor(unpack(show and C.led or C.ledOff))
 		local on = b.key == sel
 		b:SetColor(on and SEL or nil)
-		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
-		b.text:SetTextColor(unpack(show and C.text or C.dim))
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+		b.text:SetTextColor(unpack(on and C.accent or (show and C.text or C.dim)))
 	end
 	for _, b in ipairs(self.npStateChips or {}) do
 		local on = self.npState[b.key]
-		b:SetColor(on and GREEN or nil)
+		b:SetColor(on and SEL or nil)
+		if not on then b.text:SetTextColor(unpack(C.text)) end
 	end
 	for _, b in ipairs(self.npCopy or {}) do
 		b:SetAlpha(b.ut == ut and 0.35 or 1)
@@ -3981,8 +4070,11 @@ local CHAT_PRESETS = {
 -- Botón que se queda marcado (verde) mientras está activo
 local function Chip(parent, text, w, onClick)
 	local b = Button(parent, text, w, 22, function(self) onClick(self) end)
-	function b:SetOn(on) self.on = on and true or false self:SetColor(on and GREEN or nil) end
-	b:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or C.bgHi)) end)
+	function b:SetOn(on)
+		self.on = on and true or false
+		self:SetColor(on and SEL or nil)
+		if not on then self.text:SetTextColor(unpack(C.text)) end
+	end
 	return b
 end
 
@@ -4091,8 +4183,8 @@ function CF:BuildChat(p)
 	box:SetTextColor(unpack(C.text))
 	box:SetTextInsets(6, 6, 0, 0)
 	box:SetMaxLetters(24)
-	HUI:CreateBackground(box, C.bgHi)
-	HUI:CreateBorder(box)
+	BG(box, C.bgHi)
+	BD(box)
 	box:SetScript("OnEscapePressed", box.ClearFocus)
 	box:SetScript("OnEnterPressed", box.ClearFocus)
 	box:SetScript("OnTextChanged", function(self) ed.name = self:GetText() or "" end)
@@ -4143,7 +4235,7 @@ function CF:BuildChat(p)
 		C_Timer.After(0.1, function() CF:RefreshChat() end)
 	end)
 	create:SetPoint("TOPLEFT", 90, y)
-	create:SetColor(GREEN)
+	create:SetPrimary()
 	local save = Button(p, L["GUARDAR CAMBIOS"], 140, 24, function()
 		if not (CH and ed.cf) then return HUI:Print(L["CH-1: elige antes una pestaña con EDITAR."]) end
 		if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
@@ -4346,8 +4438,8 @@ function CF:BuildMounts(p)
 	search:SetTextColor(unpack(C.text))
 	search:SetTextInsets(8, 8, 0, 0)
 	search:SetMaxLetters(30)
-	HUI:CreateBackground(search, TRACK)
-	HUI:CreateBorder(search)
+	BG(search, TRACK)
+	BD(search)
 	local ph = HUI:CreateText(search, 9, C.dim)
 	ph:SetPoint("LEFT", 8, 0)
 	ph:SetText(L["Buscar"])
@@ -4369,8 +4461,8 @@ function CF:BuildMounts(p)
 	local list = CreateFrame("Frame", nil, p)
 	list:SetSize(CW, MT_ROWS * MT_ROW_H + 6)
 	list:SetPoint("TOPLEFT", 0, -184)
-	HUI:CreateBackground(list, TRACK)
-	HUI:CreateBorder(list)
+	BG(list, TRACK)
+	BD(list)
 	list:EnableMouseWheel(true)
 	list:SetScript("OnMouseWheel", function(_, delta)
 		local rows = math.ceil(#(CF.mtData or {}) / MT_COLS)
@@ -4398,8 +4490,8 @@ function CF:BuildMounts(p)
 		box:SetSize(12, 12)
 		box:SetPoint("LEFT", 4, 0)
 		box:SetHitRectInsets(-5, -6, -6, -6)
-		HUI:CreateBackground(box, C.bg)
-		HUI:CreateBorder(box)
+		BG(box, C.bg)
+		BD(box)
 		box.fill = box:CreateTexture(nil, "OVERLAY")
 		box.fill:SetPoint("TOPLEFT", 3, -3)
 		box.fill:SetPoint("BOTTOMRIGHT", -3, 3)
@@ -4426,7 +4518,7 @@ function CF:BuildMounts(p)
 			CF:MountPreview(s.entry)
 		end)
 		r:SetScript("OnEnter", function(s)
-			if CF.mtView ~= s.entry then s.bg:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 1) end
+			if CF.mtView ~= s.entry then s.bg:SetVertexColor(unpack(HB.hover)) end
 		end)
 		r:SetScript("OnLeave", function(s)
 			if CF.mtView ~= s.entry then s.bg:SetVertexColor(unpack(CLEAR)) end
@@ -4470,8 +4562,8 @@ function CF:BuildMountPreview(p)
 	well:SetPoint("TOPLEFT", 8, -28)
 	well:SetPoint("TOPRIGHT", -8, -28)
 	well:SetHeight(MV_MODEL_H)
-	HUI:CreateBackground(well, TRACK)
-	HUI:CreateBorder(well)
+	BG(well, TRACK)
+	BD(well)
 	local m = CreateFrame("PlayerModel", nil, well)
 	m:SetPoint("TOPLEFT", 2, -2)
 	m:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -4853,8 +4945,8 @@ function CF:BuildProfiles(p)
 	box:SetFont(M.font, HUI:FS(9), "")
 	box:SetTextInsets(6, 6, 6, 6)
 	box:SetMaxLetters(0)
-	HUI:CreateBackground(box, C.bgHi)
-	HUI:CreateBorder(box)
+	BG(box, C.bgHi)
+	BD(box)
 	box:SetScript("OnEscapePressed", box.ClearFocus)
 	self.exportBox = box
 	local exp = Button(p, L["EXPORTAR"], 100, 22, function()
@@ -4978,6 +5070,13 @@ local BUILDERS = {
 
 function CF:Build()
 	Palette()
+	-- Placas propias apagadas (se usan las de MF Nameplates): sin su página
+	if HUI.db.nameplates and HUI.db.nameplates.enabled == false then
+		for i = #SECTIONS, 1, -1 do if SECTIONS[i][1] == "NAMEPLATES" then table.remove(SECTIONS, i) end end
+		for _, g in ipairs(NAV_GROUPS) do
+			for i = #g[2], 1, -1 do if g[2][i] == "NAMEPLATES" then table.remove(g[2], i) end end
+		end
+	end
 	local f = HUI:CreatePanel("HardwareUI_Config", UIParent, { width = W, height = H })
 	HUI:RegisterSection(f, "HUB-1", "SETTINGS")
 	f:SetFrameStrata("DIALOG")
@@ -5018,50 +5117,63 @@ function CF:Build()
 	-- Cabecera:  HARDWAREUI / HUB-1            [MOVE UI] [DRAWER] [×]
 	--            SECCIÓN
 	-- Logo (H en cuña) a la izquierda del título
-	local logo = HUI:CreateLogo(f, 38)
+	-- (DUOTONO) logo · «HUB-1 HARDWAREUI» con HUB-1 del acento · buscador
+	-- ancho en el centro · DRAWER · MOVE UI (contorno) · RELOAD UI (principal) · ×
+	local logo = HUI:CreateLogo(f, 36)
 	logo:SetPoint("TOPLEFT", 14, -10)
-	local title = HUI:CreateText(f, 18, C.text, true)
-	title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 8, -4)
-	title:SetText("HARDWAREUI / HUB-1")
+	local title = HUI:CreateText(f, 17, C.text, true)
+	title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -3)
+	self.title = title
 	local sub = HUI:CreateText(f, 9, C.dim, true)
-	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 1, -5)
+	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 1, -4)
 	self.subtitle = sub
-	local close = Button(f, "×", 26, 26, function() f:Hide() end)
-	close:SetPoint("TOPRIGHT", -14, -14)
-	local move = Button(f, "MOVE UI", 96, 26, function()
+	local close = Button(f, "×", 30, 30, function() f:Hide() end)
+	close:SetPoint("TOPRIGHT", -14, -12)
+	local reload = Button(f, "RELOAD UI", 104, 30, function() ReloadUI() end)
+	reload:SetPoint("RIGHT", close, "LEFT", -8, 0)
+	self.reloadButton = reload
+	local move = Button(f, "MOVE UI", 92, 30, function()
 		f:Hide()
 		HUI:SetLocked(false)
 	end)
-	move:SetPoint("RIGHT", close, "LEFT", -8, 0)
-	local drawer = Button(f, "DRAWER", 90, 26, function() if HUI.ToggleDrawer then HUI:ToggleDrawer() end end)
+	move:SetPoint("RIGHT", reload, "LEFT", -6, 0)
+	self.moveButton = move
+	local drawer = Button(f, "DRAWER", 86, 30, function() if HUI.ToggleDrawer then HUI:ToggleDrawer() end end)
 	drawer:SetPoint("RIGHT", move, "LEFT", -6, 0)
-	local hl = HUI:CreateLine(f)
+	-- ESTILO: vuelve a la pantalla de elegir TÁCTICO / ALEGRE
+	local lookB = Button(f, L["ESTILO"], 80, 30, function() CF:ShowLookPicker() end)
+	lookB:SetPoint("RIGHT", drawer, "LEFT", -6, 0)
+	self.lookButton = lookB
+	local hl = f:CreateTexture(nil, "BORDER")
+	hl:SetTexture(M.white)
+	hl:SetHeight(1)
 	hl:SetPoint("TOPLEFT", 12, -HEADER_H + 4)
 	hl:SetPoint("TOPRIGHT", -12, -HEADER_H + 4)
+	self.headLine = hl
 
 	-- Barra lateral: buscador + grupos
 	local nav = CreateFrame("Frame", nil, f)
 	nav:SetPoint("TOPLEFT", 12, -HEADER_H - 6)
-	nav:SetPoint("BOTTOMLEFT", 12, 44)
+	nav:SetPoint("BOTTOMLEFT", 12, 12)
 	nav:SetWidth(NAV_W - 4)
 	self.nav = nav
-	local vl = HUI:CreateLine(f, nil, true)
-	vl:SetPoint("TOPLEFT", nav, "TOPRIGHT", 7, 0)
-	vl:SetPoint("BOTTOMLEFT", nav, "BOTTOMRIGHT", 7, 0)
+	BG(nav, HB.panel)
+	BD(nav, HB.line)
 
-	local search = CreateFrame("EditBox", nil, nav)
-	search:SetSize(NAV_W - 4, 26)
-	search:SetPoint("TOPLEFT")
+	local search = CreateFrame("EditBox", nil, f)
+	search:SetHeight(30)
+	search:SetPoint("LEFT", f, "TOPLEFT", 320, -27)
+	search:SetPoint("RIGHT", self.lookButton, "LEFT", -12, 0)
 	search:SetAutoFocus(false)
 	search:SetFont(M.font, HUI:FS(10), "")
 	search:SetTextColor(unpack(C.text))
-	search:SetTextInsets(10, 10, 0, 0)
+	search:SetTextInsets(12, 10, 0, 0)
 	search:SetMaxLetters(30)
-	HUI:CreateBackground(search, TRACK)
-	HUI:CreateBorder(search)
+	BG(search, HB.input)
+	BD(search, HB.line)
 	local ph = HUI:CreateText(search, 10, C.dim)
-	ph:SetPoint("LEFT", 10, 0)
-	ph:SetText(L["Buscar"])
+	ph:SetPoint("LEFT", 12, 0)
+	ph:SetText(L["Buscar cualquier ajuste"])
 	search:SetScript("OnTextChanged", function(self)
 		ph:SetShown(self:GetText() == "")
 		CF:FilterNav(self:GetText())
@@ -5075,13 +5187,13 @@ function CF:Build()
 	self.search = search
 
 	self.navItems, self.navGroups = {}, {}
+	local ICON = {}
+	for _, sd in ipairs(SECTIONS) do ICON[sd[1]] = sd[2] end
 	for _, g in ipairs(NAV_GROUPS) do
 		local gb = CreateFrame("Button", nil, nav)
-		gb:SetSize(NAV_W - 4, 20)
-		gb.led = HUI:CreateLED(gb, 5)
-		gb.led:SetPoint("LEFT", 4, 0)
-		gb.text = HUI:CreateText(gb, 9, C.text, true)
-		gb.text:SetPoint("LEFT", 16, 0)
+		gb:SetSize(NAV_W - 24, 18)
+		gb.text = HUI:CreateText(gb, 8, HB.secondLt, true)
+		gb.text:SetPoint("LEFT", 2, 0)
 		gb.text:SetText(g[1])
 		gb.items = {}
 		gb:SetScript("OnClick", function()
@@ -5089,22 +5201,25 @@ function CF:Build()
 			for _, it in ipairs(gb.items) do if it:IsShown() then return CF:Select(it.name) end end
 		end)
 		for _, name in ipairs(g[2]) do
+			-- Cada página es un botón con borde; la elegida, del acento
 			local it = CreateFrame("Button", nil, nav)
-			it:SetSize(NAV_W - 12, 19)
-			it.bg = HUI:CreateBackground(it, C.bgHi)
-			it.bg:SetVertexColor(unpack(CLEAR))
-			it.dot = HUI:CreateLED(it, 4)
-			it.dot:SetPoint("LEFT", 8, 0)
-			it.text = HUI:CreateText(it, 9, C.dim, true)
-			it.text:SetPoint("LEFT", 20, 0)
+			it:SetSize(NAV_W - 24, 24)
+			it.bg = BG(it, HB.ctl)
+			BD(it, HB.line)
+			it.icon = it:CreateTexture(nil, "OVERLAY")
+			it.icon:SetSize(13, 13)
+			it.icon:SetPoint("LEFT", 9, 0)
+			it.icon:SetTexture(HUI:IconPath(ICON[name] or "settings"))
+			it.text = HUI:CreateText(it, 9, C.text, true)
+			it.text:SetPoint("LEFT", 30, 0)
 			it.text:SetText(name)
 			it.hit = HUI:CreateLED(it, 4) -- coincidencia de búsqueda dentro de la página
 			it.hit:SetPoint("RIGHT", -6, 0)
 			it.hit:Hide()
 			it.name = name
 			it:SetScript("OnClick", function() HUI:Sound("click") CF:Select(name) end)
-			it:SetScript("OnEnter", function(self) if CF.section ~= name then self.text:SetTextColor(unpack(C.text)) end end)
-			it:SetScript("OnLeave", function(self) if CF.section ~= name then self.text:SetTextColor(unpack(C.dim)) end end)
+			it:SetScript("OnEnter", function(self) if CF.section ~= name then self.bg:SetVertexColor(unpack(HB.hover)) end end)
+			it:SetScript("OnLeave", function(self) if CF.section ~= name then self.bg:SetVertexColor(unpack(HB.ctl)) end end)
 			gb.items[#gb.items + 1] = it
 			self.navItems[name] = it
 		end
@@ -5144,15 +5259,15 @@ function CF:Build()
 
 	-- Barra de desplazamiento fina a la derecha
 	local sb = CreateFrame("Frame", nil, f)
-	sb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -HEADER_H - 6)
-	sb:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 44)
-	sb:SetWidth(3)
+	sb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -HEADER_H - 6)
+	sb:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 44)
+	sb:SetWidth(4)
 	local sbt = sb:CreateTexture(nil, "BACKGROUND")
 	sbt:SetAllPoints()
-	sbt:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.6)
+	sbt:SetColorTexture(HB.line[1], HB.line[2], HB.line[3], 1)
 	sb.thumb = sb:CreateTexture(nil, "ARTWORK")
-	sb.thumb:SetColorTexture(C.dim[1], C.dim[2], C.dim[3], 1)
-	sb.thumb:SetWidth(3)
+	sb.thumb:SetColorTexture(HB.edge[1] + 0.12, HB.edge[2] + 0.12, HB.edge[3] + 0.14, 1)
+	sb.thumb:SetWidth(4)
 	self.scrollbar = sb
 
 	for _, sdef in ipairs(SECTIONS) do
@@ -5170,14 +5285,10 @@ function CF:Build()
 	end
 
 	-- Barra inferior
-	local reload = Button(f, "RELOAD UI", 110, 24, function() ReloadUI() end)
-	reload:SetPoint("BOTTOMRIGHT", -12, 10)
-	reload:SetColor(GREEN)
-	self.reloadButton = reload
 	-- Aviso con LED de verdad (el carácter "●" no existe en nuestras fuentes)
 	local note = CreateFrame("Frame", nil, f)
 	note:SetSize(260, 16)
-	note:SetPoint("RIGHT", reload, "LEFT", -10, 0)
+	note:SetPoint("BOTTOMRIGHT", -22, 16)
 	local nt = HUI:CreateText(note, 9, C.accent, true)
 	nt:SetPoint("RIGHT")
 	nt:SetText(L["HAY CAMBIOS PENDIENTES DE RECARGAR"])
@@ -5186,19 +5297,269 @@ function CF:Build()
 	nled:SetState("alert")
 	note:Hide()
 	self.reloadNote = note
-	local ver = HUI:CreateText(f, 8, C.dim)
-	ver:SetPoint("BOTTOMLEFT", 14, 16)
+	local ver = HUI:CreateText(nav, 8, C.dim)
+	ver:SetPoint("BOTTOMLEFT", 10, 10)
+	ver:SetPoint("BOTTOMRIGHT", -10, 10)
+	ver:SetJustifyH("LEFT")
+	ver:SetWordWrap(true)
 	ver:SetText(L["Perfil activo: —"])
 	self.footer = ver
 
+	self:ApplyWindowLook()
 	self:FilterNav("")
 	self:Select("GENERAL")
+	self:BuildLookPicker()
+end
+
+-- Ventana DUOTONO: fondo plano (sin grano ni degradado), título con HUB-1
+-- del acento, línea de la cabecera y botones principales
+function CF:ApplyWindowLook()
+	local f = self.frame
+	if not f then return end
+	if f.huiBg then f.huiBg:SetVertexColor(unpack(HB.win)) end
+	for _, t in ipairs(f.huiTactile or {}) do t:Hide() end
+	EdgeColor(f, HB.line)
+	local a = C.accent
+	self.title:SetText(string.format("|cff%02x%02x%02xHUB-1|r  HARDWAREUI", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
+	if not self.verText then
+		local GM = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+		local v = GM and GM(ADDON, "Version")
+		self.verText = (v and ("v" .. v .. " · ") or "") .. (HUI.IS_FOREVER and "WOW FOREVER" or "RETAIL")
+	end
+	self.headLine:SetVertexColor(unpack(HB.line))
+	self.reloadButton:SetPrimary()
+	self.moveButton:SetOutline()
+	if self.lookButton then self.lookButton:SetOutline() end
+end
+
+---------------------------------------------------------------------------
+-- Elegir ESTILO (TÁCTICO / ALEGRE): pantalla sobre HUB-1. Sale sola la
+-- primera vez (style.look sin elegir) y con el botón ESTILO de la cabecera.
+-- Las vistas previas se dibujan con texturas (no dependen del estilo actual).
+---------------------------------------------------------------------------
+local TEXP = M.path .. [[Textures\]]
+local function PTex(parent, layer, file, col, w, h)
+	local t = parent:CreateTexture(nil, layer or "ARTWORK")
+	t:SetTexture(file or M.white)
+	if col then t:SetVertexColor(col[1], col[2], col[3], col[4] or 1) end
+	if w then t:SetSize(w, h or w) end
+	return t
+end
+local function PFont(fs, file, size)
+	local old, _, flags = fs:GetFont()
+	if not fs:SetFont(file, size, "") then fs:SetFont(old or M.font, size, flags or "") end
+end
+
+-- Vista TÁCTICA: rombo, barras rectas, LEDs cuadrados, MAYÚSCULAS
+local function PreviewTactical(box)
+	local OR, CL = { 1, 0.52, 0.10 }, { 0.25, 0.78, 0.92 }
+	local d1 = PTex(box, "ARTWORK", TEXP .. "diamond.tga", OR, 76)
+	d1:SetPoint("LEFT", 26, 0)
+	local d2 = PTex(box, "ARTWORK", TEXP .. "diamond.tga", { 0.06, 0.06, 0.07 }, 68)
+	d2:SetDrawLayer("ARTWORK", 1)
+	d2:SetPoint("CENTER", d1)
+	local d3 = PTex(box, "ARTWORK", TEXP .. "diamond.tga", CL, 54)
+	d3:SetDrawLayer("ARTWORK", 2)
+	d3:SetPoint("CENTER", d1)
+	local x0 = 122
+	local name = box:CreateFontString(nil, "OVERLAY")
+	PFont(name, M.fontBold, 14)
+	name:SetTextColor(OR[1], OR[2], OR[3])
+	name:SetPoint("TOPLEFT", box, "TOPLEFT", x0, -44)
+	name:SetText("HARDWARE  ·  80")
+	for i = 1, 3 do
+		local led = PTex(box, "OVERLAY", nil, i == 1 and OR or (i == 2 and { 0.29, 0.85, 0.36 } or { 0.25, 0.26, 0.3 }), 7)
+		led:SetPoint("TOPRIGHT", box, "TOPRIGHT", -26 - (3 - i) * 12, -48)
+	end
+	local hb = PTex(box, "ARTWORK", nil, { 0.04, 0.04, 0.05 }, 224, 20)
+	hb:SetPoint("TOPLEFT", box, "TOPLEFT", x0, -66)
+	local hf = PTex(box, "ARTWORK", TEXP .. [[Bars\bevel.tga]], { 0.29, 0.75, 0.33 }, 224 * 0.72, 20)
+	hf:SetDrawLayer("ARTWORK", 1)
+	hf:SetPoint("TOPLEFT", hb)
+	local ht = box:CreateFontString(nil, "OVERLAY")
+	PFont(ht, M.fontBold, 11)
+	ht:SetPoint("RIGHT", hb, "RIGHT", -6, 0)
+	ht:SetText("72%")
+	local pb = PTex(box, "ARTWORK", nil, { 0.04, 0.04, 0.05 }, 224, 7)
+	pb:SetPoint("TOPLEFT", hb, "BOTTOMLEFT", 0, -4)
+	local pf = PTex(box, "ARTWORK", nil, { 0.22, 0.47, 0.96 }, 224 * 0.55, 7)
+	pf:SetDrawLayer("ARTWORK", 1)
+	pf:SetPoint("TOPLEFT", pb)
+	local tag = box:CreateFontString(nil, "OVERLAY")
+	PFont(tag, M.font, 9)
+	tag:SetTextColor(0.55, 0.56, 0.62)
+	tag:SetPoint("TOPLEFT", pb, "BOTTOMLEFT", 0, -8)
+	tag:SetText("UF-1  ·  MAGE  ·  ONLINE")
+end
+
+-- Vista ALEGRE: retrato redondo con anillo, barras en cápsula con brillo,
+-- insignia de nivel dorada y letra Nunito
+local function PreviewAlegre(box)
+	local CL, VI, GO = { 0.25, 0.78, 0.92 }, { 0.56, 0.46, 1.0 }, { 0.96, 0.77, 0.26 }
+	local NUN = M.path .. [[Fonts\Nunito-ExtraBold.ttf]]
+	local r1 = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", CL, 78)
+	r1:SetPoint("LEFT", 24, 0)
+	local r2 = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", { 0.055, 0.058, 0.085 }, 70)
+	r2:SetDrawLayer("ARTWORK", 1)
+	r2:SetPoint("CENTER", r1)
+	local r3 = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", { 0.36, 0.30, 0.70 }, 62)
+	r3:SetDrawLayer("ARTWORK", 2)
+	r3:SetPoint("CENTER", r1)
+	local lv = PTex(box, "OVERLAY", nil, GO, 30, 16)
+	HUI:Slice(lv, "round_s_fill.tga", 8)
+	lv:SetVertexColor(GO[1], GO[2], GO[3])
+	lv:SetPoint("CENTER", r1, "BOTTOM", 0, 4)
+	local lt = box:CreateFontString(nil, "OVERLAY", nil, 7)
+	PFont(lt, NUN, 10)
+	lt:SetTextColor(0.15, 0.10, 0.02)
+	lt:SetPoint("CENTER", lv, "CENTER", 0, 0)
+	lt:SetText("80")
+	local x0 = 122
+	local name = box:CreateFontString(nil, "OVERLAY")
+	PFont(name, NUN, 15)
+	name:SetTextColor(1, 1, 1)
+	name:SetPoint("TOPLEFT", box, "TOPLEFT", x0, -42)
+	name:SetText("Hardware")
+	local function Pill(y, h, col, frac)
+		local fr = CreateFrame("Frame", nil, box)
+		fr:SetSize(224, h)
+		fr:SetPoint("TOPLEFT", box, "TOPLEFT", x0, y)
+		local m = fr:CreateMaskTexture()
+		m:SetTexture(TEXP .. "pill.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		m:SetAllPoints(fr)
+		local bg = PTex(fr, "BACKGROUND", nil, { 0.055, 0.058, 0.085 })
+		bg:SetAllPoints(fr)
+		bg:AddMaskTexture(m)
+		local fill = PTex(fr, "ARTWORK", TEXP .. [[Bars\gloss.tga]], col, 224 * frac, h)
+		fill:SetPoint("TOPLEFT")
+		fill:AddMaskTexture(m)
+		return fr
+	end
+	local hb = Pill(-64, 20, { 0.35, 0.85, 0.45 }, 0.72)
+	local ht = hb:CreateFontString(nil, "OVERLAY")
+	PFont(ht, NUN, 11)
+	ht:SetPoint("RIGHT", hb, "RIGHT", -10, 0)
+	ht:SetText("72%")
+	Pill(-89, 9, VI, 0.55)
+	for i = 1, 4 do
+		local pip = PTex(box, "OVERLAY", TEXP .. "port_circle.tga", i <= 3 and GO or { 0.25, 0.26, 0.34 }, 11)
+		pip:SetPoint("TOPLEFT", box, "TOPLEFT", x0 + (i - 1) * 16, -106)
+	end
+end
+
+local LOOKS = {
+	{ key = "TACTICAL", title = "TÁCTICO", preview = PreviewTactical,
+	  desc = "Paneles de hardware: esquinas rectas, LEDs cuadrados, retratos en rombo y letra técnica. Sobrio y compacto." },
+	{ key = "ALEGRE", title = "ALEGRE", preview = PreviewAlegre,
+	  desc = "Colores vivos: barras en cápsula con brillo, retratos redondos con anillo de clase, esquinas suaves y letra Nunito." },
+}
+
+function CF:BuildLookPicker()
+	local f = self.frame
+	local ov = CreateFrame("Frame", nil, f)
+	ov:SetAllPoints(f)
+	ov:SetFrameLevel(f:GetFrameLevel() + 60)
+	ov:EnableMouse(true)
+	ov:EnableMouseWheel(true)
+	ov:SetScript("OnMouseWheel", function() end)
+	ov:Hide()
+	self.lookPicker = ov
+	local bg = BG(ov, HB.win)
+	bg:SetVertexColor(HB.win[1], HB.win[2], HB.win[3], 1)
+	BD(ov, HB.line)
+
+	local t = HUI:CreateText(ov, 20, C.text, true)
+	t:SetPoint("TOP", 0, -64)
+	t:SetText(L["ELIGE TU ESTILO"])
+	local st = HUI:CreateText(ov, 10, C.dim)
+	st:SetPoint("TOP", t, "BOTTOM", 0, -10)
+	st:SetText(L["Cambia el aspecto de toda la interfaz. Puedes volver a elegir cuando quieras con el botón ESTILO."])
+
+	ov.cards = {}
+	local CWD, CHT, GAP = 440, 400, 48
+	for i, lk in ipairs(LOOKS) do
+		local c = CreateFrame("Button", nil, ov)
+		c:SetSize(CWD, CHT)
+		c:SetPoint("TOP", ov, "TOP", (i == 1 and -1 or 1) * (CWD + GAP) / 2, -140)
+		c.bg = BG(c, HB.panel)
+		BD(c, HB.line)
+		c.key = lk.key
+		local box = CreateFrame("Frame", nil, c)
+		box:SetPoint("TOPLEFT", 18, -18)
+		box:SetPoint("TOPRIGHT", -18, -18)
+		box:SetHeight(180)
+		BG(box, HB.input)
+		lk.preview(box)
+		c.title = HUI:CreateText(c, 18, C.text, true)
+		c.title:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 4, -20)
+		c.title:SetText(L[lk.title])
+		c.cur = HUI:CreateText(c, 9, C.dim, true)
+		c.cur:SetPoint("LEFT", c.title, "RIGHT", 10, 0)
+		c.cur:SetText("· " .. L["ACTUAL"])
+		local d = HUI:CreateText(c, 11, C.dim)
+		d:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -12)
+		d:SetWidth(CWD - 44)
+		d:SetWordWrap(true)
+		d:SetJustifyH("LEFT")
+		d:SetText(L[lk.desc])
+		c.mark = PTex(c, "OVERLAY", TEXP .. "port_circle.tga", nil, 16)
+		c.mark:SetPoint("TOPRIGHT", -18, -(18 + 180 + 22))
+		c:SetScript("OnClick", function() HUI:Sound("click") ov.sel = lk.key CF:RefreshLookPicker() end)
+		c:SetScript("OnDoubleClick", function() ov.sel = lk.key ov.go:Click() end)
+		c:SetScript("OnEnter", function(self) if ov.sel ~= self.key then EdgeColor(self, HB.edge) end end)
+		c:SetScript("OnLeave", function() CF:RefreshLookPicker() end)
+		ov.cards[i] = c
+	end
+
+	local go = Button(ov, L["CONTINUAR"], 180, 34, function()
+		local changed = HUI:SetLook(ov.sel or "TACTICAL")
+		if not changed then ov:Hide() end
+	end)
+	go:SetPoint("TOP", ov, "TOP", 98, -140 - CHT - 30)
+	go:SetPrimary()
+	ov.go = go
+	local later = Button(ov, L["MÁS TARDE"], 180, 34, function() ov:Hide() end)
+	later:SetPoint("RIGHT", go, "LEFT", -16, 0)
+	later:SetOutline()
+	ov.later = later
+	local note = HUI:CreateText(ov, 9, C.dim)
+	note:SetPoint("TOP", ov, "TOP", 0, -140 - CHT - 80)
+	note:SetText(L["Al cambiar de estilo se recarga la interfaz. Tus colores, fuente y barras de cada estilo se guardan por separado."])
+
+	f:HookScript("OnShow", function()
+		if not HUI.db.style.look then CF:ShowLookPicker() end
+	end)
+end
+
+function CF:ShowLookPicker()
+	local ov = self.lookPicker
+	if not ov then return end
+	ov.sel = HUI.db.style.look or ov.sel or "TACTICAL"
+	if self.frame and not self.frame:IsShown() then HUI:ToggleConfig() end
+	ov:Show()
+	self:RefreshLookPicker()
+end
+
+function CF:RefreshLookPicker()
+	local ov = self.lookPicker
+	if not ov then return end
+	local cur = HUI.db.style.look
+	for _, c in ipairs(ov.cards) do
+		local on = ov.sel == c.key
+		c.bg:SetVertexColor(unpack(on and { C.accent[1] * 0.22 + HB.panel[1] * 0.78, C.accent[2] * 0.22 + HB.panel[2] * 0.78,
+			C.accent[3] * 0.22 + HB.panel[3] * 0.78, 1 } or HB.panel))
+		EdgeColor(c, on and C.accent or HB.line)
+		c.title:SetTextColor(unpack(on and C.accent or C.text))
+		c.cur:SetShown(cur == c.key)
+		c.mark:SetVertexColor(unpack(on and C.accent or HB.edge))
+	end
+	ov.later:SetShown(true)
 end
 
 -- Coloca grupos y páginas de la barra lateral; con texto, solo lo que coincide
 function CF:FilterNav(q)
 	q = Norm(q or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local y = -36
+	local y = -10
 	self.firstMatch = nil
 	for _, gb in ipairs(self.navGroups) do
 		local any = false
@@ -5214,13 +5575,13 @@ function CF:FilterNav(q)
 		gb:SetShown(any)
 		if any then
 			gb:ClearAllPoints()
-			gb:SetPoint("TOPLEFT", 0, y)
-			y = y - 21
+			gb:SetPoint("TOPLEFT", 12, y)
+			y = y - 20
 			for _, it in ipairs(gb.items) do
 				if it:IsShown() then
 					it:ClearAllPoints()
-					it:SetPoint("TOPLEFT", 8, y)
-					y = y - 21
+					it:SetPoint("TOPLEFT", 12, y)
+					y = y - 27
 					self.firstMatch = self.firstMatch or it.name
 				end
 			end
@@ -5251,11 +5612,12 @@ function CF:Select(name)
 	for n, page in pairs(self.pages) do page.scroll:SetShown(n == name) end
 	for n, it in pairs(self.navItems) do
 		local sel = n == name
-		it.bg:SetVertexColor(unpack(sel and SEL or CLEAR))
-		it.text:SetTextColor(unpack(sel and C.text or C.dim))
-		it.dot:SetState(sel and "on" or "off")
+		it.bg:SetVertexColor(unpack(sel and SEL or HB.ctl))
+		EdgeColor(it, sel and C.accent or HB.line)
+		it.text:SetTextColor(unpack(sel and SelText() or C.text))
+		it.icon:SetVertexColor(unpack(sel and SelText() or C.dim))
 	end
-	self.subtitle:SetText(name)
+	self.subtitle:SetText(name .. "   ·   " .. (self.verText or ""))
 	if name == "GENERAL" then self:RefreshGeneral()
 	elseif name == "STYLE" then self:RefreshStyle()
 	elseif name == "UNIT FRAMES" then self:RefreshUnits()
@@ -5365,6 +5727,17 @@ function CF:Enable()
 	ev:RegisterEvent("UPDATE_BINDINGS")
 	ev:SetScript("OnEvent", function() if CF.section == "KEYBINDS" then CF:RefreshKeybinds() end end)
 	self:GameMenuButton()
+	-- Primera vez: abrir HUB-1 con la pantalla de elegir estilo
+	if not HUI.db.style.look then
+		local pew = CreateFrame("Frame")
+		pew:RegisterEvent("PLAYER_ENTERING_WORLD")
+		pew:SetScript("OnEvent", function(self)
+			self:UnregisterAllEvents()
+			C_Timer.After(2.5, function()
+				if not HUI.db.style.look and not InCombatLockdown() then CF:ShowLookPicker() end
+			end)
+		end)
+	end
 end
 
 -- Botón HARDWAREUI en el menú del juego (Esc / GM-1), justo debajo de "Opciones".

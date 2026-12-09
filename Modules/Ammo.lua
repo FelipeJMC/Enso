@@ -73,7 +73,15 @@ function AM:Read()
 
 	if subclassID == W_.Thrown then
 		local count = GetInventoryItemCount("player", rangedSlot) or 0
-		return "thrown", count, GetInventoryItemTexture("player", rangedSlot), C_Item.GetItemNameByID(rangedID)
+		local tex, name = GetInventoryItemTexture("player", rangedSlot), C_Item.GetItemNameByID(rangedID)
+		-- Arma arrojadiza de UNA pieza (no se gasta, tiene durabilidad): no
+		-- es munición. Se mira el máximo de la pila (si aún no está en caché,
+		-- basta con que haya una sola)
+		local maxStack = select(8, C_Item.GetItemInfo(rangedID))
+		if (maxStack and maxStack <= 1) or (not maxStack and count <= 1) then
+			return "durable", count, tex, name
+		end
+		return "thrown", count, tex, name
 	end
 	if subclassID == W_.Bows or subclassID == W_.Guns or subclassID == W_.Crossbow then
 		local okSlot, ammoSlot = pcall(GetInventorySlotInfo, "AmmoSlot")
@@ -140,6 +148,23 @@ function AM:Update()
 	end
 	f:Show()
 	f.icon:SetTexture(icon or 134400)
+	-- Arma arrojadiza de una pieza: durabilidad en lugar de cantidad y sin
+	-- avisos de munición (siempre hay una)
+	if kind == "durable" then
+		local cur, mx = GetInventoryItemDurability(GetInventorySlotInfo("RangedSlot"))
+		local pct = (cur and mx and mx > 0) and math.floor(cur / mx * 100 + 0.5) or 100
+		f.count:SetText(pct .. "%")
+		f.name:SetText(tostring(name or ""):upper())
+		f.bar:SetMinMaxValues(0, 100)
+		f.bar:SetValue(pct)
+		local st = (pct <= 10 and "alert") or (pct <= 30 and "warn") or "on"
+		f.led:SetState(st)
+		local col = (st == "alert" and C.accent) or (st == "warn" and C.warn) or { 0.33, 0.62, 0.36, 1 }
+		f.bar:SetStatusBarColor(col[1], col[2], col[3])
+		f.count:SetTextColor(unpack(st == "on" and C.text or col))
+		self.state = "on"
+		return
+	end
 	f.count:SetText(BreakUpLargeNumbers and BreakUpLargeNumbers(count) or tostring(count))
 	f.name:SetText(tostring(name or ""):upper())
 

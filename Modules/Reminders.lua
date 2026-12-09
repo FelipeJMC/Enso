@@ -209,7 +209,7 @@ local function GroupClasses()
 	for i = 1, n do
 		local u = prefix .. i
 		if UnitExists(u) and not UnitIsUnit(u, "player") then
-			local _, cls = UnitClass(u)
+			local cls = HUI:UnitClassToken(u)
 			if cls and not set[cls] then set[cls] = UnitName(u) or "?" end
 		end
 	end

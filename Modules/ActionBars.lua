@@ -706,12 +706,12 @@ function AB:Build()
 		if bar then bar:SetParent(hidden) end
 	end
 	-- Barras de experiencia/reputación de Blizzard (ya tenemos la nuestra)
-	-- En Forever el Edit Mode llama a métodos de su PADRE: allí se ocultan sin
-	-- moverlas (invisibles y sin ratón) en vez de pasarlas al marco oculto.
+	-- El Edit Mode llama a métodos de su PADRE (contenedor → GetParent():
+	-- CheckForLayoutChange): se ocultan sin moverlas (invisibles y sin ratón)
+	-- en vez de pasarlas al marco oculto. Antes solo en Forever; en Retail
+	-- daba «StatusTrackingManager.lua:239: attempt to call a nil value».
 	for _, f in ipairs({ MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer, StatusTrackingBarManager }) do
-		if type(f) == "table" and f.SetParent then
-			if HUI.IS_FOREVER then HUI:HideInPlace(f) else f:SetParent(hidden) end
-		end
+		if type(f) == "table" and f.SetParent then HUI:HideInPlace(f) end
 	end
 
 	self:Layout()

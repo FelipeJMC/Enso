@@ -771,6 +771,17 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["BRILLO"] = "GLOSS",
+	["ELIGE TU ESTILO"] = "CHOOSE YOUR STYLE",
+	["Cambia el aspecto de toda la interfaz. Puedes volver a elegir cuando quieras con el botón ESTILO."] = "Changes the look of the whole interface. You can choose again anytime with the STYLE button.",
+	["TÁCTICO"] = "TACTICAL",
+	["ALEGRE"] = "PLAYFUL",
+	["Paneles de hardware: esquinas rectas, LEDs cuadrados, retratos en rombo y letra técnica. Sobrio y compacto."] = "Hardware panels: sharp corners, square LEDs, diamond portraits and a technical font. Sober and compact.",
+	["Colores vivos: barras en cápsula con brillo, retratos redondos con anillo de clase, esquinas suaves y letra Nunito."] = "Bright colours: glossy capsule bars, round portraits with a class ring, soft corners and the Nunito font.",
+	["CONTINUAR"] = "CONTINUE",
+	["MÁS TARDE"] = "LATER",
+	["Al cambiar de estilo se recarga la interfaz. Tus colores, fuente y barras de cada estilo se guardan por separado."] = "Switching style reloads the UI. Your colours, font and bars are saved separately for each style.",
+	["Buscar cualquier ajuste"] = "Search any setting",
 	["APLICAR AQUÍ"] = "APPLY HERE",
 	["Clic: aplicar a la mano principal · clic derecho: a la secundaria"] = "Click: apply to main hand · right-click: to off hand",
 	["Clic: usar y elegir la pieza en CP-1"] = "Click: use and pick the piece in CP-1",

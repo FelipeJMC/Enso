@@ -122,6 +122,10 @@ function CastBarMixin:Refresh()
 		fill:SetVertexColorFromBoolean(notInt, CANT, CAN)
 	end
 	self.shield:SetAlphaFromBoolean(notInt, 1, 0)
+	if self.cream then
+		if (isChannel and not self.durObj) or self.kick then self.cream:SetAlpha(0)
+		else self.cream:SetAlphaFromBoolean(notInt, 0, 1) end
+	end
 	if self.kick then self:PaintKick(notInt, isChannel and not self.durObj) end
 	self:Show()
 end
@@ -329,12 +333,25 @@ function HUI:CreateCastBar(parent, width, height, fontSize)
 	local ih = CreateFrame("Frame", nil, cb)
 	ih:SetSize(iconSize, iconSize)
 	ih:SetPoint("LEFT", 4, 0)
-	self:CreateBackground(ih, C.bgHi)
-	self:CreateBorder(ih)
 	cb.icon = ih:CreateTexture(nil, "ARTWORK")
 	cb.icon:SetPoint("TOPLEFT", 1, -1)
 	cb.icon:SetPoint("BOTTOMRIGHT", -1, 1)
 	cb.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	if self.isAlegre then
+		-- ALEGRE: icono redondo con aro fino
+		local ring = ih:CreateTexture(nil, "BACKGROUND")
+		ring:SetTexture(M.path .. [[Textures\port_circle.tga]])
+		ring:SetAllPoints()
+		ring:SetVertexColor(unpack(C.border))
+		local im = ih:CreateMaskTexture()
+		im:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		im:SetAllPoints(cb.icon)
+		cb.icon:AddMaskTexture(im)
+		cb.iconMask, cb.iconMaskOff = im, false
+	else
+		self:CreateBackground(ih, C.bgHi)
+		self:CreateBorder(ih)
+	end
 
 	-- Barra fina abajo
 	cb.bar = CreateFrame("StatusBar", nil, cb)
@@ -351,6 +368,21 @@ function HUI:CreateCastBar(parent, width, height, fontSize)
 	cb.flash:SetAllPoints()
 	cb.flash:SetTexture(M.white)
 	cb.flash:Hide()
+	-- ALEGRE: relleno con brillo en degradado de tonos crema (caramelo →
+	-- crema clara) encima del color; solo se ve si se puede interrumpir
+	if HUI.isAlegre then
+		local cr = cb.bar:CreateTexture(nil, "ARTWORK", nil, 3)
+		cr:SetTexture(HUI:BarTexFile("GLOSS") or M.white)
+		cr:SetPoint("TOPLEFT", cb.bar:GetStatusBarTexture(), "TOPLEFT")
+		cr:SetPoint("BOTTOMRIGHT", cb.bar:GetStatusBarTexture(), "BOTTOMRIGHT")
+		if cr.SetGradient and CreateColor then
+			cr:SetGradient("HORIZONTAL", CreateColor(0.78, 0.58, 0.40, 1), CreateColor(1.00, 0.93, 0.78, 1))
+		else
+			cr:SetVertexColor(0.93, 0.80, 0.62, 1)
+		end
+		cr:SetAlpha(0)
+		cb.cream = cr
+	end
 
 	-- Texto arriba: nombre a la izquierda, tiempo (y escudo) a la derecha
 	cb.time = self:CreateText(cb, fontSize, C.text, true)

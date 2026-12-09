@@ -36,6 +36,7 @@ hidden:Hide()
 -- Ayudas seguras
 ---------------------------------------------------------------------------
 local function SafeUpper(s)
+	if HUI.isAlegre then return s end -- ALEGRE: nombres tal cual (Thralldor)
 	local ok, r = pcall(string.upper, s)
 	return ok and r or s
 end
@@ -145,6 +146,7 @@ local LINE_Y               -- altura de la línea UF-1 ── UF-2
 -- ESTILO). db.unitframes.ufStyle; la clave antigua "shape" se fuerza a
 -- TACTICAL al cargar (Style.lua) y ya no decide nada.
 local function Shape()
+	if HUI.isAlegre then return "DIAMOND" end -- ALEGRE: esta piel, redondeada
 	local v = HUI.db.unitframes.ufStyle
 	return v == "TACTICAL" and "TACTICAL" or "DIAMOND"
 end
@@ -345,14 +347,18 @@ local function Masked(owner, tex, layer, sub, maskFile)
 	return m
 end
 
+-- ALEGRE: carril oscuro alrededor de las barras en cápsula
+local ALEGRE_TRACK = { 0.055, 0.058, 0.085, 0.95 }
+
 -- Ranura en cuña: borde (color del marco) · fondo oscuro · barra
 local function WedgeSlot(sk, flip, x, top, w, h, color)
 	local side = flip and "RIGHT" or "LEFT"
 	local dir = flip and -1 or 1
 	local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
+	if HUI.isAlegre then maskFile = "pill.tga" end -- ALEGRE: cápsula
 	local outer = sk:CreateTexture(nil, "BACKGROUND", nil, 2)
 	outer:SetTexture(M.white)
-	outer:SetVertexColor(unpack(C.border))
+	outer:SetVertexColor(unpack(HUI.isAlegre and ALEGRE_TRACK or C.border))
 	outer:SetPoint("TOP" .. side, sk, "TOP" .. side, x * dir, -top)
 	outer:SetSize(w + 6, h + 6)
 	Masked(sk, outer, nil, nil, maskFile)
@@ -388,7 +394,7 @@ local portSkins = setmetatable({}, { __mode = "k" })
 function UF:PortShape(key)
 	local u = HUI.db.unitframes
 	local v = (key and u["portShape_" .. key]) or u.portShape
-	return PORT_FILE[v or ""] and v or "DIAMOND"
+	return PORT_FILE[v or ""] and v or (HUI.isAlegre and "CIRCLE" or "DIAMOND")
 end
 local function PortFile(key) return TEX .. PORT_FILE[UF:PortShape(key)] end
 
@@ -443,6 +449,8 @@ local function DiamondPort(sk, size, side, x, y, gemSize, key)
 	sk.gem = pf:CreateTexture(nil, "OVERLAY")
 	sk.gem:SetTexture(TEX .. "diamond.tga")
 	sk.gem:SetVertexColor(unpack(C.accent))
+	if HUI.isAlegre then sk.gem:SetAlpha(0) end -- ALEGRE: sin gema
+	sk.portRing = border -- ALEGRE: aro del color de clase / reacción
 	sk.pf = pf
 	-- Tamaño y posición en vivo (HUB-1 > UNIT FRAMES > ROMBO):
 	-- scale × tamaño base · dx > 0 = hacia las barras · dy > 0 = arriba
@@ -452,7 +460,7 @@ local function DiamondPort(sk, size, side, x, y, gemSize, key)
 	function sk.LayoutPort(scale, dx, dy)
 		local sz = math.max(16, math.floor(size * (scale or 1) + 0.5))
 		sk.portDX = dx or 0
-		local rw = math.max(2, math.floor(sz * 0.045 + 0.5)) -- 3 px con 66
+		local rw = math.max(2, math.floor(sz * (HUI.isAlegre and 0.06 or 0.045) + 0.5)) -- 3 px con 66 (ALEGRE: aro de 4)
 		pf:SetSize(sz, sz)
 		pf:ClearAllPoints()
 		pf:SetPoint("TOP" .. side, sk, "TOP" .. side, x + (dx or 0) * dir, y + (dy or 0))
@@ -603,12 +611,30 @@ local function BuildSkinB(f)
 	sk.orn:Hide()
 	sk.side = side
 
+	-- ALEGRE: sin LED ni código; el nombre empieza junto al retrato, en
+	-- blanco; el nivel en una píldora dorada
+	if HUI.isAlegre then
+		sk.led:Hide()
+		sk.code:Hide()
+		tag:Hide()
+		sk.name:ClearAllPoints()
+		sk.name:SetPoint(side, sk, "TOP" .. side, (B_X + 10) * dir, -B_TOP / 2)
+		sk.name:SetTextColor(unpack(C.text))
+		HUI:Slice(lbg, "round_s_fill.tga", 8)
+		lbg:SetVertexColor(0.96, 0.77, 0.26, 1)
+		sk.level:SetTextColor(0.16, 0.10, 0.0, 1)
+		sk.level:SetShadowOffset(0, 0)
+		sk.level:ClearAllPoints()
+		sk.level:SetPoint("CENTER", lv, "CENTER", 0, 0)
+	end
+
 	return sk
 end
 
 -- Degradado en una barra de la piel DIAMOND: oscuro junto al rombo, el color
 -- pleno hacia el final del relleno. Va después de SetStatusBarColor.
 local function Gradient(bar, reverse)
+	if HUI.isAlegre then return end -- ALEGRE: el brillo lo pone la textura
 	local tex = bar and bar:GetStatusBarTexture()
 	if not (tex and tex.SetGradient) then return end
 	pcall(function()
@@ -634,9 +660,11 @@ local CREST_H, DRAG_H = 160, 215
 local function PaintOrnament(sk, u, isPlayer)
 	local o = sk.orn
 	if not o then return end
+	if HUI.isAlegre then o:Hide() return end -- ALEGRE: sin blasón ni dragón
 	local file, h, mirror
 	if isPlayer then
 		local _, class = UnitClass(u)
+		if class and issecretvalue and issecretvalue(class) then class = nil end
 		if Opt("crest") ~= "OFF" and class and CRESTS[class] then
 			file, h, mirror = "Crests\\crest_" .. class, CREST_H, sk.side == "RIGHT"
 		end
@@ -673,6 +701,8 @@ local function PaintPortrait(sk, u)
 	local pic, size = sk.portrait, sk.portSize
 	local isPlayer = SafeBool(UnitIsPlayer, u)
 	local _, class = UnitClass(u)
+	-- (la clase puede ser SECRETA: nunca se usa como clave de tabla)
+	if class and issecretvalue and issecretvalue(class) then class = nil end
 	local cc = isPlayer and class and RAID_CLASS_COLORS[class]
 	-- Fondo del rombo teñido con el color de clase (PNJ y mascotas: el normal)
 	if cc then
@@ -681,7 +711,21 @@ local function PaintPortrait(sk, u)
 		sk.portBg:SetVertexColor(unpack(C.bgHi))
 	end
 	if sk.gem then sk.gem:SetVertexColor(unpack(C.accent)) end
-	local coords = class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
+	-- ALEGRE: aro del color de clase (jugadores) o de reacción (PNJ)
+	if HUI.isAlegre and sk.portRing then
+		local r, g, b = 0.35, 0.85, 0.45
+		if cc then
+			r, g, b = cc.r, cc.g, cc.b
+		else
+			local okR, react = pcall(UnitReaction, u, "player")
+			if okR and type(react) == "number" and not (issecretvalue and issecretvalue(react)) then
+				if react <= 3 then r, g, b = 1.0, 0.36, 0.36
+				elseif react == 4 then r, g, b = 1.0, 0.82, 0.30 end
+			end
+		end
+		sk.portRing:SetVertexColor(r, g, b, 1)
+	end
+	local coords = isPlayer and class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
 	if (Opt("portrait") or "ICON") == "ICON" and isPlayer and coords then
 		pic:SetTexture(CLASS_ICONS)
 		pic:SetTexCoord(unpack(coords))
@@ -784,6 +828,13 @@ local function CreateUnitFrame(group, unit, code, mirror)
 	f:RegisterForClicks("AnyUp")
 	f.unit, f.holder, f.mirror = unit, holder, mirror
 
+	-- Marca de objetivo sobre el retrato (o el centro de arriba)
+	HUI:AttachRaidMark(f, 22, 2)
+	f.huiMarkAt = function()
+		local sk = f.skins and f.skins[f.shape]
+		return (sk and sk.pf and sk.pf:IsShown() and sk.pf) or f
+	end
+
 	f:SetScript("OnEnter", function(self)
 		GameTooltip_SetDefaultAnchor(GameTooltip, self)
 		GameTooltip:SetUnit(self.unit)
@@ -852,14 +903,11 @@ function UF:ApplyTextOffsets(f)
 	for _, key in ipairs(self.TEXT_KEYS) do
 		local fs = reg[key]
 		if fs then
-			if not fs.huiPts then
-				fs.huiPts = {}
-				for i = 1, fs:GetNumPoints() do fs.huiPts[i] = { fs:GetPoint(i) } end
-			end
+			if not fs.huiPts then fs.huiPts = HUI:ReadPoints(fs) end
 			local dx, dy = off[fs][1], off[fs][2]
 			-- La etiqueta escalada guarda su esquina en el sitio
 			local s = (fs == sk.lv) and (fs:GetScale() or 1) or 1
-			if #fs.huiPts > 0 then
+			if fs.huiPts and #fs.huiPts > 0 then
 				fs:ClearAllPoints()
 				for _, pt in ipairs(fs.huiPts) do
 					-- Anclada a otra pieza: se descuenta lo que esa se movió,
@@ -1031,7 +1079,7 @@ end
 local function HealthColor(u)
 	if HUI.db.style and HUI.db.style.health == "CLASS" then
 		if SafeBool(UnitIsPlayer, u) then
-			local _, class = UnitClass(u)
+			local class = HUI:UnitClassToken(u)
 			local c = class and RAID_CLASS_COLORS[class]
 			if c then return c.r, c.g, c.b end
 		end
@@ -1183,8 +1231,11 @@ end
 
 function UF:ClassDeco(f, cl)
 	-- borde del marco del color (o normal)
+	local ring = HUI.isAlegre and f.skins and f.skins.DIAMOND and f.skins.DIAMOND.portRing
 	for _, line in ipairs(f.huiBorder or {}) do
-		if cl then line:SetVertexColor(cl.r, cl.g, cl.b, 1) else line:SetVertexColor(unpack(C.border)) end
+		if line == ring then -- ALEGRE: el aro lo pinta el retrato
+		elseif cl then line:SetVertexColor(cl.r, cl.g, cl.b, 1)
+		else line:SetVertexColor(unpack(HUI.isAlegre and ALEGRE_TRACK or C.border)) end
 	end
 	if cl then
 		StyleTag(f, cl)
@@ -1219,7 +1270,7 @@ function UF:UpdateInfo(f)
 	f.led:SetState("on")
 	self:UpdateCombat(f)
 	if f.shape == "DIAMOND" then
-		f.name:SetTextColor(unpack(C.accent))
+		f.name:SetTextColor(unpack(HUI.isAlegre and C.text or C.accent))
 		self:UpdatePortrait(f)
 	end
 end
@@ -1328,11 +1379,13 @@ function UF:UpdateClassPower()
 	cp:SetShown(show and true or false)
 	if not show then return end
 	cp:SetMinMaxValues(0, max)
+	local val
 	if classicCombo then
-		cp:SetValue(GetComboPoints("player", "target") or 0)
+		val = GetComboPoints("player", "target") or 0
 	else
-		cp:SetValue(UnitPower("player", ptype))
+		val = UnitPower("player", ptype)
 	end
+	cp:SetValue(val)
 
 	local ok, n = pcall(function() return max + 0 end)
 	for _, d in ipairs(cp.dividers) do d:Hide() end
@@ -1353,6 +1406,46 @@ function UF:UpdateClassPower()
 			d:Show()
 		end
 	end
+	if HUI.isAlegre then self:ClassPips(cp, ok and n, val) end
+end
+
+-- ALEGRE: cargas en bolitas doradas. Cada bolita es una barra de un punto
+-- (mín. i-1, máx. i) con el mismo valor: vale aunque el valor sea secreto.
+local PIP_ON = { 0.96, 0.77, 0.26 }
+function UF:ClassPips(cp, n, val)
+	cp.pips = cp.pips or {}
+	local fill = cp:GetStatusBarTexture()
+	local pipsOn = n and n >= 2 and n <= 10
+	if fill then fill:SetAlpha(pipsOn and 0 or 1) end
+	if cp.bg then cp.bg:SetAlpha(pipsOn and 0 or 1) end
+	if cp.huiInset then cp.huiInset:SetAlpha(pipsOn and 0 or 1) end
+	if not pipsOn then
+		for _, p in ipairs(cp.pips) do p:Hide() end
+		return
+	end
+	for _, d in ipairs(cp.dividers) do d:Hide() end
+	local w = cp:GetWidth() or 0
+	local d = math.floor(math.max(7, math.min(11, w / n - 3)))
+	for i = 1, n do
+		local p = cp.pips[i]
+		if not p then
+			p = CreateFrame("StatusBar", nil, cp)
+			p:SetStatusBarTexture(TEX .. "port_circle.tga")
+			p:SetStatusBarColor(unpack(PIP_ON))
+			local bg = p:CreateTexture(nil, "BACKGROUND")
+			bg:SetTexture(TEX .. "port_circle.tga")
+			bg:SetAllPoints()
+			bg:SetVertexColor(unpack(ALEGRE_TRACK))
+			cp.pips[i] = p
+		end
+		p:SetSize(d, d)
+		p:ClearAllPoints()
+		p:SetPoint("CENTER", cp, "LEFT", w * (i - 0.5) / n, 0)
+		p:SetMinMaxValues(i - 1, i)
+		p:SetValue(val or 0)
+		p:Show()
+	end
+	for i = n + 1, #cp.pips do cp.pips[i]:Hide() end
 end
 
 function UF:UpdateUnit(f)
@@ -1474,6 +1567,10 @@ local function BuildMiniSkinB(t)
 	sk.name:SetJustifyH(side)
 	sk.name:SetPoint(side, sk.led, other, 5 * dir, 0)
 	sk.name:SetPoint(other, sk.hpText, side, -4 * dir, 0)
+	if HUI.isAlegre then
+		sk.led:SetAlpha(0) -- ALEGRE: sin LED, nombre en blanco
+		sk.name:SetTextColor(unpack(C.text))
+	end
 	DiamondPort(sk, P, side, 0, 3, 8, t.unit)
 	-- Mascota del cazador (Forever): experiencia en una línea bajo la vida
 	if t.unit == "pet" and GetPetExperience then
@@ -1570,6 +1667,12 @@ function UF:CreateToT()
 	t:SetAttribute("type1", "target")
 	t:SetAttribute("type2", "togglemenu")
 	t:RegisterForClicks("AnyUp")
+	-- Marca de objetivo sobre el retrato (o el centro de arriba)
+	HUI:AttachRaidMark(t, 16, 0)
+	t.huiMarkAt = function()
+		local sk = t.skins and t.skins[t.shape]
+		return (sk and sk.pf and sk.pf:IsShown() and sk.pf) or t
+	end
 	t.unit = "targettarget"
 	RegisterUnitWatch(t)
 	ClickCastFrames = ClickCastFrames or {}
@@ -1662,6 +1765,7 @@ function UF:StyleCast(cb, flip, on)
 	local dir = flip and -1 or 1
 	if on and not cb.bParts then
 		local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
+		if HUI.isAlegre then maskFile = "pill.tga" end -- ALEGRE: cápsula
 		local P = {}
 		-- Piezas propias del panel (fondo, material, borde): se apagan
 		P.panel, P.alpha = {}, {}
@@ -1674,7 +1778,7 @@ function UF:StyleCast(cb, flip, on)
 		end
 		P.outer = cb:CreateTexture(nil, "BACKGROUND", nil, 2)
 		P.outer:SetTexture(M.white)
-		P.outer:SetVertexColor(unpack(C.border))
+		P.outer:SetVertexColor(unpack(HUI.isAlegre and ALEGRE_TRACK or C.border))
 		Masked(cb, P.outer, nil, nil, maskFile)
 		P.ink = cb:CreateTexture(nil, "BACKGROUND", nil, 3)
 		P.ink:SetTexture(M.white)
@@ -1685,7 +1789,7 @@ function UF:StyleCast(cb, flip, on)
 		P.mask = cb.bar:CreateMaskTexture()
 		P.mask:SetTexture(TEX .. maskFile, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 		P.mask:SetAllPoints(cb.bar)
-		P.masked = { cb.bar:GetStatusBarTexture(), cb.barBG, cb.bar.huiInset, cb.flash }
+		P.masked = { cb.bar:GetStatusBarTexture(), cb.barBG, cb.bar.huiInset, cb.flash, cb.cream }
 		-- Rombo del icono
 		P.port = CreateFrame("Frame", nil, cb)
 		P.port:SetAllPoints(cb)
@@ -1722,6 +1826,10 @@ function UF:StyleCast(cb, flip, on)
 		end
 	end
 	cb.icon:ClearAllPoints()
+	if cb.iconMask and cb.iconMaskOff ~= on then
+		cb.iconMaskOff = on
+		if on then cb.icon:RemoveMaskTexture(cb.iconMask) else cb.icon:AddMaskTexture(cb.iconMask) end
+	end
 	if on then
 		cb.icon:SetParent(P.port.pf)
 		cb.icon:SetDrawLayer("ARTWORK", 2)
@@ -1813,10 +1921,11 @@ end
 local function CastPlace(r, dx, dy, fresh, moved, div)
 	div = div or 1
 	if fresh or not r.huiCastPts then
-		r.huiCastPts = {}
-		for i = 1, r:GetNumPoints() do r.huiCastPts[i] = { r:GetPoint(i) } end
+		-- Anclajes secretos (el texto ya mostró un hechizo secreto): se quedan
+		-- los últimos legibles; sin ninguno, la pieza no se mueve
+		r.huiCastPts = HUI:ReadPoints(r) or r.huiCastPts
 	end
-	if #r.huiCastPts == 0 then return end
+	if not r.huiCastPts or #r.huiCastPts == 0 then return end
 	r:ClearAllPoints()
 	for _, pt in ipairs(r.huiCastPts) do
 		local a = moved and moved[pt[2]]
@@ -2100,6 +2209,12 @@ local function CreateMini(name, unit, parent)
 	t:SetAttribute("type2", "togglemenu")
 	t:RegisterForClicks("AnyUp")
 	t.unit = unit
+	-- Marca de objetivo sobre el retrato (o el centro de arriba)
+	HUI:AttachRaidMark(t, 16, 0)
+	t.huiMarkAt = function()
+		local sk = t.skins and t.skins[t.shape]
+		return (sk and sk.pf and sk.pf:IsShown() and sk.pf) or t
+	end
 	ClickCastFrames = ClickCastFrames or {}
 	ClickCastFrames[t] = true
 
@@ -2310,6 +2425,8 @@ local function CreateBoss(container, i)
 	f:SetScript("OnLeave", GameTooltip_Hide)
 	UF.SkinBoss(f, i)
 	f.cast:SetUnit(unit)
+	HUI:AttachRaidMark(f, 18, 0)
+	f.huiMarkAt = function() return f.port or f end
 	RegisterUnitWatch(f)
 	if HUI.GroupDesign then HUI.GroupDesign:Apply(f, "boss") end
 	return f
@@ -2338,6 +2455,65 @@ function UF.SkinBoss(f, i)
 	-- Barra de lanzamiento propia, pegada debajo (se oculta con el jefe)
 	f.cast = HUI:CreateCastBar(f, BOSS_W, BOSS_CAST_H, 8)
 	f.cast:SetPoint("TOP", f, "BOTTOM", 0, -2)
+	if HUI.isAlegre then UF.AlegreBoss(f, i) end
+end
+
+-- ALEGRE: como UF-1/UF-2 — retrato redondo con aro (color de reacción)
+-- medio fuera del borde izquierdo, insignia dorada con el número, nombre en
+-- blanco y vida en cápsula más alta; sin LED ni código
+local BOSS_PORT = 40
+function UF.AlegreBoss(f, i)
+	f.led:Hide()
+	f.code:Hide()
+	local p = CreateFrame("Frame", nil, f)
+	p:SetSize(BOSS_PORT, BOSS_PORT)
+	p:SetPoint("CENTER", f, "LEFT", 2, 0)
+	p:SetFrameLevel(f:GetFrameLevel() + 4)
+	local ring = p:CreateTexture(nil, "BACKGROUND")
+	ring:SetTexture(TEX .. "port_circle.tga")
+	ring:SetAllPoints()
+	ring:SetVertexColor(1, 0.36, 0.36, 1)
+	local ink = p:CreateTexture(nil, "BORDER")
+	ink:SetTexture(TEX .. "port_circle.tga")
+	ink:SetPoint("TOPLEFT", 2, -2)
+	ink:SetPoint("BOTTOMRIGHT", -2, 2)
+	ink:SetVertexColor(unpack(ALEGRE_TRACK))
+	local face = p:CreateTexture(nil, "ARTWORK")
+	face:SetPoint("TOPLEFT", 3, -3)
+	face:SetPoint("BOTTOMRIGHT", -3, 3)
+	local m = p:CreateMaskTexture()
+	m:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	m:SetAllPoints(face)
+	face:AddMaskTexture(m)
+	face:SetTexture([[Interface\Icons\INV_Misc_Head_Dragon_01]])
+	local badge = CreateFrame("Frame", nil, p)
+	badge:SetSize(20, 13)
+	badge:SetPoint("CENTER", p, "BOTTOM", 0, 2)
+	badge:SetFrameLevel(p:GetFrameLevel() + 2)
+	local bt = badge:CreateTexture(nil, "ARTWORK")
+	bt:SetAllPoints()
+	HUI:Slice(bt, "round_s_fill.tga", 6)
+	bt:SetVertexColor(0.96, 0.77, 0.26, 1)
+	local bn = HUI:CreateText(badge, 8, { 0.15, 0.10, 0.02, 1 }, true)
+	bn:SetShadowOffset(0, 0)
+	bn:SetPoint("CENTER", 0, 0)
+	bn:SetText(tostring(i or 1))
+	f.port, f.portRing, f.portFace = p, ring, face
+	-- textos y vida a la derecha del retrato
+	local x0 = BOSS_PORT / 2 + 8
+	f.name:ClearAllPoints()
+	f.name:SetPoint("TOPLEFT", x0, -4)
+	f.name:SetWidth(BOSS_W - x0 - 40)
+	f.pct:ClearAllPoints()
+	f.pct:SetPoint("TOPRIGHT", -9, -3)
+	f.hp:ClearAllPoints()
+	f.hp:SetPoint("BOTTOMLEFT", x0, 5)
+	f.hp:SetPoint("BOTTOMRIGHT", -9, 5)
+	f.hp:SetHeight(9)
+	-- lanzamiento alineado con la barra de vida (el retrato queda a la izquierda)
+	f.cast:ClearAllPoints()
+	f.cast:SetPoint("TOPLEFT", f, "BOTTOMLEFT", x0 - 6, -2)
+	f.cast:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
 end
 
 function UF:UpdateBoss(f)
@@ -2346,6 +2522,13 @@ function UF:UpdateBoss(f)
 	f.name:SetText(SafeUpper(UnitName(u)))
 	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(f.hp, UnitHealth(u), u)
+	if f.port then
+		SetPortraitTexture(f.portFace, u)
+		local st = ReactionState(u)
+		local col = (st == "alert" and { 1, 0.36, 0.36 }) or (st == "warn" and { 1, 0.82, 0.30 }) or { 0.35, 0.85, 0.45 }
+		f.portRing:SetVertexColor(col[1], col[2], col[3], 1)
+		f.hp:SetStatusBarColor(HealthColor(u))
+	end
 	-- Porcentaje sin hacer cálculos (curva 0..1 → 0..100 de Blizzard)
 	if UnitHealthPercent and PercentCurve() then
 		f.pct:SetFormattedText("%.0f", UnitHealthPercent(u, true, PercentCurve()))
@@ -2403,6 +2586,7 @@ function UF:SetBossTest(on)
 			f.hp:SetMinMaxValues(0, 100)
 			f.hp:SetValue(BOSS_FAKE[i][2])
 			f.pct:SetText(BOSS_FAKE[i][2])
+			if f.port then SetPortraitTexture(f.portFace, "player") end
 			-- Barra de lanzamiento de muestra
 			f.cast.casting = nil
 			f.cast.holdUntil = nil
@@ -2413,6 +2597,7 @@ function UF:SetBossTest(on)
 			f.cast.bar:SetValue(0.35 + i * 0.1)
 			f.cast.barBG:SetVertexColor(unpack(C.bgHi))
 			f.cast.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+			if f.cast.cream then f.cast.cream:SetAlpha(1) end
 			f.cast.shield:SetAlpha(i == 3 and 1 or 0)
 			f.cast:Show()
 		else
@@ -2440,6 +2625,7 @@ HUI:RegisterTest("cast", function()
 			cb.flash:Hide()
 			cb.shield:SetAlpha(0)
 			cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+			if cb.cream then cb.cream:SetAlpha(1) end
 			cb.barBG:SetVertexColor(unpack(C.bgHi))
 			cb:Show()
 			C_Timer.After(4, function() if cb.casting and not cb.durObj then cb:Clear() end end)
@@ -2461,6 +2647,7 @@ local function FakeCast(cb, label, dur)
 	cb.flash:Hide()
 	cb.shield:SetAlpha(0)
 	cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+	if cb.cream then cb.cream:SetAlpha(1) end
 	cb.barBG:SetVertexColor(unpack(C.bgHi))
 	cb:Show()
 end
@@ -3019,16 +3206,27 @@ function UF:PaintPreviewExtras(f, unit, sk)
 		cp.segs = {}
 		for i = 1, 5 do
 			local t = cp:CreateTexture(nil, "ARTWORK")
-			t:SetTexture(M.white)
-			t:SetVertexColor(unpack(i <= 3 and C.accent or C.bgHi))
+			if HUI.isAlegre then
+				t:SetTexture(TEX .. "port_circle.tga")
+				t:SetVertexColor(unpack(i <= 3 and PIP_ON or ALEGRE_TRACK))
+			else
+				t:SetTexture(M.white)
+				t:SetVertexColor(unpack(i <= 3 and C.accent or C.bgHi))
+			end
 			cp.segs[i] = t
 		end
 		cp:SetScript("OnSizeChanged", function(self, w)
 			local sw = (w - 8) / 5
 			for i, t in ipairs(self.segs) do
 				t:ClearAllPoints()
-				t:SetPoint("TOPLEFT", (i - 1) * (sw + 2), 0)
-				t:SetSize(math.max(1, sw), 6)
+				if HUI.isAlegre then
+					local d = math.floor(math.max(7, math.min(11, w / 5 - 3)))
+					t:SetPoint("CENTER", self, "LEFT", w * (i - 0.5) / 5, 0)
+					t:SetSize(d, d)
+				else
+					t:SetPoint("TOPLEFT", (i - 1) * (sw + 2), 0)
+					t:SetSize(math.max(1, sw), 6)
+				end
 			end
 		end)
 		f.fakeCP = cp
@@ -3147,6 +3345,7 @@ function UF:NewCastPreview(parent, kind)
 	cb.bar:SetValue(0.6)
 	cb.barBG:SetVertexColor(unpack(C.bgHi))
 	cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+	if cb.cream then cb.cream:SetAlpha(1) end
 	cb.shield:SetAlpha(1)
 	cb:Show()
 	self:PaintCastPreview(cb, kind)
@@ -3197,6 +3396,7 @@ function UF:CreateGDPreview(parent, kind)
 		cb.bar:SetValue(0.55)
 		cb.barBG:SetVertexColor(unpack(C.bgHi))
 		cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)
+		if cb.cream then cb.cream:SetAlpha(1) end
 		cb.shield:SetAlpha(0)
 		cb:Show()
 		-- la barra de muestra no se apaga sola

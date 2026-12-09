@@ -258,11 +258,8 @@ end
 -- moved: lo que se movió cada pieza; si esta va anclada a otra (líder al
 -- rol, estado al líder...) se descuenta, así mover una no arrastra a la otra
 local function Place(r, dx, dy, div, moved)
-	if not r.huiGDPts then
-		r.huiGDPts = {}
-		for i = 1, r:GetNumPoints() do r.huiGDPts[i] = { r:GetPoint(i) } end
-	end
-	if #r.huiGDPts == 0 then return end
+	if not r.huiGDPts then r.huiGDPts = HUI:ReadPoints(r) end
+	if not r.huiGDPts or #r.huiGDPts == 0 then return end
 	r:ClearAllPoints()
 	for _, pt in ipairs(r.huiGDPts) do
 		local a = moved and moved[pt[2]]
@@ -380,7 +377,9 @@ local function PlaceBars(f, H, HP, PW)
 	f.hp:SetHeight(math.max(2, math.min(HP, H - 14 - up)))
 end
 local UNITS = { "player", "party1", "party2", "party3", "party4" }
-local VISIBILITY = "[petbattle] hide; [group:raid] hide; [group:party] show; hide"
+-- Banda de 5 o menos (convertida, o mazmorra que el juego cuenta como banda):
+-- también PF-1 (party1-4 = los de tu subgrupo); desde 6, RD-1 / RD-2
+local VISIBILITY = "[petbattle] hide; [@raid6,exists] hide; [group] show; hide"
 local OUT_OF_RANGE_ALPHA = 0.45
 
 local hidden = CreateFrame("Frame")
@@ -411,6 +410,8 @@ local function CreateMember(container, unit, index)
 	end)
 	f:SetScript("OnLeave", GameTooltip_Hide)
 	PF.Skin(f, W, H, HP, PW)
+	HUI:AttachRaidMark(f, 16, 0)
+	f.huiMarkAt = function() return f.port or f end
 	-- Debuffs que TÚ puedes disipar (borde del color del tipo), a la derecha
 	f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
 		size = 18, max = 3, perLine = 3, debuff = true })
@@ -424,6 +425,49 @@ local function CreateMember(container, unit, index)
 	end
 	GD:Apply(f, "party")
 	return f
+end
+
+-- ALEGRE: retrato redondo con aro del color de clase, a la izquierda del
+-- marco (fuera, así no mueve nada de dentro)
+local PORT_CIRCLE = M.path .. [[Textures\port_circle.tga]]
+local function PartyPort(f, H)
+	if not HUI.isAlegre then return end
+	local p = CreateFrame("Frame", nil, f)
+	p:SetPoint("RIGHT", f, "LEFT", -4, 0)
+	p:SetSize(H, H)
+	local ring = p:CreateTexture(nil, "BACKGROUND")
+	ring:SetTexture(PORT_CIRCLE)
+	ring:SetAllPoints()
+	local ink = p:CreateTexture(nil, "BORDER")
+	ink:SetTexture(PORT_CIRCLE)
+	ink:SetPoint("TOPLEFT", 2, -2)
+	ink:SetPoint("BOTTOMRIGHT", -2, 2)
+	ink:SetVertexColor(0.055, 0.058, 0.085, 1)
+	local face = p:CreateTexture(nil, "ARTWORK")
+	face:SetPoint("TOPLEFT", 3, -3)
+	face:SetPoint("BOTTOMRIGHT", -3, 3)
+	local m = p:CreateMaskTexture()
+	m:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	m:SetAllPoints(face)
+	face:AddMaskTexture(m)
+	f.port, f.portRing, f.portFace = p, ring, face
+end
+-- Aro de clase (gris si está muerto o desconectado). unit = retrato real;
+-- sin unidad, el icono de la clase (prueba y vista previa)
+function PF.PaintPort(f, unit, class, gray)
+	if not f.port then return end
+	if class and issecretvalue and issecretvalue(class) then class = nil end
+	local c = class and RAID_CLASS_COLORS[class]
+	if gray or not c then f.portRing:SetVertexColor(0.40, 0.40, 0.44, 1)
+	else f.portRing:SetVertexColor(c.r, c.g, c.b, 1) end
+	if unit then
+		SetPortraitTexture(f.portFace, unit)
+		f.portFace:SetTexCoord(0, 1, 0, 1)
+	elseif class then
+		f.portFace:SetTexture("Interface\\Icons\\ClassIcon_" .. class)
+		f.portFace:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	end
+	f.portFace:SetDesaturated(gray and true or false)
 end
 
 -- Aspecto de un miembro (también para la vista previa de HUB-1)
@@ -462,6 +506,7 @@ function PF.Skin(f, W, H, HP, PW)
 
 	-- Sanación entrante y absorciones
 	HUI:AttachPrediction(f.hp)
+	PartyPort(f, H)
 end
 
 ---------------------------------------------------------------------------
@@ -478,12 +523,16 @@ function PF:UpdateHealth(f)
 	local dead = HUI:SafeBool(UnitIsDeadOrGhost, u)
 	local offline = not HUI:SafeBool(UnitIsConnected, u)
 	f.status:SetText(dead and "DEAD" or offline and "OFF" or "")
+	local class = HUI:UnitClassToken(u)
 	if dead or offline then
 		f.hp:SetStatusBarColor(0.4, 0.4, 0.4)
 	else
-		local _, class = UnitClass(u)
 		local c = class and RAID_CLASS_COLORS[class]
 		if c then f.hp:SetStatusBarColor(c.r, c.g, c.b) else f.hp:SetStatusBarColor(unpack(C.led)) end
+	end
+	if f.port and f.portGray ~= (dead or offline) then
+		f.portGray = dead or offline
+		PF.PaintPort(f, u, class, f.portGray)
 	end
 end
 
@@ -511,6 +560,9 @@ function PF:UpdateInfo(f)
 	if icon then f.role:SetTexture(HUI:IconPath(icon)) end
 
 	f.leader:SetShown(HUI:SafeBool(UnitIsGroupLeader, u))
+	if f.port then
+		f.portGray = nil -- (UpdateHealth lo repinta con el retrato nuevo)
+	end
 	self:UpdateHealth(f)
 	self:UpdatePower(f)
 end
@@ -592,6 +644,7 @@ function PF:SetTestMode(on)
 			if d.dead or d.offline then f.hp:SetStatusBarColor(0.4, 0.4, 0.4)
 			else f.hp:SetStatusBarColor(col.r, col.g, col.b) end
 			f:SetAlpha(d.far and OUT_OF_RANGE_ALPHA or 1)
+			PF.PaintPort(f, nil, d.class, d.dead or d.offline)
 		end
 		HUI:Print(L["Prueba de grupo ACTIVADA. Escribe /hui test party otra vez para salir."])
 	else
@@ -645,6 +698,7 @@ function PF:CreateDesignPreview(parent)
 	f.power:SetMinMaxValues(0, 1)
 	f.power:SetValue(0.45)
 	if pc then f.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+	PF.PaintPort(f, nil, d.class)
 	self.dpreview = f
 	self:PaintDesignPreview()
 	return f
@@ -655,6 +709,7 @@ function PF:PaintDesignPreview()
 	local W, H, HP, _, PW = Dims()
 	f:SetSize(W, H)
 	f.name:SetWidth(math.max(20, W - 64))
+	if f.port then f.port:SetSize(H, H) end
 	PlaceBars(f, H, HP, PW)
 	GD:Apply(f, "party", true)
 	HUI:ApplyFontScale(f, HUI.db.party and HUI.db.party.font or 1)
@@ -680,6 +735,7 @@ function PF:ApplySize()
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", self.container, "TOPLEFT", 0, -(i - 1) * (H + GAP))
 		f.name:SetWidth(math.max(20, W - 64))
+		if f.port then f.port:SetSize(H, H) end
 		PlaceBars(f, H, HP, PW)
 		GD:Apply(f, "party")
 		if not self.test then self:UpdatePower(f) end
@@ -719,12 +775,12 @@ function PF:Build()
 	HUI:SafeRegister(ev, "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER")
 	HUI:SafeRegister(ev, "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_CONNECTION", "UNIT_FLAGS",
 		"UNIT_NAME_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PARTY_LEADER_CHANGED",
-		"PLAYER_ENTERING_WORLD", "UNIT_LEVEL", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED")
+		"PLAYER_ENTERING_WORLD", "UNIT_LEVEL", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED", "UNIT_PORTRAIT_UPDATE")
 	ev:SetScript("OnEvent", function(_, event, unit)
 		if event:sub(1, 5) == "UNIT_" then
 			local f = unit and PF.byUnit[unit]
 			if not f then return end -- otra unidad (banda, placas...): ignorar
-			if event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL" then PF:UpdateInfo(f)
+			if event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL" or event == "UNIT_PORTRAIT_UPDATE" then PF:UpdateInfo(f)
 			elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then PF:UpdatePower(f)
 			else PF:UpdateHealth(f) end
 		elseif event == "PLAYER_REGEN_ENABLED" then

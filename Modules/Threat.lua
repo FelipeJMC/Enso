@@ -49,10 +49,13 @@ function TH:Collect(mob)
 				if owner == "" then owner = "player" end
 				local isPet = u:find("pet") ~= nil
 				local _, class = UnitClass(isPet and owner or u)
+				if not Readable(class) then class = nil end -- (nunca clave secreta)
+				local me = UnitIsUnit(u, "player")
+				if not Readable(me) then me = (u == "player") end
 				list[#list + 1] = {
 					unit = u, name = UnitName(u) or "?", raw = raw, scaled = scaled,
 					pct = (Readable(tanking) and tanking) and 100 or (Readable(rawPct) and rawPct or 0),
-					tanking = Readable(tanking) and tanking, me = UnitIsUnit(u, "player"), class = class, pet = isPet,
+					tanking = Readable(tanking) and tanking, me = me, class = class, pet = isPet,
 				}
 			end
 		end
@@ -100,7 +103,8 @@ function TH:Update()
 		p:Hide()
 		return
 	end
-	p.target:SetText(mob and (UnitName(mob) or ""):upper() or (preview and L["OBJETIVO"] or ""))
+	-- (el nombre del PNJ puede ser secreto: SafeUpper no lo toca y SetText lo acepta)
+	p.target:SetText(mob and HUI:SafeUpper(UnitName(mob) or "") or (preview and L["OBJETIVO"] or ""))
 	local n = math.min(#list, MAXROWS)
 	for i, r in ipairs(self.rows) do
 		local e = list[i]

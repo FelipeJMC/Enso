@@ -463,6 +463,20 @@ function HUI:MakeMovable(frame, key, default, opts)
 	end)
 	frame:SetScript("OnDragStop", function(f)
 		if f.huiDock then return end
+		if HUI.dragging ~= f then return end
+		-- Entró el combate a mitad del arrastre: un marco protegido no se puede
+		-- soltar ahora (ADDON_ACTION_BLOCKED); se suelta y guarda al salir
+		if InCombatLockdown() and f.IsProtected and f:IsProtected() then
+			local ev = CreateFrame("Frame")
+			ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+			ev:SetScript("OnEvent", function(e)
+				e:UnregisterAllEvents()
+				f:StopMovingOrSizing()
+				HUI.dragging = nil
+				SavePosition(f)
+			end)
+			return
+		end
 		f:StopMovingOrSizing()
 		HUI.dragging = nil
 		local um = HUI.modules.Unlock
@@ -581,6 +595,12 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		HardwareUICharDB = HardwareUICharDB or {} -- datos por personaje
 		self.char = HardwareUICharDB
 		self:InitLayouts()
+		-- Una vez (2026-12-09): placas de nombre propias apagadas; se usan las
+		-- de MF Nameplates. Se vuelven a encender en HUB-1 > MODULES.
+		if not self.db.npOffMF then
+			self.db.npOffMF = true
+			self.db.nameplates.enabled = false
+		end
 		self.db.style = self.db.style or {}
 		if self.ApplyStyle then self:ApplyStyle() end -- Style.lua: tema, acento, fuente
 		self:UnregisterEvent("ADDON_LOADED")

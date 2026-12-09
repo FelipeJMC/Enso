@@ -229,27 +229,43 @@ function LR:StopAll()
 	for _, id in ipairs({ unpack(self.active) }) do self:Stop(id) end
 end
 
--- Ventanas de Blizzard: no se vuelven a abrir (UIParent abre una por tirada)
+-- Ventanas de Blizzard: fuera. UIParent (o el marco que sea en cada
+-- cliente) abre una GroupLootFrameN por tirada; esos marcos pueden crearse
+-- tarde (addon de Blizzard cargado al vuelo), así que se repasa al cargar
+-- addons, al entrar al mundo y en cada tirada. A cada ventana se le engancha
+-- OnShow → Hide. Solo marcos de Blizzard con nombre conocido (los addons
+-- de botín de otros, p. ej. de banda, siguen recibiendo el evento). El
+-- contenedor no se oculta: también lleva la tirada de bonificación.
+local function KillLootFrame(g)
+	if not g or g.huiMuted then return end
+	g.huiMuted = true
+	pcall(g.UnregisterAllEvents, g)
+	g:Hide()
+	g:HookScript("OnShow", function(self) self:Hide() end)
+end
+local function IsBlizzLootOwner(fr)
+	if fr == UIParent or fr == GroupLootContainer then return true end
+	local ok, name = pcall(fr.GetName, fr)
+	return ok and type(name) == "string" and (name:find("^GroupLoot") ~= nil)
+end
 local function MuteBlizzard()
 	if UIParent then
 		UIParent:UnregisterEvent("START_LOOT_ROLL")
 		UIParent:UnregisterEvent("CANCEL_LOOT_ROLL")
 	end
-	for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
-		local g = _G["GroupLootFrame" .. i]
-		if g then
-			g:UnregisterAllEvents()
-			g:Hide()
+	if GetFramesRegisteredForEvent then
+		for _, e in ipairs({ "START_LOOT_ROLL", "CANCEL_LOOT_ROLL" }) do
+			for _, fr in ipairs({ GetFramesRegisteredForEvent(e) }) do
+				if fr ~= LR.ev and IsBlizzLootOwner(fr) then pcall(fr.UnregisterEvent, fr, e) end
+			end
 		end
 	end
-	if GroupLootContainer then GroupLootContainer:Hide() end
+	for i = 1, math.max(NUM_GROUP_LOOT_FRAMES or 4, 4) do KillLootFrame(_G["GroupLootFrame" .. i]) end
 	-- Por si el juego las abre por otro camino
-	if GroupLootFrame_OpenNewFrame then
+	if GroupLootFrame_OpenNewFrame and not LR.hookedOpen then
+		LR.hookedOpen = true
 		hooksecurefunc("GroupLootFrame_OpenNewFrame", function()
-			for i = 1, (NUM_GROUP_LOOT_FRAMES or 4) do
-				local g = _G["GroupLootFrame" .. i]
-				if g then g:Hide() end
-			end
+			for i = 1, math.max(NUM_GROUP_LOOT_FRAMES or 4, 4) do KillLootFrame(_G["GroupLootFrame" .. i]) end
 		end)
 	end
 end
@@ -260,8 +276,12 @@ function LR:Enable()
 	MuteBlizzard()
 
 	local ev = CreateFrame("Frame")
-	HUI:SafeRegister(ev, "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "PLAYER_ENTERING_WORLD")
+	self.ev = ev
+	HUI:SafeRegister(ev, "START_LOOT_ROLL", "CANCEL_LOOT_ROLL", "CANCEL_ALL_LOOT_ROLLS", "PLAYER_ENTERING_WORLD",
+		"ADDON_LOADED")
 	ev:SetScript("OnEvent", function(_, event, rollID, duration)
+		if event == "ADDON_LOADED" then return MuteBlizzard() end
+		if event == "START_LOOT_ROLL" or event == "PLAYER_ENTERING_WORLD" then MuteBlizzard() end
 		if event == "START_LOOT_ROLL" then
 			if rollID and not IsSecret(rollID) then LR:Start(rollID, duration) end
 		elseif event == "CANCEL_LOOT_ROLL" then

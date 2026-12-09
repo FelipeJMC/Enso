@@ -42,6 +42,10 @@ HUI.FONTS = {
 		regular = FONT_PATH .. "SairaCondensed-Medium.ttf", bold = FONT_PATH .. "SairaCondensed-SemiBold.ttf" },
 	{ key = "SHARETECH", fit = 1.0, name = "Share Tech Mono",
 		regular = FONT_PATH .. "ShareTechMono-Regular.ttf", bold = FONT_PATH .. "ShareTechMono-Regular.ttf" },
+	-- 2026-12-09: letra redondeada del estilo ALEGRE (Google Fonts, OFL;
+	-- grosores fijos 700 / 800 sacados de la variable). Es ancha: fit < 1.
+	{ key = "NUNITO", fit = 0.92, name = "Nunito",
+		regular = FONT_PATH .. "Nunito-Bold.ttf", bold = FONT_PATH .. "Nunito-ExtraBold.ttf" },
 }
 function HUI:FontByKey(key)
 	for _, f in ipairs(self.FONTS) do if f.key == key then return f end end
@@ -81,6 +85,11 @@ HUI.THEMES = {
 		bg = { 0.105, 0.120, 0.135, 0.94 }, bgHi = { 0.158, 0.176, 0.195, 1 }, border = { 0.255, 0.280, 0.305, 1 },
 		text = { 0.920, 0.940, 0.955, 1 }, dim = { 0.555, 0.595, 0.635, 1 }, ledOff = { 0.29, 0.32, 0.35, 1 },
 		ink = { 1, 1, 1, 1 }, screen = SCREEN } },
+	-- ALEGRE (2026-12-09): índigo oscuro, la base del estilo ALEGRE
+	{ key = "INDIGO", name = "INDIGO", colors = {
+		bg = { 0.106, 0.110, 0.153, 0.94 }, bgHi = { 0.150, 0.157, 0.220, 1 }, border = { 0.220, 0.227, 0.310, 1 },
+		text = { 0.975, 0.970, 1.000, 1 }, dim = { 0.660, 0.645, 0.760, 1 }, ledOff = { 0.30, 0.30, 0.40, 1 },
+		ink = { 1, 1, 1, 1 }, screen = { 0.070, 0.072, 0.100, 0.94 } } },
 }
 
 -- Colores de acento (los "puntos" de color del video)
@@ -93,6 +102,8 @@ HUI.ACCENTS = {
 	{ key = "PURPLE", color = { 0.66, 0.360, 1.000, 1 } },
 	-- COBRE: el naranja apagado del acabado TÁCTIL
 	{ key = "COPPER", color = { 0.85, 0.420, 0.200, 1 } },
+	-- VIOLETA: el acento del estilo ALEGRE
+	{ key = "VIOLET", color = { 0.56, 0.46, 1.000, 1 } },
 }
 
 -- Colores del MARCO (adornos de los temas de forma). ACCENT = color de acento.
@@ -112,6 +123,9 @@ function HUI:FrameColor(code)
 	local st = self.db and self.db.style or {}
 	local key = (code and st.frameColors and st.frameColors[code]) or st.frameColor or "AUTO"
 	if key == "OFF" then return nil end
+	-- ALEGRE: nunca pestañas ni escuadras de TACTICAL (ni con color elegido:
+	-- en cápsulas y esquinas redondas quedan sueltas; 2026-12-09)
+	if self.isAlegre then return nil end
 	if key == "ACCENT" then return self.colors.accent end
 	if key == "AUTO" then
 		local d = self.theme and self.theme.frameColor
@@ -129,6 +143,9 @@ end
 --               GRAPHITE, CARBON o GUNMETAL se respeta el tuyo)
 local SCREEN_D = { 0.030, 0.035, 0.033, 0.90 }
 HUI.SHAPE_THEMES = {
+	-- ALEGRE (2026-12-09): esquinas redondeadas, sin adornos, LED redondos,
+	-- letra redondeada también en títulos y números
+	ALEGRE = { frame = "NONE", squareLED = false, codeTag = false, tacFont = false },
 	TACTICAL = { frame = "TABS", squareLED = true, codeTag = true, tacFont = true,
 		frameColor = function(h) return h.FRAME_COLORS.COPPER end,
 		colors = {
@@ -203,10 +220,14 @@ function HUI:ApplyStyle(live)
 	-- LETRA DE LOS PANELES (GENERAL > ESCALA): 0.8–1.4, al recargar
 	st.fontScale = math.max(0.8, math.min(1.4, tonumber(st.fontScale) or 1))
 
+	-- ESTILO (2026-12-09): TÁCTICO (el de siempre) o ALEGRE. Se elige en la
+	-- primera pantalla de HUB-1 (o en STYLE) y se aplica al recargar.
 	if not live then
+		self.look = (st.look == "ALEGRE") and "ALEGRE" or "TACTICAL"
+		self.isAlegre = self.look == "ALEGRE"
 		self.uiTheme = "TACTICAL"
 		self.baseTheme = self.uiTheme
-		self.theme = self.SHAPE_THEMES.TACTICAL
+		self.theme = self.isAlegre and self.SHAPE_THEMES.ALEGRE or self.SHAPE_THEMES.TACTICAL
 	end
 	local pal = self:ResolvePalette(self.baseTheme)
 	for k, v in pairs(pal) do
@@ -219,6 +240,7 @@ function HUI:ApplyStyle(live)
 	self.activeFont = font
 	self.media.font, self.media.fontBold = font.regular, font.bold
 	self.media.fontTac = FONT_PATH .. "Rajdhani-Bold.ttf" -- títulos y números de TACTICAL (OFL)
+	if self.isAlegre then self.media.fontTac = FONT_PATH .. "Nunito-ExtraBold.ttf" end
 	self.fontFit = font.fit or 1
 	self.fontScale = (st.fontScale or 1) * self.fontFit
 
@@ -226,6 +248,35 @@ function HUI:ApplyStyle(live)
 	if _G.HardwareUI_CooldownFont then
 		_G.HardwareUI_CooldownFont:SetFont(font.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
 	end
+end
+
+---------------------------------------------------------------------------
+-- ESTILO: TÁCTICO o ALEGRE (2026-12-09). Cada estilo recuerda su paleta,
+-- acento, letra, textura de barras y color de vida: al volver a uno se
+-- recupera lo que tenías. La primera vez, ALEGRE trae sus valores propios y
+-- TÁCTICO deja todo como estaba. Recarga la interfaz (las formas se crean
+-- al cargar).
+---------------------------------------------------------------------------
+local LOOK_KEYS = { "theme", "accent", "font", "barTex", "health" }
+HUI.LOOK_PRESETS = {
+	ALEGRE = { theme = "INDIGO", accent = "VIOLET", font = "NUNITO", barTex = "GLOSS", health = "CLASS" },
+}
+function HUI:SetLook(look, noReload)
+	local st = self.db.style
+	look = (look == "ALEGRE") and "ALEGRE" or "TACTICAL"
+	local cur = (st.look == "ALEGRE") and "ALEGRE" or "TACTICAL"
+	st.lookSaved = st.lookSaved or {}
+	if look ~= cur then
+		local keep = {}
+		for _, k in ipairs(LOOK_KEYS) do keep[k] = st[k] end
+		st.lookSaved[cur] = keep
+		local src = st.lookSaved[look] or self.LOOK_PRESETS[look]
+		if src then for _, k in ipairs(LOOK_KEYS) do st[k] = src[k] end end
+	end
+	local changed = (st.look or "TACTICAL") ~= look or (self.look or "TACTICAL") ~= look
+	st.look = look
+	if changed and not noReload then ReloadUI() end
+	return changed
 end
 
 ---------------------------------------------------------------------------

@@ -88,12 +88,13 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 
 ## Primeros pasos
 
-1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica); los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha, sin desplazarse. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella.
+1. Escribe **`/hui`** en el chat para abrir **HUB-1**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica), de estilo plano **DUOTONO**: buscador arriba, páginas con icono a la izquierda, lo elegido en el color de acento y los títulos de sección en violeta; los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha, sin desplazarse. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella.
    También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
-2. En **STYLE** elige paleta, color de acento, escala y fuente.
-3. En **MODULES** activa o desactiva los módulos que quieras usar.
-4. Para **mover paneles** escribe **`/hui unlock`** (o pulsa **MOVE** en la consola). Aparece **UM-1**, con rejilla, imán, deshacer y distribuciones listas (CENTRADA, SANADOR, FOCO). Al terminar pulsa **LOCK**.
-5. Las barras de acción deben estar en **12 botones** en el **Edit Mode** de Blizzard. Con **HUB-1 › BARS › EDIT MODE DE BLIZZARD = LAYOUT HARDWAREUI** (activo por defecto) HardwareUI crea diseños de Edit Mode **«HardwareUI Clasico / A / B»** (uno por diseño de CX-1) que ya las ponen a 12 y coloca el Cooldown Manager y demás piezas de Blizzard junto a tus paneles. Si prefieres tu propio diseño, pon cada barra a 12 a mano y elige **NO TOCAR**.
+2. La primera vez HUB-1 se abre solo con la pantalla **ELIGE TU ESTILO**: **TÁCTICO** (el aspecto de hardware de siempre) o **ALEGRE** (colores vivos, barras en cápsula con brillo, retratos redondos con aro de clase y letra Nunito). Se cambia cuando quieras con el botón **ESTILO** de la cabecera (recarga la interfaz; cada estilo guarda sus propios colores, fuente y barras).
+3. En **STYLE** elige paleta, color de acento, escala y fuente.
+4. En **MODULES** activa o desactiva los módulos que quieras usar.
+5. Para **mover paneles** escribe **`/hui unlock`** (o pulsa **MOVE** en la consola). Aparece **UM-1**, con rejilla, imán, deshacer y distribuciones listas (CENTRADA, SANADOR, FOCO). Al terminar pulsa **LOCK**.
+6. Las barras de acción deben estar en **12 botones** en el **Edit Mode** de Blizzard. Con **HUB-1 › BARS › EDIT MODE DE BLIZZARD = LAYOUT HARDWAREUI** (activo por defecto) HardwareUI crea diseños de Edit Mode **«HardwareUI Clasico / A / B»** (uno por diseño de CX-1) que ya las ponen a 12 y coloca el Cooldown Manager y demás piezas de Blizzard junto a tus paneles. Si prefieres tu propio diseño, pon cada barra a 12 a mano y elige **NO TOCAR**.
 
 > 💡 Algunas opciones piden `/reload`. Cambios de archivos (actualizaciones del addon, texturas nuevas) requieren **reiniciar el juego** por completo.
 
@@ -103,7 +104,9 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 
 ### Aspecto (STYLE)
 
-- Aspecto **TACTICAL / TÁCTIL**: paneles planos, borde de 1 px, cabecera con LED cuadrado y etiqueta de código.
+- Dos estilos globales (botón **ESTILO** de HUB-1):
+  - **TÁCTICO / TÁCTIL**: paneles planos, borde de 1 px, cabecera con LED cuadrado y etiqueta de código, retratos en rombo.
+  - **ALEGRE**: paleta **INDIGO** con acento **VIOLETA**, esquinas redondeadas, barras en cápsula con textura de brillo, retratos redondos con aro del color de clase (o de reacción), insignia de nivel dorada, cargas de clase en bolitas, grupo y jefes con retrato redondo y aro, lanzamientos en cápsula con degradado crema, sin escuadras en las esquinas, LEDs redondos, botones que se iluminan y se hunden al pulsar, letra **Nunito** y HUB-1 con lo elegido relleno del acento.
 - Paletas oscuras: **GUNMETAL**, **CARBON**, **GRAPHITE**, **DARK**, **MONO**.
 - Acento: **naranja**, rojo, amarillo, verde, azul, morado o cobre.
 - Fuentes de licencia abierta (OFL) a elegir en STYLE o en los diseñadores: **Chakra Petch** (por defecto), **Rajdhani**, **Fira Sans Condensed**, **Archivo Narrow**, **Open Sans Condensed**, **Fira Mono**, **Oswald**, **Barlow Condensed**, **Saira Condensed** y **Share Tech Mono**; escala de fuente y de toda la UI. Doce texturas de barra propias (plana, suave, bisel, cepillado, líneas, grano, carbono, rayas, relieve, puntos, escáner, segmentos) que cambian al momento.
@@ -119,7 +122,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). Con los jefes (BS-1) y el foco, en el diseñador **OTROS MARCOS** de HUB-1 > UNIT FRAMES. |
 | **PF-1** | Grupo compacto. **Diseñador** en HUB-1 > UNIT FRAMES > GRUPO Y BANDA: nombre, nivel, rol, líder, estado, vida, recurso, disipables y buffs (apagados de serie; posición, tiempo y solo los tuyos) se muestran u ocultan, cambian de tamaño y se arrastran. |
 | **RD-1 / RD-2** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. Cada una con su propio diseño en el mismo diseñador que PF-1. |
-| Placas de nombre | Piel DIAMOND como UF-1/UF-2 (A · ROMBO por defecto; también B · BLOQUE y C · FINA): rombo con icono de clase o retrato y borde por rango, vida en cuña con cifra, %, absorción y raya de ejecución, nivel en color, lanzamiento KICK y a quién apunta (> TÚ), debuffs con borde por tipo, buffs purgables, hueco de control, marca de banda, progreso de misión, facción y combate, DR sobre jugadores enemigos, aliados en solo nombre, atenuado fuera de alcance, regla de distancia en tu objetivo y quién tiene el aggro. **Diseñador** en HUB-1 > NAMEPLATES (pestañas DISEÑADOR · TAMAÑO Y OBJETIVO · COMPORTAMIENTO): por tipo de unidad (enemigo PNJ, enemigo jugador, aliado jugador, aliado PNJ) cada pieza (también la regla de distancia) se muestra, cambia de tamaño y se desplaza (con deslizadores o arrastrándola con el ratón en la vista previa), con vista previa clicable, estados de muestra, color de barra, copiar y restablecer. |
+| Placas de nombre | **Apagadas de serie desde 2026-12-09** (se usan las de MF Nameplates; se encienden en HUB-1 > MODULES y entonces vuelve la página NAMEPLATES). Piel DIAMOND como UF-1/UF-2 (A · ROMBO por defecto; también B · BLOQUE y C · FINA): rombo con icono de clase o retrato y borde por rango, vida en cuña con cifra, %, absorción y raya de ejecución, nivel en color, lanzamiento KICK y a quién apunta (> TÚ), debuffs con borde por tipo, buffs purgables, hueco de control, marca de banda, progreso de misión, facción y combate, DR sobre jugadores enemigos, aliados en solo nombre, atenuado fuera de alcance, regla de distancia en tu objetivo y quién tiene el aggro. **Diseñador** en HUB-1 > NAMEPLATES (pestañas DISEÑADOR · TAMAÑO Y OBJETIVO · COMPORTAMIENTO): por tipo de unidad (enemigo PNJ, enemigo jugador, aliado jugador, aliado PNJ) cada pieza (también la regla de distancia) se muestra, cambia de tamaño y se desplaza (con deslizadores o arrastrándola con el ratón en la vista previa), con vista previa clicable, estados de muestra, color de barra, copiar y restablecer. |
 | Barras de lanzamiento | Propias para UF-1 y UF-2, con el icono del hechizo en rombo y aviso de interrupción. |
 
 ### Acción y combate
@@ -140,7 +143,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **BR-1** | Resurrecciones en combate y Ansia de sangre en banda (Retail). |
 | **MK-1** | Temporizador de Mítica+ con cofres y enemigos (Retail). |
 | **VG-1** | Vigor del vuelo dinámico (Retail). |
-| **TH-1 · SW-1 · AS-1 · AM-1** | Amenaza, golpe y disparo automático, aspecto o forma y venenos, y munición (Forever). |
+| **TH-1 · SW-1 · AS-1 · AM-1** | Amenaza, golpe y disparo automático, aspecto o forma y venenos, y munición (Forever; un arma arrojadiza de una sola pieza muestra su durabilidad, sin avisos). |
 | **MR-1** | Respiración, fatiga y fingir muerte. |
 
 ### Objetos y personaje
@@ -151,7 +154,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **BK-1** | Banco propio del personaje y de banda. |
 | **CP-1 / CP-2** | Panel de personaje e inspección: nivel de objeto, conjunto de tier, prioridad de estadísticas, conjuntos, títulos, monedas, reputación y alts. Con el addon *ClassCodex* instalado, añade la pestaña **CODEX** (guía de clase, talentos, equipo). |
 | **ST-1** | Qué lleva cada personaje (bolsas, banco, equipado, correo, banda), en el tooltip y con `/hui buscar`. |
-| **TM-1** | Marcas de objetivo para tanques: calavera, cruz, cuadrado, luna, triángulo, rombo, círculo y estrella con un clic (clic derecho: marca de suelo del mismo color) y CLR para quitarlas. Funciona en combate y solo aparece en grupo o dentro de mazmorras y bandas. |
+| **TM-1** | Marcas de objetivo para tanques: calavera, cruz, cuadrado, luna, triángulo, rombo, círculo y estrella con un clic (clic derecho: marca de suelo del mismo color) y CLR para quitarlas. Funciona en combate y solo aparece en grupo o dentro de mazmorras y bandas. La marca se ve sobre el retrato de UF-1, UF-2, ToT, mascota, foco, jefes y grupo, y arriba de cada miembro de banda. |
 | **CN-1 · RM-1** | Consumibles y recordatorios de bufos y consumibles; RM-1 solo aparece en mazmorras (también M+) y bandas. Piedras de afilar, aceites y venenos: al arma con un clic (clic = mano principal, clic derecho = secundaria) o abriendo CP-1 con las piezas válidas marcadas («APLICAR AQUÍ»; HUB-1 > CONSUMABLES > APLICAR A UNA PIEZA). |
 | **LT-1 · LR-1 · FD-1** | Ventana de botín, tiradas de grupo y registro de botín con oro por hora. |
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**YC-1**). |
@@ -305,6 +308,7 @@ HardwareUI/
 - **Barlow Condensed:** © The Barlow Project Authors, [SIL Open Font License 1.1](Media/Fonts/BarlowCondensed-OFL.txt).
 - **Saira Condensed:** © The Saira Project Authors, nombre reservado «Saira», [SIL Open Font License 1.1](Media/Fonts/SairaCondensed-OFL.txt).
 - **Share Tech Mono:** © Carrois Type Design, nombre reservado «Share», [SIL Open Font License 1.1](Media/Fonts/ShareTechMono-OFL.txt).
+- **Nunito:** © The Nunito Project Authors, [SIL Open Font License 1.1](Media/Fonts/Nunito-OFL.txt).
 - **Iconos base:** [Lucide](https://lucide.dev), licencia [ISC](Media/Icons/LICENSE-lucide.txt).
 - **CODEX** solo lee en tiempo de ejecución los datos del addon *ClassCodex* (MIT) si lo tienes instalado; no incluye su código.
 

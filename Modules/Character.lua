@@ -876,7 +876,7 @@ function CP:PaintBackdrop(view, unit)
 		t:Show()
 	end
 	unit = unit and UnitExists(unit) and unit or "player"
-	local _, class = UnitClass(unit)
+	local class = HUI:UnitClassToken(unit)
 	local _, race = UnitRace(unit)
 	if mode == "CLASS" then
 		local atlas = class and ("dressingroom-background-" .. class:lower())
@@ -2070,14 +2070,14 @@ function CP:UpdateInspect()
 	end
 	self:UpdateGearView(self.iview, unit, self.inspectLinks)
 	local name = UnitName(unit)
-	local _, class = UnitClass(unit)
+	local class = HUI:UnitClassToken(unit)
 	local c = class and RAID_CLASS_COLORS[class]
-	f.name:SetText((name or "?"):upper())
+	f.name:SetText(HUI:SafeUpper(name or "?"))
 	if c then f.name:SetTextColor(c.r, c.g, c.b) end
 	local parts = { "LV " .. (UnitLevel(unit) or "?") }
 	local race = UnitRace(unit)
 	if race then parts[#parts + 1] = race:upper() end
-	parts[#parts + 1] = (UnitClass(unit) or ""):upper()
+	parts[#parts + 1] = HUI:SafeUpper(UnitClass(unit) or "")
 	local guild = GetGuildInfo(unit)
 	if guild then parts[#parts + 1] = "<" .. guild:upper() .. ">" end
 	f.sub:SetText(table.concat(parts, "  ·  "))

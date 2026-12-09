@@ -94,6 +94,7 @@ local function Style(b)
 	-- falla, el miembro se sigue viendo
 	skinned[b] = true
 	if not b.isPreview then
+		pcall(HUI.AttachRaidMark, HUI, b, 14, -2)
 		local ok, err = pcall(HUI.AttachPrediction, HUI, b.hp)
 		if not ok then RD.lastError = "prediction: " .. tostring(err) end
 		RD:AddScripts(b)
@@ -157,7 +158,7 @@ local function UpdateMember(b)
 	if dead or offline then
 		b.hp:SetStatusBarColor(0.4, 0.4, 0.4)
 	else
-		local _, class = UnitClass(u)
+		local class = HUI:UnitClassToken(u)
 		local c = class and RAID_CLASS_COLORS[class]
 		if c then b.hp:SetStatusBarColor(c.r, c.g, c.b) else b.hp:SetStatusBarColor(unpack(C.led)) end
 	end
@@ -180,14 +181,15 @@ end
 ---------------------------------------------------------------------------
 -- Cabeceras seguras
 ---------------------------------------------------------------------------
--- Se ejecuta en entorno seguro al crear cada botón
+-- Se ejecuta en entorno seguro al crear cada botón. RegisterForClicks ya no
+-- existe en el entorno restringido (2026-12: «attempt to call a nil value»
+-- en cada botón nuevo): se hace en Lua desde ScanChildren, fuera de combate.
 local function InitConfig(w, h)
 	return string.format([[
 		self:SetWidth(%d)
 		self:SetHeight(%d)
 		self:SetAttribute("*type1", "target")
 		self:SetAttribute("*type2", "togglemenu")
-		self:RegisterForClicks("AnyUp")
 	]], w, h)
 end
 
@@ -231,6 +233,10 @@ function RD:ScanChildren()
 		local b = h:GetAttribute("child" .. i) or _G[base .. i]
 		while b do
 			b.designKind = h.sizeKey
+			if not b.huiClicks and not InCombatLockdown() then
+				b.huiClicks = true
+				b:RegisterForClicks("AnyUp")
+			end
 			local ok, err = pcall(Style, b)
 			if ok and skinned[b] and not b.huiGDDone then
 				if ApplyGD(b) then b.huiGDDone = true end
@@ -272,7 +278,8 @@ function RD:Build()
 	self.holder20 = CreateHolder("raid20", L["RD-1  ·  RAID (HASTA 20)"], 4, { "TOPLEFT", "TOPLEFT", 20, -260 })
 	self.holder40 = CreateHolder("raid40", L["RD-2  ·  RAID (21 A 40)"], 8, { "BOTTOMLEFT", "BOTTOMLEFT", 20, 300 })
 
-	local h20 = CreateHeader("HardwareUI_Raid20Header", 4, "[petbattle] hide; [@raid21,exists] hide; [group:raid] show; hide", "20")
+	-- (una banda de 5 o menos usa PF-1, como un grupo: Party.lua)
+	local h20 = CreateHeader("HardwareUI_Raid20Header", 4, "[petbattle] hide; [@raid21,exists] hide; [@raid6,exists] show; hide", "20")
 	h20:SetPoint("TOPLEFT", self.holder20, "TOPLEFT")
 	local h40 = CreateHeader("HardwareUI_Raid40Header", 8, "[petbattle] hide; [@raid21,exists] show; hide", "40")
 	h40:SetPoint("TOPLEFT", self.holder40, "TOPLEFT")
@@ -299,6 +306,7 @@ function RD:Build()
 			C_Timer.After(0.1, function() RD:ScanChildren() end)
 		elseif event == "PLAYER_REGEN_ENABLED" then
 			RD:FlushScripts()
+			RD:ScanChildren() -- (clic derecho de los botones creados en combate)
 			if RD.pendingSize or RD.pendingDesign then RD:ApplySize() end
 			if RD.pendingScale then
 				RD.pendingScale = false
