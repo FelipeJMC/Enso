@@ -20,7 +20,13 @@ local C, M = HUI.colors, HUI.media
 
 local DMM = HUI:NewModule("Meter")
 
+-- Medidas por defecto; HUB-1 > UTILITIES > DM-1 las cambia
+-- (db.meter.width / rowH / rows / font / fontSize / barTex / icons)
 local W, ROW_H, ROWS, HEAD = 340, 26, 8, 30
+local MAX_ROWS = 25
+DMM.DEF = { width = W, rowH = ROW_H, rows = ROWS, fontSize = 11 }
+local function Cfg() return HUI.db.meter or {} end
+local function Dim(k) local v = Cfg()[k] return v or DMM.DEF[k] end
 local IsSecret = issecretvalue or function() return false end
 
 -- Valor o respaldo SIN evaluar la verdad del valor (un secreto daría error con "or")
@@ -66,35 +72,106 @@ end
 
 local function CreateRow(parent, i)
 	local r = CreateFrame("Frame", nil, parent)
-	r:SetSize(W - 12, ROW_H - 2)
-	r:SetPoint("TOPLEFT", 6, -(HEAD + (i - 1) * ROW_H))
 	r.icon = r:CreateTexture(nil, "ARTWORK")
-	r.icon:SetSize(ROW_H - 2, ROW_H - 2)
 	r.icon:SetPoint("LEFT")
 	r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	r.bar = CreateFrame("StatusBar", nil, r)
-	r.bar:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 2, 0)
 	r.bar:SetPoint("BOTTOMRIGHT")
-	r.bar:SetStatusBarTexture(M.white)
 	local bg = r.bar:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(unpack(C.bgHi))
+	-- textura de STYLE (y cápsula en ALEGRE); ApplyLook pone la propia
+	HUI:UseBarTex(r.bar)
 	r.name = HUI:CreateText(r.bar, 11, C.text, true)
 	r.name:SetPoint("LEFT", 5, 0)
-	r.name:SetWidth(W - 160)
 	r.name:SetJustifyH("LEFT")
+	r.name:SetWordWrap(false)
 	r.value = HUI:CreateText(r.bar, 11, C.text, true)
 	r.value:SetPoint("RIGHT", -5, 0)
 	r:Hide()
+	DMM:LayoutRow(r, i)
 	return r
+end
+
+-- Medidas, letra y textura de una fila (HUB-1 > UTILITIES > DM-1)
+function DMM:LayoutRow(r, i)
+	local w, rh = Dim("width"), Dim("rowH")
+	local icons = Cfg().icons ~= false
+	r:SetSize(w - 12, rh - 2)
+	r:ClearAllPoints()
+	r:SetPoint("TOPLEFT", 6, -(HEAD + (i - 1) * rh))
+	r.icon:SetSize(rh - 2, rh - 2)
+	r.icon:SetShown(icons)
+	r.bar:ClearAllPoints()
+	if icons then r.bar:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 2, 0)
+	else r.bar:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0) end
+	r.bar:SetPoint("BOTTOMRIGHT")
+	-- Textura: la propia (huiTexOwn: STYLE no la cambia) o la de STYLE
+	local key = Cfg().barTex
+	local file = key and HUI:BarTexFile(key)
+	r.bar.huiTexOwn = file
+	local t = r.bar:GetStatusBarTexture()
+	if t then t:SetTexture(file or HUI:BarTex()) else r.bar:SetStatusBarTexture(file or HUI:BarTex()) end
+	-- Letra: la propia (la letra en vivo de STYLE no la toca) o la de la UI
+	local F = Cfg().font and HUI:FontByKey(Cfg().font)
+	local size = HUI:FS(Dim("fontSize"))
+	for _, fs in ipairs({ r.name, r.value }) do
+		fs:SetFont(F and F.bold or M.fontBold, size, "")
+		fs.huiTac = F and true or nil
+	end
+	r.name:SetWidth(math.max(40, w - 12 - (icons and rh or 0) - 10 - math.floor(size * 9)))
+end
+
+function DMM:ApplyLook()
+	local f = self.frame
+	if not f then return end
+	f:SetWidth(Dim("width"))
+	local n = math.max(3, math.min(MAX_ROWS, Dim("rows")))
+	for i = #self.rows + 1, n do self.rows[i] = CreateRow(f, i) end
+	for i, r in ipairs(self.rows) do
+		self:LayoutRow(r, i)
+		if i > n then r:Hide() end
+	end
+	if self.previewOn then self:PaintPreview() else self:Refresh() end
+end
+
+-- Muestra con datos de ejemplo para ajustar el tamaño (HUB-1: VER PRUEBA)
+local FAKE = { { "WARRIOR", "Masakari", 9.8e6, 41.2e3 }, { "MAGE", "Johnny", 8.1e6, 35.0e3 },
+	{ "HUNTER", "Drywall", 7.4e6, 31.9e3 }, { "PRIEST", "Thrax", 5.2e6, 22.4e3 }, { "ROGUE", "Vamph", 4.6e6, 19.8e3 },
+	{ "PALADIN", "Midas", 3.9e6, 16.7e3 }, { "DRUID", "Cassius", 2.7e6, 11.6e3 }, { "SHAMAN", "Ze", 1.9e6, 8.2e3 } }
+function DMM:PaintPreview()
+	local n = math.max(3, math.min(MAX_ROWS, Dim("rows")))
+	for i, r in ipairs(self.rows) do
+		local d = FAKE[(i - 1) % #FAKE + 1]
+		if i <= n then
+			pcall(r.icon.SetAtlas, r.icon, "classicon-" .. d[1]:lower())
+			r.bar:SetMinMaxValues(0, FAKE[1][3])
+			r.bar:SetValue(d[3] * (1 - math.floor((i - 1) / #FAKE) * 0.5))
+			local c = RAID_CLASS_COLORS[d[1]]
+			r.bar:SetStatusBarColor(c.r, c.g, c.b, 0.6)
+			r.name:SetFormattedText("%d. %s", i, d[2])
+			r.value:SetFormattedText("%s (%s)", AbbreviateNumbers(d[3]), AbbreviateNumbers(d[4]))
+			r:Show()
+		else
+			r:Hide()
+		end
+	end
+	self.empty:Hide()
+	self.frame:SetHeight(HEAD + n * Dim("rowH") + 8)
+end
+function DMM:TogglePreview()
+	if not self.frame then return end
+	self.previewOn = not self.previewOn
+	if self.previewOn then self.frame:Show() self:PaintPreview() else self:Refresh() end
+	return self.previewOn
 end
 
 ---------------------------------------------------------------------------
 -- Datos
 ---------------------------------------------------------------------------
 function DMM:Refresh()
-	if not self.frame:IsVisible() then return end
+	if self.previewOn or not self.frame:IsVisible() then return end
 	local db = HUI.db.meter
 	local typeKey = TYPES[db.typeIndex or 1][1]
 	local meterType = Enum.DamageMeterType and Enum.DamageMeterType[typeKey]
@@ -109,8 +186,9 @@ function DMM:Refresh()
 	local sources = (session and session.combatSources) or {}
 	local max = session and session.maxAmount
 	local shown = 0
+	local limit = math.max(3, math.min(MAX_ROWS, Dim("rows")))
 	for i, r in ipairs(self.rows) do
-		local src = sources[i]
+		local src = i <= limit and sources[i]
 		if src then
 			shown = shown + 1
 			-- Forever no tiene especializaciones: icono de clase como respaldo
@@ -137,7 +215,7 @@ function DMM:Refresh()
 		end
 	end
 	self.empty:SetShown(shown == 0)
-	self.frame:SetHeight(HEAD + math.max(1, shown) * ROW_H + 8)
+	self.frame:SetHeight(HEAD + math.max(1, shown) * Dim("rowH") + 8)
 end
 
 function DMM:UpdateHeader()
@@ -161,7 +239,7 @@ function DMM:Enable()
 	end
 	if (db.typeIndex or 1) > #TYPES then db.typeIndex = 1 end
 
-	local f = HUI:CreatePanel("HardwareUI_Meter", UIParent, { width = W, height = HEAD + ROW_H + 8 })
+	local f = HUI:CreatePanel("HardwareUI_Meter", UIParent, { width = Dim("width"), height = HEAD + Dim("rowH") + 8 })
 	f:SetFrameStrata("LOW")
 	self.frame = f
 
@@ -200,7 +278,7 @@ function DMM:Enable()
 	end)
 
 	self.rows = {}
-	for i = 1, ROWS do self.rows[i] = CreateRow(f, i) end
+	for i = 1, math.max(3, math.min(MAX_ROWS, Dim("rows"))) do self.rows[i] = CreateRow(f, i) end
 	self.empty = HUI:CreateText(f, 8, C.dim)
 	self.empty:SetPoint("TOPLEFT", 10, -(HEAD + 4))
 	local ok, available, reason = pcall(C_DamageMeter.IsDamageMeterAvailable)

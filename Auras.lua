@@ -267,20 +267,38 @@ function HUI:CreateAuraContainer(parent, opts)
 		c:SetFlowLayoutMaximumLineSize((opts.perLine or opts.max or 8) * (size + gap))
 	end)
 
-	local okGroup, gErr = pcall(c.AddAuraGroup, c, "main", opts.filter or "HELPFUL", {
-		maxFrameCount = opts.max or 8,
-		sortMethod = opts.sort or (AuraContainerSortMethod and AuraContainerSortMethod.Default) or 0,
-		sortDirection = (AuraContainerSortDirection and AuraContainerSortDirection.Normal) or 0,
-		initializeFrame = function(button) pcall(StyleAuraButton, button, opts) end,
-		-- Tamaño de cada icono: sin él, algunos clientes (Forever) rechazan el
-		-- grupo y el módulo caía al respaldo (sin auras en combate)
-		layout = { elementSpacing = gap, lineSpacing = opts.timeBelow and (gap + 12) or gap,
-			elementWidth = size, elementHeight = size },
-	})
-	if not okGroup then
-		HUI.auraContainerErr = "AddAuraGroup: " .. tostring(gErr)
-		return nil
+	-- Grupos: uno («main») o varios en el MISMO flujo, en orden (opts.groups =
+	-- { { key, filter, debuff }, ... }: debuffs y después buffs, sin hueco)
+	local groups = opts.groups or { { key = "main", filter = opts.filter or "HELPFUL", debuff = opts.debuff } }
+	for i, g in ipairs(groups) do
+		local go = {}
+		for k, v in pairs(opts) do go[k] = v end
+		go.debuff = g.debuff
+		local lineGap = opts.timeBelow and (gap + 12) or gap
+		local function Add(extra)
+			-- Tamaño de cada icono: sin él, algunos clientes (Forever) rechazan el
+			-- grupo y el módulo caía al respaldo (sin auras en combate)
+			local layout = { elementSpacing = gap, lineSpacing = lineGap, elementWidth = size, elementHeight = size }
+			if extra then layout.groupSpacing, layout.groupLineSpacing, layout.layoutIndex = gap, lineGap, i end
+			return pcall(c.AddAuraGroup, c, g.key, g.filter, {
+				maxFrameCount = opts.max or 8,
+				sortMethod = opts.sort or (AuraContainerSortMethod and AuraContainerSortMethod.Default) or 0,
+				sortDirection = (AuraContainerSortDirection and AuraContainerSortDirection.Normal) or 0,
+				initializeFrame = function(button) pcall(StyleAuraButton, button, go) end,
+				layout = layout,
+			})
+		end
+		-- con varios grupos, separación entre ellos; si el cliente no la acepta, sin ella
+		local okGroup, gErr = Add(opts.groups ~= nil)
+		if not okGroup and opts.groups then okGroup, gErr = Add(false) end
+		if not okGroup then
+			HUI.auraContainerErr = "AddAuraGroup " .. g.key .. ": " .. tostring(gErr)
+			if i == 1 then return nil end
+			c.huiGroupFail = true
+			break
+		end
 	end
+	c.huiGroups = groups
 
 	-- Encantamientos temporales de arma (veneno, aceites...)
 	if opts.enchants and AuraContainerItemEnchantmentSlot then
@@ -321,47 +339,100 @@ local FLOW = {
 }
 HUI.BUFF_ANCHORS = { "TOP", "BOTTOM", "TOP_RIGHT", "BOTTOM_RIGHT", "LEFT", "RIGHT", "INSIDE" }
 
+-- Distribución elegida en el diseñador (UF-1 / UF-2): iconos por fila,
+-- filas, hacia dónde crece en horizontal (AUTO · LEFT · RIGHT) y en vertical
+-- (OUT = alejándose del marco · IN = hacia el marco). Sin llamarla, el bloque
+-- usa perLine/sidePerLine/max de sus opciones.
+local ROW_CAP = 40 -- tope de iconos por bloque (filas propias y de muestra: opts.cap)
+HUI.AURA_ROW_CAP = ROW_CAP
+function BlockMixin:SetLayout(per, rows, growH, growV)
+	per = math.max(1, math.floor(per or self.opts.perLine))
+	rows = math.max(1, math.floor(rows or 1))
+	local limit = math.min(per * rows, ROW_CAP)
+	self.lay = { per = per, limit = limit, growH = growH or "AUTO", growV = growV or "OUT" }
+	if self.c then
+		if limit ~= self.cmax then
+			local ok = self.c.SetAuraGroupMaxFrameCount and true
+			for _, g in ipairs(self.c.huiGroups or { { key = "main" } }) do
+				ok = ok and pcall(self.c.SetAuraGroupMaxFrameCount, self.c, g.key, limit)
+			end
+			if ok then self.cmax = limit else HUI.auraNeedReload = true end
+		end
+	elseif self.row then
+		self.row.max = math.min(limit, #self.row.icons)
+	end
+end
+
+-- El contenedor de Blizzard de algunos clientes (Forever) no crece hacia
+-- arriba: entonces se reserva el alto de todas las filas y crece hacia abajo
+-- desde arriba. La fila propia y la de MUESTRA hacen lo mismo, para que el
+-- diseñador se vea igual que el juego.
+local function CanGrowUp()
+	local F = AnchorUtil and AnchorUtil.FlowDirection
+	return F and F.Up ~= nil
+end
+
 function BlockMixin:Place(anchor, scale, dx, dy)
 	local fl = FLOW[anchor] or FLOW.BOTTOM
 	scale = scale or 1
 	self.anchor, self.scale, self.dx, self.dy = anchor, scale, dx, dy
 	local o, size, gap = self.opts, self.opts.size, self.opts.gap
-	local per = (anchor == "LEFT" or anchor == "RIGHT") and (o.sidePerLine or o.perLine) or o.perLine
+	local lay = self.lay
+	local per, limit
+	if lay then
+		per, limit = lay.per, lay.limit
+	else
+		per = (anchor == "LEFT" or anchor == "RIGHT") and (o.sidePerLine or o.perLine) or o.perLine
+		limit = o.max
+	end
+	if self.row then limit = math.min(limit, #self.row.icons) end
+	per = math.min(per, limit)
+	local lines = math.ceil(limit / per)
+	local timeH = self.timer ~= false and 12 or 0
+	local lh = size + gap + timeH
+	-- caja que ocupa el bloque (en unidades del bloque) pegada al marco
+	local W, H = per * (size + gap) - gap, lines * lh - gap
+	self.extent = H + gap
+	local growLeft = fl[6]
+	if lay and lay.growH == "LEFT" then growLeft = true elseif lay and lay.growH == "RIGHT" then growLeft = false end
+	local wantUp = fl[7]
+	if lay and lay.growV == "IN" then wantUp = not wantUp end
+	local up = wantUp and CanGrowUp()
+	local hSide, vSide = growLeft and "RIGHT" or "LEFT", up and "BOTTOM" or "TOP"
+	local corner = vSide .. hSide
+	local boxPt = fl[1]
+	local offX, offY = 0, 0
+	if boxPt:find("LEFT") and hSide == "RIGHT" then offX = W elseif boxPt:find("RIGHT") and hSide == "LEFT" then offX = -W end
+	if boxPt:find("BOTTOM") and vSide == "TOP" then offY = H elseif boxPt:find("TOP") and vSide == "BOTTOM" then offY = -H end
+	-- creciendo hacia arriba, el tiempo de la primera fila va debajo: subirla
+	-- (a los lados y dentro, grupo y banda, se quedan como estaban)
+	if vSide == "BOTTOM" and (lay or anchor == "TOP" or anchor == "TOP_RIGHT") then offY = offY + timeH end
 	local frame = self.c or self.row
 	frame:SetScale(scale)
 	frame:ClearAllPoints()
-	local F = AnchorUtil and AnchorUtil.FlowDirection
-	local point, corner, up = fl[1], fl[5], fl[7]
-	local y = fl[4]
-	-- encima con el tiempo debajo de cada icono: dejar sitio al texto
-	if (anchor == "TOP" or anchor == "TOP_RIGHT") and self.timer ~= false then y = y + 12 end
-	-- Sin dirección «arriba» en el contenedor: se reserva el alto de todas las líneas
-	if up and self.c and not (F and F.Up) then
-		local lines = math.ceil(o.max / per)
-		y = y + lines * (size + gap + (self.timer ~= false and 12 or 0)) - gap
-		point, corner, up = point:gsub("BOTTOM", "TOP"), corner:gsub("BOTTOM", "TOP"), false
-	end
-	frame:SetPoint(point, self.parent, fl[2], (fl[3] + (dx or 0)) / scale, (y + (dy or 0)) / scale)
+	frame:SetPoint(corner, self.parent, fl[2], (fl[3] + (dx or 0)) / scale + offX, (fl[4] + (dy or 0)) / scale + offY)
+	self.extentScaled = self.extent * scale
 	if self.c then
+		local F = AnchorUtil and AnchorUtil.FlowDirection
 		pcall(function()
 			self.c:SetFlowLayoutAnchorPoint(corner)
-			if F then self.c:SetFlowLayoutGrowthDirection(fl[6] and F.Left or F.Right, up and F.Up or F.Down) end
+			if F then self.c:SetFlowLayoutGrowthDirection(growLeft and F.Left or F.Right, up and F.Up or F.Down) end
 			self.c:SetFlowLayoutMaximumLineSize(per * (size + gap))
 		end)
 		if self.c.UpdateAllAuras then pcall(self.c.UpdateAllAuras, self.c) end
 	else
-		-- fila propia: una o varias líneas desde la esquina
+		-- fila propia (o de muestra): líneas desde la esquina
 		local row = self.row
-		local lines = math.ceil(row.max / per)
-		local lh = size + gap + (self.timer ~= false and 11 or 0)
-		row:SetSize(per * (size + gap) - gap, lines * lh - gap)
+		row:SetSize(W, H)
 		for i, b in ipairs(row.icons) do
 			local col, line = (i - 1) % per, math.floor((i - 1) / per)
-			local x = col * (size + gap) * (fl[6] and -1 or 1)
-			local yy = line * lh * (fl[7] and 1 or -1)
+			local x = col * (size + gap) * (growLeft and -1 or 1)
+			local yy = line * lh * (up and 1 or -1)
 			b:ClearAllPoints()
-			b:SetPoint(fl[5], row, fl[5], x, yy)
+			b:SetPoint(corner, row, corner, x, yy)
+			if i > limit then b:Hide() elseif self.fake then b:Show() end
 		end
+		if not self.fake and self.unit then self:Update() end
 	end
 end
 
@@ -381,7 +452,17 @@ function BlockMixin:SetTimer(on)
 	end
 end
 
-function BlockMixin:SetFilter(filter)
+function BlockMixin:SetFilter(filter, key)
+	if key then -- un grupo concreto del contenedor (p. ej. «deb»)
+		self.gfilter = self.gfilter or {}
+		if self.gfilter[key] == filter then return end
+		self.gfilter[key] = filter
+		if self.c then
+			HUI:SetAuraFilter(self.c, filter, key)
+			if self.c.UpdateAllAuras then pcall(self.c.UpdateAllAuras, self.c) end
+		end
+		return
+	end
 	if filter == self.filter then return end
 	self.filter = filter
 	if self.c then
@@ -431,8 +512,10 @@ function HUI:CreateBuffBlock(parent, opts)
 		if b.huiTime and o.timer == false then b.huiTime:SetAlpha(0) end
 	end
 	o.c = self:CreateAuraContainer(parent, opts)
+	o.cmax = opts.max
 	if not o.c then
-		o.row = self:CreateAuraRow(parent, { size = opts.size, max = opts.max, gap = opts.gap, filter = opts.filter })
+		o.row = self:CreateAuraRow(parent, { size = opts.size, max = math.max(opts.max, opts.cap or 0), gap = opts.gap, filter = opts.filter })
+		o.row.max = opts.max
 		-- Tiempo restante debajo de cada icono (los números del enfriamiento,
 		-- dentro del icono, se ocultan). Se lee del propio enfriamiento.
 		for _, b in ipairs(o.row.icons) do
@@ -479,6 +562,7 @@ function HUI:CreateBuffBlock(parent, opts)
 end
 
 -- Bloque de MUESTRA (vistas previas de HUB-1): iconos fijos con su tiempo
+-- (opts.icons = otra lista { textura, tiempo }; opts.cap = capacidad)
 local FAKE_BUFFS = {
 	{ [[Interface\Icons\Spell_Holy_WordFortitude]], "59m" }, { [[Interface\Icons\Spell_Nature_Rejuvenation]], "12s" },
 	{ [[Interface\Icons\Spell_Holy_PowerWordShield]], "8s" }, { [[Interface\Icons\Spell_Nature_Regeneration]], "1h" },
@@ -490,10 +574,12 @@ function HUI:CreateFakeBuffBlock(parent, opts)
 	opts.size, opts.gap = opts.size or 22, opts.gap or 3
 	opts.max, opts.perLine = opts.max or 8, opts.perLine or opts.max or 8
 	local o = Mixin({ parent = parent, opts = opts, buttons = {}, fake = true }, BlockMixin)
-	o.row = self:CreateAuraRow(parent, { size = opts.size, max = opts.max, gap = opts.gap, filter = "HELPFUL" })
+	-- capacidad de sobra: SetLayout decide cuántos se ven
+	o.row = self:CreateAuraRow(parent, { size = opts.size, max = math.max(opts.max, opts.cap or 0), gap = opts.gap, filter = "HELPFUL" })
 	o.times = {}
+	local icons = opts.icons or FAKE_BUFFS
 	for i, b in ipairs(o.row.icons) do
-		local fb = FAKE_BUFFS[(i - 1) % #FAKE_BUFFS + 1]
+		local fb = icons[(i - 1) % #icons + 1]
 		b.icon:SetTexture(fb[1])
 		local t = b:CreateFontString(nil, "OVERLAY")
 		t:SetFont(M.fontBold, math.max(8, math.floor(opts.size * 0.42)), "OUTLINE")
@@ -513,8 +599,8 @@ function HUI:CreateFakeBuffBlock(parent, opts)
 end
 
 -- Cambiar el filtro (p. ej. objetivo amistoso u hostil)
-function HUI:SetAuraFilter(c, filter)
-	if c and c.SetAuraGroupFilterString then pcall(c.SetAuraGroupFilterString, c, "main", filter) end
+function HUI:SetAuraFilter(c, filter, key)
+	if c and c.SetAuraGroupFilterString then pcall(c.SetAuraGroupFilterString, c, key or "main", filter) end
 end
 
 ---------------------------------------------------------------------------

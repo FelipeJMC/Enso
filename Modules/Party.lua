@@ -50,8 +50,9 @@ GD.KIND_PARTS = {
 	cast_player = { "icon", "text", "time", "shield", "bar" },
 	cast_target = { "icon", "text", "time", "shield", "bar" },
 	cast_focus = { "icon", "text", "time", "shield", "bar" },
-	uf1 = { "buffs" },
-	uf2 = { "auras" }, -- debuffs y buffs del objetivo (diseñador de UF)
+	-- buffs y debuffs de UF-1 / UF-2, piezas aparte (diseñador de UF)
+	uf1 = { "buffs", "debuffs" },
+	uf2 = { "debuffs", "buffs" },
 	tot = { "portrait", "name", "hpText", "led" },
 	pet = { "portrait", "name", "hpText", "led" },
 	focus = { "portrait", "name", "hpText", "led" },
@@ -67,7 +68,7 @@ GD.LABEL = {
 	name = L["NOMBRE"], level = L["NIVEL"], role = L["ROL"], leader = L["LÍDER"], status = L["ESTADO"],
 	hp = L["VIDA"], power = L["RECURSO"], dispel = L["DISIPABLES"],
 	portrait = L["RETRATO"], hpText = L["TEXTO DE VIDA"], led = "LED", code = L["CÓDIGO"],
-	pct = L["PORCENTAJE"], cast = L["LANZAMIENTO"], buffs = L["BUFFS"],
+	pct = L["PORCENTAJE"], cast = L["LANZAMIENTO"], buffs = L["BUFFS"], debuffs = L["DEBUFFS"],
 	icon = L["ICONO"], text = L["HECHIZO"], time = L["TIEMPO"], shield = L["ESCUDO"], bar = L["BARRA"],
 }
 GD.DESC = {
@@ -98,8 +99,24 @@ GD.KIND_RANGE = { boss = { -150, 150, -60, 60 }, tot = { -120, 120, -50, 50 }, p
 	focus = { -120, 120, -50, 50 }, cast_player = { -150, 150, -60, 60 }, cast_target = { -150, 150, -60, 60 },
 	cast_focus = { -150, 150, -60, 60 }, uf1 = { -200, 200, -150, 150 }, uf2 = { -200, 200, -150, 150 } }
 -- Piezas apagadas de serie y sus opciones de más (POSICIÓN, TIEMPO, SOLO TUYOS)
-GD.DEFAULT_OFF = { buffs = true }
-GD.EXTRA = { buffs = { "anchor", "timer", "mine" }, auras = { "anchor", "timer", "mine" } }
+GD.DEFAULT_OFF = { buffs = true, debuffs = true }
+-- ...salvo en UF-2 (encendidos con AURAS EN UF-2)
+GD.KIND_DEFAULT_ON = { uf2 = { buffs = true, debuffs = true } }
+local AURA_EXTRA = { "anchor", "timer", "mine", "perLine", "rows", "growH", "growV" }
+GD.EXTRA = { buffs = AURA_EXTRA, debuffs = AURA_EXTRA }
+-- Distribución (POR FILA, FILAS, CRECE): solo UF-1 y UF-2
+local LAYOUT_FIELD = { perLine = true, rows = true, growH = true, growV = true }
+local LAYOUT_KIND = {
+	uf1 = { buffs = { perLine = 10, rows = 2 }, debuffs = { perLine = 8, rows = 1 } },
+	uf2 = { buffs = { perLine = 8, rows = 1 }, debuffs = { perLine = 8, rows = 1 } },
+}
+-- Posición de serie de una pieza concreta (si no, la del tipo)
+GD.PART_ANCHOR = { uf1 = { debuffs = "TOP" }, uf2 = { buffs = "TOP_RIGHT" } }
+function GD:OffByDefault(kind, part)
+	local on = self.KIND_DEFAULT_ON[kind]
+	if on and on[part] then return false end
+	return self.DEFAULT_OFF[part] and true or false
+end
 GD.KIND_ANCHOR = { party = "RIGHT", ["20"] = "INSIDE", ["40"] = "INSIDE", uf1 = "BOTTOM", uf2 = "BOTTOM_RIGHT" }
 GD.BUFF_OPTS = {
 	party = { size = 16, max = 6, perLine = 6, sidePerLine = 6 },
@@ -107,17 +124,24 @@ GD.BUFF_OPTS = {
 	["40"] = { size = 10, max = 3, perLine = 3, sidePerLine = 3 },
 }
 function GD:HasExtra(kind, part, field)
-	if field == "mine" and kind == "uf1" then return false end
+	-- SOLO TUYOS: grupo, banda y debuffs de UF-2 (en enemigos)
+	if field == "mine" and (kind == "uf1" or (kind == "uf2" and part == "buffs")) then return false end
+	if LAYOUT_FIELD[field] and not LAYOUT_KIND[kind] then return false end
 	for _, f in ipairs(self.EXTRA[part] or {}) do if f == field then return true end end
 	return false
 end
-local EXTRA_DEFAULT = { timer = true }
+local EXTRA_DEFAULT = { timer = true, growH = "AUTO", growV = "OUT" }
 function GD:Opt(kind, part, field)
 	local d = self:Slot(kind, part)
 	local v = d and d[field]
 	if v ~= nil then return v end
-	if field == "anchor" then return self.KIND_ANCHOR[kind] or "BOTTOM" end
-	if field == "mine" then return kind ~= "uf1" end
+	if field == "anchor" then
+		local pa = self.PART_ANCHOR[kind]
+		return (pa and pa[part]) or self.KIND_ANCHOR[kind] or "BOTTOM"
+	end
+	if field == "mine" then return kind ~= "uf1" and not (kind == "uf2" and part == "buffs") end
+	local lk = LAYOUT_KIND[kind] and LAYOUT_KIND[kind][part]
+	if lk and lk[field] then return lk[field] end
 	return EXTRA_DEFAULT[field]
 end
 function GD:Range(kind) return self.KIND_RANGE[kind] or self.RANGE end
@@ -157,7 +181,7 @@ end
 function GD:Get(kind, part)
 	local d = self:Slot(kind, part)
 	local show = not (d and d.show == false)
-	if self.DEFAULT_OFF[part] then show = (d and d.show) == true end
+	if self:OffByDefault(kind, part) then show = (d and d.show) == true end
 	if PortraitGeom(kind, part) then
 		local size, dx, dy = HUI.UF:PartGeom(self.KIND_UNIT[kind], "portrait")
 		return show, size, dx, dy
@@ -171,9 +195,9 @@ function GD:Set(kind, part, field, v, quiet)
 		HUI.UF:SetPartGeom(self.KIND_UNIT[kind], "portrait", field, v)
 	else
 		local d = self:Slot(kind, part, true)
-		if field == "show" and self.DEFAULT_OFF[part] then d.show = v and true or nil
+		if field == "show" and self:OffByDefault(kind, part) then d.show = v and true or nil
 		elseif field == "show" then if v == false then d.show = false else d.show = nil end
-		elseif field == "anchor" or field == "timer" or field == "mine" then
+		elseif field == "anchor" or field == "timer" or field == "mine" or LAYOUT_FIELD[field] then
 			d[field] = nil
 			if v ~= self:Opt(kind, part, field) then d[field] = v end
 		elseif field == "size" then d.size = (v ~= 1) and v or nil

@@ -1033,7 +1033,7 @@ function UF:ApplyParts()
 	-- Auras del objetivo
 	local aurasOn = Opt("auras") ~= false
 	if aurasOn and not self.targetBlocks then self:CreateTargetAuras() end
-	for _, b in pairs(self.targetBlocks or {}) do b:SetShown(aurasOn) end
+	for part, b in pairs(self.targetBlocks or {}) do b:SetShown(self:TargetAuraOn(part)) end
 	if aurasOn then self:UpdateAuras(self.target) end
 	-- Recurso de clase
 	self:UpdateClassPower()
@@ -1237,12 +1237,59 @@ function UF:ClassDeco(f, cl)
 		elseif cl then line:SetVertexColor(cl.r, cl.g, cl.b, 1)
 		else line:SetVertexColor(unpack(HUI.isAlegre and ALEGRE_TRACK or C.border)) end
 	end
-	if cl then
-		StyleTag(f, cl)
-		f.classTag:Show()
-	else
-		f.classTag:Hide()
+	-- (2026-12-09) En vez de la etiqueta con franjas: el dragón de élite del
+	-- propio juego (atlas de Blizzard, como sus placas) en la esquina de
+	-- fuera del retrato. StyleTag queda por si se vuelve a la etiqueta.
+	f.classTag:Hide()
+	self:ClassDragon(f, cl)
+end
+
+-- Icono por clasificación: atlas de Blizzard y, si el cliente no lo tiene,
+-- su archivo equivalente. Jefe = dragón dorado grande.
+local DRAGONS = {
+	boss      = { "nameplates-icon-elite-gold", [[Interface\Tooltips\EliteNameplateIcon]], 32 },
+	elite     = { "nameplates-icon-elite-gold", [[Interface\Tooltips\EliteNameplateIcon]], 26 },
+	rareelite = { "nameplates-icon-elite-silver", [[Interface\Tooltips\RareEliteNameplateIcon]], 26 },
+	rare      = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star", [[Interface\Tooltips\RareEliteNameplateIcon]], 22 },
+}
+local function HasAtlas(name)
+	return C_Texture and C_Texture.GetAtlasInfo and pcall(C_Texture.GetAtlasInfo, name)
+		and C_Texture.GetAtlasInfo(name) ~= nil
+end
+function UF:ClassDragon(f, cl)
+	f.huiClassif = cl or false
+	local d = cl and DRAGONS[cl.key]
+	if not d or not self:PartShown("target", "elite") then
+		if f.classDragon then f.classDragon:Hide() end
+		return
 	end
+	local h = f.classDragon
+	if not h then
+		h = CreateFrame("Frame", nil, f)
+		h:SetFrameLevel(f:GetFrameLevel() + 25)
+		h.tex = h:CreateTexture(nil, "OVERLAY", nil, 6)
+		h.tex:SetAllPoints()
+		f.classDragon = h
+	end
+	if HasAtlas(d[1]) then h.tex:SetAtlas(d[1]) else h.tex:SetTexture(d[2]) h.tex:SetTexCoord(0, 1, 0, 1) end
+	local size, dx, dy = self:PartGeom("target", "elite")
+	h:SetSize(d[3] * size, d[3] * size)
+	-- Esquina de fuera del retrato; mira hacia el marco (el arte mira a la
+	-- izquierda: en el lado izquierdo se da la vuelta)
+	local sk = f.skins and f.skins[f.shape]
+	local pf = sk and sk.pf and sk.pf:IsShown() and sk.pf
+	local side = (sk and sk.side) or "RIGHT"
+	h:ClearAllPoints()
+	if pf then
+		h:SetPoint("CENTER", pf, "TOP" .. side, (side == "RIGHT" and -2 or 2) + dx, -4 + dy)
+	else
+		h:SetPoint("CENTER", f, "TOPRIGHT", -4 + dx, dy)
+	end
+	if side == "LEFT" then
+		local ulx, uly, llx, lly, urx, ury, lrx, lry = h.tex:GetTexCoord()
+		h.tex:SetTexCoord(urx, ury, lrx, lry, ulx, uly, llx, lly)
+	end
+	h:Show()
 end
 
 function UF:UpdateInfo(f)
@@ -2074,35 +2121,80 @@ local function CreateAuraButton(parent)
 	return b
 end
 
--- Auras de UF-2: dos bloques (debuffs encima, buffs después) como los
--- buffs de UF-1 (Auras.lua: contenedor de Blizzard o fila propia con el
--- tiempo debajo). Posición, tiempo, solo tuyos, tamaño y desplazamiento:
--- diseñador de UF (pieza AURAS · motor GroupDesign, tipo "uf2").
+-- BUFFS y DEBUFFS de UF-1 / UF-2: cada uno es una pieza aparte del
+-- diseñador de UF (motor GroupDesign, tipos "uf1" / "uf2") con su posición,
+-- tamaño, desplazamiento, tiempo, POR FILA, FILAS y CRECE. Bloques de
+-- Auras.lua (contenedor de Blizzard o fila propia con el tiempo debajo).
 local TBUFF = { size = 24, max = 8, perLine = 8, sidePerLine = 4, gap = 3 }
+-- Distribución elegida (POR FILA, FILAS, CRECE) de una pieza
+local function AuraLayout(kind, part)
+	local GD = HUI.GroupDesign
+	return GD:Opt(kind, part, "perLine"), GD:Opt(kind, part, "rows"), GD:Opt(kind, part, "growH"), GD:Opt(kind, part, "growV")
+end
+local function AuraLayoutMax(kind, part)
+	local per, rows = AuraLayout(kind, part)
+	return math.min(per * rows, HUI.AURA_ROW_CAP or 40)
+end
+UF.AuraLayout = AuraLayout
+-- Colocar un bloque (de verdad o de muestra) según su pieza
+local function PlaceAuraBlock(b, kind, part)
+	local GD = HUI.GroupDesign
+	local _, size, dx, dy = GD:Get(kind, part)
+	b:SetTimer(GD:Opt(kind, part, "timer"))
+	b:SetLayout(AuraLayout(kind, part))
+	b:Place(GD:Opt(kind, part, "anchor"), size, dx, dy)
+end
+UF.PlaceAuraBlock = PlaceAuraBlock
+
+-- La antigua pieza AURAS de UF-2 (debuffs y buffs juntos) pasa a DEBUFFS y
+-- BUFFS, con los buffs donde se veían (a continuación de los debuffs)
+local UP_ANCHOR = { TOP = true, TOP_RIGHT = true, LEFT = true, RIGHT = true, INSIDE = true }
+function UF:MigrateAuraParts()
+	local g = HUI.db.unitframes and HUI.db.unitframes.gd_uf2
+	if not (g and g.auras) then return end
+	local a = g.auras
+	if not g.debuffs then
+		g.debuffs = CopyTable(a)
+		g.debuffs.show = nil
+	end
+	if not g.buffs then
+		local bf = CopyTable(a)
+		bf.show, bf.mine = nil, nil
+		local anchor = a.anchor or "BOTTOM_RIGHT"
+		local ext = (TBUFF.size + TBUFF.gap + (a.timer == false and 0 or 12)) * (a.size or 1)
+		bf.anchor = anchor
+		bf.dy = (a.dy or 0) + (UP_ANCHOR[anchor] and ext or -ext)
+		if bf.dy == 0 then bf.dy = nil end
+		g.buffs = bf
+	end
+	g.auras = nil
+end
+
+-- ¿Se ve esta pieza de UF-2? (AURAS EN UF-2 manda sobre las dos)
+function UF:TargetAuraOn(part)
+	return Opt("auras") ~= false and (HUI.GroupDesign:Get("uf2", part)) and true or false
+end
+
 function UF:CreateTargetAuras()
 	local t = self.target
-	local function Block(filter, debuff)
-		return HUI:CreateBuffBlock(t, { unit = "target", filter = filter, size = TBUFF.size, max = TBUFF.max,
+	local function Block(part, filter, debuff)
+		return HUI:CreateBuffBlock(t, { unit = "target", filter = filter, size = TBUFF.size,
+			max = AuraLayoutMax("uf2", part), cap = HUI.AURA_ROW_CAP,
 			perLine = TBUFF.perLine, sidePerLine = TBUFF.sidePerLine, gap = TBUFF.gap, growLeft = true, debuff = debuff })
 	end
-	self.targetBlocks = { debuffs = Block("HARMFUL|PLAYER", true), buffs = Block("HELPFUL") }
+	self.targetBlocks = { debuffs = Block("debuffs", "HARMFUL|PLAYER", true), buffs = Block("buffs", "HELPFUL") }
 	self:PlaceTargetAuras()
 end
 
-local UP_ANCHOR = { TOP = true, TOP_RIGHT = true, LEFT = true, RIGHT = true, INSIDE = true }
 function UF:PlaceTargetAuras()
 	local B, GD = self.targetBlocks, HUI.GroupDesign
 	if not (B and GD) then return end
 	if InCombatLockdown() then self.gdPending = true return end
-	local _, size, dx, dy = GD:Get("uf2", "auras")
-	local anchor = GD:Opt("uf2", "auras", "anchor")
-	local timer = GD:Opt("uf2", "auras", "timer")
-	local per = (anchor == "LEFT" or anchor == "RIGHT") and TBUFF.sidePerLine or TBUFF.perLine
-	-- alto del bloque de debuffs (en el marco): los buffs van a continuación
-	local lh = math.ceil(TBUFF.max / per) * (TBUFF.size + TBUFF.gap + (timer and 12 or 0)) * size
-	for _, b in pairs(B) do b:SetTimer(timer) end
-	B.debuffs:Place(anchor, size, dx, dy)
-	B.buffs:Place(anchor, size, dx, dy + (UP_ANCHOR[anchor] and lh or -lh))
+	for part, b in pairs(B) do
+		local on = self:TargetAuraOn(part)
+		b:SetShown(on)
+		if on then PlaceAuraBlock(b, "uf2", part) end
+	end
 	self:UpdateAuras(self.target)
 end
 
@@ -2165,7 +2257,7 @@ function UF:UpdateAuras(f)
 	if B and f == self.target then
 		-- aliado: todos sus debuffs · enemigo: solo los tuyos (SOLO TUYOS)
 		local friendly = HUI:SafeBool(UnitIsFriend, "player", "target")
-		local mine = HUI.GroupDesign and HUI.GroupDesign:Opt("uf2", "auras", "mine")
+		local mine = HUI.GroupDesign and HUI.GroupDesign:Opt("uf2", "debuffs", "mine")
 		B.debuffs:SetFilter((friendly or not mine) and "HARMFUL" or "HARMFUL|PLAYER")
 		for _, b in pairs(B) do b:SetUnit("target") end
 		return
@@ -2777,6 +2869,7 @@ function UF:Build()
 	if Opt("pet") ~= false then self:CreatePet() end
 	if Opt("focus") ~= false then self:CreateFocus() end
 	self:CreateBosses()
+	self:MigrateAuraParts()
 	if Opt("auras") ~= false then self:CreateTargetAuras() end
 
 	-- Barras de lanzamiento movibles, por defecto encima de UF-1 y UF-2
@@ -2968,10 +3061,10 @@ end
 local PBUFF = { size = 26, max = 20, perLine = 10, sidePerLine = 5 }
 
 -- (el LANZAMIENTO de UF-1 / UF-2 no va aquí: tiene su propio diseñador)
-UF.DESIGN_PARTS = { "portrait", "name", "level", "hpText", "power", "xp", "combat", "auras", "classPower", "buffs" }
+UF.DESIGN_PARTS = { "portrait", "name", "level", "hpText", "power", "xp", "combat", "elite", "classPower", "buffs", "debuffs" }
 UF.DESIGN_LABEL = { portrait = L["RETRATO"], name = L["NOMBRE"], level = L["NIVEL"], hpText = L["TEXTO DE VIDA"],
 	power = L["PODER"], xp = L["EXPERIENCIA"], combat = L["EN COMBATE"], cast = L["LANZAMIENTO"], auras = L["AURAS"],
-	classPower = L["RECURSO DE CLASE"], buffs = L["BUFFS"] }
+	classPower = L["RECURSO DE CLASE"], buffs = L["BUFFS"], debuffs = L["DEBUFFS"], elite = L["ÉLITE"] }
 UF.DESIGN_DESC = {
 	portrait = L["Rombo con icono de clase o retrato (estilo DIAMOND). TAMAÑO y DESPLAZAMIENTO son los de ROMBO."],
 	name = L["Nombre (con el código UF-1 / UF-2)."],
@@ -2980,14 +3073,20 @@ UF.DESIGN_DESC = {
 	power = L["Barra de maná, ira, energía..."],
 	xp = L["Línea de experiencia bajo el nivel (solo UF-1 y DIAMOND, hasta el nivel máximo)."],
 	combat = L["Aviso de combate junto al nivel."],
+	elite = L["Dragón de élite / jefe (dorado), raro élite (plateado) o estrella de raro (solo UF-2). Aquí se ve uno de muestra para colocarlo."],
 	cast = L["Barra de lanzamiento del marco (pieza aparte: se mueve con MOVE; sus piezas, en LANZAMIENTO)."],
-	auras = L["Debuffs y buffs del objetivo (solo UF-2), con el tiempo debajo: posición, tiempo y solo los tuyos en enemigos."],
+	debuffs = L["Debuffs del marco, con el tiempo debajo: posición, tamaño, tiempo, cuántos por fila y hacia dónde crecen. En UF-2, solo los tuyos en enemigos si quieres; en UF-1, apagados de serie."],
 	classPower = L["Combos, runas, chi... (solo UF-1; pieza aparte)."],
-	buffs = L["Tus buffs pegados a UF-1 en vez de BF-1 arriba (clic derecho = cancelar). Al encenderlos, BF-1 se oculta."],
+	buffs = L["Buffs del marco, con el tiempo debajo. En UF-1: tus buffs en vez de BF-1 (clic derecho = cancelar; al encenderlos, BF-1 se oculta). En UF-2: los del objetivo."],
 }
 -- Qué piezas admiten tamaño / desplazamiento y en qué marco existen
-UF.DESIGN_MOVE = { portrait = true, name = true, level = true, hpText = true, combat = true, buffs = true, auras = true }
-UF.DESIGN_ONLY = { xp = "player", classPower = "player", auras = "target", buffs = "player" }
+UF.DESIGN_MOVE = { portrait = true, name = true, level = true, hpText = true, combat = true, buffs = true, debuffs = true,
+	elite = true }
+UF.DESIGN_ONLY = { xp = "player", classPower = "player", elite = "target" }
+-- Piezas de auras: tipo del motor GroupDesign según el marco
+UF.AURA_PART = { buffs = true, debuffs = true }
+local function AuraKind(unit) return unit == "target" and "uf2" or "uf1" end
+UF.AuraKind = AuraKind
 
 local function DSlot(unit, part, create)
 	local u = HUI.db.unitframes
@@ -3000,9 +3099,11 @@ local function DSlot(unit, part, create)
 end
 
 function UF:PartShown(unit, part)
-	if part == "buffs" then return (HUI.GroupDesign:Get("uf1", "buffs")) end
+	if UF.AURA_PART[part] then
+		if unit == "target" then return self:TargetAuraOn(part) end
+		return (HUI.GroupDesign:Get("uf1", part))
+	end
 	if part == "cast" then return CastOn(unit) end
-	if part == "auras" then return Opt("auras") ~= false end
 	if part == "classPower" then return Opt("classPower") ~= false end
 	local d = DSlot(unit, part)
 	return not (d and d.show == false)
@@ -3010,9 +3111,16 @@ end
 
 function UF:SetPartShown(unit, part, on)
 	local u = HUI.db.unitframes
-	if part == "buffs" then return HUI.GroupDesign:Set("uf1", "buffs", "show", on) end
+	if UF.AURA_PART[part] then
+		-- encender una en UF-2 enciende también AURAS EN UF-2
+		if unit == "target" and on and Opt("auras") == false then
+			u.auras = true
+			HUI.GroupDesign:Set("uf2", part, "show", on, true)
+			return self:ApplyParts()
+		end
+		return HUI.GroupDesign:Set(AuraKind(unit), part, "show", on)
+	end
 	if part == "cast" then u["cast_" .. unit] = on and true or false return self:ApplyParts() end
-	if part == "auras" then u.auras = on and true or false return self:ApplyParts() end
 	if part == "classPower" then u.classPower = on and true or false return self:ApplyParts() end
 	-- (ojo: «x and false or nil» siempre da nil en Lua)
 	if on then DSlot(unit, part, true).show = nil else DSlot(unit, part, true).show = false end
@@ -3021,8 +3129,7 @@ end
 
 -- Tamaño y desplazamiento (el rombo usa sus claves de siempre)
 function UF:PartGeom(unit, part)
-	if part == "buffs" then return select(2, HUI.GroupDesign:Get("uf1", "buffs")) end
-	if part == "auras" then return select(2, HUI.GroupDesign:Get("uf2", "auras")) end
+	if UF.AURA_PART[part] then return select(2, HUI.GroupDesign:Get(AuraKind(unit), part)) end
 	local u = HUI.db.unitframes
 	if part == "portrait" then
 		return u["portScale_" .. unit] or 1, u["portX_" .. unit] or 0, u["portY_" .. unit] or 0
@@ -3033,8 +3140,7 @@ function UF:PartGeom(unit, part)
 end
 
 function UF:SetPartGeom(unit, part, field, v)
-	if part == "buffs" then return HUI.GroupDesign:Set("uf1", "buffs", field, v) end
-	if part == "auras" then return HUI.GroupDesign:Set("uf2", "auras", field, v) end
+	if UF.AURA_PART[part] then return HUI.GroupDesign:Set(AuraKind(unit), part, field, v) end
 	local u = HUI.db.unitframes
 	if part == "portrait" then
 		local key = ({ size = "portScale_", dx = "portX_", dy = "portY_" })[field] .. unit
@@ -3050,6 +3156,7 @@ function UF:SetPartGeom(unit, part, field, v)
 	local o = u.textOff[unit][part] or { 0, 0 }
 	o[field == "dx" and 1 or 2] = v
 	u.textOff[unit][part] = o
+	if part == "elite" then return self:ApplyDesignAll() end
 	self:ApplyTextOffsets()
 	if self.preview then self:ApplyTextOffsets(self.preview) end
 end
@@ -3118,6 +3225,8 @@ function UF:ApplyDesign(f)
 	end
 	-- La etiqueta de nivel escalada recoloca su esquina
 	if sk.lv then self:ApplyTextOffsets(f) end
+	-- Dragón de élite (pieza ÉLITE de UF-2): tamaño, sitio y si se ve
+	if unit == "target" and f.huiClassif ~= nil then self:ClassDragon(f, f.huiClassif) end
 	-- Letra y textura propias de este marco (APARIENCIA del diseñador)
 	HUI:ApplyFrameLook(f, unit)
 end
@@ -3164,6 +3273,13 @@ function UF:PaintPreview(f, unit)
 	self:UpdateHealth(f)
 	self:UpdatePower(f)
 	f.unit = unit
+	-- ÉLITE: el del objetivo si lo tiene; si no, uno de muestra para colocarlo
+	if unit == "target" then
+		f.huiClassif = (UnitExists("target") and HUI:GetClassification("target")) or HUI.CLASSIF.elite
+	else
+		f.huiClassif = nil
+		if f.classDragon then f.classDragon:Hide() end
+	end
 	if sk.combat then sk.combat:Show() end
 	if sk.xp and unit == "player" then
 		sk.xp:SetMinMaxValues(0, 1)
@@ -3183,22 +3299,15 @@ end
 -- (encima, como en pantalla), auras del objetivo y recurso de clase de
 -- muestra. Lo apagado no se ve, como las demás piezas.
 local function Dim(on) return on and 1 or 0 end
+local FAKE_DEBUFFS = {
+	{ [[Interface\Icons\Spell_Shadow_ShadowWordPain]], "14s" }, { [[Interface\Icons\Spell_Fire_Immolation]], "9s" },
+	{ [[Interface\Icons\Spell_Shadow_CurseOfSargeras]], "1m" }, { [[Interface\Icons\Spell_Nature_Slow]], "6s" },
+	{ [[Interface\Icons\Ability_Warrior_Sunder]], "25s" }, { [[Interface\Icons\Spell_Shadow_UnholyStrength]], "18s" },
+}
 function UF:PaintPreviewExtras(f, unit, sk)
 	-- (la barra de lanzamiento se diseña en su pestaña, no aquí)
 	for _, cb in pairs(f.castPrev or {}) do cb:Hide() end
-	-- Auras del objetivo (UF-2): debajo, desde la derecha
-	if not f.fakeAuras then
-		f.fakeAuras = HUI:CreateFakeBuffBlock(f, { size = 24, max = 16, perLine = 8, sidePerLine = 4 })
-	end
-	local fa = f.fakeAuras
-	fa.row:SetShown(unit == "target")
-	if unit == "target" then
-		local GD = HUI.GroupDesign
-		local _, size, dx, dy = GD:Get("uf2", "auras")
-		fa:SetTimer(GD:Opt("uf2", "auras", "timer"))
-		fa:Place(GD:Opt("uf2", "auras", "anchor"), size, dx, dy)
-		fa.row:SetAlpha(Dim(self:PartShown(unit, "auras")))
-	end
+	-- (buffs y debuffs de muestra: PaintPreviewBuffs)
 	-- Recurso de clase (UF-1): cinco segmentos en su sitio de la piel
 	if not f.fakeCP then
 		local cp = CreateFrame("Frame", nil, f)
@@ -3246,20 +3355,30 @@ function UF:PaintPreviewExtras(f, unit, sk)
 	cp:SetAlpha(Dim(self:PartShown(unit, "classPower")))
 end
 
--- Buffs de muestra junto a la vista previa de UF-1 (pieza BUFFS)
+-- Buffs y debuffs de muestra junto a la vista previa (piezas BUFFS y
+-- DEBUFFS de UF-1 / UF-2), colocados igual que los de verdad.
+-- f.fakeAura[unidad][pieza] = bloque de muestra
 function UF:PaintPreviewBuffs(f, unit)
-	local GD = HUI.GroupDesign
-	if not f.fakeBuffs then
-		f.fakeBuffs = HUI:CreateFakeBuffBlock(f, { size = PBUFF.size, max = PBUFF.perLine, perLine = PBUFF.perLine,
-			sidePerLine = PBUFF.sidePerLine })
+	local cap = HUI.AURA_ROW_CAP or 40
+	if not f.fakeAura then
+		f.fakeAura = {}
+		for _, u in ipairs({ "player", "target" }) do
+			local size = u == "target" and TBUFF.size or PBUFF.size
+			f.fakeAura[u] = {
+				buffs = HUI:CreateFakeBuffBlock(f, { size = size, gap = 3, max = 8, cap = cap }),
+				debuffs = HUI:CreateFakeBuffBlock(f, { size = size, gap = 3, max = 8, cap = cap, icons = FAKE_DEBUFFS }),
+			}
+		end
 	end
-	local fb = f.fakeBuffs
-	if unit ~= "player" then fb.row:Hide() return end
-	fb.row:Show()
-	local show, size, dx, dy = GD:Get("uf1", "buffs")
-	fb:SetTimer(GD:Opt("uf1", "buffs", "timer"))
-	fb:Place(GD:Opt("uf1", "buffs", "anchor"), size, dx, dy)
-	fb.row:SetAlpha(show and 1 or 0)
+	for u, set in pairs(f.fakeAura) do
+		for part, fb in pairs(set) do
+			fb.row:SetShown(u == unit)
+			if u == unit then
+				PlaceAuraBlock(fb, AuraKind(u), part)
+				fb.row:SetAlpha(self:PartShown(u, part) and 1 or 0)
+			end
+		end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -3309,18 +3428,23 @@ function UF:ApplyPlayerBuffs()
 	if not (GD and f) then return end
 	if self.preview then self:PaintPreviewBuffs(self.preview, self.preview.designUnit or "player") end
 	if InCombatLockdown() then self.gdPending = true return end
-	local show, size, dx, dy = GD:Get("uf1", "buffs")
+	local show = GD:Get("uf1", "buffs")
 	if show and not f.buffBlock then
-		f.buffBlock = HUI:CreateBuffBlock(f, { unit = "player", filter = "HELPFUL", size = PBUFF.size, max = PBUFF.max,
+		f.buffBlock = HUI:CreateBuffBlock(f, { unit = "player", filter = "HELPFUL", size = PBUFF.size,
+			max = AuraLayoutMax("uf1", "buffs"), cap = HUI.AURA_ROW_CAP,
 			perLine = PBUFF.perLine, sidePerLine = PBUFF.sidePerLine, cancel = true, enchants = true })
 	end
-	local b = f.buffBlock
-	if b then
-		b:SetShown(show)
-		if show then
-			b:SetTimer(GD:Opt("uf1", "buffs", "timer"))
-			b:Place(GD:Opt("uf1", "buffs", "anchor"), size, dx, dy)
-		end
+	-- DEBUFFS de UF-1 (apagados de serie)
+	local dshow = GD:Get("uf1", "debuffs")
+	if dshow and not f.debuffBlock then
+		f.debuffBlock = HUI:CreateBuffBlock(f, { unit = "player", filter = "HARMFUL", size = PBUFF.size,
+			max = AuraLayoutMax("uf1", "debuffs"), cap = HUI.AURA_ROW_CAP,
+			perLine = PBUFF.perLine, sidePerLine = PBUFF.sidePerLine, debuff = true })
+	end
+	for part, b in pairs({ buffs = f.buffBlock, debuffs = f.debuffBlock }) do
+		local on = GD:Get("uf1", part)
+		b:SetShown(on)
+		if on then PlaceAuraBlock(b, "uf1", part) end
 	end
 	local BF = HUI.modules.Buffs
 	if BF and BF.SetSuppressed then BF:SetSuppressed(show) end

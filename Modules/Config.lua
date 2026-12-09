@@ -2296,8 +2296,9 @@ function CF:BuildUFDesigner(d)
 	self.ufdRows[#self.ufdRows + 1] = tabs
 	y = y - 30
 	self.ufdChips = {}
+	local PER = #UFm.DESIGN_PARTS > 10 and 6 or 5 -- (fichas por fila)
 	for i, key in ipairs(UFm.DESIGN_PARTS) do
-		local col, row = (i - 1) % 5, math.floor((i - 1) / 5)
+		local col, row = (i - 1) % PER, math.floor((i - 1) / PER)
 		local b = Button(d, UFm.DESIGN_LABEL[key], 120, 22, function() Pick(key) end)
 		b:SetPoint("TOPLEFT", col * 125, y - row * 26)
 		HUI:FitText(b.text, 104, 6)
@@ -2308,7 +2309,7 @@ function CF:BuildUFDesigner(d)
 		b.key = key
 		self.ufdChips[i] = b
 	end
-	y = y - 26 * math.ceil(#UFm.DESIGN_PARTS / 5) - 4
+	y = y - 26 * math.ceil(#UFm.DESIGN_PARTS / PER) - 4
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
 	local pf = UFm:CreatePreview(box)
@@ -2317,8 +2318,8 @@ function CF:BuildUFDesigner(d)
 	pf:SetPoint("CENTER", box, "CENTER", 0, -6 / 1.25)
 	self.ufdPreview = pf
 	self.ufdHits = {}
-	for i, key in ipairs({ "power", "xp", "hpText", "level", "name", "combat", "portrait", "buffs", "auras",
-		"classPower" }) do
+	for i, key in ipairs({ "power", "xp", "hpText", "level", "name", "combat", "portrait", "buffs", "debuffs",
+		"classPower", "elite" }) do
 		self.ufdHits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, UFm.DESIGN_LABEL[key], UFm.DESIGN_DESC[key],
 			function() Pick(key) end, {
 				can = function() return UFm.DESIGN_MOVE[key] and true or false end,
@@ -2330,7 +2331,7 @@ function CF:BuildUFDesigner(d)
 				end,
 				scale = function() return pf:GetEffectiveScale() end,
 				dir = function() return key == "portrait" and CF.ufdSkin and CF.ufdSkin.portDir or 1 end,
-				range = (key == "buffs" or key == "auras") and { -200, 200, -150, 150 } or { -150, 150, -60, 60 },
+				range = UFm.AURA_PART[key] and { -200, 200, -150, 150 } or { -150, 150, -60, 60 },
 			})
 	end
 	self.ufdSelBox = SelBox(box, box:GetFrameLevel() + 70)
@@ -2385,8 +2386,9 @@ function CF:BuildUFDesigner(d)
 	self.ufdFixed:SetPoint("TOPLEFT", COL_RX, ry + 126)
 	self.ufdFixed:SetWidth(COL_RW)
 	self.ufdFixed:SetJustifyH("LEFT")
-	self.ufdExtra, ry = self:ExtraRows(d, COL_RX, ry, COL_RW, function() return CF.ufdSel == "auras" and "uf2" or "uf1" end,
-		function() return CF.ufdSel end, function() CF:RefreshUFDesigner() end)
+	local extraY = ry
+	self.ufdExtra, ry = self:ExtraRows(d, COL_RX, ry, COL_RW, function() return UFm.AuraKind(CF.ufdUnit) end,
+		function() return CF.ufdSel end, function() CF:RefreshUFDesigner() end, true)
 	-- LANZAMIENTO: sus piezas se diseñan en su pestaña
 	self.ufdCastGo = Button(d, L["DISEÑAR EN LANZAMIENTO"], COL_RW, 20, function()
 		local S = CF.mdes and CF.mdes.cb
@@ -2394,7 +2396,7 @@ function CF:BuildUFDesigner(d)
 		if CF.unitsPage then CF:SelectTab(CF.unitsPage, 4) end
 		if S then CF:RefreshMemberDesigner(S) end
 	end)
-	self.ufdCastGo:SetPoint("TOPLEFT", COL_RX, ry + 84)
+	self.ufdCastGo:SetPoint("TOPLEFT", COL_RX, extraY)
 	ry = ry - 6
 	local rs = Button(d, L["RESTABLECER ESTE MARCO"], COL_RW, 20, function()
 		UFm:ResetDesign(CF.ufdUnit)
@@ -2541,11 +2543,17 @@ end
 local ANCHOR_NAMES = { TOP = L["ARRIBA"], BOTTOM = L["ABAJO"], LEFT = L["IZQUIERDA"], RIGHT = L["DERECHA"],
 	TOP_RIGHT = L["ARRIBA DCHA."], BOTTOM_RIGHT = L["ABAJO DCHA."],
 	INSIDE = L["DENTRO"] }
-function CF:ExtraRows(d, x, y, w, getKind, getPart, after)
+-- layout = true: además POR FILA, FILAS y CRECE (UF-1 / UF-2)
+function CF:ExtraRows(d, x, y, w, getKind, getPart, after, layout)
 	local GDm = HUI.GroupDesign
 	local rows = {}
 	local function Opt(field) return GDm:Opt(getKind(), getPart(), field) end
-	local function Set(field, v) GDm:Set(getKind(), getPart(), field, v) after() end
+	local function Set(field, v)
+		GDm:Set(getKind(), getPart(), field, v)
+		after()
+		-- el contenedor de Blizzard no deja cambiar cuántos caben: al recargar
+		if HUI.auraNeedReload then HUI.auraNeedReload = nil CF:NeedReload() end
+	end
 	local al = Label(d, L["POSICIÓN"])
 	al:SetPoint("TOPLEFT", x, y - 4)
 	local items = {}
@@ -2568,6 +2576,43 @@ function CF:ExtraRows(d, x, y, w, getKind, getPart, after)
 	mine:SetPoint("TOPLEFT", d, "TOPLEFT", x + w - 46, y)
 	rows[#rows + 1] = { field = "mine", label = ml, ctl = mine }
 	y = y - 28
+	if layout then
+		local half = math.floor(w / 2)
+		local nums = {}
+		for i = 1, 20 do nums[i] = { i, tostring(i) } end
+		local pl = Label(d, L["POR FILA"])
+		pl:SetPoint("TOPLEFT", x, y - 4)
+		local per = Cycler(d, half - 66, nums, function() return Opt("perLine") end, function(v) Set("perLine", v) end)
+		per:SetPoint("TOPLEFT", x + 58, y)
+		rows[#rows + 1] = { field = "perLine", label = pl, ctl = per }
+		local rl = Label(d, L["FILAS"])
+		rl:SetPoint("TOPLEFT", x + half + 4, y - 4)
+		local nr = {}
+		for i = 1, 5 do nr[i] = { i, tostring(i) } end
+		local rws = Cycler(d, half - 52, nr, function() return Opt("rows") end, function(v) Set("rows", v) end)
+		rws:SetPoint("TOPLEFT", x + w - (half - 52), y)
+		rows[#rows + 1] = { field = "rows", label = rl, ctl = rws }
+		y = y - 28
+		local gl = Label(d, L["CRECE"])
+		gl:SetPoint("TOPLEFT", x, y - 4)
+		local gw = math.floor((w - 62) / 2)
+		local gh = Cycler(d, gw, { { "AUTO", L["AUTO"] }, { "LEFT", L["IZQUIERDA"] }, { "RIGHT", L["DERECHA"] } },
+			function() return Opt("growH") end, function(v) Set("growH", v) end)
+		gh:SetPoint("TOPLEFT", x + 58, y)
+		rows[#rows + 1] = { field = "growH", label = gl, ctl = gh }
+		local gv = Cycler(d, gw, { { "OUT", L["HACIA FUERA"] }, { "IN", L["HACIA EL MARCO"] } },
+			function() return Opt("growV") end, function(v) Set("growV", v) end)
+		gv:SetPoint("TOPLEFT", x + w - gw, y)
+		rows[#rows + 1] = { field = "growV", label = Label(d, ""), ctl = gv }
+		y = y - 28
+		local note = Label(d, L["En algunos clientes las auras no crecen hacia arriba: se reserva el alto de todas las filas. Con 1 FILA quedan pegadas al marco."], 8)
+		note:SetPoint("TOPLEFT", x, y)
+		note:SetWidth(w)
+		note:SetJustifyH("LEFT")
+		note:SetWordWrap(true)
+		rows[#rows + 1] = { field = "rows", label = note, ctl = { Refresh = function() end, SetShown = function() end } }
+		y = y - 30
+	end
 	return rows, y
 end
 
@@ -3126,10 +3171,11 @@ function CF:RefreshUFDesigner()
 	local sk = self.ufdPreview and UFm:PaintPreview(self.ufdPreview, unit)
 	self.ufdSkin = sk
 	local pv = self.ufdPreview
-	local fb = pv and pv.fakeBuffs
+	local fa = pv and pv.fakeAura and pv.fakeAura[unit]
 	local regions = sk and { portrait = sk.pf, name = sk.name, level = sk.lv or sk.level, hpText = sk.hpText,
-		power = sk.power, xp = sk.xpRest, combat = sk.combat, buffs = fb and fb.row,
-		auras = pv.fakeAuras and pv.fakeAuras.row, classPower = pv.fakeCP } or {}
+		power = sk.power, xp = sk.xpRest, combat = sk.combat, buffs = fa and fa.buffs.row,
+		debuffs = fa and fa.debuffs.row, classPower = pv.fakeCP,
+		elite = pv.classDragon and pv.classDragon:IsShown() and pv.classDragon } or {}
 	for key, hb in pairs(self.ufdHits or {}) do
 		local r = regions[key]
 		hb:ClearAllPoints()
@@ -3156,7 +3202,7 @@ function CF:RefreshUFDesigner()
 	if only and only ~= unit then desc = desc .. "  " .. L["(No existe en este marco.)"] end
 	self.ufdDesc:SetText(desc)
 	local movable = UFm.DESIGN_MOVE[sel] and true or false
-	local wide = sel == "buffs" or sel == "auras"
+	local wide = UFm.AURA_PART[sel] and true or false
 	for i, g in ipairs(self.ufdGeom) do
 		g.label:SetShown(movable)
 		g.slider:SetShown(movable)
@@ -3166,7 +3212,7 @@ function CF:RefreshUFDesigner()
 		end
 	end
 	if self.ufdFixed then self.ufdFixed:SetShown(not movable) end
-	self:RefreshExtraRows(self.ufdExtra, sel == "auras" and "uf2" or "uf1", (not only or only == unit) and sel or nil)
+	self:RefreshExtraRows(self.ufdExtra, UFm.AuraKind(unit), (not only or only == unit) and sel or nil)
 	self:RefreshSizeCard(self.ufdSize)
 	if self.ufdCastGo then self.ufdCastGo:SetShown(sel == "cast") end
 	self:RefreshAppearance(self.ufdApp)
@@ -4772,6 +4818,93 @@ function CF:BuildUtilities(p)
 		function(v) S().talkingHead = v end))
 	y = y - 26
 	Note(L["SALTAR VISTAS: los videos que ya viste y las escenas que ya viste en ese mismo lugar."])
+
+	-- LR-1: tamaño = escala del panel en el diseño activo (la misma que la
+	-- rueda del ratón en MOVE UI)
+	Section(p, L["LR-1 TIRADAS DE GRUPO"], y) y = y - 22
+	local lt = Label(p, L["TAMAÑO"])
+	lt:SetPoint("TOPLEFT", 0, y - 4)
+	local function LRFrame() return _G.HardwareUI_LootRoll end
+	local sl = Slider(p, 300, 0.5, 2, 0.05,
+		function() local l = HUI.layout return (l and l.scales and l.scales.lootroll) or 1 end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			local l, f = HUI.layout, LRFrame()
+			if not (l and f) then return end
+			l.scales.lootroll = math.floor(v * 100 + 0.5) / 100
+			HUI:ApplyLayout(f)
+		end)
+	sl:SetPoint("TOPLEFT", 120, y)
+	list[#list + 1] = sl
+	local pv = Button(p, L["VER PRUEBA"], 110, 22, function()
+		local lr = HUI.modules.LootRoll
+		if lr and lr.Preview then lr:Preview() end
+	end)
+	pv:SetPoint("TOPLEFT", 440, y)
+	y = y - 30
+	Note(L["Agranda o achica la ventana de tiradas (también con la rueda del ratón en MOVE UI). VER PRUEBA muestra tiradas de muestra; otra vez para quitarlas."])
+
+	-- DM-1 medidor propio: escala, ancho, alto de fila, filas, letra,
+	-- tamaño de letra, textura de barras e iconos (db.meter)
+	local function MT() HUI.db.meter = HUI.db.meter or {} return HUI.db.meter end
+	local function DMM() return HUI.modules.Meter end
+	local function Relook() local m = DMM() if m and m.ApplyLook then m:ApplyLook() end end
+	local function Def(k) local m = DMM() return m and m.DEF and m.DEF[k] end
+	Section(p, L["DM-1 MEDIDOR PROPIO"], y) y = y - 22
+	local function Row(label, ctl, extra)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		ctl:SetPoint("TOPLEFT", 120, y)
+		list[#list + 1] = ctl
+		if extra then extra:SetPoint("TOPLEFT", 440, y) end
+		y = y - 28
+	end
+	Row(L["TAMAÑO"], Slider(p, 300, 0.5, 2, 0.05,
+		function() local l = HUI.layout return (l and l.scales and l.scales.meter) or 1 end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			local l, f = HUI.layout, _G.HardwareUI_Meter
+			if not (l and f) then return end
+			l.scales.meter = math.floor(v * 100 + 0.5) / 100
+			HUI:ApplyLayout(f)
+		end), Button(p, L["VER PRUEBA"], 110, 22, function()
+			local m = DMM()
+			if m and m.TogglePreview then m:TogglePreview() end
+		end))
+	Row(L["ANCHO"], Slider(p, 300, 200, 640, 10,
+		function() return MT().width or Def("width") or 340 end,
+		function(v) MT().width = v Relook() end))
+	Row(L["ALTO DE FILA"], Slider(p, 300, 14, 44, 1,
+		function() return MT().rowH or Def("rowH") or 26 end,
+		function(v) MT().rowH = v Relook() end))
+	Row(L["FILAS"], Slider(p, 300, 3, 25, 1,
+		function() return MT().rows or Def("rows") or 8 end,
+		function(v) MT().rows = v Relook() end))
+	local fontItems = CF.FontItems()
+	table.insert(fontItems, 1, { "", L["COMO STYLE"] })
+	Row(L["LETRA"], Cycler(p, 300, fontItems,
+		function() return MT().font or "" end,
+		function(v) MT().font = (v ~= "") and v or nil Relook() end))
+	Row(L["TAMAÑO DE LETRA"], Slider(p, 300, 7, 20, 1,
+		function() return MT().fontSize or Def("fontSize") or 11 end,
+		function(v) MT().fontSize = v Relook() end))
+	local texItems = CF.BarTexItems()
+	table.insert(texItems, 1, { "", L["COMO STYLE"] })
+	Row(L["TEXTURA DE BARRAS"], Cycler(p, 300, texItems,
+		function() return MT().barTex or "" end,
+		function(v) MT().barTex = (v ~= "") and v or nil Relook() end))
+	Row(L["ICONOS"], Choice(p, { { true, L["CON ICONO"] }, { false, L["SIN ICONO"] } }, 110,
+		function() return MT().icons ~= false end,
+		function(v) MT().icons = v Relook() end))
+	local rs = Button(p, L["VALORES DE FÁBRICA"], 150, 22, function()
+		local m = MT()
+		m.width, m.rowH, m.rows, m.font, m.fontSize, m.barTex, m.icons = nil, nil, nil, nil, nil, nil, nil
+		Relook()
+		CF:RefreshUtilities()
+	end)
+	rs:SetPoint("TOPLEFT", 120, y)
+	y = y - 30
+	Note(L["Solo el medidor propio (HUB-1 > GENERAL > MEDIDOR: DM-1 PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."])
 	self.utilChoices = list
 end
 
