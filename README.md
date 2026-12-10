@@ -169,7 +169,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | Código | Qué es |
 |---|---|
 | **IP-1** | Barra de datos: hora, FPS y latencia, amigos, hermandad, oro, emblemas, nivel de objeto, durabilidad, volumen, especialización y posición, más las profesiones y el micromenú. **Diseñador** en HUB-1 > GENERAL > IP-1: cada celda se muestra u oculta, cambia de ancho y se arrastra entre IZQUIERDA, CENTRO y DERECHA para cambiar orden y lado. |
-| **NV-1** | Minimapa cuadrado con la zona y botón de aplicaciones. |
+| **NV-1** | Minimapa cuadrado con la zona y botón de aplicaciones. Recuerda el rastreo activo (Buscar minerales, Buscar hierbas…) y lo vuelve a encender tras /reload (Forever lo apaga al recargar). |
 | **MN-1** | Micromenú: dentro de IP-1 cuando va abajo; en panel propio si IP-1 va arriba. |
 | **PA-1** | Menú de mascota: un solo botón que despliega todas las habilidades de mascota que conoces (cazador: llamar mascota 1-5, revivir, aliviar, retirar, alimentar, domesticar…; también brujo, caballero de la muerte y mago). Funciona en combate y se cierra al lanzar una; ahorra una barra entera. |
 | **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. |

@@ -624,6 +624,57 @@ function NV:UpdateZone()
 	end
 end
 
+-- RASTREO (2026-12-10): en Forever el cliente apaga «Buscar minerales» /
+-- «Buscar hierbas» al recargar la interfaz. Se recuerda qué rastreo estaba
+-- activo (por personaje) y tras /reload se vuelve a encender, fuera de
+-- combate. Mientras se restaura no se guarda (el cliente lo da por apagado).
+local function TrackInfo(i)
+	local ok, a, b, c = pcall(C_Minimap.GetTrackingInfo, i)
+	if not ok then return end
+	if type(a) == "table" then return a.name, a.active end
+	return a, c -- forma antigua: nombre, textura, activo...
+end
+function NV:SaveTracking()
+	if self.restoringTrack or not (C_Minimap and C_Minimap.GetNumTrackingTypes) then return end
+	local on = {}
+	for i = 1, C_Minimap.GetNumTrackingTypes() or 0 do
+		local name, active = TrackInfo(i)
+		if name and active then on[name] = true end
+	end
+	HUI.char.tracking = on
+end
+function NV:RestoreTracking()
+	local want = HUI.char.tracking
+	if not (want and next(want) and C_Minimap and C_Minimap.SetTracking) then
+		self.restoringTrack = false
+		return
+	end
+	if InCombatLockdown() then self.trackPending = true return end
+	for i = 1, C_Minimap.GetNumTrackingTypes() or 0 do
+		local name, active = TrackInfo(i)
+		if name and want[name] and not active then pcall(C_Minimap.SetTracking, i, true) end
+	end
+	-- deja que el cliente lo aplique antes de volver a guardar cambios
+	C_Timer.After(2, function() NV.restoringTrack = false NV:SaveTracking() end)
+end
+function NV:WatchTracking()
+	if not (C_Minimap and C_Minimap.GetNumTrackingTypes) then return end
+	self.restoringTrack = true
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "MINIMAP_UPDATE_TRACKING", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED")
+	ev:SetScript("OnEvent", function(_, event, isLogin, isReload)
+		if event == "MINIMAP_UPDATE_TRACKING" then
+			NV:SaveTracking()
+		elseif event == "PLAYER_REGEN_ENABLED" then
+			if NV.trackPending then NV.trackPending = false NV:RestoreTracking() end
+		elseif isLogin or isReload then
+			NV.restoringTrack = true
+			C_Timer.After(3, function() NV:RestoreTracking() end)
+		end
+	end)
+end
+
 function NV:Enable()
 	if Minimap then self:Build() end
+	self:WatchTracking()
 end

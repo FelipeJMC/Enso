@@ -35,12 +35,23 @@ local function V(v, fallback)
 	return fallback
 end
 
--- Número corto: bajo 1000 se redondea (AbbreviateNumbers deja «19.526315…»);
--- un valor secreto va tal cual a AbbreviateNumbers (sin operar con él)
+-- Número corto. AbbreviateNumbers a secas deja bajo 1000 todos los decimales
+-- («12.777777777778»). Con cortes propios (los acepta también con valores
+-- SECRETOS, que no se pueden redondear a mano): valor = piso(v / sig) / frac
+--   ≥ 1000 millones → «1.2B» · ≥ 1 millón → «53.3M» · ≥ 1000 → «77.6K»
+--   menos → hasta 2 decimales («12.77», «230»)
+local ABBR = { breakpointData = {
+	{ breakpoint = 1e9, abbreviation = "B", significandDivisor = 1e8, fractionDivisor = 10, abbreviationIsGlobal = false },
+	{ breakpoint = 1e6, abbreviation = "M", significandDivisor = 1e5, fractionDivisor = 10, abbreviationIsGlobal = false },
+	{ breakpoint = 1e3, abbreviation = "K", significandDivisor = 100, fractionDivisor = 10, abbreviationIsGlobal = false },
+	{ breakpoint = 0, abbreviation = "", significandDivisor = 0.01, fractionDivisor = 100, abbreviationIsGlobal = false },
+} }
 local function Num(v)
+	local ok, txt = pcall(AbbreviateNumbers, v, ABBR)
+	if ok and (IsSecret(txt) or txt ~= nil) then return txt end -- (sin comparar un secreto)
 	if IsSecret(v) then return AbbreviateNumbers(v) end
 	v = tonumber(v) or 0
-	if v < 1000 then return tostring(math.floor(v + 0.5)) end
+	if v < 1000 then return (string.format("%.2f", v):gsub("%.?0+$", "")) end
 	return AbbreviateNumbers(v)
 end
 
