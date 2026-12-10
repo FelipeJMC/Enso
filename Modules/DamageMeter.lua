@@ -93,6 +93,14 @@ local function SkinWindow(w)
 		SkinHeaderButton(w.MinimizeButton, "chevron_up")
 
 		-- Pestaña "● DM-1 DAMAGE" encima de la ventana (como en el video)
+		if HUI.isAlegre then
+			-- ALEGRE: etiqueta de color en vez de la pestaña con LED
+			local tag = HUI:AlegreTag(w, "DM-1", "Damage")
+			tag:ClearAllPoints()
+			tag:SetPoint("BOTTOMLEFT", w, "TOPLEFT", 0, 2)
+			if mc then SkinEntry(mc.LocalPlayerEntry) end
+			return
+		end
 		local tab = CreateFrame("Frame", nil, w)
 		tab:SetSize(110, 18)
 		tab:SetPoint("BOTTOMLEFT", w, "TOPLEFT", 0, 2)
@@ -102,10 +110,10 @@ local function SkinWindow(w)
 		led:SetPoint("LEFT", 7, 0)
 		local code = HUI:CreateText(tab, 9, C.text, true)
 		code:SetPoint("LEFT", led, "RIGHT", 5, 0)
-		code:SetText("DM-1")
+		code:SetText(HUI:ShowCode("DM-1"))
 		local title = HUI:CreateText(tab, 9, C.dim)
 		title:SetPoint("LEFT", code, "RIGHT", 5, 0)
-		title:SetText("DAMAGE")
+		title:SetText(HUI.isAlegre and "" or "DAMAGE") -- ALEGRE: el nombre ya lo dice
 		if mc then SkinEntry(mc.LocalPlayerEntry) end
 	end)
 end

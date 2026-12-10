@@ -61,6 +61,15 @@ local IsSecret = issecretvalue or function() return false end
 ---------------------------------------------------------------------------
 -- Teclas laterales
 ---------------------------------------------------------------------------
+-- ALEGRE: color del nombre de cada tecla (el de arriba de su caramelo)
+local ALEGRE_TEX = [[Interface\AddOns\HardwareUI\Media\Textures\Alegre\]]
+local ALEGRE_KEY = {
+	mount = { 0.50, 0.82, 1.00 }, hearth = { 1.00, 0.85, 0.44 }, map = { 0.53, 0.94, 0.66 },
+	bags = { 1.00, 0.72, 0.47 }, hub = { 0.64, 0.55, 1.00 }, drawer = { 1.00, 0.60, 0.84 },
+	move = { 0.50, 0.91, 0.88 }, cal = { 1.00, 0.60, 0.54 }, apps = { 0.78, 0.66, 1.00 },
+	click = { 1.00, 0.89, 0.48 },
+}
+
 -- onClick: función (botón normal) · secure: tabla de atributos (botón seguro)
 local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 	local b
@@ -75,10 +84,42 @@ local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 		b = CreateFrame("Button", nil, parent)
 	end
 	b:SetSize(KEY, KEY)
+	local active = onClick or secure
+	-- ALEGRE v2 (2026-12-10): teclas «caramelo» ya pintadas, cada una de su
+	-- color (Media\Textures\Alegre\key_*.tga); el nombre debajo, en ese color
+	if HUI.isAlegre then
+		local k = icon:gsub("^tac_", "")
+		local col = ALEGRE_KEY[k] or { 1, 1, 1 }
+		local tile = b:CreateTexture(nil, "ARTWORK")
+		tile:SetTexture(ALEGRE_TEX .. "key_" .. k .. ".tga")
+		tile:SetSize(KEY, KEY)
+		tile:SetPoint("CENTER")
+		if not active then tile:SetDesaturated(true) tile:SetAlpha(0.6) end
+		b.huiIcon, b.huiTile = tile, tile
+		local t = HUI:CreateText(parent, 8, { col[1], col[2], col[3], 1 }, true)
+		t:SetPoint("TOP", b, "BOTTOM", 0, -2)
+		t:SetText(label == "HUB-1" and "Hub" or (label:sub(1, 1) .. label:sub(2):lower()))
+		HUI:FitText(t, KEY + KGAP - 2)
+		b.huiLabel = t
+		if onClick then b:SetScript("OnClick", onClick) end
+		if active then
+			-- sube un poco bajo el ratón y se hunde al pulsar
+			b:HookScript("OnMouseDown", function() tile:SetPoint("CENTER", 0, -1) HUI:Sound("click") end)
+			b:HookScript("OnMouseUp", function() tile:SetPoint("CENTER", 0, b:IsMouseOver() and 2 or 0) end)
+		end
+		b:SetScript("OnEnter", function(self)
+			if active then tile:SetPoint("CENTER", 0, 2) end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			if type(tooltip) == "function" then tooltip(self) else GameTooltip:AddLine(tooltip or label, 1, 1, 1) end
+			if not active then GameTooltip:AddLine(L["Próximamente"], 0.6, 0.6, 0.6) end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() tile:SetPoint("CENTER", 0, 0) GameTooltip_Hide() end)
+		return b
+	end
 	HUI:SlotBack(b) -- sin marco, como las ranuras de BANK A/B
 
 	-- Iconos tácticos (Media\Icons\tac_*.tga): parte gris + detalle en acento
-	local active = onClick or secure
 	local i = HUI:CreateIcon(b, icon, KEY_ICON, active and C.text or C.dim, "OVERLAY")
 	i:SetPoint("CENTER")
 	local acc = HUI:CreateIcon(b, icon .. "_acc", KEY_ICON, active and C.accent or C.dim, "OVERLAY")
@@ -522,10 +563,17 @@ function Console:Build()
 		{ "thislevel", "THIS LEVEL", "88H 88M" }, { "session", "SESSION", "88H 88M" },
 		{ "rested", "RESTED", "150%" }, { "kills", "KILLS TO LV", "8888" } }
 	local need, total = {}, 0
+	-- ALEGRE: rótulos en español y cada valor de su color
+	local AL = HUI.isAlegre and {
+		xphr = { L["XP/h"], { 0.64, 0.55, 1.00 } }, tolevel = { L["Al nivel"], { 0.50, 0.82, 1.00 } },
+		thislevel = { L["Este nivel"], { 0.53, 0.94, 0.66 } }, session = { L["Sesión"], { 1.00, 0.85, 0.44 } },
+		rested = { L["Descanso"], { 1.00, 0.60, 0.84 } }, kills = { L["Muertes al nivel"], { 1.00, 0.60, 0.54 } },
+	}
 	for i, d in ipairs(defs) do
-		local l = HUI:CreateText(strip, 9, C.dim)
-		l:SetText(d[2])
-		local v = HUI:CreateText(strip, 13, C.text, true)
+		local al = AL and AL[d[1]]
+		local l = HUI:CreateText(strip, 9, C.dim, al and true)
+		l:SetText(al and al[1] or d[2])
+		local v = HUI:CreateText(strip, 13, al and al[2] or C.text, true)
 		v:SetText(d[3])
 		need[i] = { l = l, v = v, w = l:GetStringWidth() + v:GetStringWidth() + 22 }
 		total = total + need[i].w

@@ -35,6 +35,36 @@ local function V(v, fallback)
 	return fallback
 end
 
+-- Número corto: bajo 1000 se redondea (AbbreviateNumbers deja «19.526315…»);
+-- un valor secreto va tal cual a AbbreviateNumbers (sin operar con él)
+local function Num(v)
+	if IsSecret(v) then return AbbreviateNumbers(v) end
+	v = tonumber(v) or 0
+	if v < 1000 then return tostring(math.floor(v + 0.5)) end
+	return AbbreviateNumbers(v)
+end
+
+-- ALEGRE (2026-12-10): colores de las teclas y relleno más vivo
+local AL_VIOLET = { 0.56, 0.45, 0.96 }
+local AL_BLUE = { 0.30, 0.64, 0.95 }
+local function BarAlpha() return HUI.isAlegre and 0.95 or 0.6 end
+local KEEP = { DPS = true, HPS = true }
+local function Cap(t)
+	if not HUI.isAlegre or not t or KEEP[t] then return t end
+	return t:sub(1, 1) .. t:sub(2):lower()
+end
+local function AlegreKey(b, col)
+	if not HUI.isAlegre then return end
+	for _, l in ipairs(b.huiBorder or {}) do l:SetAlpha(0) end
+	if b.huiBg and col then b.huiBg:SetVertexColor(col[1] * 0.85, col[2] * 0.85, col[3] * 0.85, 1) end
+	b:SetHeight(20)
+	b.text:SetTextColor(1, 1, 1, 1)
+	b.text:SetShadowColor(0, 0, 0, 0.45)
+	b.text:SetShadowOffset(0, -1)
+	b.text:SetFont(M.fontBold, HUI:FS(10), "")
+	if b.icon then b.icon:SetVertexColor(1, 1, 1, 1) end
+end
+
 local TYPES = {
 	{ "DamageDone", "DAMAGE" }, { "Dps", "DPS" }, { "HealingDone", "HEALING" }, { "Hps", "HPS" },
 	{ "Absorbs", "ABSORBS" }, { "DamageTaken", "DMG TAKEN" }, { "Interrupts", "INTERRUPTS" },
@@ -89,6 +119,14 @@ local function CreateRow(parent, i)
 	r.name:SetWordWrap(false)
 	r.value = HUI:CreateText(r.bar, 11, C.text, true)
 	r.value:SetPoint("RIGHT", -5, 0)
+	if HUI.isAlegre then
+		-- icono redondo y carril oscuro bajo el color de clase
+		local mk = r:CreateMaskTexture()
+		mk:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mk:SetAllPoints(r.icon)
+		r.icon:AddMaskTexture(mk)
+		bg:SetVertexColor(0, 0, 0, 0.55)
+	end
 	r:Hide()
 	DMM:LayoutRow(r, i)
 	return r
@@ -117,7 +155,7 @@ function DMM:LayoutRow(r, i)
 	local F = Cfg().font and HUI:FontByKey(Cfg().font)
 	local size = HUI:FS(Dim("fontSize"))
 	for _, fs in ipairs({ r.name, r.value }) do
-		fs:SetFont(F and F.bold or M.fontBold, size, "")
+		fs:SetFont(F and F.bold or M.fontBold, size, HUI.isAlegre and "OUTLINE" or "")
 		fs.huiTac = F and true or nil
 	end
 	r.name:SetWidth(math.max(40, w - 12 - (icons and rh or 0) - 10 - math.floor(size * 9)))
@@ -149,9 +187,9 @@ function DMM:PaintPreview()
 			r.bar:SetMinMaxValues(0, FAKE[1][3])
 			r.bar:SetValue(d[3] * (1 - math.floor((i - 1) / #FAKE) * 0.5))
 			local c = RAID_CLASS_COLORS[d[1]]
-			r.bar:SetStatusBarColor(c.r, c.g, c.b, 0.6)
+			r.bar:SetStatusBarColor(c.r, c.g, c.b, BarAlpha())
 			r.name:SetFormattedText("%d. %s", i, d[2])
-			r.value:SetFormattedText("%s (%s)", AbbreviateNumbers(d[3]), AbbreviateNumbers(d[4]))
+			r.value:SetFormattedText("%s (%s)", Num(d[3]), Num(d[4]))
 			r:Show()
 		else
 			r:Hide()
@@ -202,13 +240,13 @@ function DMM:Refresh()
 			r.bar:SetValue(V(src.totalAmount, 0))
 			-- Color de clase (si el dato no es secreto)
 			local ok, c = pcall(function() return RAID_CLASS_COLORS[src.classFilename] end)
-			if ok and c then r.bar:SetStatusBarColor(c.r, c.g, c.b, 0.6) else r.bar:SetStatusBarColor(0.5, 0.5, 0.5, 0.6) end
+			local a = BarAlpha()
+			if ok and c then r.bar:SetStatusBarColor(c.r, c.g, c.b, a) else r.bar:SetStatusBarColor(0.5, 0.5, 0.5, a) end
 			r.name:SetFormattedText("%d. %s", i, V(src.name, "?"))
 			local okV = pcall(function()
-				r.value:SetFormattedText("%s (%s)", AbbreviateNumbers(V(src.totalAmount, 0)),
-					AbbreviateNumbers(V(src.amountPerSecond, 0)))
+				r.value:SetFormattedText("%s (%s)", Num(V(src.totalAmount, 0)), Num(V(src.amountPerSecond, 0)))
 			end)
-			if not okV then pcall(function() r.value:SetText(AbbreviateNumbers(V(src.totalAmount, 0))) end) end
+			if not okV then pcall(function() r.value:SetText(Num(V(src.totalAmount, 0))) end) end
 			r:Show()
 		else
 			r:Hide()
@@ -220,8 +258,8 @@ end
 
 function DMM:UpdateHeader()
 	local db = HUI.db.meter
-	self.typeKey.text:SetText(TYPES[db.typeIndex or 1][2])
-	self.sessionKey.text:SetText(db.overall and "OVERALL" or "CURRENT")
+	self.typeKey.text:SetText(Cap(TYPES[db.typeIndex or 1][2]))
+	self.sessionKey.text:SetText(Cap(db.overall and "OVERALL" or "CURRENT"))
 end
 
 ---------------------------------------------------------------------------
@@ -243,14 +281,23 @@ function DMM:Enable()
 	f:SetFrameStrata("LOW")
 	self.frame = f
 
-	local led = HUI:CreateLED(f)
-	led:SetPoint("TOPLEFT", 8, -11)
-	local code = HUI:CreateText(f, 10, C.text, true)
-	code:SetPoint("LEFT", led, "RIGHT", 5, 0)
-	code:SetText("DM-1")
+	local code
+	if HUI.isAlegre then
+		-- ALEGRE: etiqueta de color «[⚡ Meter]» dentro de la cabecera
+		code = HUI:AlegreTag(f, "DM-1", "Damage")
+		code:ClearAllPoints()
+		code:SetPoint("TOPLEFT", 6, -4)
+	else
+		local led = HUI:CreateLED(f)
+		led:SetPoint("TOPLEFT", 8, -11)
+		code = HUI:CreateText(f, 10, C.text, true)
+		code:SetPoint("LEFT", led, "RIGHT", 5, 0)
+		code:SetText(HUI:ShowCode("DM-1"))
+	end
 
 	self.typeKey = Key(f, 110, "", "chevron_down")
 	self.typeKey:SetPoint("LEFT", code, "RIGHT", 8, 0)
+	AlegreKey(self.typeKey, AL_VIOLET)
 	self.typeKey:SetScript("OnClick", function(_, button)
 		local n = #TYPES
 		db.typeIndex = ((db.typeIndex or 1) - 1 + (button == "RightButton" and -1 or 1)) % n + 1
@@ -260,6 +307,7 @@ function DMM:Enable()
 	end)
 	self.sessionKey = Key(f, 76)
 	self.sessionKey:SetPoint("LEFT", self.typeKey, "RIGHT", 4, 0)
+	AlegreKey(self.sessionKey, AL_BLUE)
 	self.sessionKey:SetScript("OnClick", function()
 		db.overall = not db.overall
 		HUI:Sound("click")
@@ -268,6 +316,12 @@ function DMM:Enable()
 	end)
 	local reset = Key(f, 20, nil, "rotate_ccw")
 	reset:SetPoint("TOPRIGHT", -6, -7)
+	if HUI.isAlegre then
+		for _, l in ipairs(reset.huiBorder or {}) do l:SetAlpha(0) end
+		reset:SetSize(20, 20)
+		reset:ClearAllPoints()
+		reset:SetPoint("TOPRIGHT", -6, -5)
+	end
 	reset:SetScript("OnClick", function()
 		if IsShiftKeyDown() then
 			pcall(C_DamageMeter.ResetAllCombatSessions)

@@ -146,7 +146,7 @@ local LINE_Y               -- altura de la línea UF-1 ── UF-2
 -- ESTILO). db.unitframes.ufStyle; la clave antigua "shape" se fuerza a
 -- TACTICAL al cargar (Style.lua) y ya no decide nada.
 local function Shape()
-	if HUI.isAlegre then return "DIAMOND" end -- ALEGRE: esta piel, redondeada
+	if HUI.isAlegre or HUI.isEstelar then return "DIAMOND" end -- ALEGRE / ESTELAR: esta piel (retrato redondo)
 	local v = HUI.db.unitframes.ufStyle
 	return v == "TACTICAL" and "TACTICAL" or "DIAMOND"
 end
@@ -347,15 +347,40 @@ local function Masked(owner, tex, layer, sub, maskFile)
 	return m
 end
 
--- ALEGRE: carril oscuro alrededor de las barras en cápsula
-local ALEGRE_TRACK = { 0.055, 0.058, 0.085, 0.95 }
+-- ALEGRE v2 (2026-12-10): barras rectas (esquinas apenas redondeadas) con
+-- borde negro fino, como las de la captura que eligió el usuario
+local ALEGRE_TRACK = { 0.0, 0.0, 0.0, 1 }
+local ALEGRE_BAR = "Alegre\\rbar.tga"
+
+-- ALEGRE: textos de los marcos con contorno negro (blancos y gordos)
+local function AlegreOutline(sk)
+	if not HUI.isAlegre then return end
+	for _, k in ipairs({ "name", "hpText", "label" }) do
+		local fs = sk[k]
+		if fs and fs.GetFont then
+			local file, size = fs:GetFont()
+			if file then fs:SetFont(file, size, "OUTLINE") end
+			fs:SetShadowOffset(1, -1)
+			fs:SetShadowColor(0, 0, 0, 0.6)
+		end
+	end
+end
+
+-- RETRATO: ICONO DE CLASE o PERSONAJE. ALEGRE lo guarda aparte y viene con
+-- el personaje de serie; TÁCTICO / ESTELAR, el de siempre (icono)
+function UF:PortMode()
+	local u = HUI.db and HUI.db.unitframes or {}
+	if HUI.isAlegre then return u.portraitAlegre or "PORTRAIT" end
+	return u.portrait or "ICON"
+end
 
 -- Ranura en cuña: borde (color del marco) · fondo oscuro · barra
 local function WedgeSlot(sk, flip, x, top, w, h, color)
 	local side = flip and "RIGHT" or "LEFT"
 	local dir = flip and -1 or 1
 	local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
-	if HUI.isAlegre then maskFile = "pill.tga" end -- ALEGRE: cápsula
+	if HUI.isAlegre then maskFile = ALEGRE_BAR end -- ALEGRE: barra recta
+	if HUI.isEstelar then maskFile = flip and "cham_bar_l.tga" or "cham_bar_r.tga" end -- ESTELAR: esquinas cortadas
 	local outer = sk:CreateTexture(nil, "BACKGROUND", nil, 2)
 	outer:SetTexture(M.white)
 	outer:SetVertexColor(unpack(HUI.isAlegre and ALEGRE_TRACK or C.border))
@@ -378,6 +403,7 @@ local function WedgeSlot(sk, flip, x, top, w, h, color)
 	if bar.bg then bar.bg:AddMaskTexture(bm) end
 	if bar.huiInset then bar.huiInset:AddMaskTexture(bm) end
 	bar.wedgeMask = bm
+	if bar.huiOutline then bar.huiOutline:SetAlpha(0) end -- ya tiene su marco
 	if flip then bar:SetReverseFill(true) end
 	return bar, outer
 end
@@ -394,7 +420,7 @@ local portSkins = setmetatable({}, { __mode = "k" })
 function UF:PortShape(key)
 	local u = HUI.db.unitframes
 	local v = (key and u["portShape_" .. key]) or u.portShape
-	return PORT_FILE[v or ""] and v or (HUI.isAlegre and "CIRCLE" or "DIAMOND")
+	return PORT_FILE[v or ""] and v or ((HUI.isAlegre or HUI.isEstelar) and "CIRCLE" or "DIAMOND")
 end
 local function PortFile(key) return TEX .. PORT_FILE[UF:PortShape(key)] end
 
@@ -449,7 +475,7 @@ local function DiamondPort(sk, size, side, x, y, gemSize, key)
 	sk.gem = pf:CreateTexture(nil, "OVERLAY")
 	sk.gem:SetTexture(TEX .. "diamond.tga")
 	sk.gem:SetVertexColor(unpack(C.accent))
-	if HUI.isAlegre then sk.gem:SetAlpha(0) end -- ALEGRE: sin gema
+	if HUI.isAlegre or HUI.isEstelar then sk.gem:SetAlpha(0) end -- ALEGRE / ESTELAR: sin gema
 	sk.portRing = border -- ALEGRE: aro del color de clase / reacción
 	sk.pf = pf
 	-- Tamaño y posición en vivo (HUB-1 > UNIT FRAMES > ROMBO):
@@ -626,6 +652,7 @@ local function BuildSkinB(f)
 		sk.level:SetShadowOffset(0, 0)
 		sk.level:ClearAllPoints()
 		sk.level:SetPoint("CENTER", lv, "CENTER", 0, 0)
+		AlegreOutline(sk)
 	end
 
 	return sk
@@ -662,6 +689,26 @@ local function PaintOrnament(sk, u, isPlayer)
 	if not o then return end
 	if HUI.isAlegre then o:Hide() return end -- ALEGRE: sin blasón ni dragón
 	local file, h, mirror
+	if HUI.isEstelar then
+		-- ESTELAR (2026-12-10): sin blasón; los PNJ de rango llevan un aro
+		-- metálico por fuera del retrato: élite y jefes en oro, raros en
+		-- plata, raros élite en plata con filo y sello de oro. RANGO > NO
+		-- lo quita. Arte propio (tools/gen_estelar.py), 128 = semilado.
+		local cl = not isPlayer and (Opt("rankDragon") or "WING") ~= "OFF" and HUI:GetClassification(u)
+		local k = cl and cl.key
+		if k == "boss" then k = "elite" end
+		if k == "elite" or k == "rare" or k == "rareelite" then
+			local sz = sk.pf:GetWidth()
+			o:SetTexture(TEX .. "Estelar\\arc_" .. k .. ".tga")
+			o:SetSize(sz * 128 / 80, sz * 128 / 80)
+			if sk.side == "LEFT" then o:SetTexCoord(1, 0, 0, 1) else o:SetTexCoord(0, 1, 0, 1) end
+			o:Show()
+		else
+			o:Hide()
+		end
+		if sk.PlaceLED and sk.ledPad ~= 0 then sk.ledPad = 0 sk.PlaceLED(0) end
+		return
+	end
 	if isPlayer then
 		local _, class = UnitClass(u)
 		if class and issecretvalue and issecretvalue(class) then class = nil end
@@ -726,7 +773,7 @@ local function PaintPortrait(sk, u)
 		sk.portRing:SetVertexColor(r, g, b, 1)
 	end
 	local coords = isPlayer and class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
-	if (Opt("portrait") or "ICON") == "ICON" and isPlayer and coords then
+	if UF:PortMode() == "ICON" and isPlayer and coords then
 		pic:SetTexture(CLASS_ICONS)
 		pic:SetTexCoord(unpack(coords))
 		pic:SetSize(size * 0.86, size * 0.86)
@@ -798,7 +845,7 @@ end
 local function MiniPortrait(t, u)
 	local sk = t.skins and t.skins.DIAMOND
 	if not (sk and t.shape == "DIAMOND") then return end
-	local mode = Opt("portrait") or "ICON"
+	local mode = UF:PortMode()
 	local now = GetTime()
 	local okG, g = pcall(UnitGUID, u)
 	local okS, same = pcall(function() return okG and g ~= nil and g == t.portGUID end)
@@ -1076,7 +1123,10 @@ end
 -- Actualización
 ---------------------------------------------------------------------------
 -- Color de la vida: verde (como el video) o color de clase/reacción (Configuración > Style)
+-- ROJA (2026-12-10, estilo ESTELAR): rojo intenso liso
+local RED_HP = { 0.84, 0.16, 0.13 }
 local function HealthColor(u)
+	if HUI.db.style and HUI.db.style.health == "RED" then return RED_HP[1], RED_HP[2], RED_HP[3] end
 	if HUI.db.style and HUI.db.style.health == "CLASS" then
 		if SafeBool(UnitIsPlayer, u) then
 			local class = HUI:UnitClassToken(u)
@@ -1317,7 +1367,7 @@ function UF:UpdateInfo(f)
 	f.led:SetState("on")
 	self:UpdateCombat(f)
 	if f.shape == "DIAMOND" then
-		f.name:SetTextColor(unpack(HUI.isAlegre and C.text or C.accent))
+		f.name:SetTextColor(unpack((HUI.isAlegre or HUI.isEstelar) and C.text or C.accent))
 		self:UpdatePortrait(f)
 	end
 end
@@ -1617,6 +1667,7 @@ local function BuildMiniSkinB(t)
 	if HUI.isAlegre then
 		sk.led:SetAlpha(0) -- ALEGRE: sin LED, nombre en blanco
 		sk.name:SetTextColor(unpack(C.text))
+		AlegreOutline(sk)
 	end
 	DiamondPort(sk, P, side, 0, 3, 8, t.unit)
 	-- Mascota del cazador (Forever): experiencia en una línea bajo la vida
@@ -1812,7 +1863,8 @@ function UF:StyleCast(cb, flip, on)
 	local dir = flip and -1 or 1
 	if on and not cb.bParts then
 		local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
-		if HUI.isAlegre then maskFile = "pill.tga" end -- ALEGRE: cápsula
+		if HUI.isAlegre then maskFile = ALEGRE_BAR end -- ALEGRE: barra recta
+		if HUI.isEstelar then maskFile = flip and "cham_bar_l.tga" or "cham_bar_r.tga" end -- ESTELAR: esquinas cortadas
 		local P = {}
 		-- Piezas propias del panel (fondo, material, borde): se apagan
 		P.panel, P.alpha = {}, {}

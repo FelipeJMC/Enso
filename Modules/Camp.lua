@@ -310,7 +310,7 @@ end
 
 local function ShowTip(b)
 	GameTooltip:SetOwner(b, "ANCHOR_TOP")
-	GameTooltip:AddLine("CM-1 · " .. L["CAMPAMENTO EN UN CLIC"], 1, 1, 1)
+	GameTooltip:AddLine(HUI:ShowCode("CM-1") .. " · " .. L["CAMPAMENTO EN UN CLIC"], 1, 1, 1)
 	GameTooltip:AddLine(L["1) hoguera  ·  2) tu objeto  ·  3) sentarse"], 0.8, 0.8, 0.8)
 	GameTooltip:AddLine(L["Clic: siguiente paso · Clic derecho: opciones · Arrastra un objeto encima para elegirlo"],
 		0.6, 0.6, 0.6, true)

@@ -90,6 +90,12 @@ HUI.THEMES = {
 		bg = { 0.106, 0.110, 0.153, 0.94 }, bgHi = { 0.150, 0.157, 0.220, 1 }, border = { 0.220, 0.227, 0.310, 1 },
 		text = { 0.975, 0.970, 1.000, 1 }, dim = { 0.660, 0.645, 0.760, 1 }, ledOff = { 0.30, 0.30, 0.40, 1 },
 		ink = { 1, 1, 1, 1 }, screen = { 0.070, 0.072, 0.100, 0.94 } } },
+	-- ESTELAR (2026-12-10): azul marino profundo con el BORDE cian (todos los
+	-- contornos, carriles y aros del retrato salen de border)
+	{ key = "NAVY", name = "NAVY", colors = {
+		bg = { 0.024, 0.055, 0.102, 0.92 }, bgHi = { 0.043, 0.090, 0.155, 1 }, border = { 0.235, 0.784, 1.000, 1 },
+		text = { 0.910, 0.965, 1.000, 1 }, dim = { 0.560, 0.700, 0.800, 1 }, ledOff = { 0.16, 0.30, 0.42, 1 },
+		ink = { 1, 1, 1, 1 }, screen = { 0.020, 0.040, 0.075, 0.94 } } },
 }
 
 -- Colores de acento (los "puntos" de color del video)
@@ -104,6 +110,8 @@ HUI.ACCENTS = {
 	{ key = "COPPER", color = { 0.85, 0.420, 0.200, 1 } },
 	-- VIOLETA: el acento del estilo ALEGRE
 	{ key = "VIOLET", color = { 0.56, 0.46, 1.000, 1 } },
+	-- ÁMBAR: títulos y selección del estilo ESTELAR
+	{ key = "AMBER", color = { 0.94, 0.65, 0.23, 1 } },
 }
 
 -- Colores del MARCO (adornos de los temas de forma). ACCENT = color de acento.
@@ -125,7 +133,7 @@ function HUI:FrameColor(code)
 	if key == "OFF" then return nil end
 	-- ALEGRE: nunca pestañas ni escuadras de TACTICAL (ni con color elegido:
 	-- en cápsulas y esquinas redondas quedan sueltas; 2026-12-09)
-	if self.isAlegre then return nil end
+	if self.isAlegre or self.isEstelar then return nil end
 	if key == "ACCENT" then return self.colors.accent end
 	if key == "AUTO" then
 		local d = self.theme and self.theme.frameColor
@@ -146,6 +154,9 @@ HUI.SHAPE_THEMES = {
 	-- ALEGRE (2026-12-09): esquinas redondeadas, sin adornos, LED redondos,
 	-- letra redondeada también en títulos y números
 	ALEGRE = { frame = "NONE", squareLED = false, codeTag = false, tacFont = false },
+	-- ESTELAR (2026-12-10): holográfico: esquinas cortadas en diagonal, borde
+	-- cian, títulos ámbar, retrato redondo; LED cuadrados y letra técnica
+	ESTELAR = { frame = "NONE", squareLED = true, codeTag = false, tacFont = true },
 	TACTICAL = { frame = "TABS", squareLED = true, codeTag = true, tacFont = true,
 		frameColor = function(h) return h.FRAME_COLORS.COPPER end,
 		colors = {
@@ -220,14 +231,16 @@ function HUI:ApplyStyle(live)
 	-- LETRA DE LOS PANELES (GENERAL > ESCALA): 0.8–1.4, al recargar
 	st.fontScale = math.max(0.8, math.min(1.4, tonumber(st.fontScale) or 1))
 
-	-- ESTILO (2026-12-09): TÁCTICO (el de siempre) o ALEGRE. Se elige en la
-	-- primera pantalla de HUB-1 (o en STYLE) y se aplica al recargar.
+	-- ESTILO (2026-12-09): TÁCTICO (el de siempre), ALEGRE o ESTELAR
+	-- (2026-12-10). Se elige en la primera pantalla de HUB-1 (o con el botón
+	-- ESTILO) y se aplica al recargar.
 	if not live then
-		self.look = (st.look == "ALEGRE") and "ALEGRE" or "TACTICAL"
+		self.look = self:LookKey(st.look)
 		self.isAlegre = self.look == "ALEGRE"
+		self.isEstelar = self.look == "ESTELAR"
 		self.uiTheme = "TACTICAL"
 		self.baseTheme = self.uiTheme
-		self.theme = self.isAlegre and self.SHAPE_THEMES.ALEGRE or self.SHAPE_THEMES.TACTICAL
+		self.theme = self.SHAPE_THEMES[self.look] or self.SHAPE_THEMES.TACTICAL
 	end
 	local pal = self:ResolvePalette(self.baseTheme)
 	for k, v in pairs(pal) do
@@ -241,6 +254,7 @@ function HUI:ApplyStyle(live)
 	self.media.font, self.media.fontBold = font.regular, font.bold
 	self.media.fontTac = FONT_PATH .. "Rajdhani-Bold.ttf" -- títulos y números de TACTICAL (OFL)
 	if self.isAlegre then self.media.fontTac = FONT_PATH .. "Nunito-ExtraBold.ttf" end
+	-- (ESTELAR: Rajdhani también, como TÁCTICO)
 	self.fontFit = font.fit or 1
 	self.fontScale = (st.fontScale or 1) * self.fontFit
 
@@ -260,11 +274,14 @@ end
 local LOOK_KEYS = { "theme", "accent", "font", "barTex", "health" }
 HUI.LOOK_PRESETS = {
 	ALEGRE = { theme = "INDIGO", accent = "VIOLET", font = "NUNITO", barTex = "GLOSS", health = "CLASS" },
+	ESTELAR = { theme = "NAVY", accent = "AMBER", font = "RAJDHANI", barTex = "SOFT", health = "RED" },
 }
+local LOOKS = { TACTICAL = true, ALEGRE = true, ESTELAR = true }
+function HUI:LookKey(v) return LOOKS[v or ""] and v or "TACTICAL" end
 function HUI:SetLook(look, noReload)
 	local st = self.db.style
-	look = (look == "ALEGRE") and "ALEGRE" or "TACTICAL"
-	local cur = (st.look == "ALEGRE") and "ALEGRE" or "TACTICAL"
+	look = self:LookKey(look)
+	local cur = self:LookKey(st.look)
 	st.lookSaved = st.lookSaved or {}
 	if look ~= cur then
 		local keep = {}

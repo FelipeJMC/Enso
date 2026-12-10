@@ -230,6 +230,7 @@ end
 ---------------------------------------------------------------------------
 -- Piezas de interfaz
 ---------------------------------------------------------------------------
+local AlegreKeyHook -- (ALEGRE: se define más abajo)
 local function Key(parent, w, text, onClick, tip)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(w, 18)
@@ -253,9 +254,64 @@ local function Key(parent, w, text, onClick, tip)
 		self.active = on
 		self.text:SetTextColor(unpack(on and C.accent or C.text))
 	end
+	if HUI.isAlegre and AlegreKeyHook then AlegreKeyHook(b) end
 	return b
 end
 CP.Key = Key
+
+---------------------------------------------------------------------------
+-- ALEGRE (2026-12-10): la piel de la propuesta «ALEGRE · CP-1». Textos en
+-- minúscula con mayúscula inicial, chapitas de color y tarjetas redondeadas.
+---------------------------------------------------------------------------
+local AL_TEX = [[Interface\AddOns\HardwareUI\Media\Textures\]]
+local AL_LABEL = { 0.62, 0.60, 0.76, 1 }       -- rótulos (lavanda apagado)
+local AL_GOLD = { 1.00, 0.85, 0.44, 1 }
+local AL_VIOLET = { 0.64, 0.55, 1.00, 1 }
+local AL_CORAL = { 1.00, 0.60, 0.54, 1 }
+local AL_MINT = { 0.53, 0.94, 0.66, 1 }
+local AL_STAT = { { 1, 1, 1, 1 }, AL_CORAL, AL_GOLD, AL_MINT, { 0.50, 0.82, 1.00, 1 }, { 1.00, 0.60, 0.84, 1 }, AL_VIOLET }
+local ACC = { ["Á"] = "á", ["É"] = "é", ["Í"] = "í", ["Ó"] = "ó", ["Ú"] = "ú", ["Ñ"] = "ñ" }
+local KEEP = { BIS = "BiS", PVP = "PvP", ["M+"] = "M+", ["2V2"] = "2v2", ["3V3"] = "3v3", AUTO = "Auto", RAID = "Raid" }
+-- "ITEM LEVEL" → "Item level" (solo en ALEGRE y solo si viene en mayúsculas)
+local function Cap(t)
+	if not HUI.isAlegre or type(t) ~= "string" or t ~= t:upper() or not t:find("%a") then return t end
+	if KEEP[t] then return KEEP[t] end
+	local low = t:lower():gsub("\195[\128-\159]", function(c) return ACC[c] or c end)
+	return (low:gsub("^(%a)", string.upper))
+end
+CP.Cap = Cap
+-- Fondo redondeado de color suave detrás de un texto (chapita)
+local function Chip(owner, fs, col, alpha, padX, padY)
+	local t = owner:CreateTexture(nil, "BORDER")
+	HUI:Slice(t, "round_s_fill.tga", 8)
+	t:SetPoint("TOPLEFT", fs, "TOPLEFT", -(padX or 6), padY or 3)
+	t:SetPoint("BOTTOMRIGHT", fs, "BOTTOMRIGHT", padX or 6, -(padY or 3))
+	t.huiAlpha = alpha or 0.2
+	if col then t:SetVertexColor(col[1], col[2], col[3], t.huiAlpha) end
+	-- se ve solo si el texto tiene algo
+	hooksecurefunc(fs, "SetText", function(_, v) t:SetShown(v ~= nil and v ~= "") end)
+	return t
+end
+CP.Chip = Chip
+local function ChipColor(t, r, g, b) t:SetVertexColor(r, g, b, t.huiAlpha or 0.2) end
+-- Pestañas y botones: píldora; la elegida, rellena del violeta
+local function AlegreKey(b)
+	if not HUI.isAlegre then return end
+	b.text:SetText(Cap(b.text:GetText()))
+	for _, l in ipairs(b.huiBorder or {}) do l:SetAlpha(0) end
+	function b:SetActive(on)
+		self.active = on
+		if self.bg then
+			if on then self.bg:SetVertexColor(AL_VIOLET[1] * 0.85, AL_VIOLET[2] * 0.75, AL_VIOLET[3], 1)
+			-- pestaña sin elegir: sin fondo (se ve el carril)
+			elseif self.isTab then self.bg:SetVertexColor(0, 0, 0, 0)
+			else self.bg:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], C.bgHi[4] or 1) end
+		end
+		self.text:SetTextColor(unpack(on and { 1, 1, 1, 1 } or { 0.80, 0.78, 0.90, 1 }))
+	end
+	b:SetActive(false)
+end
+AlegreKeyHook = AlegreKey
 
 local function SetBorderColor(frame, r, g, b)
 	for _, t in ipairs(frame.huiBorder or {}) do t:SetVertexColor(r, g, b, 1) end
@@ -272,6 +328,76 @@ CP.QualityColor = QualityColor
 ---------------------------------------------------------------------------
 -- Fila de equipo (side = "L" icono a la izquierda / "R" a la derecha)
 ---------------------------------------------------------------------------
+-- ALEGRE (2026-12-10): la pieza en su tarjeta redondeada. Icono con aro
+-- grueso del color de la calidad, nivel en chapita, pista de mejora en
+-- chapita de su color y la columna derecha en espejo (icono a la derecha).
+function CP:AlegreRow(r, ib, hl, sep)
+	local R = r.side == "R"
+	local card = r:CreateTexture(nil, "BACKGROUND")
+	HUI:Slice(card, "round_fill.tga", 16)
+	card:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 1)
+	card:SetAllPoints()
+	HUI:Slice(hl, "round_fill.tga", 16)
+	hl:SetVertexColor(1, 1, 1, 0.05)
+	r.edge:SetTexture(nil) -- sin filete (el color va en el aro del icono)
+	r.edge:SetAlpha(0)
+	r.edge:Hide()
+	sep:Hide()
+	-- icono: el fondo hace de aro (color de calidad), icono redondeado dentro
+	for _, t in ipairs(ib.huiBorder or {}) do t:SetAlpha(0) end
+	ib:SetSize(36, 36)
+	ib:ClearAllPoints()
+	if R then ib:SetPoint("RIGHT", -5, 0) else ib:SetPoint("LEFT", 5, 0) end
+	r.icon:ClearAllPoints()
+	r.icon:SetPoint("TOPLEFT", 3, -3)
+	r.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+	local im = ib:CreateMaskTexture()
+	im:SetTexture(AL_TEX .. "round_s_fill.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	im:SetAllPoints(r.icon)
+	r.icon:AddMaskTexture(im)
+	hooksecurefunc(r.edge, "SetVertexColor", function(_, cr, cg, cb)
+		if ib.huiBg then ib.huiBg:SetVertexColor(cr, cg, cb, 1) end
+		r.ilvl:SetTextColor(cr, cg, cb, 1)
+		if r.ilvlChip then ChipColor(r.ilvlChip, cr, cg, cb) end
+	end)
+	-- nivel de objeto en chapita, centrado en vertical, del lado opuesto
+	r.ilvl:ClearAllPoints()
+	if R then r.ilvl:SetPoint("LEFT", 14, 0) else r.ilvl:SetPoint("RIGHT", -14, 0) end
+	r.ilvl:SetFont(HUI.media.fontBold, HUI:FS(13), "")
+	r.ilvlChip = Chip(r, r.ilvl, nil, 0.18, 8, 4)
+	r.bis:ClearAllPoints()
+	if R then r.bis:SetPoint("BOTTOMLEFT", 10, 3) else r.bis:SetPoint("BOTTOMRIGHT", -10, 3) end
+	-- nombre arriba; en la línea de abajo: pista · encantamiento · gemas
+	r.name:ClearAllPoints()
+	r.name:SetFont(HUI.media.fontBold, HUI:FS(12), "")
+	r.track:ClearAllPoints()
+	r.extra:ClearAllPoints()
+	r.extra:SetWidth(0)
+	if R then
+		r.name:SetPoint("TOPRIGHT", ib, "TOPLEFT", -9, -1)
+		r.name:SetJustifyH("RIGHT")
+		r.track:SetPoint("TOPRIGHT", r.name, "BOTTOMRIGHT", -6, -6)
+		r.extra:SetPoint("RIGHT", r.track, "LEFT", -14, 0)
+		r.extra:SetJustifyH("RIGHT")
+	else
+		r.name:SetPoint("TOPLEFT", ib, "TOPRIGHT", 9, -1)
+		r.track:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 6, -6)
+		r.extra:SetPoint("LEFT", r.track, "RIGHT", 14, 0)
+	end
+	r.track:SetShadowOffset(0, 0)
+	r.trackChip = Chip(r, r.track, nil, 0.2, 6, 2)
+	r.extra:SetShadowOffset(0, 0)
+	r.extraChip = Chip(r, r.extra, AL_CORAL, 0.2, 6, 2)
+	r.name:SetWidth(NAME_W - 16) -- deja sitio a la chapita del nivel
+	for i, g in ipairs(r.gems) do
+		g:ClearAllPoints()
+		g:SetSize(11, 11)
+		if R then g:SetPoint("RIGHT", i == 1 and r.extra or r.gems[i - 1], "LEFT", i == 1 and -8 or -3, 0)
+		else g:SetPoint("LEFT", i == 1 and r.extra or r.gems[i - 1], "RIGHT", i == 1 and 8 or 3, 0) end
+	end
+	r.alegre = true
+end
+
 local function NewRow(view, parent, slot, side)
 	local r = CreateFrame("Button", nil, parent)
 	r:SetSize(ROW_W, ROW_H - 4)
@@ -377,6 +503,8 @@ local function NewRow(view, parent, slot, side)
 		r.gems[i] = g
 	end
 
+	if HUI.isAlegre then CP:AlegreRow(r, ib, hl, sep) end
+
 	r:SetScript("OnEnter", function(self) CP:RowEnter(self) end)
 	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	r:SetScript("OnClick", function(self, button) CP:RowClick(self, button) end)
@@ -438,10 +566,11 @@ function CP:UpdateRow(r, d)
 		r.icon:SetAlpha(0.35)
 		SetBorderColor(r.iconBox, unpack(C.border))
 		r.edge:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.6)
-		r.name:SetText(SLOT_LABEL[r.slot])
+		r.name:SetText(Cap(SLOT_LABEL[r.slot]))
 		r.name:SetTextColor(unpack(C.dim))
-		r.track:SetText(L["— VACÍO —"])
+		r.track:SetText(Cap(L["— VACÍO —"]))
 		r.track:SetTextColor(unpack(C.dim))
+		if r.trackChip then r.trackChip:SetAlpha(0) end
 		r.ilvl:SetText("")
 		r.extra:SetText("")
 		r.dur:SetText("")
@@ -461,29 +590,40 @@ function CP:UpdateRow(r, d)
 	-- Pista de mejora: HERO 3/6 ■■■□□□ (o el nombre de la casilla)
 	if d.rank and d.maxRank then
 		local c = TrackColor(d.track)
+		if r.alegre then
+			-- ALEGRE: «Héroe 3/6» en su chapita de color (sin los cuadraditos)
+			r.track:SetText(string.format("%s %d/%d", tostring(d.track or "Upgrade"), d.rank, d.maxRank))
+			r.track:SetTextColor(c[1], c[2], c[3])
+			r.trackChip:SetAlpha(1)
+			ChipColor(r.trackChip, c[1], c[2], c[3])
+		else
 		r.track:SetText(string.format("%s %d/%d", tostring(d.track or "UPGRADE"):upper(), d.rank, d.maxRank))
 		r.track:SetTextColor(c[1], c[2], c[3])
-		for i = 1, math.min(#r.pips, d.maxRank) do
+		end
+		for i = 1, (r.alegre and 0 or math.min(#r.pips, d.maxRank)) do
 			local pip = r.pips[i]
 			if i <= d.rank then pip:SetVertexColor(c[1], c[2], c[3], 1)
 			else pip:SetVertexColor(C.border[1], C.border[2], C.border[3], 1) end
 			pip:Show()
 		end
 	else
-		r.track:SetText(SLOT_LABEL[r.slot])
+		r.track:SetText(Cap(SLOT_LABEL[r.slot]))
 		r.track:SetTextColor(unpack(C.dim))
+		if r.trackChip then r.trackChip:SetAlpha(0) end
 	end
 
 	-- Encantamiento / avisos
 	local warn = {}
-	if d.missingEnchant then warn[#warn + 1] = L["! SIN ENCANTAR"] end
-	if d.emptySockets and d.emptySockets > 0 then warn[#warn + 1] = L["! HUECO VACÍO"] end
+	if d.missingEnchant then warn[#warn + 1] = r.alegre and L["¡Sin encantar!"] or L["! SIN ENCANTAR"] end
+	if d.emptySockets and d.emptySockets > 0 then warn[#warn + 1] = r.alegre and L["¡Hueco vacío!"] or L["! HUECO VACÍO"] end
 	if #warn > 0 then
 		r.extra:SetText(table.concat(warn, "  "))
-		r.extra:SetTextColor(unpack(C.warn))
+		r.extra:SetTextColor(unpack(r.alegre and AL_CORAL or C.warn))
+		if r.extraChip then r.extraChip:SetAlpha(1) end
 	elseif d.enchant then
-		r.extra:SetText(d.enchant == "ENCHANTED" and L["ENCANTADO"] or d.enchant)
-		r.extra:SetTextColor(unpack(GREEN))
+		r.extra:SetText(d.enchant == "ENCHANTED" and Cap(L["ENCANTADO"]) or d.enchant)
+		r.extra:SetTextColor(unpack(r.alegre and AL_MINT or GREEN))
+		if r.extraChip then r.extraChip:SetAlpha(0) end
 	else
 		r.extra:SetText("")
 	end
@@ -779,7 +919,9 @@ local function BuildModel(view, parent, x, y, w, h)
 	box:SetSize(w, h)
 	local bg = HUI:CreateBackground(box, C.bgHi)
 	HUI:CreateBorder(box)
-	local m = CreateFrame("PlayerModel", nil, box)
+	if HUI.isAlegre then for _, l in ipairs(box.huiBorder or {}) do l:SetAlpha(0) end end -- ALEGRE: escenario sin contorno
+	-- DressUpModel (hereda de PlayerModel) para poder sacar las armas
+	local m = CreateFrame("DressUpModel", nil, box)
 	m:SetPoint("TOPLEFT", 1, -1)
 	m:SetPoint("BOTTOMRIGHT", -1, 1)
 	m.facing, m.zoom = 0, 0
@@ -789,6 +931,13 @@ local function BuildModel(view, parent, x, y, w, h)
 		if button == "LeftButton" then self.dragX = GetCursorPosition() end
 	end)
 	m:SetScript("OnMouseUp", function(self) self.dragX = nil end)
+	-- Las armas se enganchan al terminar de cargar el modelo: si se toca la
+	-- funda antes (justo tras SetUnit) el cliente las deja sin dibujar
+	m:SetScript("OnModelLoaded", function(self)
+		if self.SetSheathed then pcall(self.SetSheathed, self, false) end
+		self:SetPortraitZoom(self.zoom or 0)
+		self:SetFacing(self.facing or 0)
+	end)
 	m:SetScript("OnUpdate", function(self)
 		if self.dragX then
 			local x2 = GetCursorPosition()
@@ -851,7 +1000,8 @@ local function SetModelUnit(view, unit)
 		m:SetUnit(unit)
 		m:SetPortraitZoom(m.zoom or 0)
 		m:SetFacing(m.facing or 0)
-		if m.SetSheathed then pcall(m.SetSheathed, m, true) end
+		-- armas en la mano (main hand / off hand a la vista); se repite en OnModelLoaded
+		if m.SetSheathed then pcall(m.SetSheathed, m, false) end
 	end
 end
 
@@ -937,9 +1087,9 @@ local function Block(parent, x, y, w, h, title)
 	HUI:CreateBackground(b, C.bgHi)
 	HUI:CreateBorder(b)
 	if title then
-		b.title = HUI:CreateText(b, 8, C.dim, true)
+		b.title = HUI:CreateText(b, 8, HUI.isAlegre and AL_LABEL or C.dim, true)
 		b.title:SetPoint("TOP", 0, -5)
-		b.title:SetText(title)
+		b.title:SetText(Cap(title))
 	end
 	return b
 end
@@ -951,7 +1101,7 @@ local function Cell(parent, w)
 	c:SetSize(w, 30)
 	c.value = HUI:CreateText(c, 13, C.text, true)
 	c.value:SetPoint("TOP", 0, 0)
-	c.label = HUI:CreateText(c, 7, C.dim, true)
+	c.label = HUI:CreateText(c, 7, HUI.isAlegre and AL_LABEL or C.dim, true)
 	c.label:SetPoint("TOP", c.value, "BOTTOM", 0, -2)
 	c.sub = HUI:CreateText(c, 7, C.dim)
 	c.sub:SetPoint("TOP", c.label, "BOTTOM", 0, -1)
@@ -996,13 +1146,15 @@ function CP:CreateGearView(parent, mode)
 	local gear = Block(parent, LEFT_X, FOOT_Y, gearW, FOOT_H)
 	local gl = HUI:CreateText(gear, 8, C.dim, true)
 	gl:SetPoint("TOPLEFT", 10, -6)
-	gl:SetText(L["EQUIPO"])
+	gl:SetText(Cap(L["EQUIPO"]))
+	if HUI.isAlegre then gl:SetTextColor(unpack(AL_LABEL)) end
 	view.gearCells = {}
 	local cw = math.floor((gearW - 12) / 4)
 	for i, label in ipairs({ L["ENCANT."], L["GEMAS"], L["DURAB."], "SET" }) do
 		local c = Cell(gear, cw)
 		c:SetPoint("TOPLEFT", 6 + (i - 1) * cw, -17)
-		c.label:SetText(label)
+		c.label:SetText(Cap(label))
+		if HUI.isAlegre then c.value:SetTextColor(unpack(AL_STAT[i + 2] or AL_STAT[1])) end
 		view.gearCells[i] = c
 	end
 	if not FOREVER then
@@ -1010,7 +1162,8 @@ function CP:CreateGearView(parent, mode)
 		local mp = view.mplus
 		mp.label = HUI:CreateText(mp, 8, C.dim, true)
 		mp.label:SetPoint("TOPLEFT", 10, -6)
-		mp.label:SetText(L["MÍTICA+"])
+		mp.label:SetText(Cap(L["MÍTICA+"]))
+		if HUI.isAlegre then mp.label:SetTextColor(unpack(AL_LABEL)) end
 		mp.score = HUI:CreateText(mp, 20, C.text, true)
 		mp.score:SetPoint("TOPLEFT", 10, -17)
 		mp.best = HUI:CreateText(mp, 7, C.dim, true)
@@ -1021,7 +1174,7 @@ function CP:CreateGearView(parent, mode)
 		for i, label in ipairs({ "2V2", "3V3", "SOLO" }) do
 			local c = Cell(view.pvp, 70)
 			c:SetPoint("TOPLEFT", (i - 1) * 72 + 3, -17)
-			c.label:SetText(label)
+			c.label:SetText(Cap(label))
 			view.pvp.cells[i] = c
 		end
 	end
@@ -1382,7 +1535,37 @@ function CP:BuildStrip(parent)
 		pip:SetPoint("TOPLEFT", 162 + (i - 1) * 11, -39)
 		s.tierPips[i] = pip
 	end
-	Divider(s, 270)
+	local d2 = Divider(s, 270)
+	if HUI.isAlegre then
+		-- ALEGRE: una tarjeta por dato (sin el bloque ni los separadores)
+		if s.huiBg then s.huiBg:Hide() end
+		for _, b in ipairs(s.huiBorder or {}) do b:SetAlpha(0) end
+		d2:Hide()
+		for _, r in ipairs({ s:GetRegions() }) do
+			if r ~= s.huiBg and r:IsObjectType("Texture") and r:GetWidth() <= 2 then r:Hide() end
+		end
+		local function Card(x, w)
+			local t = s:CreateTexture(nil, "BACKGROUND")
+			HUI:Slice(t, "round_fill.tga", 16)
+			t:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 1)
+			t:SetPoint("TOPLEFT", x, 0)
+			t:SetSize(w, STRIP_H)
+			return t
+		end
+		Card(0, 142)
+		Card(150, 112)
+		s.statCard = Card(270, W - 20 - 270)
+		l:SetText(Cap("ITEM LEVEL"))
+		t:SetText(Cap("TIER SET"))
+		l:SetTextColor(unpack(AL_LABEL))
+		t:SetTextColor(unpack(AL_LABEL))
+		for i, pip in ipairs(s.tierPips) do
+			pip:SetTexture(AL_TEX .. "Alegre\\bubble.tga")
+			pip:SetSize(10, 10)
+			pip:ClearAllPoints()
+			pip:SetPoint("LEFT", s.tier, "RIGHT", 6 + (i - 1) * 13, 0)
+		end
+	end
 	return s
 end
 
@@ -1390,10 +1573,11 @@ end
 function CP:PaintTier(s, tier)
 	local have, total = tier and tier.have or 0, tier and tier.total or 5
 	s.tier:SetText(tier and (have .. "/" .. total) or "—")
-	s.tier:SetTextColor(unpack(tier and have >= math.min(4, total) and C.accent or C.text))
+	local acc = HUI.isAlegre and AL_VIOLET or C.accent
+	s.tier:SetTextColor(unpack(tier and (HUI.isAlegre or have >= math.min(4, total)) and acc or C.text))
 	for i, pip in ipairs(s.tierPips) do
 		pip:SetShown(i <= total)
-		local c = i <= have and C.accent or C.border
+		local c = i <= have and acc or (HUI.isAlegre and { 0.22, 0.23, 0.32 } or C.border)
 		pip:SetVertexColor(c[1], c[2], c[3], 1)
 	end
 end
@@ -1410,7 +1594,15 @@ function CP:BuildStats(parent)
 	s.prio = pb
 	local pl = HUI:CreateText(pb, 8, C.dim, true)
 	pl:SetPoint("TOPLEFT", 12, -7)
-	pl:SetText("STAT PRIORITY")
+	pl:SetText(Cap("STAT PRIORITY"))
+	if HUI.isAlegre then
+		pl:SetTextColor(unpack(AL_LABEL))
+		local t = pb:CreateTexture(nil, "BACKGROUND")
+		HUI:Slice(t, "round_fill.tga", 16)
+		t:SetVertexColor(C.bgHi[1], C.bgHi[2], C.bgHi[3], 1)
+		t:SetPoint("TOPLEFT", 8, 0)
+		t:SetPoint("BOTTOMRIGHT", -8, 0)
+	end
 	pb.keys = {}
 	local x = -6
 	for i = 4, 1, -1 do
@@ -1432,6 +1624,7 @@ function CP:BuildStats(parent)
 	pb.src = HUI:CreateText(pb, 7, C.dim)
 	pb.src:SetPoint("TOPLEFT", pb.text, "BOTTOMLEFT", 0, -2)
 	pb.div = Divider(s, 520)
+	if HUI.isAlegre then pb.div:SetAlpha(0) end
 	s.cells = {}
 	-- Pasar el ratón por las stats: la lista completa
 	s:EnableMouse(true)
@@ -1471,6 +1664,11 @@ local function StatCell(parent)
 	c.barBg:SetHeight(2)
 	c.barBg:SetPoint("BOTTOMLEFT", 8, 7)
 	c.barBg:SetPoint("BOTTOMRIGHT", -8, 7)
+	if HUI.isAlegre then
+		c.label:SetTextColor(unpack(AL_LABEL))
+		c.bar:SetAlpha(0)
+		c.barBg:SetAlpha(0)
+	end
 	return c
 end
 
@@ -1486,7 +1684,8 @@ function CP:UpdateStats()
 		s.ilvl:SetText(string.format("%.1f", equipped))
 		s.ilvlMax:SetText(overall and overall - equipped >= 0.5 and string.format("/ %.1f", overall) or "")
 		local r, g, b = Safe(GetItemLevelColor)
-		if r then s.ilvl:SetTextColor(r, g, b) else s.ilvl:SetTextColor(unpack(C.text)) end
+		if HUI.isAlegre then s.ilvl:SetTextColor(unpack(AL_GOLD))
+		elseif r then s.ilvl:SetTextColor(r, g, b) else s.ilvl:SetTextColor(unpack(C.text)) end
 	else
 		s.ilvl:SetText("--")
 		s.ilvlMax:SetText("")
@@ -1533,6 +1732,11 @@ function CP:UpdateStats()
 	end
 	local x0 = tiers and 520 or 270
 	local n = math.min(#list, tiers and 5 or 7)
+	if s.statCard then
+		s.statCard:ClearAllPoints()
+		s.statCard:SetPoint("TOPLEFT", x0, 0)
+		s.statCard:SetSize(W - 20 - x0, STRIP_H)
+	end
 	local cw = math.floor((W - 20 - x0) / math.max(1, n))
 	for i = 1, n do
 		local st = list[i]
@@ -1544,6 +1748,10 @@ function CP:UpdateStats()
 		c.label:SetText((st.key and ("|cff" .. string.format("%02x%02x%02x", C.accent[1] * 255, C.accent[2] * 255, C.accent[3] * 255)
 			.. st.key .. "|r  ") or "") .. st.label)
 		c.value:SetText(st.value or "--")
+		if HUI.isAlegre then
+			c.label:SetText(Cap(st.label))
+			c.value:SetTextColor(unpack(AL_STAT[(i - 1) % #AL_STAT + 1]))
+		end
 		c.extra:SetText(st.extra or "")
 		HUI:FitText(c.value, cw - 16, 10)
 		if st.bar then
@@ -1578,8 +1786,10 @@ end
 ---------------------------------------------------------------------------
 -- Ventana CP-1
 ---------------------------------------------------------------------------
-local function MakeWindow(name, code, title)
-	local f = HUI:CreatePanel(name, UIParent, { code = code, title = title, width = W, height = H })
+local function MakeWindow(name, code, title, noHub)
+	-- ALEGRE (2026-12-10): CP-1 sin la barra de accesos de abajo → más baja
+	local h = noHub and (H - HUB_H - 6) or H
+	local f = HUI:CreatePanel(name, UIParent, { code = code, title = title, width = W, height = h })
 	f:SetFrameStrata("HIGH")
 	f:SetToplevel(true)
 	f:SetClampedToScreen(true)
@@ -1596,7 +1806,63 @@ local function MakeWindow(name, code, title)
 	local line = HUI:CreateLine(f)
 	line:SetPoint("TOPLEFT", 8, -(HEAD_H - 2))
 	line:SetPoint("TOPRIGHT", -8, -(HEAD_H - 2))
+	if HUI.isAlegre then
+		line:Hide()
+		-- La etiqueta más arriba: que no tape el avatar ni el nombre
+		if f.header and f.header.pill then
+			f.header.pill:ClearAllPoints()
+			f.header.pill:SetPoint("TOPLEFT", 6, 16)
+		end
+		-- Avatar redondo con aro del color de clase; nombre grande en blanco y
+		-- debajo chapitas: nivel (dorada) · raza y clase · hermandad
+		local av = CreateFrame("Frame", nil, f)
+		av:SetSize(44, 44)
+		av:SetPoint("TOPLEFT", 12, -14)
+		av.ring = av:CreateTexture(nil, "BACKGROUND")
+		av.ring:SetTexture(AL_TEX .. "port_circle.tga")
+		av.ring:SetAllPoints()
+		av.face = av:CreateTexture(nil, "ARTWORK")
+		av.face:SetPoint("TOPLEFT", 3, -3)
+		av.face:SetPoint("BOTTOMRIGHT", -3, 3)
+		local mk = av:CreateMaskTexture()
+		mk:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mk:SetAllPoints(av.face)
+		av.face:AddMaskTexture(mk)
+		f.avatar = av
+		f.name:ClearAllPoints()
+		f.name:SetPoint("TOPLEFT", av, "TOPRIGHT", 10, -1)
+		f.name:SetFont(HUI.media.fontBold, HUI:FS(19), "")
+		f.sub:Hide()
+		local function NewChip(prev, col, ink)
+			local t = HUI:CreateText(f, 9, ink or { 1, 1, 1, 1 }, true)
+			if prev then t:SetPoint("LEFT", prev, "RIGHT", 14, 0) else t:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 6, -7) end
+			t:SetShadowOffset(0, 0)
+			t.chip = Chip(f, t, col, col and col[4] or 0.2, 7, 3)
+			return t
+		end
+		f.lvChip = NewChip(nil, { 0.96, 0.77, 0.26, 1 }, { 0.16, 0.10, 0.0, 1 })
+		f.clsChip = NewChip(f.lvChip, { 0.15, 0.16, 0.22, 1 })
+		f.guildChip = NewChip(f.clsChip, { 0.15, 0.16, 0.22, 1 }, AL_LABEL)
+	end
 	return f
+end
+
+-- ALEGRE: avatar, nombre y chapitas de la cabecera
+local function AlegreHeader(f, unit, name, c)
+	if not f.avatar then return end
+	f.name:SetText(name or "?")
+	f.name:SetTextColor(1, 1, 1, 1)
+	if c then f.avatar.ring:SetVertexColor(c.r, c.g, c.b, 1) else f.avatar.ring:SetVertexColor(0.6, 0.6, 0.7, 1) end
+	SetPortraitTexture(f.avatar.face, unit)
+	f.lvChip:SetText(tostring(UnitLevel(unit) or "?"))
+	local race = UnitRace(unit)
+	local cls = UnitClass(unit)
+	local spec = unit == "player" and select(2, CP:SpecInfo()) or nil
+	local txt = (race and (race .. " · ") or "") .. (spec and (spec .. " ") or "") .. (cls or "")
+	f.clsChip:SetText(txt)
+	if c then f.clsChip:SetTextColor(c.r, c.g, c.b, 1) end
+	local guild = GetGuildInfo(unit)
+	f.guildChip:SetText(guild and ("<" .. guild .. ">") or "")
 end
 
 ---------------------------------------------------------------------------
@@ -1666,7 +1932,7 @@ function CP:BuildHub(f)
 end
 
 function CP:Build()
-	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character")
+	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character", HUI.isAlegre)
 	self.frame = f
 	f:SetMovable(true)
 	f:RegisterForDrag("LeftButton")
@@ -1692,7 +1958,7 @@ function CP:Build()
 	self.view = self:CreateGearView(gear, "player")
 	self:BuildStats(gear)
 	self:AddPage("GEAR", "GEAR", function() return gear end, function() CP:Refresh() end)
-	self:BuildHub(f)
+	if not HUI.isAlegre then self:BuildHub(f) end
 
 	f:SetScript("OnShow", function()
 		HUI:Sound("open")
@@ -1734,6 +2000,7 @@ end
 function CP:LayoutTabs()
 	local f = self.frame
 	local x = -6
+	local first, last
 	for i = #self.pageOrder, 1, -1 do
 		local key = self.pageOrder[i]
 		local page = self.pages[key]
@@ -1744,6 +2011,8 @@ function CP:LayoutTabs()
 				if page.onClick then page.onClick() else CP:SelectPage(key) end
 			end)
 			self.tabs[key] = tab
+			tab.isTab = true
+			tab:SetActive(tab.active or false)
 		end
 		local ok = not page.cond or page.cond()
 		tab:SetShown(ok)
@@ -1751,7 +2020,20 @@ function CP:LayoutTabs()
 			tab:ClearAllPoints()
 			tab:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -34)
 			x = x - tab:GetWidth() - 4
+			first = first or tab
+			last = tab
 		end
+	end
+	-- ALEGRE: carril oscuro redondeado detrás de las pestañas
+	if HUI.isAlegre and first then
+		if not f.tabTrack then
+			f.tabTrack = f:CreateTexture(nil, "BORDER")
+			HUI:Slice(f.tabTrack, "round_fill.tga", 16)
+			f.tabTrack:SetVertexColor(0, 0, 0, 0.35)
+		end
+		f.tabTrack:ClearAllPoints()
+		f.tabTrack:SetPoint("TOPLEFT", last, "TOPLEFT", -4, 4)
+		f.tabTrack:SetPoint("BOTTOMRIGHT", first, "BOTTOMRIGHT", 4, -4)
 	end
 end
 
@@ -1775,6 +2057,7 @@ function CP:UpdateHeader()
 	local name = UnitName("player")
 	local _, class = UnitClass("player")
 	local c = class and RAID_CLASS_COLORS[class]
+	if f.avatar then return AlegreHeader(f, "player", name, c) end
 	f.name:SetText((name or ""):upper())
 	if c then f.name:SetTextColor(c.r, c.g, c.b) end
 	local parts = { "LV " .. (UnitLevel("player") or "?") }
@@ -1816,35 +2099,43 @@ local APPLY_SLOTS = {
 	armor = { 5, 7, 8, 10 },
 }
 local applyCache = {}
+-- Devuelve el texto y si está completo (llegó la línea «Uso:» o la
+-- descripción del hechizo): sin eso un «no se aplica» puede ser falso
 local function ApplyText(id)
-	local parts = {}
+	local parts, complete = {}, false
 	if C_TooltipInfo and C_TooltipInfo.GetItemByID then
 		local ok, data = pcall(C_TooltipInfo.GetItemByID, id)
 		if ok and data and data.lines then
 			for _, line in ipairs(data.lines) do
 				local t = line.leftText
-				if type(t) == "string" and not (issecretvalue and issecretvalue(t)) then parts[#parts + 1] = t end
+				if type(t) == "string" and not (issecretvalue and issecretvalue(t)) then
+					parts[#parts + 1] = t
+					local lt = t:lower()
+					if lt:find("^use:") or lt:find("^uso:") then complete = true end
+				end
 			end
 		end
 	end
 	local spellID = select(2, C_Item.GetItemSpell(id))
 	if spellID and C_Spell and C_Spell.GetSpellDescription then
 		local ok, d = pcall(C_Spell.GetSpellDescription, spellID)
-		if ok and type(d) == "string" then parts[#parts + 1] = d end
+		if ok and type(d) == "string" and d ~= "" then
+			parts[#parts + 1] = d
+			complete = true
+		end
 	end
-	return table.concat(parts, " "):lower()
+	return table.concat(parts, " "):lower(), complete
 end
+-- Solo se guardan en caché los «sí» y los «no» con datos completos: un «no»
+-- leído antes de tiempo (al entrar, en Forever) dejaba las piedras de afilar
+-- como objeto normal hasta recargar (2026-12-10)
 function CP:ApplyKind(id)
 	if not id then return nil end
 	if applyCache[id] ~= nil then return applyCache[id] or nil end
 	local _, spellID = C_Item.GetItemSpell(id)
-	if not spellID then
-		-- sin hechizo: solo se guarda si los datos del objeto ya llegaron
-		if not C_Item.IsItemDataCachedByID or C_Item.IsItemDataCachedByID(id) then applyCache[id] = false end
-		return nil
-	end
-	local t = ApplyText(id)
-	if t == "" then return nil end -- sin datos aún: no se guarda
+	if not spellID then return nil end -- sin hechizo (o aún sin datos): sin caché
+	local t, complete = ApplyText(id)
+	if t == "" then return nil end
 	local kind = false
 	if t:find("weapon") or t:find("%f[%a]armas?%f[%A]") then
 		kind = "weapon"
@@ -1852,7 +2143,7 @@ function CP:ApplyKind(id)
 		or t:find("piernas, manos") then
 		kind = "armor"
 	end
-	applyCache[id] = kind
+	if kind or complete then applyCache[id] = kind end
 	return kind or nil
 end
 function CP:ApplySlots(id)
@@ -2076,15 +2367,19 @@ function CP:UpdateInspect()
 	local name = UnitName(unit)
 	local class = HUI:UnitClassToken(unit)
 	local c = class and RAID_CLASS_COLORS[class]
-	f.name:SetText(HUI:SafeUpper(name or "?"))
-	if c then f.name:SetTextColor(c.r, c.g, c.b) end
-	local parts = { "LV " .. (UnitLevel(unit) or "?") }
-	local race = UnitRace(unit)
-	if race then parts[#parts + 1] = race:upper() end
-	parts[#parts + 1] = HUI:SafeUpper(UnitClass(unit) or "")
-	local guild = GetGuildInfo(unit)
-	if guild then parts[#parts + 1] = "<" .. guild:upper() .. ">" end
-	f.sub:SetText(table.concat(parts, "  ·  "))
+	if f.avatar then
+		AlegreHeader(f, unit, name, c)
+	else
+		f.name:SetText(HUI:SafeUpper(name or "?"))
+		if c then f.name:SetTextColor(c.r, c.g, c.b) end
+		local parts = { "LV " .. (UnitLevel(unit) or "?") }
+		local race = UnitRace(unit)
+		if race then parts[#parts + 1] = race:upper() end
+		parts[#parts + 1] = HUI:SafeUpper(UnitClass(unit) or "")
+		local guild = GetGuildInfo(unit)
+		if guild then parts[#parts + 1] = "<" .. guild:upper() .. ">" end
+		f.sub:SetText(table.concat(parts, "  ·  "))
+	end
 	local st = f.strip
 	local ilvl = C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel and Safe(C_PaperDollInfo.GetInspectItemLevel, unit)
 	st.ilvl:SetText(ilvl and ilvl > 0 and string.format("%.1f", ilvl) or "--")

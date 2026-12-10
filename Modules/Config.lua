@@ -70,6 +70,23 @@ local function Palette()
 		HB.secondLt = Mix(a, { 1, 1, 1 }, 0.45)
 		HB.accTint  = { a[1], a[2], a[3], 0.80 }
 	end
+	-- ESTELAR: capas azul marino, contornos cian (tenues en recuadros, más
+	-- vivos en controles) y el acento (ámbar) para títulos, botones
+	-- principales y lo elegido
+	if HUI.isEstelar then
+		local b = C.border
+		HB.win   = { 0.020, 0.047, 0.090, 0.96 }
+		HB.panel = { 0.031, 0.067, 0.122, 1 }
+		HB.ctl   = { 0.043, 0.090, 0.157, 1 }
+		HB.hover = { 0.067, 0.137, 0.224, 1 }
+		HB.input = { 0.016, 0.035, 0.067, 1 }
+		HB.line  = { b[1] * 0.40, b[2] * 0.40, b[3] * 0.40, 1 }
+		HB.edge  = { b[1] * 0.70, b[2] * 0.70, b[3] * 0.70, 1 }
+		HB.track = { b[1] * 0.25, b[2] * 0.25, b[3] * 0.25, 1 }
+		HB.second   = { a[1], a[2], a[3], 1 }
+		HB.secondLt = Mix(a, { 1, 1, 1 }, 0.35)
+		HB.accTint  = { a[1], a[2], a[3], 0.16 }
+	end
 	CARD, TRACK, SEL = HB.panel, HB.input, HB.accTint
 end
 Palette()
@@ -111,7 +128,7 @@ local function Button(parent, text, w, h, onClick)
 	BD(b, HB.edge)
 	b.text = HUI:CreateText(b, 9, C.text, true)
 	b.text:SetPoint("CENTER")
-	b.text:SetText(text)
+	b.text:SetText(HUI:ShowLabel(text)) -- ALEGRE: nombres en vez de códigos
 	AddWords(parent, text)
 	b:SetScript("OnClick", function(self, ...) HUI:Sound("click") onClick(self, ...) end)
 	-- SetColor(SEL) = elegido: relleno suave del acento, contorno y texto del
@@ -356,7 +373,7 @@ end
 -- Etiqueta: las de fila en claro, las notas (tamaño 8) en gris
 local function Label(parent, text, size, color)
 	local t = HUI:CreateText(parent, size or 9, color or ((size or 9) < 9 and C.dim or C.text), true)
-	t:SetText(text)
+	t:SetText(HUI:ShowLabel(text))
 	AddWords(parent, text)
 	return t
 end
@@ -371,7 +388,7 @@ local function Section(parent, text, y)
 	-- Título de sección más grande y del segundo color (DUOTONO)
 	local t = HUI:CreateText(card, 11, HB.secondLt, true)
 	t:SetPoint("TOPLEFT", CARD_PAD, -8)
-	t:SetText(text)
+	t:SetText(HUI:ShowLabel(text))
 	AddWords(parent, text) -- el buscador de HUB-1 encuentra también los títulos
 	local line = card:CreateTexture(nil, "BORDER")
 	line:SetTexture(M.white)
@@ -618,7 +635,7 @@ local function ColCard(parent, text, x, y, w, h)
 	card:SetSize(w + 2 * CARD_PAD, h)
 	local t = HUI:CreateText(card, 11, HB.secondLt, true)
 	t:SetPoint("TOPLEFT", CARD_PAD, -8)
-	t:SetText(text)
+	t:SetText(HUI:ShowLabel(text))
 	card.title = t
 	local line = card:CreateTexture(nil, "BORDER")
 	line:SetTexture(M.white)
@@ -1590,10 +1607,10 @@ function CF:BuildStyle(p)
 	Section(p, L["TEMA"], 0)
 	local themes = {}
 	for _, t in ipairs(HUI.THEMES) do themes[#themes + 1] = { t.key, t.name } end
-	self.themeChoice = Choice(p, themes, 110, function() return st.theme end,
+	self.themeChoice = Choice(p, themes, 86, function() return st.theme end,
 		function(v) st.theme = v CF:ApplyStyleLive() end)
 	self.themeChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -22)
-	local tn = Label(p, L["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío."], 8)
+	local tn = Label(p, L["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío · NAVY = azul marino con borde cian."], 8)
 	tn:SetPoint("TOPLEFT", 0, -48)
 
 	Section(p, L["COLOR DE ACENTO"], -74)
@@ -1624,6 +1641,14 @@ function CF:BuildStyle(p)
 		function() return (HUI.db.style.shadowMode == "OFF") and "OFF" or "AUTO" end,
 		function(v) st.shadowMode = v HUI:ApplyShapeAll() end)
 	self.shadowChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -172)
+	-- ESTELAR > BRILLO DEL MARCO: halo cian quieto alrededor de los paneles
+	-- (apagado de serie; al recargar)
+	local gl = Label(p, L["BRILLO DEL MARCO (ESTELAR)"])
+	gl:SetPoint("TOPLEFT", 250, -176)
+	self.glowChoice = Choice(p, { { false, L["SIN BRILLO"] }, { true, L["CON BRILLO"] } }, 96,
+		function() return HUI.db.style.glow and true or false end,
+		function(v) st.glow = v or nil CF:NeedReload() end)
+	self.glowChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 420, -172)
 
 	Section(p, L["FUENTE"], -206)
 	-- Fuentes de licencia abierta (Style.lua HUI.FONTS); al recargar
@@ -1867,8 +1892,10 @@ function CF:BuildUnits(p)
 		function() return u.ufStyle == "TACTICAL" and "TACTICAL" or "DIAMOND" end,
 		function(v) u.ufStyle = v if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end end)
 	UFChoice(L["RETRATO"], { { "ICON", L["ICONO DE CLASE"] }, { "PORTRAIT", L["PERSONAJE"] } }, 110,
-		function() return u.portrait == "PORTRAIT" and "PORTRAIT" or "ICON" end,
-		function(v) u.portrait = v if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
+		function() return HUI.UF and HUI.UF.PortMode and HUI.UF:PortMode() or (u.portrait == "PORTRAIT" and "PORTRAIT" or "ICON") end,
+		-- ALEGRE guarda el suyo aparte (de serie, PERSONAJE)
+		function(v) if HUI.isAlegre then u.portraitAlegre = v else u.portrait = v end
+			if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
 	-- Adorno del rombo: blasón de clase (jugadores) y dragón de rango (PNJ raro / élite / jefe)
 	UFChoice(L["BLASÓN"], { { "ON", L["DE CLASE"] }, { "OFF", "NO" } }, 96,
 		function() return u.crest == "OFF" and "OFF" or "ON" end,
@@ -1936,7 +1963,7 @@ function CF:BuildUnits(p)
 		y = y - 26
 	end
 	StyleRow(L["BARRAS DE VIDA"], { { "GREEN", L["VERDE (VIDEO)"] }, { "CLASS", L["CLASE / REACCIÓN"] },
-		{ "SAND", L["ARENA"] }, { "MONO", L["BLANCO / NARANJA"] } }, 106,
+		{ "SAND", L["ARENA"] }, { "MONO", L["BLANCO / NARANJA"] }, { "RED", L["ROJO"] } }, 94,
 		function() return st.health end,
 		function(v) st.health = v if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end
 			local np = HUI.modules and HUI.modules.Nameplates
@@ -3197,7 +3224,7 @@ function CF:RefreshUFDesigner()
 		box:Hide()
 	end
 	local tag = unit == "target" and "UF-2" or "UF-1"
-	self.ufdTitle:SetText(UFm.DESIGN_LABEL[sel] .. "  ·  " .. tag)
+	self.ufdTitle:SetText(UFm.DESIGN_LABEL[sel] .. "  ·  " .. HUI:ShowLabel(tag))
 	local desc = UFm.DESIGN_DESC[sel] or ""
 	if only and only ~= unit then desc = desc .. "  " .. L["(No existe en este marco.)"] end
 	self.ufdDesc:SetText(desc)
@@ -5453,7 +5480,7 @@ function CF:ApplyWindowLook()
 	for _, t in ipairs(f.huiTactile or {}) do t:Hide() end
 	EdgeColor(f, HB.line)
 	local a = C.accent
-	self.title:SetText(string.format("|cff%02x%02x%02xHUB-1|r  HARDWAREUI", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
+	self.title:SetText(string.format("|cff%02x%02x%02x" .. (HUI.isAlegre and "Hub" or "HUB-1") .. "|r  HARDWAREUI", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
 	if not self.verText then
 		local GM = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 		local v = GM and GM(ADDON, "Version")
@@ -5522,7 +5549,7 @@ local function PreviewTactical(box)
 	PFont(tag, M.font, 9)
 	tag:SetTextColor(0.55, 0.56, 0.62)
 	tag:SetPoint("TOPLEFT", pb, "BOTTOMLEFT", 0, -8)
-	tag:SetText("UF-1  ·  MAGE  ·  ONLINE")
+	tag:SetText(HUI:ShowLabel("UF-1") .. "  ·  MAGE  ·  ONLINE")
 end
 
 -- Vista ALEGRE: retrato redondo con anillo, barras en cápsula con brillo,
@@ -5580,11 +5607,73 @@ local function PreviewAlegre(box)
 	end
 end
 
+-- Vista ESTELAR: retrato redondo con aro cian y arco dorado de élite,
+-- carcasa de esquinas cortadas, vida roja y recurso ámbar
+local function PreviewEstelar(box)
+	local CY, AM, NV = { 0.235, 0.784, 1.0 }, { 0.94, 0.65, 0.23 }, { 0.024, 0.063, 0.110 }
+	local RAJ = M.path .. [[Fonts\Rajdhani-Bold.ttf]]
+	local arc = PTex(box, "ARTWORK", TEXP .. [[Estelar\arc_elite.tga]], nil, 118)
+	arc:SetTexCoord(1, 0, 0, 1)
+	arc:SetPoint("CENTER", box, "LEFT", 62, 0)
+	local r1 = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", CY, 76)
+	r1:SetDrawLayer("ARTWORK", 1)
+	r1:SetPoint("CENTER", arc)
+	local r2 = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", NV, 72)
+	r2:SetDrawLayer("ARTWORK", 2)
+	r2:SetPoint("CENTER", arc)
+	local r3 = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", { 0.20, 0.25, 0.34 }, 60)
+	r3:SetDrawLayer("ARTWORK", 3)
+	r3:SetPoint("CENTER", arc)
+	local x0 = 122
+	local house = CreateFrame("Frame", nil, box)
+	house:SetPoint("TOPLEFT", box, "TOPLEFT", x0 - 8, -36)
+	house:SetSize(240, 84)
+	local hf = PTex(house, "BACKGROUND", nil, NV)
+	hf:SetAllPoints()
+	HUI:Slice(hf, "cham_fill.tga", 16)
+	hf:SetVertexColor(NV[1], NV[2], NV[3], 1)
+	local he = PTex(house, "BORDER", nil, CY)
+	he:SetAllPoints()
+	HUI:Slice(he, "cham_edge.tga", 16)
+	he:SetVertexColor(CY[1], CY[2], CY[3], 1)
+	local name = house:CreateFontString(nil, "OVERLAY")
+	PFont(name, RAJ, 16)
+	name:SetTextColor(0.91, 0.96, 1)
+	name:SetPoint("TOPLEFT", house, "TOPLEFT", 10, -8)
+	name:SetText("HARDWARE")
+	local cls = house:CreateFontString(nil, "OVERLAY")
+	PFont(cls, RAJ, 11)
+	cls:SetTextColor(CY[1], CY[2], CY[3])
+	cls:SetPoint("LEFT", name, "RIGHT", 8, -1)
+	cls:SetText("MAGE · 80")
+	local hb = PTex(house, "ARTWORK", nil, { 0.05, 0.02, 0.02 }, 220, 18)
+	hb:SetPoint("TOPLEFT", house, "TOPLEFT", 10, -32)
+	local fill = PTex(house, "ARTWORK", TEXP .. [[Bars\soft.tga]], { 0.84, 0.16, 0.13 }, 220 * 0.72, 18)
+	fill:SetDrawLayer("ARTWORK", 1)
+	fill:SetPoint("TOPLEFT", hb)
+	local ht = house:CreateFontString(nil, "OVERLAY")
+	PFont(ht, RAJ, 12)
+	ht:SetPoint("RIGHT", hb, "RIGHT", -6, 0)
+	ht:SetText("72%")
+	local pb = PTex(house, "ARTWORK", nil, { 0.06, 0.05, 0.02 }, 200, 6)
+	pb:SetPoint("TOPLEFT", hb, "BOTTOMLEFT", 0, -5)
+	local pf = PTex(house, "ARTWORK", nil, AM, 200 * 0.6, 6)
+	pf:SetDrawLayer("ARTWORK", 1)
+	pf:SetPoint("TOPLEFT", pb)
+	local tag = box:CreateFontString(nil, "OVERLAY")
+	PFont(tag, RAJ, 11)
+	tag:SetTextColor(AM[1], AM[2], AM[3])
+	tag:SetPoint("TOPLEFT", house, "BOTTOMLEFT", 10, -10)
+	tag:SetText(HUI:ShowLabel("UF-2") .. "  ·  ÉLITE")
+end
+
 local LOOKS = {
 	{ key = "TACTICAL", title = "TÁCTICO", preview = PreviewTactical,
 	  desc = "Paneles de hardware: esquinas rectas, LEDs cuadrados, retratos en rombo y letra técnica. Sobrio y compacto." },
 	{ key = "ALEGRE", title = "ALEGRE", preview = PreviewAlegre,
 	  desc = "Colores vivos: barras en cápsula con brillo, retratos redondos con anillo de clase, esquinas suaves y letra Nunito." },
+	{ key = "ESTELAR", title = "ESTELAR", preview = PreviewEstelar,
+	  desc = "Holográfico: azul marino con contornos cian, esquinas cortadas, títulos ámbar, retratos redondos con aro de oro o plata para élites y raros." },
 }
 
 function CF:BuildLookPicker()
@@ -5609,11 +5698,11 @@ function CF:BuildLookPicker()
 	st:SetText(L["Cambia el aspecto de toda la interfaz. Puedes volver a elegir cuando quieras con el botón ESTILO."])
 
 	ov.cards = {}
-	local CWD, CHT, GAP = 440, 400, 48
+	local CWD, CHT, GAP = 400, 400, 28
 	for i, lk in ipairs(LOOKS) do
 		local c = CreateFrame("Button", nil, ov)
 		c:SetSize(CWD, CHT)
-		c:SetPoint("TOP", ov, "TOP", (i == 1 and -1 or 1) * (CWD + GAP) / 2, -140)
+		c:SetPoint("TOP", ov, "TOP", (i - (#LOOKS + 1) / 2) * (CWD + GAP), -140)
 		c.bg = BG(c, HB.panel)
 		BD(c, HB.line)
 		c.key = lk.key

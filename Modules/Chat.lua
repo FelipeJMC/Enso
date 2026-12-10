@@ -706,7 +706,7 @@ function Chat:CreateMover()
 	ov:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.22)
 	local label = HUI:CreateText(ovf, 10, C.text, true)
 	label:SetPoint("CENTER")
-	label:SetText("CH-1")
+	label:SetText(HUI:ShowCode("CH-1"))
 
 	ovf:SetShown(not HUI.db.locked)
 	self.mover = ovf

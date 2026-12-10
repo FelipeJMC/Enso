@@ -118,13 +118,32 @@ end
 -- ALEGRE: barra en cápsula (extremos redondos). Máscara sobre el relleno y
 -- sobre las texturas del propio marco de la barra (fondo, hundido...), que
 -- suelen crearse justo después: se aplica también al siguiente fotograma.
-local PILL = M.path .. [[Textures\pill.tga]]
+-- ALEGRE v2 (2026-12-10): ya no cápsula sino barra recta con esquinas apenas
+-- redondeadas y un borde negro fino alrededor (como la captura de referencia)
+local PILL = M.path .. [[Textures\Alegre\rbar.tga]]
 function HUI:PillBar(bar)
 	if bar.huiPill or not bar.CreateMaskTexture then return end
 	local m = bar:CreateMaskTexture()
 	m:SetTexture(PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	m:SetAllPoints(bar)
 	bar.huiPill = m
+	-- Borde negro: en el padre, por detrás, 1 px más grande que la barra
+	local p = bar:GetParent()
+	if p and p.CreateTexture and p.CreateMaskTexture then
+		local o = p:CreateTexture(nil, "BORDER", nil, -8) -- encima del fondo del padre
+		o:SetTexture(M.white)
+		o:SetVertexColor(0, 0, 0, 0.95)
+		o:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
+		o:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
+		local om = p:CreateMaskTexture()
+		om:SetTexture(PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		om:SetAllPoints(o)
+		o:AddMaskTexture(om)
+		o:SetShown(bar:IsShown())
+		bar:HookScript("OnShow", function() o:Show() end)
+		bar:HookScript("OnHide", function() o:Hide() end)
+		bar.huiOutline = o
+	end
 	local function Mask()
 		local done = bar.huiPillDone or {}
 		bar.huiPillDone = done
@@ -286,7 +305,12 @@ end
 function HUI:CreateLine(parent, color, vertical)
 	local t = parent:CreateTexture(nil, "BORDER")
 	t:SetTexture(M.white)
-	t:SetVertexColor(unpack(color or C.border))
+	if not color and self.isEstelar then
+		-- ESTELAR: separadores en cian tenue (el borde pleno queda para los contornos)
+		t:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.35)
+	else
+		t:SetVertexColor(unpack(color or C.border))
+	end
 	self:Px(t, vertical, 1)
 	return t
 end
@@ -301,11 +325,13 @@ local TEX = [[Interface\AddOns\HardwareUI\Media\Textures\]]
 -- part = "fill" / "edge": paneles con las de radio mayor, el resto pequeñas
 local function SoftFile(part, panel)
 	if HUI.isAlegre then return (panel and "round_" or "round_s_") .. part .. ".tga" end
+	-- ESTELAR: esquinas arriba-izquierda y abajo-derecha cortadas en diagonal
+	if HUI.isEstelar then return (panel and "cham_" or "cham_s_") .. part .. ".tga" end
 	return (panel and "soft_" or "soft_s_") .. part .. ".tga"
 end
 -- Corte del 9-slice: ALEGRE tiene esquinas mayores (radio 14 / 7)
 local function SoftMargin(panel)
-	if HUI.isAlegre then return panel and 16 or 8 end
+	if HUI.isAlegre or HUI.isEstelar then return panel and 16 or 8 end
 	return 8
 end
 local function Slice(tex, file, margin)
@@ -484,6 +510,18 @@ local function ShadowParts(self, frame)
 	sh:SetVertexColor(0, 0, 0, 0.55)
 	frame.huiShadow = sh
 	local parts = { sh }
+	-- ESTELAR > BRILLO (HUB-1 > STYLE, apagado de serie): halo cian suave
+	-- alrededor del panel, quieto (sin pulso)
+	if self.isEstelar and self.db.style.glow then
+		local g = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+		g:SetPoint("TOPLEFT", -6, 6)
+		g:SetPoint("BOTTOMRIGHT", 6, -6)
+		Slice(g, "shadow.tga", 20)
+		local b = C.border
+		g:SetVertexColor(b[1], b[2], b[3], 0.35)
+		g:SetBlendMode("ADD")
+		parts[#parts + 1] = g
+	end
 	-- Brillo superior muy sutil (como una tecla iluminada desde arriba)
 	local hl = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
 	hl:SetPoint("TOPLEFT", 2, -1)
@@ -495,7 +533,7 @@ local function ShadowParts(self, frame)
 	else
 		hl:SetVertexColor(1, 1, 1, 0.03)
 	end
-	parts[2] = hl
+	parts[#parts + 1] = hl
 	return parts
 end
 
@@ -517,6 +555,16 @@ function HUI:TactileSurface(frame, inset)
 	-- ALEGRE: superficie lisa (la luz de arriba dejaba una franja detrás
 	-- de los nombres; 2026-12-09)
 	if self.isAlegre then return {} end
+	-- ESTELAR: sin grano; una luz cian muy tenue que baja desde arriba
+	if self.isEstelar then
+		local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
+		glow:SetPoint("TOPLEFT", inset, -inset)
+		glow:SetPoint("TOPRIGHT", -inset, -inset)
+		glow:SetHeight(18)
+		local b = C.border
+		VGrad(glow, { b[1], b[2], b[3], 0.10 }, { b[1], b[2], b[3], 0 })
+		return { glow }
+	end
 	local grain = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
 	grain:SetTexture(TEX .. "grain_tile.tga", "REPEAT", "REPEAT")
 	grain:SetPoint("TOPLEFT", inset, -inset)
@@ -612,8 +660,45 @@ local function ReliefAlegre(f)
 	f.huiPress = function() end
 end
 
+-- ESTELAR: botón plano de esquinas cortadas; al pasar el ratón se enciende
+-- un velo cian y su contorno, al pulsar se oscurece. Igual que ALEGRE: capa
+-- HIGHLIGHT y textura «pulsada», sin scripts (huiNoPress: Forever).
+local function ReliefEstelar(f)
+	local up = f:CreateTexture(nil, "BACKGROUND", nil, 3)
+	up:SetPoint("TOPLEFT", 1, -1)
+	up:SetPoint("BOTTOMRIGHT", -1, 1)
+	Slice(up, "cham_s_fill.tga", 8)
+	local b = C.border
+	if up.SetGradient and CreateColor then
+		up:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.10), CreateColor(b[1], b[2], b[3], 0.10))
+	else
+		up:SetVertexColor(b[1], b[2], b[3], 0.05)
+	end
+	local isButton = f.IsObjectType and f:IsObjectType("Button")
+	if isButton and not f.huiNoPress then
+		local hl = f:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		Slice(hl, "cham_s_fill.tga", 8)
+		hl:SetVertexColor(b[1], b[2], b[3], 0.16)
+		hl:SetBlendMode("ADD")
+		local ring = f:CreateTexture(nil, "HIGHLIGHT", nil, 1)
+		ring:SetAllPoints()
+		Slice(ring, "cham_s_edge.tga", 8)
+		ring:SetVertexColor(b[1], b[2], b[3], 0.9)
+		if f.SetPushedTexture then
+			local pushed = f:CreateTexture(nil, "OVERLAY", nil, 7)
+			pushed:SetAllPoints()
+			Slice(pushed, "cham_s_fill.tga", 8)
+			pushed:SetVertexColor(0, 0, 0, 0.35)
+			pcall(f.SetPushedTexture, f, pushed)
+		end
+	end
+	f.huiPress = function() end
+end
+
 local function Relief(f)
 	if HUI.isAlegre then return ReliefAlegre(f) end
+	if HUI.isEstelar then return ReliefEstelar(f) end
 	local up = f:CreateTexture(nil, "BACKGROUND", nil, 3)
 	up:SetPoint("TOPLEFT", 1, -1)
 	up:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -807,10 +892,97 @@ function HUI:HeaderWidth(f)
 		+ (hd.sep and hd.sep:GetStringWidth() + 4 or 0) + (hd.tag and 8 or 0) + 16)
 end
 
+---------------------------------------------------------------------------
+-- ALEGRE v2 (2026-12-10): sin códigos. La cabecera es una etiqueta de color
+-- (según la familia del panel) con su icono y el nombre: «[◉ Console]».
+---------------------------------------------------------------------------
+HUI.TAG_FAMILY = {
+	hud    = { 0.56, 0.45, 0.96 }, -- interfaz: violeta
+	combat = { 0.95, 0.42, 0.36 }, -- combate: coral
+	loot   = { 0.96, 0.72, 0.20 }, -- botín y oro
+	social = { 0.94, 0.45, 0.74 }, -- social: rosa
+	travel = { 0.30, 0.64, 0.95 }, -- viaje: celeste
+	char   = { 0.30, 0.78, 0.47 }, -- personaje: verde
+	frames = { 0.97, 0.56, 0.24 }, -- marcos: naranja
+}
+-- Nombre, familia e icono de un panel (el título de siempre si lo tiene)
+function HUI:PanelInfo(code, title)
+	local n = ns.PANEL_NAMES and ns.PANEL_NAMES[code or ""]
+	local name = title and title ~= "" and title or (n and n[1]) or code or ""
+	-- títulos en MAYÚSCULAS (SOCIAL, MAIL...) → «Social», «Mail»
+	if name == name:upper() and name:find("%a%a") then
+		name = name:lower():gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end, 1)
+	end
+	local rn = ns.PANEL_RENAME and ns.PANEL_RENAME[name]
+	if rn then return rn[1], rn[2], rn[3] end
+	return name, n and n[2] or "hud", n and n[3] or "apps"
+end
+-- Código suelto que se muestra (cabeceras hechas a mano): en ALEGRE, el nombre
+function HUI:ShowCode(code)
+	if not self.isAlegre then return code end
+	return (self:PanelInfo(code))
+end
+-- "CX-1  ·  CONSOLE" (etiquetas de MOVE UI y similares) → "Console"
+function HUI:ShowLabel(s)
+	if not (self.isAlegre and type(s) == "string") then return s end
+	local code, title = s:match("^(%u%u%u?%-%d)%s*·%s*(.+)$")
+	if code then return (self:PanelInfo(code, title)) end
+	return ns.DecodeCodes and ns.DecodeCodes(s) or s
+end
+-- Glifo de ALEGRE (Media\Textures\Alegre\g_*.tga, blanco: se tiñe)
+function HUI:AlegreGlyph(parent, name, size, layer)
+	local t = parent:CreateTexture(nil, layer or "OVERLAY")
+	t:SetTexture(TEX .. "Alegre\\g_" .. (name or "apps") .. ".tga")
+	t:SetSize(size, size)
+	return t
+end
+-- La etiqueta. Devuelve (frame, texto). align = "RIGHT": esquina derecha
+function HUI:AlegreTag(parent, code, title, align)
+	local name, fam, icon = self:PanelInfo(code, title)
+	local col = self.TAG_FAMILY[fam] or self.TAG_FAMILY.hud
+	local tag = CreateFrame("Frame", nil, parent)
+	tag:SetFrameLevel(parent:GetFrameLevel() + 6)
+	tag:SetHeight(22)
+	if align == "RIGHT" then tag:SetPoint("TOPRIGHT", -6, 5) else tag:SetPoint("TOPLEFT", 6, 5) end
+	local bg = tag:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	Slice(bg, "Alegre\\tag.tga", 11)
+	bg:SetVertexColor(col[1], col[2], col[3], 1)
+	local bub = tag:CreateTexture(nil, "BORDER")
+	bub:SetTexture(TEX .. "Alegre\\bubble.tga")
+	bub:SetSize(18, 18)
+	bub:SetPoint("LEFT", 2, 0)
+	bub:SetVertexColor(1, 1, 1, 0.24)
+	local g = self:AlegreGlyph(tag, icon, 12, "ARTWORK")
+	g:SetPoint("CENTER", bub)
+	local fs = self:CreateText(tag, 11, { 1, 1, 1, 1 }, true)
+	fs:SetPoint("LEFT", bub, "RIGHT", 4, 0)
+	fs:SetShadowColor(0, 0, 0, 0.45)
+	fs:SetShadowOffset(0, -1)
+	local function Fit() tag:SetWidth(math.ceil(2 + 18 + 4 + fs:GetStringWidth() + 10)) end
+	hooksecurefunc(fs, "SetText", Fit)
+	tag:SetScript("OnShow", Fit)
+	fs:SetText(name)
+	tag.text, tag.bg, tag.glyph = fs, bg, g
+	return tag, fs
+end
+
 -- Cabecera:  ■ [CX-1] CONSOLE ──────────   (código en etiqueta rellena,
 -- título en fuente condensada, regla hasta el borde). align = "RIGHT" la
 -- pega a la esquina superior derecha.
 function HUI:CreateHeader(f, code, title, align)
+	if self.isAlegre then
+		-- ALEGRE: la etiqueta hace de «código» (así el modo compacto de las
+		-- barras, que oculta el título, sigue mostrando el nombre)
+		local tag, fs = self:AlegreTag(f, code, title, align)
+		local titleFS = self:CreateText(f, 10, C.dim)
+		titleFS:SetText("")
+		titleFS:SetPoint("LEFT", tag, "RIGHT", 0, 0)
+		titleFS:Hide()
+		f.header = { code = fs, title = titleFS, tag = tag, pill = tag }
+		self:RegisterSection(f, code, title and title:upper())
+		return f.header
+	end
 	local led = self:CreateLED(f)
 	local codeFS = self:CreateText(f, 10, C.text, true)
 	local titleFS = self:CreateText(f, 10, C.dim)
@@ -838,6 +1010,17 @@ end
 
 -- Cabeceras hechas a mano (Skins): código en etiqueta y título tras él
 function HUI:HudSep(parent, codeFS, titleFS)
+	if self.isAlegre then
+		-- ALEGRE: fuera el LED, el código y el título; va la etiqueta
+		local code, title = codeFS:GetText(), titleFS:GetText()
+		local _, rel = codeFS:GetPoint(1)
+		if rel and rel ~= parent and rel.Hide and rel.GetObjectType and rel:GetObjectType() == "Texture" then rel:Hide() end
+		codeFS:Hide()
+		titleFS:Hide()
+		parent.huiTag = self:AlegreTag(parent, code, title)
+		self:RegisterSection(parent, code, title)
+		return
+	end
 	self:TacFont(codeFS, 12)
 	self:TacFont(titleFS, 12)
 	-- Etiqueta rellena: el código se separa un poco más del LED

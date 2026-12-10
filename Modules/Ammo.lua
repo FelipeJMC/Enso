@@ -21,6 +21,12 @@ local C, M = HUI.colors, HUI.media
 local AM = HUI:NewModule("Ammo")
 
 local W, H = 170, 58
+-- ALEGRE (2026-12-10): más grande y la barra debajo de todo (no pisa el nombre)
+local AL_W, AL_H = 210, 80
+local function NameText(n)
+	n = tostring(n or "")
+	return HUI.isAlegre and n or n:upper()
+end
 local CLASSES = { HUNTER = true, WARRIOR = true, ROGUE = true }
 
 local function Opt(k, default)
@@ -154,7 +160,7 @@ function AM:Update()
 		local cur, mx = GetInventoryItemDurability(GetInventorySlotInfo("RangedSlot"))
 		local pct = (cur and mx and mx > 0) and math.floor(cur / mx * 100 + 0.5) or 100
 		f.count:SetText(pct .. "%")
-		f.name:SetText(tostring(name or ""):upper())
+		f.name:SetText(NameText(name))
 		f.bar:SetMinMaxValues(0, 100)
 		f.bar:SetValue(pct)
 		local st = (pct <= 10 and "alert") or (pct <= 30 and "warn") or "on"
@@ -166,14 +172,14 @@ function AM:Update()
 		return
 	end
 	f.count:SetText(BreakUpLargeNumbers and BreakUpLargeNumbers(count) or tostring(count))
-	f.name:SetText(tostring(name or ""):upper())
+	f.name:SetText(NameText(name))
 
 	-- En las bolsas pero sin equipar: rojo y "clic para equipar". Un aviso
 	-- propio al pasar a este estado (no "crítica" con el total de la bolsa);
 	-- al equiparla vuelve a la normalidad sin avisar.
 	if spare then
 		if self.state and self.state ~= "spare" then self:Warn("spare", count, kind) end
-		f.name:SetText(L["SIN EQUIPAR · CLIC"] .. "  " .. tostring(name or ""):upper())
+		f.name:SetText(L["SIN EQUIPAR · CLIC"] .. "  " .. NameText(name))
 		f.led:SetState("alert")
 		f.bar:SetMinMaxValues(0, 1)
 		f.bar:SetValue(0)
@@ -206,7 +212,9 @@ end
 -- Construcción
 ---------------------------------------------------------------------------
 function AM:Build()
-	local f = HUI:CreatePanel("HardwareUI_Ammo", UIParent, { code = "AM-1", title = "Ammo", width = W, height = H })
+	local AL = HUI.isAlegre
+	local f = HUI:CreatePanel("HardwareUI_Ammo", UIParent,
+		{ code = "AM-1", title = "Ammo", width = AL and AL_W or W, height = AL and AL_H or H })
 	f:SetFrameStrata("LOW")
 	self.frame = f
 	f.led = HUI:CreateLED(f)
@@ -238,6 +246,30 @@ function AM:Build()
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(unpack(C.bgHi))
+
+	if AL then
+		-- [icono 36]  90%          (sin LED: el estado va en el color)
+		--             Rezlak's Spare Knife
+		-- [==========barra==========]
+		f.led:Hide()
+		ih:SetSize(36, 36)
+		ih:ClearAllPoints()
+		ih:SetPoint("TOPLEFT", 10, -22)
+		f.count:SetFont(M.fontBold, HUI:FS(22), "")
+		f.count:ClearAllPoints()
+		f.count:SetPoint("TOPLEFT", ih, "TOPRIGHT", 10, 0)
+		f.name:SetFont(M.fontBold, HUI:FS(11), "")
+		f.name:SetTextColor(0.86, 0.84, 0.95, 1)
+		f.name:ClearAllPoints()
+		f.name:SetPoint("BOTTOMLEFT", ih, "BOTTOMRIGHT", 10, 1)
+		f.name:SetPoint("RIGHT", -10, 0)
+		f.bar:ClearAllPoints()
+		f.bar:SetPoint("BOTTOMLEFT", 10, 9)
+		f.bar:SetPoint("BOTTOMRIGHT", -10, 9)
+		f.bar:SetHeight(8)
+		bg:SetVertexColor(0, 0, 0, 0.6)
+		HUI:PillBar(f.bar)
+	end
 
 	f:EnableMouse(true)
 	f:SetScript("OnEnter", function(self)

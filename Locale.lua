@@ -9,8 +9,88 @@
 
 local _, ns = ...
 
-local L = setmetatable({}, { __index = function(_, k) return k end })
+-- ALEGRE v2 (2026-12-10): en ALEGRE no se ven los códigos (CX-1, AM-1...).
+-- Cada texto que se pide con L[...] cambia el código por el nombre del panel
+-- (ns.PANEL_NAMES, más abajo). Los códigos siguen por dentro (búsqueda,
+-- posiciones guardadas): solo cambia lo que se muestra. TÁCTICO y ESTELAR,
+-- igual que siempre.
+local DICT -- textos en inglés (solo con el cliente en inglés)
+local decoded = {}
+local L = setmetatable({}, { __index = function(_, k)
+	local v = DICT and DICT[k] or k
+	local H = ns.HUI
+	if H and H.isAlegre and type(v) == "string" and v:find("%u%-%d") then
+		local d = decoded[v]
+		if not d then d = ns.DecodeCodes(v) decoded[v] = d end
+		return d
+	end
+	return v
+end })
 ns.L = L
+
+-- código → { nombre, familia (color de la etiqueta), icono }
+ns.PANEL_NAMES = {
+	["CX-1"] = { "Console", "hud", "apps" }, ["DR-1"] = { "Drawer", "hud", "drawer" },
+	["MN-1"] = { "Menu", "hud", "hub" }, ["MB-1"] = { "Apps", "hud", "apps" },
+	["HUB-1"] = { "Hub", "hud", "hub" }, ["UM-1"] = { "Unlock mode", "hud", "move" },
+	["NV-1"] = { "Minimap", "travel", "map" }, ["IP-1"] = { "Data bar", "hud", "clock" },
+	["GM-1"] = { "Game menu", "hud", "hub" },
+	["UF-1"] = { "Player", "frames", "user" }, ["UF-2"] = { "Target", "frames", "target" },
+	["UF-3"] = { "Focus", "frames", "eye" }, ["PF-1"] = { "Party", "frames", "users" },
+	["RD-1"] = { "Raid", "frames", "users" }, ["RD-2"] = { "Big raid", "frames", "users" },
+	["PT-1"] = { "Pet", "frames", "paw" }, ["PA-1"] = { "Pet menu", "frames", "paw" },
+	["TM-1"] = { "Marks", "frames", "star" }, ["BF-1"] = { "Buffs", "frames", "spark" },
+	["AB-1"] = { "Action bar 1", "frames", "bolt" }, ["AB-2"] = { "Action bar 2", "frames", "bolt" },
+	["EX-1"] = { "Extra 1", "frames", "bolt" }, ["EX-2"] = { "Extra 2", "frames", "bolt" },
+	["EX-3"] = { "Extra 3", "frames", "bolt" }, ["EX-4"] = { "Extra 4", "frames", "bolt" },
+	["EX-5"] = { "Extra 5", "frames", "bolt" }, ["EX-6"] = { "Extra 6", "frames", "bolt" },
+	["TH-1"] = { "Threat", "combat", "shield" }, ["SW-1"] = { "Swing", "combat", "sword" },
+	["AS-1"] = { "Aspect", "combat", "spark" }, ["AM-1"] = { "Ammo", "combat", "sword" },
+	["CB-1"] = { "Combat timer", "combat", "clock" }, ["MK-1"] = { "Mythic+", "combat", "trophy" },
+	["BR-1"] = { "Raid CDs", "combat", "heart" }, ["DM-1"] = { "Meter", "combat", "bolt" },
+	["RM-1"] = { "Reminders", "combat", "bell" }, ["CN-1"] = { "Consumables", "combat", "heart" },
+	["CT-1"] = { "Combat text", "combat", "bolt" },
+	["LT-1"] = { "Loot", "loot", "coin" }, ["LR-1"] = { "Group loot", "loot", "gem" },
+	["FD-1"] = { "Loot log", "loot", "scroll" }, ["BG-1"] = { "Inventory", "loot", "bags" },
+	["BK-1"] = { "Bank", "loot", "lock" }, ["ST-1"] = { "Alt items", "loot", "bags" },
+	["GB-1"] = { "Guild bank", "loot", "lock" }, ["VN-1"] = { "Merchant", "loot", "coin" },
+	["AH-1"] = { "Auction house", "loot", "coin" }, ["TR-1"] = { "Trade", "loot", "coin" },
+	["ML-1"] = { "Mail", "loot", "mail" }, ["YC-1"] = { "Known", "loot", "eye" },
+	["CH-1"] = { "Chat", "social", "chat" }, ["FR-1"] = { "Social", "social", "users" },
+	["GU-1"] = { "Guild", "social", "flag" }, ["LF-1"] = { "Group finder", "social", "users" },
+	["FT-1"] = { "Friends online", "social", "bell" }, ["TT-1"] = { "Tooltips", "social", "chat" },
+	["MT-1"] = { "Mount", "travel", "mount" }, ["MV-1"] = { "Mount", "travel", "mount" },
+	["TP-1"] = { "Teleports", "travel", "spark" }, ["VG-1"] = { "Vigor", "travel", "wing" },
+	["AR-1"] = { "Arcade", "travel", "wing" }, ["CM-1"] = { "Camp", "travel", "hearth" },
+	["MP-1"] = { "World map", "travel", "map" }, ["OT-1"] = { "Objectives", "travel", "flag" },
+	["QA-1"] = { "Auto quests", "travel", "flag" }, ["QD-1"] = { "Quickdraw", "combat", "sword" },
+	["CP-1"] = { "Character", "char", "user" }, ["CP-2"] = { "Inspect", "char", "eye" },
+	["TL-1"] = { "Talents", "char", "spark" }, ["SP-1"] = { "Spellbook", "char", "scroll" },
+	["PR-1"] = { "Professions", "char", "hammer" }, ["PF-2"] = { "Professions", "char", "hammer" },
+	["CL-1"] = { "Collections", "char", "gem" }, ["AC-1"] = { "Achievements", "char", "trophy" },
+	["GV-1"] = { "Great vault", "char", "trophy" }, ["EJ-1"] = { "Adventure guide", "char", "scroll" },
+	["SO-1"] = { "Sockets", "char", "gem" }, ["CO-1"] = { "Crafting orders", "char", "hammer" },
+	["II-1"] = { "Item interaction", "char", "gem" },
+}
+-- Títulos de cabecera que en ALEGRE se cambian (se entienden poco)
+ns.PANEL_RENAME = { Comm = { "Chat", "social", "chat" }, Copy = { "Copy chat", "social", "copy" } }
+
+-- "ABRIR CP-1" → "ABRIR CHARACTER" (en un texto en mayúsculas, el nombre
+-- también va en mayúsculas)
+function ns.DecodeCodes(s)
+	-- "IP-1 · BARRA DE DATOS" → "BARRA DE DATOS" (el título ya dice qué es)
+	local rest = s:match("^%u%u%u?%-%d%s*·%s*(.+)$")
+	if rest then return rest end
+	-- el código solo (pestañas UF-1 / UF-2) → «Player»
+	local only = ns.PANEL_NAMES[s]
+	if only then return only[1] end
+	local upper = s == s:upper()
+	return (s:gsub("%f[%w](%u%u%u?%-%d)%f[%W]", function(code)
+		local n = ns.PANEL_NAMES[code]
+		if not n then return nil end
+		return upper and n[1]:upper() or n[1]
+	end))
+end
 
 local LOC = GetLocale and GetLocale() or "esES"
 ns.LANG = (LOC == "enUS" or LOC == "enGB") and "en" or "es"
@@ -771,6 +851,22 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	-- ALEGRE v2 · CP-1
+	["¡Sin encantar!"] = "Not enchanted!",
+	["¡Hueco vacío!"] = "Empty socket!",
+	-- ALEGRE v2 (2026-12-10): tira de datos de la consola
+	["XP/h"] = "XP/h",
+	["Al nivel"] = "To level",
+	["Este nivel"] = "This level",
+	["Sesión"] = "Session",
+	["Descanso"] = "Rested",
+	["Muertes al nivel"] = "Kills to level",
+	["ESTELAR"] = "STELLAR",
+	["Holográfico: azul marino con contornos cian, esquinas cortadas, títulos ámbar, retratos redondos con aro de oro o plata para élites y raros."] = "Holographic: navy blue with cyan outlines, cut corners, amber titles, round portraits with a gold or silver ring for elites and rares.",
+	["BRILLO DEL MARCO (ESTELAR)"] = "FRAME GLOW (STELLAR)",
+	["SIN BRILLO"] = "NO GLOW",
+	["CON BRILLO"] = "GLOW",
+	["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío · NAVY = azul marino con borde cian."] = "DARK = soft black · GRAPHITE = graphite · CARBON = pure black · MONO = neutral greys · GUNMETAL = cold metal · NAVY = navy blue with cyan outline.",
 	["Debuffs del marco, con el tiempo debajo: posición, tamaño, tiempo, cuántos por fila y hacia dónde crecen. En UF-2, solo los tuyos en enemigos si quieres; en UF-1, apagados de serie."] = "The frame's debuffs, with the time below: position, size, time, how many per row and which way they grow. On UF-2, only yours on enemies if you want; on UF-1, off by default.",
 	["Buffs del marco, con el tiempo debajo. En UF-1: tus buffs en vez de BF-1 (clic derecho = cancelar; al encenderlos, BF-1 se oculta). En UF-2: los del objetivo."] = "The frame's buffs, with the time below. On UF-1: your buffs instead of BF-1 (right click = cancel; turning them on hides BF-1). On UF-2: the target's.",
 	["POR FILA"] = "PER ROW",
@@ -1460,6 +1556,4 @@ local EN = {
 	["No se pudo mover la bolsa; inténtalo otra vez."] = "Couldn't move the bag; try again.",
 }
 
-if ns.LANG == "en" then
-	for k, v in pairs(EN) do rawset(L, k, v) end
-end
+if ns.LANG == "en" then DICT = EN end

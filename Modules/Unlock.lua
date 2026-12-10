@@ -296,7 +296,7 @@ function UM:Refresh()
 	local f = HUI.selected
 	if f then
 		local key = f.huiKey
-		self.selName:SetText(f.huiLabel or key)
+		self.selName:SetText(HUI:ShowLabel(f.huiLabel or key))
 		self.vScale:SetFormattedText("%.2f", l.scales[key] or 1)
 		self.vAlpha:SetFormattedText("%.2f", l.alphas[key] or 1)
 		self.bHide.text:SetText(l.hidden[key] and "SHOW" or "HIDE")

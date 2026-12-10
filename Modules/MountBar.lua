@@ -157,7 +157,7 @@ local function ShowTip(b)
 	else
 		GameTooltip:AddLine(L["Vacío"], 0.6, 0.6, 0.6)
 	end
-	GameTooltip:AddLine("MT-1 · " .. b.role.title, 1, 0.82, 0.1)
+	GameTooltip:AddLine(HUI:ShowCode("MT-1") .. " · " .. b.role.title, 1, 0.82, 0.1)
 	GameTooltip:AddLine(L["Clic derecho: elegir · Arrastra una montura encima para cambiarla"], 0.6, 0.6, 0.6, true)
 	GameTooltip:Show()
 end

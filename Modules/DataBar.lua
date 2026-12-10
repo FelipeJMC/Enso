@@ -11,6 +11,25 @@ local DataBar = HUI:NewModule("DataBar")
 local BAR_H = 34 -- más alta: profesiones con barra y el micromenú caben sin apretar
 local floor, format = math.floor, string.format
 
+-- ALEGRE (2026-12-10): sin LED; cada dato con su color (burbuja + icono +
+-- etiqueta), barra más alta y letra más grande. El estado (aviso/alerta)
+-- pasa al color del valor.
+local AL_BAR_H = 40
+local AL_BUBBLE = M.path .. [[Textures\Alegre\bubble.tga]]
+local AL_COL = {
+	time = { 0.56, 0.45, 0.96 }, perf = { 0.30, 0.78, 0.47 }, friends = { 0.94, 0.45, 0.74 },
+	guild = { 0.40, 0.82, 0.62 }, gold = { 0.96, 0.72, 0.20 }, crests = { 0.97, 0.56, 0.24 },
+	ilvl = { 0.66, 0.52, 1.00 }, dur = { 0.97, 0.56, 0.24 }, vol = { 0.30, 0.64, 0.95 },
+	spec = { 0.95, 0.42, 0.36 }, pos = { 0.30, 0.64, 0.95 },
+}
+local AL_LABEL = {
+	time = "Time", perf = "", friends = "Friends", guild = "Guild", gold = "Gold", crests = "Crests",
+	ilvl = "iLvl", dur = "Dur", vol = "Vol", spec = "Spec", pos = "Pos",
+}
+local AL_STATE = { alert = { 0.95, 0.42, 0.36, 1 }, warn = { 0.96, 0.72, 0.20, 1 } }
+local AL_PROF = { 0.56, 0.45, 0.96 }
+local AL_PROF_MAX = { 0.30, 0.78, 0.47 }
+
 ---------------------------------------------------------------------------
 -- Lectores de datos
 ---------------------------------------------------------------------------
@@ -440,6 +459,10 @@ local function UpdateCell(cell)
 	local text, state = cell.def.update()
 	cell.value:SetText(text)
 	cell.led:SetState(state)
+	if HUI.isAlegre then
+		cell.value:SetTextColor(unpack(AL_STATE[state] or (state == "off" and C.dim) or { 1, 1, 1, 1 }))
+		return
+	end
 	-- Valor en rojo cuando el estado es de alerta (acento SPEC)
 	cell.value:SetTextColor(unpack(state == "alert" and C.accent or C.text))
 end
@@ -450,7 +473,7 @@ end
 function DataBar.FitCell(cell, w)
 	cell.w = w
 	cell:SetWidth(w)
-	HUI:FitText(cell.label, w * 0.4)
+	HUI:FitText(cell.label, w * (HUI.isAlegre and 0.5 or 0.4))
 	local used = 10 + 6 + 6 + (cell.def.icon and 16 or 0) + cell.label:GetStringWidth()
 	HUI:AutoFit(cell.value, math.max(10, w - used - 16))
 end
@@ -475,13 +498,35 @@ local function CreateCell(bar, def, prev)
 		anchor = cell.icon
 	end
 
-	cell.label = HUI:CreateText(cell, 9, C.dim)
+	local AL = HUI.isAlegre
+	cell.label = HUI:CreateText(cell, AL and 12 or 9, C.dim, AL)
 	cell.label:SetPoint("LEFT", anchor, "RIGHT", 5, 0)
 	cell.label:SetText(def.label)
 
-	cell.value = HUI:CreateText(cell, 12, C.text, true)
+	cell.value = HUI:CreateText(cell, AL and 14 or 12, C.text, true)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
+
+	if AL then
+		local col = AL_COL[def.key] or AL_COL.time
+		cell.led:Hide()
+		sep:SetAlpha(0.35)
+		if cell.icon then
+			local bub = cell:CreateTexture(nil, "BORDER")
+			bub:SetTexture(AL_BUBBLE)
+			bub:SetSize(24, 24)
+			bub:SetPoint("LEFT", 8, 0)
+			bub:SetVertexColor(col[1], col[2], col[3], 0.30)
+			cell.icon:ClearAllPoints()
+			cell.icon:SetPoint("CENTER", bub)
+			cell.icon:SetSize(13, 13)
+			cell.icon:SetVertexColor(col[1], col[2], col[3], 1)
+			cell.label:ClearAllPoints()
+			cell.label:SetPoint("LEFT", bub, "RIGHT", 6, 0)
+		end
+		cell.label:SetText(AL_LABEL[def.key] or def.label)
+		cell.label:SetTextColor(col[1], col[2], col[3], 1)
+	end
 
 	DataBar.FitCell(cell, def.width)
 
@@ -537,7 +582,10 @@ local FLY_ROW, FLY_W = 32, 212
 local function ProfTip(b)
 	local e = b.entry
 	if not e then return end
-	if DataBar.docked then GameTooltip:SetOwner(b, "ANCHOR_TOP", 0, 4)
+	local AL = HUI.isAlegre
+	-- ALEGRE: las filas del desplegable sacan el tooltip a un lado (no tapa las demás)
+	if AL and not b.main then GameTooltip:SetOwner(b, "ANCHOR_RIGHT", 6, 0)
+	elseif DataBar.docked then GameTooltip:SetOwner(b, "ANCHOR_TOP", 0, 4)
 	else GameTooltip:SetOwner(b, "ANCHOR_BOTTOM", 0, -4) end
 	GameTooltip:AddLine(e.name, 1, 1, 1)
 	if e.lineName and e.lineName ~= "" and e.lineName ~= e.name then
@@ -572,10 +620,11 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.icon:SetSize(PROF_ICON, PROF_ICON)
 	b.icon:SetPoint("LEFT", 10, 0)
 	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	b.name = HUI:CreateText(b, 9, C.text, true)
+	local AL = HUI.isAlegre
+	b.name = HUI:CreateText(b, AL and 13 or 9, C.text, true)
 	b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, 1)
 	b.name:SetJustifyH("LEFT")
-	b.lvl = HUI:CreateText(b, 9, C.dim, true)
+	b.lvl = HUI:CreateText(b, AL and 12 or 9, C.dim, true)
 	b.lvl:SetPoint("TOPRIGHT", b, "TOPRIGHT", -10, -(h - PROF_ICON) / 2 - 1)
 	b.lvl:SetJustifyH("RIGHT")
 	b.trackW = w - 10 - PROF_ICON - 7 - 10
@@ -588,10 +637,37 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.fill:SetPoint("TOPLEFT", track, "TOPLEFT")
 	b.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT")
 	b.fill:SetTexture(M.white)
+	if AL then
+		-- ALEGRE: icono redondo, carril oscuro algo más grueso
+		local mk = b:CreateMaskTexture()
+		mk:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mk:SetAllPoints(b.icon)
+		b.icon:AddMaskTexture(mk)
+		b.icon:SetSize(PROF_ICON + 4, PROF_ICON + 4)
+		track:SetVertexColor(0, 0, 0, 0.6)
+		-- [icono] Nombre grande al lado ········ 36/75 sobre una barra corta
+		b.trackW = main and 84 or 70
+		track:ClearAllPoints()
+		track:SetPoint("BOTTOMRIGHT", b, "RIGHT", -10, -8)
+		track:SetSize(b.trackW, 6)
+		b.lvl:ClearAllPoints()
+		b.lvl:SetPoint("BOTTOMRIGHT", track, "TOPRIGHT", 0, 3)
+		b.name:ClearAllPoints()
+		b.name:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+		b.nameW = w - 10 - (PROF_ICON + 4) - 8 - b.trackW - 20
+	end
 	local hl = b:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
 	hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.10)
 	b:SetScript("OnEnter", function(self)
+		-- ALEGRE: sin el tooltip de Blizzard; al pasar por una profesión se abre
+		-- nuestro desplegable (las secundarias). En combate no se puede abrir:
+		-- entonces sí el tooltip, que las lista.
+		if HUI.isAlegre then
+			if self.main and InCombatLockdown() then ProfTip(self)
+			elseif self.main then DataBar:OpenProfFly() end
+			return
+		end
 		ProfTip(self)
 		if self.main then DataBar:OpenProfFly() end
 	end)
@@ -605,10 +681,16 @@ local function PaintProf(b, e)
 	b.entry = e
 	b.icon:SetTexture(e.icon)
 	b.name:SetText(e.name)
-	HUI:FitText(b.name, b.trackW - 46)
+	HUI:FitText(b.name, b.nameW or (b.trackW - 46))
 	b.lvl:SetText(full and "MAX" or (e.level .. "/" .. e.max))
-	b.lvl:SetTextColor(unpack(full and C.led or C.text))
 	b.fill:SetWidth(math.max(0.01, b.trackW * pct))
+	if HUI.isAlegre then
+		local col = full and AL_PROF_MAX or AL_PROF
+		b.lvl:SetTextColor(col[1], col[2], col[3], 1)
+		b.fill:SetVertexColor(col[1], col[2], col[3], 1)
+		return
+	end
+	b.lvl:SetTextColor(unpack(full and C.led or C.text))
 	b.fill:SetVertexColor(unpack(full and C.led or C.accent))
 end
 
@@ -636,7 +718,7 @@ function DataBar:BuildProfs(bar)
 	-- Flecha: hay secundarias (también abre el desplegable)
 	local chev = CreateFrame("Button", nil, blk)
 	chev:SetSize(CHEV_W, BAR_H)
-	chev.icon = HUI:CreateIcon(chev, "chevron_up", 12)
+	chev.icon = HUI:CreateIcon(chev, "chevron_up", HUI.isAlegre and 14 or 12, HUI.isAlegre and AL_PROF or nil)
 	chev.icon:SetPoint("CENTER")
 	chev:SetScript("OnEnter", function() DataBar:OpenProfFly() end)
 	chev:Hide()
@@ -1015,6 +1097,13 @@ function DataBar:Refresh(which)
 end
 
 function DataBar:Enable()
+	if HUI.isAlegre then
+		BAR_H = AL_BAR_H
+		PROF_W, FLY_W = 260, 250 -- nombre de la profesión al lado del icono
+		FLY_ROW = 38
+		-- etiquetas con palabras y letra más grande: celdas algo más anchas
+		for _, def in ipairs(CELLS) do def.width = math.floor(def.width * 1.2 + 0.5) end
+	end
 	local bar = HUI:CreatePanel("HardwareUI_DataBar", UIParent)
 	bar:SetHeight(BAR_H)
 	bar:SetFrameStrata("MEDIUM")
@@ -1023,17 +1112,28 @@ function DataBar:Enable()
 	local codeCell = CreateFrame("Frame", nil, bar)
 	codeCell:SetSize(66, BAR_H)
 	codeCell:SetPoint("LEFT", 0, 0)
+	if HUI.isAlegre then
+		-- ALEGRE: la etiqueta de color «Data bar»; la celda se ajusta a su ancho
+		-- (antes medía 66 y las profesiones tapaban el nombre)
+		local tag = HUI:AlegreTag(codeCell, "IP-1")
+		tag:ClearAllPoints()
+		tag:SetPoint("LEFT", 8, 0)
+		local function FitCode() codeCell:SetWidth(math.ceil(tag:GetWidth()) + 16) end
+		tag:HookScript("OnSizeChanged", FitCode)
+		FitCode()
+	else
 	local led = HUI:CreateLED(codeCell)
 	led:SetPoint("LEFT", 10, 0)
 	led:SetState("off")
 	local code = HUI:CreateText(codeCell, 10, C.text, true)
 	code:SetPoint("LEFT", led, "RIGHT", 14, 0)
-	code:SetText("IP-1")
+	code:SetText(HUI:ShowCode("IP-1"))
 	HUI:TacFont(code, 12)
 	local tag = HUI:CodeTag(codeCell, code)
 	tag:ClearAllPoints()
 	tag:SetPoint("TOPLEFT", code, "TOPLEFT", -9, 3)
 	tag:SetPoint("BOTTOMRIGHT", code, "BOTTOMRIGHT", 9, -2)
+	end
 
 	self.cells = {}
 	self.cellList = {}

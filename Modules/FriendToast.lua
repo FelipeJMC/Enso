@@ -104,7 +104,7 @@ function FT:Show(d)
 	if not On() then return end
 	local t = table.remove(pool) or Create()
 	t.led:SetState(d.online and "on" or "off")
-	t.head:SetText("FT-1  " .. (d.online and L["AMIGO CONECTADO"] or L["AMIGO DESCONECTADO"]))
+	t.head:SetText(HUI:ShowCode("FT-1") .. "  " .. (d.online and L["AMIGO CONECTADO"] or L["AMIGO DESCONECTADO"]))
 	t.name:SetText(d.name or "?")
 	local col = d.color or C.text
 	t.name:SetTextColor(col[1], col[2], col[3], d.online and 1 or 0.6)

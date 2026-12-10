@@ -516,7 +516,7 @@ function HUI:MakeMovable(frame, key, default, opts)
 	ov:SetVertexColor(self.colors.accent[1], self.colors.accent[2], self.colors.accent[3], 0.22)
 	local label = self:CreateText(ovf, 10, self.colors.text, true)
 	label:SetPoint("CENTER")
-	label:SetText(frame.huiLabel)
+	label:SetText(HUI:ShowLabel(frame.huiLabel))
 
 	ovf:SetShown(not self.db.locked)
 	frame.huiOverlay, frame.huiOverlayTex = ovf, ov
