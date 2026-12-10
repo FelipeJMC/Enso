@@ -158,3 +158,119 @@ def arc_tex(name, thick, thin, med):
 arc_tex("arc_elite.tga", GOLD, GOLD, GOLD)
 arc_tex("arc_rare.tga", SILV, SILV, SILV)
 arc_tex("arc_rareelite.tga", SILV, GOLD, GOLD)
+
+# ESTELAR v2 (2026-12-10) ------------------------------------------------
+# pill.tga: máscara de barra en píldora (extremos redondos) para la vida y el
+# recurso dentro de la bandeja · bezel.tga: bisel dentado del dial-retrato
+def pill_mask():
+    w, h = 512, 32
+    x, y = grid(w, h)
+    r = h / 2
+    cx = np.clip(x, r, w - r)
+    inside = (x - cx) ** 2 + (y - r) ** 2 <= r * r
+    save_alpha(down(inside, w, h), os.path.join("Estelar", "pill.tga"))
+
+def bezel():
+    s = 256
+    x, y = grid(s, s)
+    dx, dy = x - s / 2, y - s / 2
+    rr = np.sqrt(dx * dx + dy * dy)
+    ang = (np.arctan2(dy, dx) + math.pi) / (2 * math.pi)  # 0..1
+    teeth = ((ang * 28) % 1.0) < 0.58                    # 28 dientes
+    outer = (rr <= 126) & (rr >= 112) & teeth            # corona dentada
+    ring = (rr <= 108) & (rr >= 100)                     # aro interior
+    save_alpha(down(outer | ring, s, s), os.path.join("Estelar", "bezel.tga"))
+
+pill_mask()
+bezel()
+
+# CP-1 ESTELAR (2026-12-10): retícula del escenario del modelo (baldosa que se
+# repite) y halo radial suave detrás del personaje. Blancas: se tiñen en cian.
+def grid_tile():
+    s = 32
+    a = np.zeros((s, s))
+    a[0, :] = 1.0
+    a[:, 0] = 1.0
+    save_alpha(a, os.path.join("Estelar", "grid.tga"))
+
+def halo():
+    s = 256
+    x, y = grid(s, s, 1)
+    dx, dy = (x - s / 2) / (s / 2), (y - s / 2) / (s / 2)
+    rr = np.sqrt(dx * dx + dy * dy)
+    a = np.clip(1 - rr, 0, 1) ** 2
+    save_alpha(a, os.path.join("Estelar", "halo.tga"))
+
+grid_tile()
+halo()
+
+# Paneles ESTELAR (2026-12-10) -------------------------------------------
+# tab.tga / tab_grad.tga: pestaña de cabecera que sobresale del panel, con
+# las esquinas arriba-der. y abajo-izq. cortadas (64×32, corte 8 · se corta
+# en 9). tab = forma lisa (fondo oscuro) · tab_grad = degradado de arriba
+# (opaco) a abajo (34 %), se tiñe de cian.
+# g_<nombre>.tga: glifos de trazo fino y esquinas vivas (64×64, se tiñen);
+# mismas figuras que los de ALEGRE (tools/gen_alegre_v2.py), otro trazo.
+def tab_shape(w=64, h=32, c=8):
+    x, y = grid(w, h)
+    inside = ((w - x) + y) >= c          # arriba-derecha
+    inside &= (x + (h - y)) >= c         # abajo-izquierda
+    return down(inside, w, h)
+
+def tabs():
+    a = tab_shape()
+    save_alpha(a, os.path.join("Estelar", "tab.tga"))
+    h = a.shape[0]
+    g = np.linspace(1.0, 0.34, h)[:, None]
+    save_alpha(a * g, os.path.join("Estelar", "tab_grad.tga"))
+
+def thin_glyphs():
+    import subprocess
+    import tempfile
+    from gen_alegre_v2 import G
+    for n, body in G.items():
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
+               f'stroke="#fff" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter">{body}</svg>')
+        with tempfile.TemporaryDirectory() as d:
+            s, p = os.path.join(d, "g.svg"), os.path.join(d, "g.png")
+            open(s, "w").write(svg)
+            subprocess.run(["rsvg-convert", "-w", "64", "-h", "64", s, "-o", p], check=True)
+            img = Image.open(p).convert("RGBA")
+        out = os.path.join(BASE, "Estelar", "g_" + n + ".tga")
+        img.save(out)
+        print("ok", out)
+
+tabs()
+thin_glyphs()
+
+# k_<nombre>.tga: iconos propios de las teclas de CX-1 en ESTELAR (angulares,
+# de corte técnico; distintos de los de ALEGRE). 64×64, blancos: se tiñen.
+KEYS_ES = {
+ "mount":  '<path d="M6 4v8l3 5h6l3-5V4"/><path d="M6 8h3M15 8h3"/><path d="M9 21h6"/>',
+ "hearth": '<path d="M12 2l6 6-6 14-6-14z"/><path d="M6 8h12M12 2v20"/>',
+ "map":    '<circle cx="12" cy="12" r="9"/><path d="M12 5l2.5 7-2.5 7-2.5-7z"/><path d="M3 12h2M19 12h2"/>',
+ "bags":   '<path d="M9 3h6l-2 3h-2z"/><path d="M11 6L6 10 5 20h14l-1-10-5-4z"/><path d="M9 14h6"/>',
+ "hub":    '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 9l3 1.7v3.6L12 16l-3-1.7v-3.6z"/>',
+ "drawer": '<path d="M6 4h12l2 2v4H4V6z"/><path d="M4 10v10h16V10"/><path d="M10 7h4M10 15h4"/>',
+ "move":   '<path d="M10 10h4v4h-4z"/><path d="M12 2l3 4H9zM12 22l3-4H9zM2 12l4-3v6zM22 12l-4-3v6z"/>',
+ "cal":    '<path d="M7 4h13v16H4V7z"/><path d="M4 10h16M9 2v4M16 2v4"/><path d="M10 14h4v3h-4z"/>',
+ "apps":   '<path d="M7 3l4 4-4 4-4-4zM17 3l4 4-4 4-4-4zM7 13l4 4-4 4-4-4zM17 13l4 4-4 4-4-4z"/>',
+ "click":  '<path d="M8 3h8l2 2v11l-4 5h-4l-4-5V5z"/><path d="M12 3v6M6 10h12"/>',
+}
+
+def key_glyphs():
+    import subprocess
+    import tempfile
+    for n, body in KEYS_ES.items():
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
+               f'stroke="#fff" stroke-width="1.9" stroke-linecap="square" stroke-linejoin="miter">{body}</svg>')
+        with tempfile.TemporaryDirectory() as d:
+            s, p = os.path.join(d, "g.svg"), os.path.join(d, "g.png")
+            open(s, "w").write(svg)
+            subprocess.run(["rsvg-convert", "-w", "64", "-h", "64", s, "-o", p], check=True)
+            img = Image.open(p).convert("RGBA")
+        out = os.path.join(BASE, "Estelar", "k_" + n + ".tga")
+        img.save(out)
+        print("ok", out)
+
+key_glyphs()

@@ -238,6 +238,8 @@ function HUI:ApplyStyle(live)
 		self.look = self:LookKey(st.look)
 		self.isAlegre = self.look == "ALEGRE"
 		self.isEstelar = self.look == "ESTELAR"
+		-- ALEGRE y ESTELAR: sin códigos (CX-1, IP-1...); se ve el nombre del panel
+		self.noCodes = self.isAlegre or self.isEstelar
 		self.uiTheme = "TACTICAL"
 		self.baseTheme = self.uiTheme
 		self.theme = self.SHAPE_THEMES[self.look] or self.SHAPE_THEMES.TACTICAL
@@ -278,6 +280,132 @@ HUI.LOOK_PRESETS = {
 }
 local LOOKS = { TACTICAL = true, ALEGRE = true, ESTELAR = true }
 function HUI:LookKey(v) return LOOKS[v or ""] and v or "TACTICAL" end
+-- PERFILES POR ESTILO (2026-12-10): cada estilo guarda su propia copia de
+-- la configuración visual y de colocación (marcos y sus diseñadores,
+-- posiciones, barras, paneles...), así cambiar algo en ALEGRE no toca
+-- ESTELAR ni TÁCTICO. Los datos (oro, alts, monturas marcadas, avisos ya
+-- vistos...) son comunes. La primera vez que se entra en un estilo parte de
+-- lo que había.
+local PROFILE_KEYS = {
+	"unitframes", "positions", "layout", "layouts", "console", "databar", "character", "meter", "ammo",
+	"consumables", "party", "raid", "actionbars", "nameplates", "menu", "objectives", "extras", "tooltip",
+	"mountbar", "inventory", "chat", "cooldowns", "camp", "threat", "swing", "timer", "raidcds", "lootfeed",
+	"friendtoast", "combat", "cdmCenter", "arrangePreset", "skins", "unlock", "configScale", "bank",
+	"professions", "reminders", "quests", "fishing", "skyriding",
+}
+local function DeepCopy(v)
+	if type(v) ~= "table" then return v end
+	local t = {}
+	for k, x in pairs(v) do t[k] = DeepCopy(x) end
+	return t
+end
+function HUI:SaveLookProfile(look)
+	local db = self.db
+	db.lookProfiles = db.lookProfiles or {}
+	local p = {}
+	for _, k in ipairs(PROFILE_KEYS) do p[k] = DeepCopy(db[k]) end
+	db.lookProfiles[look] = p
+end
+function HUI:LoadLookProfile(look)
+	local p = self.db.lookProfiles and self.db.lookProfiles[look]
+	if not p then return false end
+	for _, k in ipairs(PROFILE_KEYS) do self.db[k] = DeepCopy(p[k]) end
+	return true
+end
+
+-- PERFILES CON NOMBRE (2026-12-10): HUB-1 > PROFILES > GUARDAR PERFIL copia
+-- todo el perfil (estilo incluido) con el nombre «Personaje - Clase - Spec -
+-- Estilo - fecha». Se guardan en la cuenta (sirven para cualquier personaje);
+-- se eligen en la lista y CARGAR los aplica (recarga la interfaz).
+local LOOK_NAME = { TACTICAL = "TÁCTICO", ALEGRE = "ALEGRE", ESTELAR = "ESTELAR" }
+-- Nombre de la spec. Retail: la de la API. Forever: la API da una sola spec
+-- con el nombre de la clase y los talentos clásicos son grupos de un árbol
+-- de rasgos (C_Traits): la spec es el grupo con más puntos (sin puntos: nil)
+local function Plain(v)
+	if issecretvalue then
+		local ok, secret = pcall(issecretvalue, v)
+		if not ok or secret then return nil end
+	end
+	return v
+end
+local function ForeverSpec()
+	if not (C_Traits and C_Traits.GetConfigInfo and C_Traits.GetGroupDisplayInfoByTreeID
+		and C_Traits.GetGroupCurrencyInfo and C_ClassTalents and C_ClassTalents.GetActiveConfigID) then return end
+	local ok, configID = pcall(C_ClassTalents.GetActiveConfigID)
+	if not ok or not configID then return end
+	local okC, info = pcall(C_Traits.GetConfigInfo, configID)
+	local tree = okC and type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1]
+	if not tree then return end
+	local okG, groups = pcall(C_Traits.GetGroupDisplayInfoByTreeID, tree)
+	if not okG or type(groups) ~= "table" or #groups == 0 then return end
+	local ids, names = {}, {}
+	for i, g in ipairs(groups) do
+		ids[i] = g.groupID
+		names[g.groupID] = g.displayName
+	end
+	local okS, cur = pcall(C_Traits.GetGroupCurrencyInfo, configID, ids)
+	if not okS or type(cur) ~= "table" then return end
+	local best, most = nil, 0
+	for _, c in ipairs(cur) do
+		local ci = type(c) == "table" and type(c.currencyInfos) == "table" and c.currencyInfos[1]
+		local spent = ci and tonumber(Plain(ci.spent))
+		local name = c.traitNodeGroupID and names[c.traitNodeGroupID]
+		if spent and spent > most and type(name) == "string" and name ~= "" then best, most = name, spent end
+	end
+	return best
+end
+function HUI:PlayerSpecName()
+	if self.IS_FOREVER then return ForeverSpec() end
+	local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+	local ok, idx = pcall(function() return GetSpec and GetSpec() end)
+	if ok and idx and idx > 0 and GetInfo then
+		local ok2, _, name = pcall(GetInfo, idx)
+		-- la spec de relleno con el nombre de la clase no cuenta
+		if ok2 and type(name) == "string" and name ~= "" and name ~= UnitClass("player") then return name end
+	end
+end
+function HUI:ProfileLabel()
+	local L = ns.L
+	local parts = { UnitName("player") or "?", (UnitClass("player")) }
+	local spec = self:PlayerSpecName()
+	if spec then parts[#parts + 1] = spec end
+	parts[#parts + 1] = L[LOOK_NAME[self:LookKey(self.db.style.look)]]
+	parts[#parts + 1] = date("%Y-%m-%d %H:%M")
+	return table.concat(parts, " - ")
+end
+function HUI:SavedProfiles()
+	self.db.savedProfiles = self.db.savedProfiles or {}
+	return self.db.savedProfiles
+end
+function HUI:SaveNamedProfile()
+	local db = self.db
+	local p = { name = self:ProfileLabel(), time = time(), style = DeepCopy(db.style), data = {} }
+	p.style.lookSaved = nil -- lo de los otros estilos no viaja en el perfil
+	for _, k in ipairs(PROFILE_KEYS) do p.data[k] = DeepCopy(db[k]) end
+	local list = self:SavedProfiles()
+	list[#list + 1] = p
+	return p, #list
+end
+function HUI:LoadNamedProfile(p)
+	if type(p) ~= "table" or type(p.data) ~= "table" or type(p.style) ~= "table" then return end
+	local db, st = self.db, self.db.style
+	-- lo de ahora queda en el perfil de su estilo (no se pierde)
+	local cur = self:LookKey(st.look)
+	self:SaveLookProfile(cur)
+	local saved = st.lookSaved or {}
+	local keep = {}
+	for _, k in ipairs(LOOK_KEYS) do keep[k] = st[k] end
+	saved[cur] = keep
+	wipe(st)
+	for k, v in pairs(DeepCopy(p.style)) do st[k] = v end
+	st.lookSaved = saved
+	for _, k in ipairs(PROFILE_KEYS) do db[k] = DeepCopy(p.data[k]) end
+	-- y pasa a ser el perfil de su estilo
+	self:SaveLookProfile(self:LookKey(st.look))
+	if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end
+end
+
 function HUI:SetLook(look, noReload)
 	local st = self.db.style
 	look = self:LookKey(look)
@@ -289,6 +417,9 @@ function HUI:SetLook(look, noReload)
 		st.lookSaved[cur] = keep
 		local src = st.lookSaved[look] or self.LOOK_PRESETS[look]
 		if src then for _, k in ipairs(LOOK_KEYS) do st[k] = src[k] end end
+		-- perfil: guardar el del estilo que se deja y traer el del nuevo
+		self:SaveLookProfile(cur)
+		self:LoadLookProfile(look)
 	end
 	local changed = (st.look or "TACTICAL") ~= look or (self.look or "TACTICAL") ~= look
 	st.look = look

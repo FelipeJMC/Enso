@@ -398,6 +398,144 @@ function CP:AlegreRow(r, ib, hl, sep)
 	r.alegre = true
 end
 
+---------------------------------------------------------------------------
+-- ESTELAR (2026-12-10): CP-1 «radical» de la propuesta ESTELAR v2 (arte
+-- propio). Banda de tres tarjetas arriba (STATS · nombre · rating/ilvl),
+-- filas altas con el icono SIEMPRE a la izquierda, escenario con retícula,
+-- MYTHIC+ (o A DISTANCIA y profesiones en Forever) bajo el modelo y el cajón
+-- EXTRAS aparte, a la derecha. Cian = C.border, ámbar = C.accent.
+---------------------------------------------------------------------------
+local ES_TEX = AL_TEX .. "Estelar\\"
+local ES_DIM = { 0.50, 0.65, 0.78, 1 }
+local ES_SOFT = { 0.77, 0.85, 0.92, 1 }
+local ES_RED = { 1.00, 0.35, 0.29, 1 }
+local ES_ORANGE = { 1.00, 0.54, 0.35, 1 }
+local ES_ENCH = { 0.62, 0.89, 1.00, 1 }
+local ES_GREEN = { 0.17, 0.82, 0.36, 1 }
+local ES_VIOLET = { 0.70, 0.42, 1.00, 1 }
+local ES_BLUE = { 0.24, 0.55, 1.00, 1 }
+local ES_GREY = { 0.79, 0.84, 0.89, 1 }
+
+-- Medidas de ESTELAR (sustituyen a las de arriba al construir CP-1 / CP-2)
+local function EstelarLayout()
+	if not HUI.isEstelar then return end
+	W, H = 1000, 720
+	HEAD_H = 26
+	STRIP_Y, STRIP_H = -30, 118
+	TOP_Y = -162
+	ROW_W, ROW_H = 316, 58
+	LEFT_X, MODEL_X, RIGHT_X = 14, 344, 670
+	MODEL_W = 312
+	NAME_W = ROW_W - 64 - 58
+	FOOT_Y = TOP_Y - 9 * ROW_H - 2
+	HUB_Y = FOOT_Y - FOOT_H - 6
+end
+
+-- Pestaña sobre el marco (CHARACTER, STATS, EXTRAS...): esquinas cortadas,
+-- tinte cian y texto ámbar
+local function EstTab(parent, text, x, y)
+	local t = CreateFrame("Frame", nil, parent)
+	t:SetFrameLevel(parent:GetFrameLevel() + 6)
+	t:SetHeight(20)
+	t:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+	local b = C.border
+	local bg = t:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	HUI:Slice(bg, "cham_s_fill.tga", 8)
+	bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], 1)
+	local tint = t:CreateTexture(nil, "BORDER")
+	tint:SetAllPoints()
+	HUI:Slice(tint, "cham_s_fill.tga", 8)
+	tint:SetVertexColor(b[1], b[2], b[3], 0.24)
+	local edge = t:CreateTexture(nil, "ARTWORK")
+	edge:SetAllPoints()
+	HUI:Slice(edge, "cham_s_edge.tga", 8)
+	edge:SetVertexColor(b[1], b[2], b[3], 0.9)
+	t.text = HUI:CreateText(t, 11, C.accent, true)
+	t.text:SetPoint("CENTER", 0, 0)
+	function t:SetLabel(s)
+		self.text:SetText(s)
+		self:SetWidth(math.max(40, self.text:GetStringWidth() + 28))
+	end
+	t:SetLabel(text)
+	return t
+end
+
+-- Tarjeta (bloque con borde cian) y su pestaña opcional
+local function ESCard(parent, x, y, w, h, title)
+	local c = CreateFrame("Frame", nil, parent)
+	c:SetPoint("TOPLEFT", x, y)
+	c:SetSize(w, h)
+	HUI:CreateBackground(c, C.bgHi)
+	HUI:CreateBorder(c)
+	if title then c.tab = EstTab(c, title, 12, 10) end
+	return c
+end
+
+-- Fila ESTELAR: filete de calidad de 3 px con degradado, icono de 40 con
+-- borde de su calidad, nombre · pista con pasos · encantamiento (cian) o
+-- aviso (rojo) y el nivel de objeto grande a la derecha con «ILVL» debajo
+function CP:EstelarRow(r, ib, hl, sep)
+	r:SetHeight(ROW_H - 2)
+	local base = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+	base:SetAllPoints()
+	base:SetColorTexture(0.04, 0.09, 0.15, 0.60)
+	local tint = r:CreateTexture(nil, "BACKGROUND", nil, 2)
+	tint:SetTexture(M.white)
+	tint:SetPoint("TOPLEFT", 0, 0)
+	tint:SetPoint("BOTTOMLEFT", 0, 0)
+	tint:SetWidth(math.floor(ROW_W * 0.45))
+	r.esTint = tint
+	hl:SetColorTexture(C.border[1], C.border[2], C.border[3], 0.06)
+	r.edge:SetWidth(3)
+	r.edge:ClearAllPoints()
+	r.edge:SetPoint("TOPLEFT", 0, 0)
+	r.edge:SetPoint("BOTTOMLEFT", 0, 0)
+	sep:ClearAllPoints()
+	sep:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 3, 0)
+	sep:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
+	sep:SetAlpha(0.35)
+	ib:ClearAllPoints()
+	ib:SetPoint("LEFT", 12, 0)
+
+	HUI:SetFont(r.name, 13, true)
+	r.name:ClearAllPoints()
+	r.name:SetPoint("TOPLEFT", ib, "TOPRIGHT", 9, 2)
+	r.name:SetWidth(NAME_W)
+	HUI:SetFont(r.track, 10, true)
+	r.track:ClearAllPoints()
+	r.track:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -3)
+	for _, pip in ipairs(r.pips) do pip:SetSize(7, 4) end
+	HUI:SetFont(r.extra, 10, true)
+	r.extra:ClearAllPoints()
+	r.extra:SetPoint("TOPLEFT", r.track, "BOTTOMLEFT", 0, -3)
+	r.extra:SetWidth(NAME_W)
+
+	HUI:SetFont(r.ilvl, 22, true)
+	r.ilvl:ClearAllPoints()
+	r.ilvl:SetPoint("RIGHT", -10, 5)
+	r.ilvlLbl = HUI:CreateText(r, 7, ES_DIM, true)
+	r.ilvlLbl:SetPoint("TOPRIGHT", r.ilvl, "BOTTOMRIGHT", 0, -1)
+	r.ilvlLbl:SetText("ILVL")
+	r.bis:ClearAllPoints()
+	r.bis:SetPoint("RIGHT", r.ilvl, "LEFT", -6, 0)
+	for i, g in ipairs(r.gems) do
+		g:ClearAllPoints()
+		g:SetSize(11, 11)
+		g:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -54 - (i - 1) * 13, 5)
+	end
+	-- El color de calidad tiñe también el degradado y el nivel
+	hooksecurefunc(r.edge, "SetVertexColor", function(_, cr, cg, cb)
+		r.ilvl:SetTextColor(cr, cg, cb, 1)
+		if tint.SetGradient and CreateColor then
+			tint:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0.16), CreateColor(cr, cg, cb, 0))
+		else
+			tint:SetVertexColor(cr, cg, cb, 0.08)
+		end
+	end)
+	r.estelar = true
+end
+
 local function NewRow(view, parent, slot, side)
 	local r = CreateFrame("Button", nil, parent)
 	r:SetSize(ROW_W, ROW_H - 4)
@@ -504,6 +642,7 @@ local function NewRow(view, parent, slot, side)
 	end
 
 	if HUI.isAlegre then CP:AlegreRow(r, ib, hl, sep) end
+	if HUI.isEstelar then CP:EstelarRow(r, ib, hl, sep) end
 
 	r:SetScript("OnEnter", function(self) CP:RowEnter(self) end)
 	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -574,6 +713,7 @@ function CP:UpdateRow(r, d)
 		r.ilvl:SetText("")
 		r.extra:SetText("")
 		r.dur:SetText("")
+		if r.ilvlLbl then r.ilvlLbl:Hide() end
 		return
 	end
 	r.icon:SetTexture(d.icon)
@@ -586,6 +726,7 @@ function CP:UpdateRow(r, d)
 	r.name:SetTextColor(qr, qg, qb)
 	HUI:FitText(r.name, NAME_W, 9)
 	r.ilvl:SetText(d.level or "")
+	if r.ilvlLbl then r.ilvlLbl:SetShown(d.level ~= nil) end
 
 	-- Pista de mejora: HERO 3/6 ■■■□□□ (o el nombre de la casilla)
 	if d.rank and d.maxRank then
@@ -596,6 +737,9 @@ function CP:UpdateRow(r, d)
 			r.track:SetTextColor(c[1], c[2], c[3])
 			r.trackChip:SetAlpha(1)
 			ChipColor(r.trackChip, c[1], c[2], c[3])
+		elseif r.estelar then
+			r.track:SetText(string.format("%s %d/%d", tostring(d.track or "Upgrade"), d.rank, d.maxRank))
+			r.track:SetTextColor(c[1], c[2], c[3])
 		else
 		r.track:SetText(string.format("%s %d/%d", tostring(d.track or "UPGRADE"):upper(), d.rank, d.maxRank))
 		r.track:SetTextColor(c[1], c[2], c[3])
@@ -603,6 +747,7 @@ function CP:UpdateRow(r, d)
 		for i = 1, (r.alegre and 0 or math.min(#r.pips, d.maxRank)) do
 			local pip = r.pips[i]
 			if i <= d.rank then pip:SetVertexColor(c[1], c[2], c[3], 1)
+			elseif r.estelar then pip:SetVertexColor(1, 1, 1, 0.14)
 			else pip:SetVertexColor(C.border[1], C.border[2], C.border[3], 1) end
 			pip:Show()
 		end
@@ -614,20 +759,21 @@ function CP:UpdateRow(r, d)
 
 	-- Encantamiento / avisos
 	local warn = {}
-	if d.missingEnchant then warn[#warn + 1] = r.alegre and L["¡Sin encantar!"] or L["! SIN ENCANTAR"] end
-	if d.emptySockets and d.emptySockets > 0 then warn[#warn + 1] = r.alegre and L["¡Hueco vacío!"] or L["! HUECO VACÍO"] end
+	local soft = r.alegre or r.estelar
+	if d.missingEnchant then warn[#warn + 1] = soft and L["¡Sin encantar!"] or L["! SIN ENCANTAR"] end
+	if d.emptySockets and d.emptySockets > 0 then warn[#warn + 1] = soft and L["¡Hueco vacío!"] or L["! HUECO VACÍO"] end
 	if #warn > 0 then
 		r.extra:SetText(table.concat(warn, "  "))
-		r.extra:SetTextColor(unpack(r.alegre and AL_CORAL or C.warn))
+		r.extra:SetTextColor(unpack(r.alegre and AL_CORAL or r.estelar and ES_RED or C.warn))
 		if r.extraChip then r.extraChip:SetAlpha(1) end
 	elseif d.enchant then
-		r.extra:SetText(d.enchant == "ENCHANTED" and Cap(L["ENCANTADO"]) or d.enchant)
-		r.extra:SetTextColor(unpack(r.alegre and AL_MINT or GREEN))
+		r.extra:SetText(d.enchant == "ENCHANTED" and (r.estelar and L["Encantado"] or Cap(L["ENCANTADO"])) or d.enchant)
+		r.extra:SetTextColor(unpack(r.alegre and AL_MINT or r.estelar and ES_ENCH or GREEN))
 		if r.extraChip then r.extraChip:SetAlpha(0) end
 	else
 		r.extra:SetText("")
 	end
-	HUI:FitText(r.extra, NAME_W - 30, 7)
+	HUI:FitText(r.extra, r.estelar and NAME_W or (NAME_W - 30), 7)
 
 	-- Gemas (y huecos vacíos)
 	local n = 0
@@ -920,6 +1066,22 @@ local function BuildModel(view, parent, x, y, w, h)
 	local bg = HUI:CreateBackground(box, C.bgHi)
 	HUI:CreateBorder(box)
 	if HUI.isAlegre then for _, l in ipairs(box.huiBorder or {}) do l:SetAlpha(0) end end -- ALEGRE: escenario sin contorno
+	if HUI.isEstelar then
+		-- ESTELAR: escenario con retícula cian (casillas de 22) y halo detrás
+		local b = C.border
+		local gr = box:CreateTexture(nil, "BACKGROUND", nil, 4)
+		gr:SetTexture(ES_TEX .. "grid.tga", "REPEAT", "REPEAT")
+		gr:SetPoint("TOPLEFT", 1, -1)
+		gr:SetPoint("BOTTOMRIGHT", -1, 1)
+		gr:SetTexCoord(0, (w - 2) / 22, 0, (h - 2) / 22)
+		gr:SetVertexColor(b[1], b[2], b[3], 0.10)
+		local halo = box:CreateTexture(nil, "BACKGROUND", nil, 5)
+		halo:SetTexture(ES_TEX .. "halo.tga")
+		halo:SetSize(w * 1.1, h * 0.75)
+		halo:SetPoint("CENTER", 0, h * 0.12)
+		halo:SetVertexColor(b[1], b[2], b[3], 0.30)
+		halo:SetBlendMode("ADD")
+	end
 	-- DressUpModel (hereda de PlayerModel) para poder sacar las armas
 	local m = CreateFrame("DressUpModel", nil, box)
 	m:SetPoint("TOPLEFT", 1, -1)
@@ -1130,6 +1292,29 @@ function CP:CreateGearView(parent, mode)
 		r:SetPoint("TOPLEFT", RIGHT_X, TOP_Y - (i - 1) * ROW_H)
 		view.rows[slot] = r
 	end
+	if HUI.isEstelar then
+		-- ESTELAR: modelo de 400 y debajo MYTHIC+ (Retail) o A DISTANCIA y las
+		-- profesiones (Forever); encantamientos, gemas, PvP... van a EXTRAS
+		local modelH = FOREVER and 396 or 400
+		local by = TOP_Y - modelH - 12
+		if FOREVER then
+			local r = NewRow(view, parent, 18, "L")
+			r:SetWidth(MODEL_W)
+			r:SetPoint("TOPLEFT", MODEL_X, by)
+			view.rows[18] = r
+			if mode == "player" then view.profs = CP:EstelarProfs(parent, MODEL_X, by - 62, MODEL_W) end
+		else
+			local mp = ESCard(parent, MODEL_X, by, MODEL_W, 108, L["MAZMORRAS MÍTICA+"])
+			mp.score = HUI:CreateText(mp, 10, C.text, true)
+			mp.score:Hide()
+			mp.best = HUI:CreateText(mp, 10, C.text, true)
+			mp.best:Hide()
+			mp.cells = {}
+			view.mplus = mp
+		end
+		BuildModel(view, parent, MODEL_X, TOP_Y, MODEL_W, modelH)
+		return view
+	end
 	local modelH = #LEFT_SLOTS * ROW_H - 4
 	if FOREVER then
 		-- A distancia: debajo del modelo
@@ -1203,6 +1388,7 @@ function CP:UpdateFooter(view, unit)
 	mp.score:SetText(score > 0 and BreakUpLargeNumbers(math.floor(score)) or "—")
 	local col = score > 0 and C_ChallengeMode and Safe(C_ChallengeMode.GetDungeonScoreRarityColor, score)
 	if col then mp.score:SetTextColor(col.r, col.g, col.b) else mp.score:SetTextColor(unpack(C.text)) end
+	view.mscore, view.mscoreCol = score, col
 	-- Mejor llave de cada mazmorra de la temporada
 	local runs = {}
 	for _, r in ipairs(summary and summary.runs or {}) do
@@ -1213,12 +1399,20 @@ function CP:UpdateFooter(view, unit)
 	local best = 0
 	local x0, avail = 110, mp:GetWidth() - 116
 	local cw = math.floor(avail / math.max(1, #maps))
+	local gap, cy = 0, -8
+	if HUI.isEstelar then
+		-- ESTELAR: casillas con borde, centradas bajo la pestaña
+		gap, cy = 3, -28
+		cw = math.min(40, math.floor((mp:GetWidth() - 16 - gap * (#maps - 1)) / math.max(1, #maps)))
+		x0 = math.floor((mp:GetWidth() - (#maps * cw + gap * (#maps - 1))) / 2)
+	end
 	for i, id in ipairs(maps) do
 		local c = mp.cells[i] or Cell(mp, 50)
 		mp.cells[i] = c
+		if HUI.isEstelar and not c.esBox then CP:EstelarKeyCell(c) end
 		c:SetWidth(cw)
 		c:ClearAllPoints()
-		c:SetPoint("TOPLEFT", x0 + (i - 1) * cw, -8)
+		c:SetPoint("TOPLEFT", x0 + (i - 1) * (cw + gap), cy)
 		local name = C_ChallengeMode.GetMapUIInfo and Safe(C_ChallengeMode.GetMapUIInfo, id)
 		local r = runs[id]
 		local lvl = r and r.bestRunLevel or 0
@@ -1228,7 +1422,7 @@ function CP:UpdateFooter(view, unit)
 			and Safe(C_ChallengeMode.GetSpecificDungeonOverallScoreRarityColor, r.mapScore)
 		if rc then c.value:SetTextColor(rc.r, rc.g, rc.b)
 		elseif lvl > 0 and r.finishedSuccess == false then c.value:SetTextColor(unpack(C.dim))
-		else c.value:SetTextColor(unpack(C.text)) end
+		else c.value:SetTextColor(unpack(HUI.isEstelar and C.accent or C.text)) end
 		c.label:SetText(Abbrev(name))
 		c.sub:SetText(r and r.mapScore and r.mapScore > 0 and math.floor(r.mapScore) or "")
 		c.tip = { name or "?", lvl > 0 and ("+" .. lvl .. (r.finishedSuccess == false and L[" (fuera de tiempo)"] or "")) or L["Sin llaves"],
@@ -1237,6 +1431,7 @@ function CP:UpdateFooter(view, unit)
 	end
 	for i = #maps + 1, #mp.cells do mp.cells[i]:Hide() end
 	mp.best:SetText(best > 0 and (L["MEJOR +"] .. best) or "")
+	view.mbest = best
 
 	-- PvP: 2v2 · 3v3 · Solo Shuffle
 	local ratings = {}
@@ -1251,7 +1446,8 @@ function CP:UpdateFooter(view, unit)
 			and Safe(C_PaperDollInfo.GetInspectRatedSoloShuffleData)
 		ratings[3] = type(solo) == "table" and solo.rating or nil
 	end
-	for i, c in ipairs(view.pvp.cells) do
+	view.pvpRatings = ratings
+	for i, c in ipairs(view.pvp and view.pvp.cells or {}) do
 		local v = ratings[i]
 		c.value:SetText(type(v) == "number" and v > 0 and v or "—")
 	end
@@ -1262,10 +1458,19 @@ function CP:UpdateGearView(view, unit, links)
 	view.unit = unit
 	local ench, enchMax, gems, gemsMax, dur, durMax = 0, 0, 0, 0, 0, 0
 	local sets = {}
+	local attention, upg, sockets = {}, 0, 0
 	for slot, r in pairs(view.rows) do
 		local d = self:ReadSlot(unit, slot, links and links[slot])
 		self:UpdateRow(r, d)
 		if not d.empty then
+			-- Piezas que piden atención (cabecera de ESTELAR y EXTRAS)
+			local why = {}
+			if d.missingEnchant then why[#why + 1] = L["Sin encantar"] end
+			if (d.emptySockets or 0) > 0 then why[#why + 1] = L["Hueco vacío"] end
+			if d.dur and d.durMax and d.durMax > 0 and d.dur / d.durMax < 0.35 then why[#why + 1] = L["Durabilidad baja"] end
+			if #why > 0 then attention[#attention + 1] = { slot = slot, name = d.name, quality = d.quality, why = table.concat(why, " · ") } end
+			if d.rank and d.maxRank and d.rank < d.maxRank then upg = upg + 1 end
+			sockets = sockets + (d.emptySockets or 0)
 			if d.enchantable then
 				enchMax = enchMax + 1
 				if not d.missingEnchant then ench = ench + 1 end
@@ -1290,7 +1495,17 @@ function CP:UpdateGearView(view, unit, links)
 		c.value:SetText(text)
 		c.value:SetTextColor(unpack(col or C.text))
 	end
+	table.sort(attention, function(a, b) return a.slot < b.slot end)
+	view.attention = attention
+	view.summary = { ench = ench, enchMax = enchMax, gems = gems, gemsMax = gemsMax, dur = dur, durMax = durMax,
+		upgradeable = upg, sockets = sockets }
 	local gc = view.gearCells
+	if not gc then
+		self:UpdateFooter(view, unit)
+		SetModelUnit(view, unit)
+		self:PaintBackdrop(view, unit)
+		return
+	end
 	if enchMax > 0 then Put(gc[1], ench .. "/" .. enchMax, ench < enchMax and WARN or OK) else Put(gc[1], "—", C.dim) end
 	if gemsMax > 0 then Put(gc[2], gems .. "/" .. gemsMax, gems < gemsMax and WARN or OK) else Put(gc[2], "—", C.dim) end
 	if durMax > 0 then
@@ -1585,6 +1800,10 @@ end
 local STAT_SHORT = { crit = "CRIT", haste = "HASTE", mastery = "MAST", versatility = "VERS" }
 
 function CP:BuildStats(parent)
+	if HUI.isEstelar then
+		self.band = self:EstelarBand(parent, "player")
+		return
+	end
 	local s = self:BuildStrip(parent)
 	self.strip = s
 	-- Prioridad de stats (ClassCodex) con su contexto: AUTO · M+ · RAID · PVP
@@ -1677,6 +1896,11 @@ local FOREVER_CELLS = { "ATTACK POWER", "SPELL POWER", "CRIT", "SPELL CRIT", "HI
 	"INT", "SPI" }
 
 function CP:UpdateStats()
+	if self.band then
+		self:UpdateBand(self.band, "player", self.view)
+		self:UpdateDrawer()
+		return
+	end
 	local s = self.strip
 	if not s then return end
 	local overall, equipped = Safe(GetAverageItemLevel)
@@ -1770,6 +1994,625 @@ function CP:UpdateStats()
 end
 
 ---------------------------------------------------------------------------
+-- ESTELAR: banda de tres tarjetas, casillas de MYTHIC+, profesiones bajo el
+-- modelo (Forever) y el cajón EXTRAS
+---------------------------------------------------------------------------
+-- Casilla de llave (MYTHIC+ DUNGEONS): marco cian con +nivel, sigla y puntos
+function CP:EstelarKeyCell(c)
+	local b = C.border
+	c:SetHeight(52)
+	c.esBox = c:CreateTexture(nil, "BACKGROUND")
+	c.esBox:SetAllPoints()
+	HUI:Slice(c.esBox, "cham_s_fill.tga", 8)
+	c.esBox:SetVertexColor(b[1], b[2], b[3], 0.12)
+	local e = c:CreateTexture(nil, "BORDER")
+	e:SetAllPoints()
+	HUI:Slice(e, "cham_s_edge.tga", 8)
+	e:SetVertexColor(b[1], b[2], b[3], 0.40)
+	HUI:SetFont(c.value, 13, true)
+	c.value:ClearAllPoints()
+	c.value:SetPoint("TOP", 0, -5)
+	HUI:SetFont(c.label, 9, true)
+	c.label:SetTextColor(unpack(C.text))
+	HUI:SetFont(c.sub, 9, false)
+	c.sub:SetTextColor(unpack(ES_DIM))
+end
+
+-- Forever: las dos profesiones principales con su barra (bajo A DISTANCIA)
+function CP:EstelarProfs(parent, x, y, w)
+	local card = ESCard(parent, x, y, w, 50)
+	card.slots = {}
+	local sw = math.floor((w - 32) / 2)
+	for i = 1, 2 do
+		local s = CreateFrame("Frame", nil, card)
+		s:SetSize(sw, 30)
+		s:SetPoint("LEFT", 10 + (i - 1) * (sw + 12), 0)
+		s.icon = s:CreateTexture(nil, "ARTWORK")
+		s.icon:SetSize(24, 24)
+		s.icon:SetPoint("LEFT", 0, 0)
+		s.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		s.name = HUI:CreateText(s, 11, C.text, true)
+		s.name:SetPoint("TOPLEFT", s.icon, "TOPRIGHT", 6, 1)
+		s.name:SetJustifyH("LEFT")
+		s.lvl = HUI:CreateText(s, 11, C.accent, true)
+		s.lvl:SetPoint("TOPRIGHT", 0, 1)
+		s.track = s:CreateTexture(nil, "BORDER")
+		s.track:SetTexture(M.white)
+		s.track:SetVertexColor(1, 1, 1, 0.08)
+		s.track:SetHeight(5)
+		s.track:SetPoint("BOTTOMLEFT", s.icon, "BOTTOMRIGHT", 6, 1)
+		s.track:SetPoint("RIGHT", 0, 0)
+		s.fill = s:CreateTexture(nil, "ARTWORK")
+		s.fill:SetTexture(M.white)
+		s.fill:SetVertexColor(C.border[1], C.border[2], C.border[3], 1)
+		s.fill:SetHeight(5)
+		s.fill:SetPoint("LEFT", s.track, "LEFT", 0, 0)
+		s:Hide()
+		card.slots[i] = s
+	end
+	card.none = HUI:CreateText(card, 10, ES_DIM, true)
+	card.none:SetPoint("CENTER")
+	card.none:SetText(L["Sin profesiones"])
+	return card
+end
+
+function CP:UpdateEstProfs(card)
+	if not card then return end
+	local PR = HUI.modules and HUI.modules.Professions
+	local list = {}
+	if PR and PR.Scan then
+		local ok, all = pcall(PR.Scan, PR)
+		for _, e in ipairs(ok and all or {}) do
+			if e.primary then list[#list + 1] = e end
+		end
+	end
+	-- Sin GetProfessions: las líneas de habilidad (las «abandonables» del
+	-- primer grupo que las tenga son las profesiones principales)
+	if #list == 0 and GetNumSkillLines and GetSkillLineInfo then
+		local group, found = 0, nil
+		for i = 1, (Safe(GetNumSkillLines) or 0) do
+			local name, header, _, rank, _, _, maxRank, abandon = Safe(GetSkillLineInfo, i)
+			if header then
+				group = group + 1
+				if found then break end
+			elseif name and abandon and (maxRank or 0) > 1 then
+				found = found or group
+				if group == found then
+					local tex = GetSpellTexture and Safe(GetSpellTexture, name)
+					list[#list + 1] = { name = name, level = rank or 0, max = maxRank or 0, icon = tex }
+				end
+			end
+		end
+	end
+	for i, s in ipairs(card.slots) do
+		local e = list[i]
+		s:SetShown(e ~= nil)
+		if e then
+			s.icon:SetTexture(e.icon or 134400)
+			s.name:SetText(e.name)
+			s.lvl:SetText(e.level .. "/" .. e.max)
+			HUI:FitText(s.name, s:GetWidth() - 30 - s.lvl:GetStringWidth() - 6, 8)
+			local tw = s:GetWidth() - 30
+			s.fill:SetWidth(math.max(1, tw * (e.max > 0 and math.min(1, e.level / e.max) or 0)))
+		end
+	end
+	card.none:SetShown(#list == 0)
+end
+
+-- Barras de stats (Retail: secundarias en orden de prioridad + terciarias ·
+-- Forever: las de defensa y ataque). pct = valor en %
+local function EstStatList()
+	local out = {}
+	if FOREVER then
+		local lvl = UnitLevel("player") or 1
+		local _, armor = Safe(UnitArmor, "player")
+		local k = lvl < 60 and (400 + 85 * lvl) or (467.5 * lvl - 22167.5)
+		local red = armor and armor > 0 and armor / (armor + k) * 100 or nil
+		out = { { "Crit", Num(GetCritChance), C.accent }, { "Dodge", Num(GetDodgeChance), C.border },
+			{ "Parry", Num(GetParryChance), ES_VIOLET }, { "Block", Num(GetBlockChance), ES_BLUE },
+			{ "Hit", Num(GetHitModifier), ES_GREEN }, { "Armor", red, ES_GREY } }
+		return out
+	end
+	local crit = math.max(Num(GetCritChance) or 0, Num(GetRangedCritChance) or 0, Num(GetSpellCritChance, 2) or 0)
+	local vers = Num(GetCombatRatingBonus, CR_VERSATILITY_DAMAGE_DONE or 29)
+	local versB = Num(GetVersatilityBonus, CR_VERSATILITY_DAMAGE_DONE or 29)
+	local secs = {
+		{ "Haste", Num(GetHaste), C.border, key = "haste" },
+		{ "Crit", crit, C.accent, key = "crit" },
+		{ "Mastery", Num(GetMasteryEffect), ES_VIOLET, key = "mastery" },
+		{ "Versa", vers and versB and vers + versB or vers, ES_BLUE, key = "versatility" },
+	}
+	local prio = CP:StatPriority()
+	if prio then
+		table.sort(secs, function(a, b) return (prio[a.key] or 9) < (prio[b.key] or 9) end)
+		for _, s in ipairs(secs) do s.rank = prio[s.key] end
+	end
+	for _, s in ipairs(secs) do out[#out + 1] = s end
+	out[#out + 1] = { "Leech", Num(GetLifesteal), ES_GREEN }
+	out[#out + 1] = { "Avoid", Num(GetAvoidance), ES_GREY }
+	return out
+end
+
+-- Lista completa de stats al pasar el ratón por la tarjeta STATS
+local function StatsTip(owner)
+	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+	local section
+	for _, st in ipairs(CP:CollectStats()) do
+		if st.section ~= section then
+			section = st.section
+			GameTooltip:AddLine(section, C.accent[1], C.accent[2], C.accent[3])
+		end
+		GameTooltip:AddDoubleLine(st.label .. (st.extra and ("  |cff888888" .. st.extra .. "|r") or ""), st.value or "--",
+			0.8, 0.8, 0.8, 1, 1, 1)
+	end
+	GameTooltip:Show()
+end
+
+-- mode = "player" (con STATS) o "inspect" (la tarjeta izquierda la llena CP-2)
+function CP:EstelarBand(parent, mode)
+	local b = {}
+	local y, h = STRIP_Y, STRIP_H
+	b.left = ESCard(parent, LEFT_X, y, 250, h, mode == "player" and "STATS" or L["ESPECIALIZACIÓN"])
+	b.center = ESCard(parent, LEFT_X + 264, y, 444, h)
+	b.right = ESCard(parent, LEFT_X + 722, y, 250, h)
+
+	if mode == "player" then
+		local sc = b.left
+		b.stats = {}
+		for i = 1, 6 do
+			local ry = -16 - (i - 1) * 16
+			local s = {}
+			s.label = HUI:CreateText(sc, 11, C.text, true)
+			s.label:SetPoint("TOPLEFT", 12, ry)
+			s.track = sc:CreateTexture(nil, "ARTWORK")
+			s.track:SetTexture(M.white)
+			s.track:SetVertexColor(1, 1, 1, 0.08)
+			s.track:SetPoint("TOPLEFT", 84, ry - 4)
+			s.track:SetSize(250 - 84 - 54, 6)
+			s.fill = sc:CreateTexture(nil, "OVERLAY")
+			s.fill:SetTexture(M.white)
+			s.fill:SetHeight(6)
+			s.fill:SetPoint("LEFT", s.track, "LEFT", 0, 0)
+			s.value = HUI:CreateText(sc, 11, C.text, true)
+			s.value:SetPoint("TOPRIGHT", -12, ry)
+			b.stats[i] = s
+		end
+		sc:EnableMouse(true)
+		sc:SetScript("OnEnter", StatsTip)
+		sc:SetScript("OnLeave", GameTooltip_Hide)
+	end
+
+	-- Centro: NOMBRE · nivel, spec/raza y clase · título · set · avisos · hermandad
+	local cc = b.center
+	b.name = HUI:CreateText(cc, 26, C.border, true)
+	b.sub = HUI:CreateText(cc, 13, C.text, true)
+	b.title = HUI:CreateText(cc, 12, C.accent, true)
+	b.tier = HUI:CreateText(cc, 11, ES_DIM, true)
+	b.attn = HUI:CreateText(cc, 12, ES_ORANGE, true)
+	b.guild = HUI:CreateText(cc, 10, ES_DIM, true)
+	local hit = CreateFrame("Button", nil, cc)
+	hit:SetPoint("TOPLEFT", b.attn, "TOPLEFT", -6, 3)
+	hit:SetPoint("BOTTOMRIGHT", b.attn, "BOTTOMRIGHT", 6, -3)
+	hit:SetScript("OnEnter", function(self)
+		local list = b.view and b.view.attention or {}
+		if #list == 0 then return end
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:AddLine(b.attn:GetText() or "", 1, 1, 1)
+		for _, a in ipairs(list) do
+			local qr, qg, qb = QualityColor(a.quality)
+			GameTooltip:AddDoubleLine(a.name or SLOT_LABEL[a.slot] or "?", a.why, qr, qg, qb, ES_RED[1], ES_RED[2], ES_RED[3])
+		end
+		if mode == "player" then GameTooltip:AddLine(L["Clic: abrir EXTRAS"], 0.6, 0.6, 0.6) end
+		GameTooltip:Show()
+	end)
+	hit:SetScript("OnLeave", GameTooltip_Hide)
+	hit:SetScript("OnClick", function()
+		if mode ~= "player" then return end
+		HUI.db.character.extras = true
+		CP:ShowDrawer()
+	end)
+	b.attnHit = hit
+
+	-- Derecha: tres datos con su rótulo y separadores
+	b.rows = {}
+	for i = 1, 3 do
+		local ry = -10 - (i - 1) * 34
+		local k = HUI:CreateText(b.right, 9, ES_DIM, true)
+		k:SetPoint("TOPLEFT", 14, ry - 8)
+		local v = HUI:CreateText(b.right, i == 1 and 17 or 14, C.text, true)
+		v:SetPoint("RIGHT", b.right, "TOPRIGHT", -14, ry - 13)
+		if i < 3 then
+			local ln = HUI:CreateLine(b.right)
+			ln:SetPoint("TOPLEFT", 12, ry - 30)
+			ln:SetPoint("TOPRIGHT", -12, ry - 30)
+		end
+		b.rows[i] = { k = k, v = v }
+	end
+	return b
+end
+
+-- Cámara: "¡Recompensas listas!" · n/total desbloqueadas · sin recompensas
+local VAULT_TYPES = { { 3, "Bandas" }, { 1, "Mítica+" }, { 6, "Mundo" } }
+local function VaultInfo()
+	if not (C_WeeklyRewards and C_WeeklyRewards.GetActivities) then return end
+	local acts = Safe(C_WeeklyRewards.GetActivities) or {}
+	local per, n, tot = {}, 0, 0
+	for _, a in ipairs(acts) do
+		local t = a.type or 0
+		per[t] = per[t] or { have = 0, total = 0 }
+		per[t].total = per[t].total + 1
+		tot = tot + 1
+		if (a.progress or 0) >= (a.threshold or 1) and (a.threshold or 0) > 0 then
+			per[t].have = per[t].have + 1
+			n = n + 1
+		end
+	end
+	return { ready = Safe(C_WeeklyRewards.HasAvailableRewards), have = n, total = tot, per = per }
+end
+
+local function Pct(v)
+	if not v then return "--" end
+	return (v < 10 and string.format("%.1f%%", v) or string.format("%d%%", math.floor(v + 0.5)))
+end
+
+local function Hex(c)
+	return string.format("%02x%02x%02x", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
+end
+
+-- Coloca las líneas visibles del centro, centradas en vertical
+local function StackCenter(b)
+	local list = { { b.name, 30 }, { b.sub, 17 } }
+	for _, e in ipairs({ { b.title, 16 }, { b.tier, 15 }, { b.attn, 17 }, { b.guild, 14 } }) do
+		local t = e[1]:GetText()
+		if t and t ~= "" then e[1]:Show() list[#list + 1] = e else e[1]:Hide() end
+	end
+	local total = 0
+	for _, e in ipairs(list) do total = total + e[2] end
+	local y = -math.floor((STRIP_H - total) / 2)
+	for _, e in ipairs(list) do
+		e[1]:ClearAllPoints()
+		e[1]:SetPoint("TOP", b.center, "TOP", 0, y)
+		y = y - e[2]
+	end
+	b.attnHit:SetShown(b.attn:IsShown())
+end
+
+function CP:UpdateBand(b, unit, view)
+	b.view = view
+	local isPlayer = unit == "player"
+	local sm = view.summary or {}
+
+	-- STATS
+	if b.stats then
+		local list = EstStatList()
+		for i, s in ipairs(b.stats) do
+			local st = list[i]
+			if st then
+				s.label:SetText((st.rank and ("|cff" .. Hex(C.accent) .. st.rank .. "|r ") or "") .. st[1])
+				s.value:SetText(Pct(st[2]))
+				local tw = s.track:GetWidth()
+				s.fill:SetWidth(math.max(1, tw * math.min(1, (st[2] or 0) * 0.022)))
+				local c = st[3]
+				s.fill:SetVertexColor(c[1], c[2], c[3], 1)
+			end
+		end
+	end
+
+	-- Centro
+	local name = UnitName(unit)
+	b.name:SetText(name or "?")
+	local cls = Safe(UnitClass, unit)
+	local token = HUI:UnitClassToken(unit)
+	local cc = token and RAID_CLASS_COLORS[token]
+	local lvl = Safe(UnitLevel, unit)
+	local mid
+	if FOREVER then
+		mid = Safe(UnitRace, unit)
+	elseif isPlayer then
+		mid = select(2, self:SpecInfo()) or Safe(UnitRace, unit)
+	else
+		local specID = GetInspectSpecialization and Safe(GetInspectSpecialization, unit)
+		mid = specID and specID > 0 and GetSpecializationInfoByID and select(2, Safe(GetSpecializationInfoByID, specID))
+		mid = mid or Safe(UnitRace, unit)
+	end
+	local parts = { L["Nivel"] .. " " .. tostring(lvl or "?") }
+	if mid then parts[#parts + 1] = mid end
+	if cls then
+		parts[#parts + 1] = cc and ("|cff" .. Hex({ cc.r, cc.g, cc.b }) .. cls .. "|r") or cls
+	end
+	b.sub:SetText(table.concat(parts, "  ·  "))
+	local title
+	if isPlayer and GetCurrentTitle and GetTitleName then
+		local id = Safe(GetCurrentTitle)
+		local t = id and id > 0 and Safe(GetTitleName, id)
+		if type(t) == "string" then title = t:gsub("^%s+", ""):gsub("%s+$", "") end
+	end
+	b.title:SetText(title and title ~= "" and ("—  " .. title:upper() .. "  —") or "")
+	b.tier:SetText((not FOREVER and view.tier) and (string.format("Tier set %d/%d", view.tier.have, view.tier.total)) or "")
+	local n = #(view.attention or {})
+	if n > 0 then
+		b.attn:SetText(string.format(n == 1 and L["%d pieza necesita atención"] or L["%d piezas necesitan atención"], n))
+		b.attn:SetTextColor(unpack(ES_ORANGE))
+	else
+		b.attn:SetText(L["Equipo en orden"])
+		b.attn:SetTextColor(unpack(ES_GREEN))
+	end
+	local guild = Safe(GetGuildInfo, unit)
+	b.guild:SetText(type(guild) == "string" and ("<" .. guild .. ">") or "")
+	StackCenter(b)
+
+	-- Derecha
+	local rows = {}
+	local ilvlText, ilvlCol = "--", ES_VIOLET
+	if isPlayer then
+		local overall, equipped = Safe(GetAverageItemLevel)
+		if equipped then
+			ilvlText = (overall and overall - equipped >= 0.05) and string.format("%.1f / %.1f", equipped, overall)
+				or string.format("%.1f", equipped)
+		end
+	else
+		local il = C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel and Safe(C_PaperDollInfo.GetInspectItemLevel, unit)
+		if il and il > 0 then ilvlText = string.format("%.1f", il) end
+	end
+	local function Frac(a, m) return m and m > 0 and (a .. " / " .. m) or "—" end
+	if FOREVER then
+		if isPlayer then
+			local honor, hk = nil, false
+			if GetHonorCurrency then honor = Safe(GetHonorCurrency) end
+			if not honor and C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+				local info = Safe(C_CurrencyInfo.GetCurrencyInfo, 1901)
+				honor = info and info.quantity
+			end
+			if not honor and GetPVPLifetimeStats then honor, hk = Safe(GetPVPLifetimeStats), true end
+			rows[1] = { "HONOR", honor and (BreakUpLargeNumbers(honor) .. (hk and " HK" or "")) or "—", C.accent }
+			rows[2] = { "ITEM LEVEL", ilvlText, ES_GREEN }
+			local pct = sm.durMax and sm.durMax > 0 and math.floor(sm.dur / sm.durMax * 100 + 0.5)
+			rows[3] = { L["DURABILIDAD"], pct and (pct .. "%") or "—", pct and (pct < 35 and ES_RED or pct < 70 and C.accent or ES_GREEN) or ES_DIM }
+		else
+			rows[1] = { "ITEM LEVEL", ilvlText, ES_GREEN }
+			rows[2] = { L["ENCANT."], Frac(sm.ench, sm.enchMax), C.text }
+			rows[3] = { L["GEMAS"], Frac(sm.gems, sm.gemsMax), C.text }
+		end
+	else
+		local sc, col = view.mscore or 0, view.mscoreCol
+		rows[1] = { L["PUNTUACIÓN MÍTICA+"], sc > 0 and BreakUpLargeNumbers(math.floor(sc)) or "—",
+			col and { col.r, col.g, col.b } or C.accent }
+		rows[2] = { "ITEM LEVEL", ilvlText, ES_VIOLET }
+		if isPlayer then
+			local v = VaultInfo()
+			if v and v.ready then rows[3] = { L["GRAN CÁMARA"], L["¡Recompensas listas!"], C.accent }
+			elseif v and v.have > 0 then rows[3] = { L["GRAN CÁMARA"], v.have .. " / " .. v.total, ES_GREEN }
+			else rows[3] = { L["GRAN CÁMARA"], L["Sin recompensas"], ES_DIM } end
+		else
+			rows[3] = { L["ENCANT."], Frac(sm.ench, sm.enchMax), C.text }
+		end
+	end
+	for i, r in ipairs(b.rows) do
+		local d = rows[i]
+		r.k:SetText(d and d[1] or "")
+		r.v:SetText(d and d[2] or "")
+		if d then r.v:SetTextColor(unpack(d[3] or C.text)) end
+	end
+
+	if view.profs then self:UpdateEstProfs(view.profs) end
+end
+
+-- EXTRAS: cajón aparte, pegado a la derecha de CP-1, con su lengüeta para
+-- plegarlo (HUI.db.character.extras, abierto de serie)
+function CP:BuildDrawer(parent, f)
+	local b = C.border
+	local d = CreateFrame("Frame", nil, parent)
+	d:SetSize(210, H)
+	d:SetPoint("TOPLEFT", f, "TOPRIGHT", 22, 0)
+	HUI:CreateBackground(d)
+	HUI:CreateBorder(d)
+	d:EnableMouse(true)
+	d.tab = EstTab(d, "EXTRAS", 18, 10)
+	d.pool = {}
+	self.drawer = d
+
+	local tog = CreateFrame("Button", nil, parent)
+	tog:SetSize(18, 110)
+	tog:SetPoint("LEFT", f, "RIGHT", 2, 0)
+	local bg = tog:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	HUI:Slice(bg, "cham_s_fill.tga", 8)
+	bg:SetVertexColor(b[1], b[2], b[3], 0.25)
+	local e = tog:CreateTexture(nil, "BORDER")
+	e:SetAllPoints()
+	HUI:Slice(e, "cham_s_edge.tga", 8)
+	e:SetVertexColor(b[1], b[2], b[3], 0.9)
+	tog.text = HUI:CreateText(tog, 9, C.text, true)
+	tog.text:SetPoint("CENTER", 1, 0)
+	tog.text:SetText("E\nX\nT\nR\nA\nS")
+	tog.text:SetSpacing(1)
+	tog:SetScript("OnClick", function()
+		HUI:Sound("click")
+		HUI.db.character.extras = not Opt("extras", true)
+		CP:ShowDrawer()
+	end)
+	tog:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(L["Mostrar u ocultar EXTRAS"], 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	tog:SetScript("OnLeave", GameTooltip_Hide)
+	self.drawerTog = tog
+	self:ShowDrawer()
+end
+
+function CP:ShowDrawer()
+	local d = self.drawer
+	if not d then return end
+	local on = Opt("extras", true)
+	d:SetShown(on)
+	self.drawerTog.text:SetTextColor(unpack(on and C.accent or C.text))
+	if on then self:UpdateDrawer() end
+end
+
+local function DrawerRender(d, spec)
+	local y = -20
+	local used = 0
+	for i, it in ipairs(spec) do
+		local e = d.pool[i]
+		if not e then
+			e = {}
+			e.l = HUI:CreateText(d, 11, C.text, true)
+			e.r = HUI:CreateText(d, 11, C.text, true)
+			e.barBg = d:CreateTexture(nil, "BORDER")
+			e.barBg:SetTexture(M.white)
+			e.barBg:SetVertexColor(1, 1, 1, 0.08)
+			e.bar = d:CreateTexture(nil, "ARTWORK")
+			e.bar:SetTexture(M.white)
+			d.pool[i] = e
+		end
+		used = i
+		e.l:ClearAllPoints()
+		e.r:ClearAllPoints()
+		e.bar:Hide()
+		e.barBg:Hide()
+		e.l:Show()
+		e.r:Show()
+		if it.head then
+			if i > 1 then y = y - 8 end
+			HUI:SetFont(e.l, 11, true)
+			e.l:SetTextColor(unpack(C.accent))
+			e.l:SetText(it.head)
+			e.r:SetText("")
+			e.l:SetPoint("TOPLEFT", 14, y)
+			y = y - 17
+		elseif it.bar then
+			e.l:Hide()
+			e.r:Hide()
+			e.barBg:ClearAllPoints()
+			e.barBg:SetPoint("TOPLEFT", 14, y - 2)
+			e.barBg:SetSize(182, 6)
+			e.barBg:Show()
+			e.bar:ClearAllPoints()
+			e.bar:SetPoint("TOPLEFT", e.barBg, "TOPLEFT", 0, 0)
+			e.bar:SetSize(math.max(1, 182 * math.min(1, it.bar)), 6)
+			e.bar:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+			e.bar:Show()
+			y = y - 13
+		elseif it.text then
+			HUI:SetFont(e.l, 13, true)
+			e.l:SetTextColor(unpack(C.text))
+			e.l:SetText(it.text)
+			e.r:SetText("")
+			e.l:SetPoint("TOPLEFT", 14, y)
+			y = y - 17
+		else
+			HUI:SetFont(e.l, 11, false)
+			e.l:SetTextColor(unpack(ES_SOFT))
+			e.l:SetText(it[1])
+			HUI:SetFont(e.r, 11, true)
+			e.r:SetTextColor(unpack(it[3] or C.text))
+			e.r:SetText(it[2])
+			e.l:SetPoint("TOPLEFT", 14, y)
+			e.r:SetPoint("TOPRIGHT", -14, y)
+			y = y - 15
+		end
+	end
+	for i = used + 1, #d.pool do
+		local e = d.pool[i]
+		e.l:Hide() e.r:Hide() e.bar:Hide() e.barBg:Hide()
+	end
+end
+
+local function Clock(sec)
+	if not sec or sec ~= sec or sec == math.huge or sec < 0 then return "--" end
+	local h = math.floor(sec / 3600)
+	local m = math.floor((sec % 3600) / 60)
+	if h > 0 then return h .. "h " .. m .. "m" end
+	return m .. "m"
+end
+
+function CP:UpdateDrawer()
+	local d = self.drawer
+	if not (d and d:IsShown() and self.view) then return end
+	local view = self.view
+	local sm = view.summary or {}
+	local spec = {}
+	local function Head(t) spec[#spec + 1] = { head = t } end
+	local function KV(a, v, c) spec[#spec + 1] = { a, v, c } end
+	local function Count(n, warn)
+		return tostring(n or 0), (n or 0) > 0 and (warn or ES_RED) or ES_GREEN
+	end
+
+	if FOREVER then
+		-- Sesión: XP por hora, tiempo para subir y descanso
+		local st = HUI.sessionStats
+		local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
+		if max > 0 then
+			Head(L["SESIÓN"])
+			local perHour
+			if st and st.sessionStart then
+				local hours = (GetTime() - st.sessionStart) / 3600
+				if hours > 0.01 and (st.xpGained or 0) > 0 then perHour = st.xpGained / hours end
+			end
+			KV("XP/h", perHour and AbbreviateNumbers and AbbreviateNumbers(perHour) or (perHour and BreakUpLargeNumbers(math.floor(perHour))) or "--", C.border)
+			KV(L["Para subir"], perHour and Clock((max - cur) / perHour * 3600) or "--", C.text)
+			local rest = GetXPExhaustion and GetXPExhaustion() or 0
+			KV(L["Descanso"], math.floor(rest / max * 100) .. "%", ES_BLUE)
+		end
+	else
+		-- Crestas de la temporada (IP-1 tiene la lista)
+		local parts = {}
+		for _, c in ipairs(HUI.CRESTS or {}) do
+			local info = C_CurrencyInfo and Safe(C_CurrencyInfo.GetCurrencyInfo, c.id)
+			if info and info.name and info.name ~= "" then parts[#parts + 1] = "|cff" .. c.hex .. (info.quantity or 0) .. "|r" end
+		end
+		if #parts > 0 then
+			Head(L["CRESTAS"])
+			spec[#spec + 1] = { text = table.concat(parts, "  |cff4a6a8a|||r  ") }
+		end
+	end
+
+	Head(L["MEJORAS"])
+	KV(L["Faltan encantamientos"], Count((sm.enchMax or 0) - (sm.ench or 0)))
+	KV(L["Huecos vacíos"], Count(sm.sockets))
+	if not FOREVER then KV(L["Mejorables"], Count(sm.upgradeable, C.accent)) end
+
+	Head(L["EQUIPO COMPLETO"])
+	local function Frac(a, m) return (m or 0) > 0 and (a .. " / " .. m) or "—" end
+	KV(L["Encantamientos"], Frac(sm.ench, sm.enchMax))
+	KV(L["Gemas"], Frac(sm.gems, sm.gemsMax))
+	if not FOREVER and view.tier then KV("Tier set", view.tier.have .. " / " .. view.tier.total) end
+	local tot = (sm.enchMax or 0) + (sm.gemsMax or 0)
+	spec[#spec + 1] = { bar = tot > 0 and ((sm.ench or 0) + (sm.gems or 0)) / tot or 1 }
+
+	if not FOREVER then
+		local v = VaultInfo()
+		if v then
+			Head(L["GRAN CÁMARA"])
+			for _, t in ipairs(VAULT_TYPES) do
+				local p = v.per[t[1]]
+				if p then KV(L[t[2]], p.have .. " / " .. p.total, p.have > 0 and ES_GREEN or C.text) end
+			end
+			if v.ready then KV(L["¡Recompensas listas!"], "", C.accent) end
+		end
+		Head(L["MÍTICA+"])
+		KV(L["Llave más alta"], (view.mbest or 0) > 0 and ("+" .. view.mbest) or "—", (view.mbest or 0) > 0 and C.accent or ES_DIM)
+		local sc, col = view.mscore or 0, view.mscoreCol
+		KV(L["Puntuación"], sc > 0 and BreakUpLargeNumbers(math.floor(sc)) or "—", col and { col.r, col.g, col.b } or C.accent)
+		local pr = view.pvpRatings
+		if pr then
+			Head("PVP")
+			for i, lbl in ipairs({ "2v2", "3v3", "Solo" }) do
+				local val = pr[i]
+				KV(lbl, type(val) == "number" and val > 0 and tostring(val) or "—", C.text)
+			end
+		end
+	end
+
+	Head(L["ORO"])
+	KV(L["Oro"], GetMoneyString and GetMoneyString(GetMoney(), true) or tostring(GetMoney()), C.accent)
+	local pct = (sm.durMax or 0) > 0 and math.floor(sm.dur / sm.durMax * 100 + 0.5)
+	KV(L["Durabilidad"], pct and (pct .. "%") or "—", pct and (pct < 35 and ES_RED or pct < 70 and C.accent or ES_GREEN) or ES_DIM)
+	DrawerRender(d, spec)
+end
+
+---------------------------------------------------------------------------
 -- BiS (ClassCodex): itemIDs recomendados para marcar en las filas
 ---------------------------------------------------------------------------
 function CP:UpdateBiS()
@@ -1789,7 +2632,10 @@ end
 local function MakeWindow(name, code, title, noHub)
 	-- ALEGRE (2026-12-10): CP-1 sin la barra de accesos de abajo → más baja
 	local h = noHub and (H - HUB_H - 6) or H
-	local f = HUI:CreatePanel(name, UIParent, { code = code, title = title, width = W, height = h })
+	local est = HUI.isEstelar
+	-- ESTELAR: sin la cabecera de código; pestaña «CHARACTER» sobre el marco
+	local f = HUI:CreatePanel(name, UIParent, { code = (not est) and code or nil, title = title, width = W, height = h })
+	if est then HUI:RegisterSection(f, code, title and title:upper()) end
 	f:SetFrameStrata("HIGH")
 	f:SetToplevel(true)
 	f:SetClampedToScreen(true)
@@ -1806,6 +2652,14 @@ local function MakeWindow(name, code, title, noHub)
 	local line = HUI:CreateLine(f)
 	line:SetPoint("TOPLEFT", 8, -(HEAD_H - 2))
 	line:SetPoint("TOPRIGHT", -8, -(HEAD_H - 2))
+	if est then
+		line:Hide()
+		f.name:Hide()
+		f.sub:Hide()
+		f.estTab = HUI:EstelarTag(f, code, title)
+		f.estTab:ClearAllPoints()
+		f.estTab:SetPoint("TOPLEFT", f, "TOPLEFT", 22, 10)
+	end
 	if HUI.isAlegre then
 		line:Hide()
 		-- La etiqueta más arriba: que no tape el avatar ni el nombre
@@ -1932,6 +2786,7 @@ function CP:BuildHub(f)
 end
 
 function CP:Build()
+	EstelarLayout()
 	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character", HUI.isAlegre)
 	self.frame = f
 	f:SetMovable(true)
@@ -1958,7 +2813,10 @@ function CP:Build()
 	self.view = self:CreateGearView(gear, "player")
 	self:BuildStats(gear)
 	self:AddPage("GEAR", "GEAR", function() return gear end, function() CP:Refresh() end)
-	if not HUI.isAlegre then self:BuildHub(f) end
+	if HUI.isEstelar then
+		self:BuildDrawer(gear, f)
+		f:SetClampRectInsets(0, 232, 0, 0) -- que EXTRAS no quede fuera de la pantalla
+	elseif not HUI.isAlegre then self:BuildHub(f) end
 
 	f:SetScript("OnShow", function()
 		HUI:Sound("open")
@@ -1999,7 +2857,8 @@ end
 
 function CP:LayoutTabs()
 	local f = self.frame
-	local x = -6
+	local x = HUI.isEstelar and -30 or -6
+	local ty = HUI.isEstelar and -5 or -34
 	local first, last
 	for i = #self.pageOrder, 1, -1 do
 		local key = self.pageOrder[i]
@@ -2018,7 +2877,7 @@ function CP:LayoutTabs()
 		tab:SetShown(ok)
 		if ok then
 			tab:ClearAllPoints()
-			tab:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, -34)
+			tab:SetPoint("TOPRIGHT", f, "TOPRIGHT", x, ty)
 			x = x - tab:GetWidth() - 4
 			first = first or tab
 			last = tab
@@ -2058,6 +2917,7 @@ function CP:UpdateHeader()
 	local _, class = UnitClass("player")
 	local c = class and RAID_CLASS_COLORS[class]
 	if f.avatar then return AlegreHeader(f, "player", name, c) end
+	if self.band then return end
 	f.name:SetText((name or ""):upper())
 	if c then f.name:SetTextColor(c.r, c.g, c.b) end
 	local parts = { "LV " .. (UnitLevel("player") or "?") }
@@ -2275,10 +3135,13 @@ end
 -- CP-2 Inspección
 ---------------------------------------------------------------------------
 function CP:BuildInspect()
+	EstelarLayout()
 	local f = MakeWindow("HardwareUI_Inspect", "CP-2", "Inspect")
 	self.inspectFrame = f
 	self.iview = self:CreateGearView(f, "inspect")
-
+	if HUI.isEstelar then
+		self:EstelarInspectBand(f)
+	else
 	-- Franja: ITEM LEVEL │ TIER SET │ [spec] ESPECIALIZACIÓN │ teclas · código
 	local st = self:BuildStrip(f)
 	f.strip = st
@@ -2318,6 +3181,7 @@ function CP:BuildInspect()
 	f.copyHint:SetPoint("TOPLEFT", f.copy, "BOTTOMLEFT", 0, -3)
 	f.copyHint:SetText(L["CTRL+C PARA COPIAR"])
 	f.copyHint:Hide()
+	end
 
 	f:SetScript("OnHide", function()
 		f.copy:Hide()
@@ -2367,6 +3231,11 @@ function CP:UpdateInspect()
 	local name = UnitName(unit)
 	local class = HUI:UnitClassToken(unit)
 	local c = class and RAID_CLASS_COLORS[class]
+	if f.band then
+		self:UpdateBand(f.band, unit, self.iview)
+		self:UpdateInspectSpec(f, unit, c)
+		return
+	end
 	if f.avatar then
 		AlegreHeader(f, unit, name, c)
 	else
@@ -2385,8 +3254,13 @@ function CP:UpdateInspect()
 	st.ilvl:SetText(ilvl and ilvl > 0 and string.format("%.1f", ilvl) or "--")
 	st.ilvlMax:SetText("")
 	self:PaintTier(st, self.iview.tier)
+	self:UpdateInspectSpec(f, unit, c)
+end
+
+-- Especialización de CP-2: icono, nombre y clase · rol
+function CP:UpdateInspectSpec(f, unit, c)
 	local specID = GetInspectSpecialization and Safe(GetInspectSpecialization, unit)
-	local cls = UnitClass(unit)
+	local cls = Safe(UnitClass, unit)
 	if specID and specID > 0 and GetSpecializationInfoByID then
 		local _, specName, _, icon, role = Safe(GetSpecializationInfoByID, specID)
 		f.spec:SetText((specName or ""):upper())
@@ -2396,9 +3270,60 @@ function CP:UpdateInspect()
 		f.specIcon:Show()
 	else
 		f.spec:SetText((cls or ""):upper())
+		if c then f.spec:SetTextColor(c.r, c.g, c.b) end
 		f.specSub:SetText("")
 		f.specIcon:Hide()
 	end
+end
+
+-- ESTELAR: CP-2 con la misma banda; la tarjeta izquierda lleva la
+-- especialización y las teclas (copiar talentos · ver en Blizzard)
+function CP:EstelarInspectBand(f)
+	local b = self:EstelarBand(f, "inspect")
+	f.band = b
+	local lc = b.left
+	f.specIcon = lc:CreateTexture(nil, "ARTWORK")
+	f.specIcon:SetSize(34, 34)
+	f.specIcon:SetPoint("TOPLEFT", 14, -18)
+	f.specIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	f.spec = HUI:CreateText(lc, 14, C.text, true)
+	f.spec:SetPoint("TOPLEFT", 56, -20)
+	f.spec:SetWidth(180)
+	f.spec:SetJustifyH("LEFT")
+	f.specSub = HUI:CreateText(lc, 9, ES_DIM, true)
+	f.specSub:SetPoint("TOPLEFT", f.spec, "BOTTOMLEFT", 0, -3)
+	f.specSub:SetWidth(180)
+	f.specSub:SetJustifyH("LEFT")
+	local native = Key(lc, 108, L["VER EN BLIZZARD"], function() CP:ShowNativeInspect() end,
+		L["Muestra la ventana de inspección de Blizzard (talentos, PvP...)"])
+	native:SetPoint("BOTTOMRIGHT", -10, 12)
+	if not FOREVER and C_Traits and C_Traits.GenerateInspectImportString then
+		local talents = Key(lc, 108, L["COPIAR TALENTOS"], function() CP:CopyInspectTalents() end,
+			L["Código de talentos del jugador inspeccionado, para pegarlo en tu panel de talentos"])
+		talents:SetPoint("BOTTOMLEFT", 10, 12)
+		HUI:FitText(talents.text, 100, 7)
+	else
+		native:ClearAllPoints()
+		native:SetPoint("BOTTOM", 0, 12)
+	end
+	HUI:FitText(native.text, 100, 7)
+	-- Código de talentos: sobre la tarjeta central, abajo
+	f.copy = CreateFrame("EditBox", nil, b.center)
+	f.copy:SetSize(300, 18)
+	f.copy:SetPoint("BOTTOM", 0, 20)
+	f.copy:SetFrameLevel(b.center:GetFrameLevel() + 8)
+	f.copy:SetAutoFocus(false)
+	f.copy:SetFont(M.font, 9, "")
+	f.copy:SetTextColor(unpack(C.text))
+	f.copy:SetTextInsets(4, 4, 0, 0)
+	HUI:CreateBackground(f.copy, C.bg)
+	HUI:CreateBorder(f.copy)
+	f.copy:SetScript("OnEscapePressed", function(s2) s2:ClearFocus() s2:Hide() if f.copyHint then f.copyHint:Hide() end end)
+	f.copy:Hide()
+	f.copyHint = HUI:CreateText(b.center, 7, C.dim)
+	f.copyHint:SetPoint("TOP", f.copy, "BOTTOM", 0, -3)
+	f.copyHint:SetText(L["CTRL+C PARA COPIAR"])
+	f.copyHint:Hide()
 end
 
 -- La ventana de Blizzard se abre (invisible) y CP-2 se pone encima: así sus

@@ -333,10 +333,11 @@ function Objectives:Build()
 	local code = HUI:CreateText(panel, 10, C.text, true)
 	code:SetPoint("LEFT", led, "RIGHT", 6, 0)
 	code:SetText(HUI:ShowCode("OT-1"))
+	HUI:LedToGlyph(led, "OT-1", code)
 
 	local title = HUI:CreateText(panel, 10, C.dim)
 	title:SetPoint("LEFT", code, "RIGHT", 6, 0)
-	title:SetText(HUI.isAlegre and "" or "OBJECTIVES") -- ALEGRE: el nombre ya lo dice
+	title:SetText(HUI.noCodes and "" or "OBJECTIVES") -- ALEGRE: el nombre ya lo dice
 
 	local count = HUI:CreateText(panel, 10, C.dim, true)
 	if header.MinimizeButton then

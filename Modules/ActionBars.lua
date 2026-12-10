@@ -41,7 +41,12 @@ local function Restyle(btn)
 	if btn.SlotArt then HUI:KillTexture(btn.SlotArt) end
 	if btn.SlotBackground then HUI:KillTexture(btn.SlotBackground) end
 	local pushed = btn:GetPushedTexture()
-	if pushed then
+	if pushed and HUI.isEstelar then
+		-- ESTELAR: al pulsar, relleno ámbar con esquinas cortadas
+		HUI:Slice(pushed, "cham_s_fill.tga", 8)
+		pushed:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.40)
+		pushed:SetAllPoints(btn)
+	elseif pushed then
 		pushed:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.22)
 		pushed:SetAllPoints(btn)
 		-- al pulsar, la tecla se hunde (sombra interior arriba)
@@ -83,7 +88,7 @@ local function SkinButton(btn, small)
 		low:SetPoint("BOTTOMLEFT", 1, 1)
 		low:SetPoint("BOTTOMRIGHT", -1, 1)
 		HUI:Px(low, false, 1)
-		btn.huiKeyLip = lip
+		btn.huiKeyLip, btn.huiKeyLow = lip, low
 	end
 	local checked = btn.GetCheckedTexture and btn:GetCheckedTexture()
 	if checked then
@@ -135,6 +140,46 @@ local function SkinButton(btn, small)
 	end
 	local macro = Region(btn, "Name")
 	if macro then macro:SetAlpha(0) end
+
+	-- ESTELAR (2026-12-10): icono con esquinas cortadas, filo cian, brillo cian
+	-- al pasar el ratón, ámbar si está activo y la tecla en cian claro
+	if HUI.isEstelar then
+		local cy, am = C.border, C.accent
+		if icon then
+			local mk = btn:CreateMaskTexture()
+			mk:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\cham_s_fill.tga]], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mk:SetAllPoints(icon)
+			icon:AddMaskTexture(mk)
+		end
+		if btn.huiKeyLip then btn.huiKeyLip:Hide() end
+		if btn.huiKeyLow then btn.huiKeyLow:Hide() end
+		local edge = btn:CreateTexture(nil, "OVERLAY", nil, -1)
+		edge:SetAllPoints(btn)
+		HUI:Slice(edge, "cham_s_edge.tga", 8)
+		edge:SetVertexColor(cy[1], cy[2], cy[3], 0.55)
+		btn.huiEdge = edge
+		if hl then
+			HUI:Slice(hl, "cham_s_fill.tga", 8)
+			hl:SetVertexColor(cy[1], cy[2], cy[3], 0.22)
+			hl:SetBlendMode("ADD")
+		end
+		if checked then
+			HUI:Slice(checked, "cham_s_fill.tga", 8)
+			checked:SetVertexColor(am[1], am[2], am[3], 0.35)
+		end
+		if hk then
+			-- Blizzard la pinta blanca (en alcance) o roja/gris: el blanco pasa a cian claro
+			local busy
+			local function Tint(fs, r, g, b)
+				if busy or not (r and r > 0.9 and g > 0.9 and b > 0.9) then return end
+				busy = true
+				fs:SetVertexColor(0.62, 0.85, 0.97)
+				busy = false
+			end
+			hooksecurefunc(hk, "SetVertexColor", Tint)
+			hk:SetVertexColor(1, 1, 1)
+		end
+	end
 
 	Restyle(btn)
 	if btn.UpdateButtonArt then hooksecurefunc(btn, "UpdateButtonArt", Restyle) end

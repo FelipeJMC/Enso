@@ -380,7 +380,7 @@ local function WedgeSlot(sk, flip, x, top, w, h, color)
 	local dir = flip and -1 or 1
 	local maskFile = flip and "wedge_l.tga" or "wedge_r.tga"
 	if HUI.isAlegre then maskFile = ALEGRE_BAR end -- ALEGRE: barra recta
-	if HUI.isEstelar then maskFile = flip and "cham_bar_l.tga" or "cham_bar_r.tga" end -- ESTELAR: esquinas cortadas
+	if HUI.isEstelar then maskFile = "Estelar\\pill.tga" end -- ESTELAR v2: píldora dentro de la bandeja
 	local outer = sk:CreateTexture(nil, "BACKGROUND", nil, 2)
 	outer:SetTexture(M.white)
 	outer:SetVertexColor(unpack(HUI.isAlegre and ALEGRE_TRACK or C.border))
@@ -504,6 +504,7 @@ local function DiamondPort(sk, size, side, x, y, gemSize, key)
 	return border
 end
 
+local EstelarSkin -- (más abajo) ESTELAR v2
 local function BuildSkinB(f)
 	local sk = CreateFrame("Frame", nil, f)
 	sk:SetAllPoints(f)
@@ -516,7 +517,7 @@ local function BuildSkinB(f)
 
 	-- Barras (debajo del rombo)
 	local hpW = W - 6
-	local pwW = math.floor(W * 0.70)
+	local pwW = HUI.isEstelar and W or math.floor(W * 0.70) -- ESTELAR: las dos barras iguales
 	local outer2
 	sk.hp, sk.hpOuter = WedgeSlot(sk, flip, B_X, B_TOP, hpW, hpH, HEALTH)
 	sk.power, outer2 = WedgeSlot(sk, flip, B_X, pwTop, pwW - 6, pwH)
@@ -654,8 +655,111 @@ local function BuildSkinB(f)
 		sk.level:SetPoint("CENTER", lv, "CENTER", 0, 0)
 		AlegreOutline(sk)
 	end
+	if HUI.isEstelar then EstelarSkin(sk, f, side, other, dir, tag, lbg, hpW, pwTop, pwH) end
 
 	return sk
+end
+
+-- ESTELAR v2 (2026-12-10, maqueta «unit frames v2» del lienzo): bandeja
+-- redondeada con borde cian y las dos barras en píldora (vida / recurso), la
+-- XP en una banda fina debajo, el nivel en una caja junto al dial, el nombre
+-- en el extremo de fuera, sin LED ni código. Dial: retrato redondo con bisel
+-- dentado; élite / raro / jefe suman el medallón con el dragón del juego
+-- (el mismo que en ALEGRE; ver ClassDragon).
+local EST_NAME = { 0.50, 0.85, 1.00, 1 }
+local EST_XP = { 0.70, 0.42, 1.00 }
+function EstelarSkin(sk, f, side, other, dir, tag, lbg, hpW, pwTop, pwH)
+	sk.led:Hide()
+	sk.code:Hide()
+	tag:Hide()
+	sk.PlaceLED = nil
+	-- sin el marco propio de cada barra: las rodea la bandeja
+	-- (Hide: ApplyDesign vuelve a poner el alfa de la pieza RECURSO)
+	sk.hpOuter:Hide()
+	sk.powerOuter:Hide()
+	sk.huiBorder = {}
+	-- Bandeja: borde cian (relleno redondeado) y fondo oscuro 2 px dentro
+	local x0 = B_X - 5
+	local top, bottom = B_TOP - 5, pwTop + pwH + 6 + 5
+	local w = hpW + 6 + 10
+	local function Slab(sub, col, inset)
+		local t = sk:CreateTexture(nil, "BACKGROUND", nil, sub)
+		HUI:Slice(t, "round_fill.tga", 12)
+		t:SetVertexColor(unpack(col))
+		t:SetPoint("TOP" .. side, sk, "TOP" .. side, (x0 + inset) * dir, -(top + inset))
+		t:SetSize(w - 2 * inset, bottom - top - 2 * inset)
+		return t
+	end
+	sk.tray = Slab(0, C.border, 0)
+	sk.trayFill = Slab(1, { 0.035, 0.075, 0.13, 0.96 }, 2)
+	-- Nombre en el extremo de fuera, sobre la bandeja
+	sk.name:ClearAllPoints()
+	sk.name:SetPoint("BOTTOM" .. other, sk, "TOP" .. other, -6 * dir, -(top - 1))
+	sk.name:SetJustifyH(other)
+	sk.name:SetTextColor(unpack(EST_NAME))
+	-- Nivel: caja con borde cian junto al dial, encima de la bandeja
+	local lv = sk.lv
+	lv:ClearAllPoints()
+	lv:SetSize(50, 17)
+	lv:SetPoint("BOTTOM" .. side, sk, "TOP" .. side, (B_X + 24) * dir, -(top + 1)) -- pasado el dial
+	HUI:Slice(lbg, "round_s_fill.tga", 6)
+	lbg:SetVertexColor(0.02, 0.04, 0.07, 1)
+	local le = lv:CreateTexture(nil, "BACKGROUND", nil, -1)
+	HUI:Slice(le, "round_s_fill.tga", 6)
+	le:SetVertexColor(unpack(C.border))
+	le:SetPoint("TOPLEFT", -2, 2)
+	le:SetPoint("BOTTOMRIGHT", 2, -2)
+	sk.level:ClearAllPoints()
+	sk.level:SetPoint("CENTER", lv, "CENTER", 0, 0)
+	sk.level:SetTextColor(unpack(C.accent))
+	sk.combat:ClearAllPoints()
+	sk.combat:SetPoint(other, lv, side, -6 * dir, 0)
+	-- XP: banda fina bajo la bandeja, con borde cian
+	if sk.xp then
+		local xw = hpW - 24
+		for _, b in ipairs({ sk.xpRest, sk.xp }) do
+			b:ClearAllPoints()
+			b:SetSize(xw, 4)
+			b:SetPoint("TOP" .. side, sk, "TOP" .. side, (B_X + 18) * dir, -(bottom + 4))
+		end
+		local xe = sk:CreateTexture(nil, "BACKGROUND", nil, 0)
+		HUI:Slice(xe, "round_s_fill.tga", 4)
+		xe:SetVertexColor(unpack(C.border))
+		xe:SetPoint("TOPLEFT", sk.xpRest, "TOPLEFT", -2, 2)
+		xe:SetPoint("BOTTOMRIGHT", sk.xpRest, "BOTTOMRIGHT", 2, -2)
+		sk.xpRest:HookScript("OnShow", function() xe:Show() end)
+		sk.xpRest:HookScript("OnHide", function() xe:Hide() end)
+		xe:SetShown(sk.xpRest:IsShown())
+		sk.estXP = EST_XP
+	end
+	-- Dial: bisel dentado alrededor del retrato (toma el color del rango)
+	local pf = sk.pf
+	local bz = pf:CreateTexture(nil, "BACKGROUND", nil, 0)
+	bz:SetTexture(TEX .. "Estelar\\bezel.tga")
+	bz:SetPoint("CENTER")
+	bz:SetVertexColor(unpack(C.border))
+	local function Bez() local s = pf:GetWidth() bz:SetSize(s * 1.24, s * 1.24) end
+	hooksecurefunc(pf, "SetSize", Bez)
+	Bez()
+	sk.bezel = bz
+	table.insert(sk.huiBorder, bz)
+	if sk.portTex and sk.portTex[2] then table.insert(sk.huiBorder, sk.portTex[2]) end
+	-- Medallón (abajo, del lado de la bandeja): aro del color del rango,
+	-- fondo oscuro y el dragón del juego dentro (lo coloca ClassDragon)
+	local md = CreateFrame("Frame", nil, pf)
+	md:SetFrameLevel(pf:GetFrameLevel() + 4)
+	md:SetSize(28, 28)
+	md:SetPoint("CENTER", pf, "BOTTOM" .. other, -6 * dir, 6)
+	md.ring = md:CreateTexture(nil, "BACKGROUND")
+	md.ring:SetTexture(TEX .. "port_circle.tga")
+	md.ring:SetAllPoints()
+	md.fill = md:CreateTexture(nil, "BORDER")
+	md.fill:SetTexture(TEX .. "port_circle.tga")
+	md.fill:SetPoint("TOPLEFT", 3, -3)
+	md.fill:SetPoint("BOTTOMRIGHT", -3, 3)
+	md.fill:SetVertexColor(0.08, 0.05, 0.01, 1)
+	md:Hide()
+	sk.medal = md
 end
 
 -- Degradado en una barra de la piel DIAMOND: oscuro junto al rombo, el color
@@ -836,8 +940,9 @@ function UF:UpdateXP()
 	sk.xp:SetValue(cur)
 	sk.xpRest:SetMinMaxValues(0, max)
 	sk.xpRest:SetValue(math.min(max, cur + rest))
-	sk.xp:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 1)
-	sk.xpRest:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
+	local xc = sk.estXP or C.accent -- ESTELAR v2: violeta
+	sk.xp:SetStatusBarColor(xc[1], xc[2], xc[3], 1)
+	sk.xpRest:SetStatusBarColor(xc[1], xc[2], xc[3], 0.35)
 end
 
 -- Marcos pequeños (se refrescan cada 0.2 s): el retrato solo se vuelve a
@@ -1309,8 +1414,11 @@ end
 function UF:ClassDragon(f, cl)
 	f.huiClassif = cl or false
 	local d = cl and DRAGONS[cl.key]
+	local esk = HUI.isEstelar and f.skins and f.skins.DIAMOND
+	local medal = esk and esk.medal
 	if not d or not self:PartShown("target", "elite") then
 		if f.classDragon then f.classDragon:Hide() end
+		if medal then medal:Hide() end
 		return
 	end
 	local h = f.classDragon
@@ -1324,6 +1432,22 @@ function UF:ClassDragon(f, cl)
 	if HasAtlas(d[1]) then h.tex:SetAtlas(d[1]) else h.tex:SetTexture(d[2]) h.tex:SetTexCoord(0, 1, 0, 1) end
 	local size, dx, dy = self:PartGeom("target", "elite")
 	h:SetSize(d[3] * size, d[3] * size)
+	-- ESTELAR v2: dentro del medallón del dial (aro oro / plata; jefe en rojo)
+	-- (tamaño propio: no sigue la pieza ÉLITE del diseñador, que es de los
+	-- otros estilos; el atlas trae aire alrededor, así que va algo más chico)
+	if medal and esk.pf and esk.pf:IsShown() then
+		local col = (cl.key == "boss" and { 1.0, 0.42, 0.24 }) or ((cl.key == "rare") and { 0.81, 0.85, 0.89 })
+			or { 1.0, 0.79, 0.29 }
+		medal.ring:SetVertexColor(col[1], col[2], col[3], 1)
+		medal:SetSize(26, 26)
+		medal:Show()
+		h:SetSize(17, 17)
+		h:SetFrameLevel(medal:GetFrameLevel() + 2)
+		h:ClearAllPoints()
+		h:SetPoint("CENTER", medal, "CENTER", 0, 0)
+		h:Show()
+		return
+	end
 	-- Esquina de fuera del retrato; mira hacia el marco (el arte mira a la
 	-- izquierda: en el lado izquierdo se da la vuelta)
 	local sk = f.skins and f.skins[f.shape]
@@ -1367,7 +1491,8 @@ function UF:UpdateInfo(f)
 	f.led:SetState("on")
 	self:UpdateCombat(f)
 	if f.shape == "DIAMOND" then
-		f.name:SetTextColor(unpack((HUI.isAlegre or HUI.isEstelar) and C.text or C.accent))
+		local nc = (HUI.isEstelar and { 0.50, 0.85, 1.00, 1 }) or (HUI.isAlegre and C.text) or C.accent
+		f.name:SetTextColor(unpack(nc))
 		self:UpdatePortrait(f)
 	end
 end
@@ -2765,7 +2890,7 @@ HUI:RegisterTest("cast", function()
 			cb.casting, cb.durObj, cb.holdUntil, cb.endMs = true, nil, nil, (now + 4) * 1000
 			cb.bar:SetMinMaxValues(now * 1000, cb.endMs)
 			cb.icon:SetTexture(136243)
-			cb.text:SetText(f == UF.player and "UF-1 · TEST CAST" or "UF-2 · TEST CAST")
+			cb.text:SetText(HUI:ShowCode(f == UF.player and "UF-1" or "UF-2") .. " · TEST CAST")
 			cb.flash:Hide()
 			cb.shield:SetAlpha(0)
 			cb.bar:GetStatusBarTexture():SetVertexColor(0.33, 0.62, 0.36)

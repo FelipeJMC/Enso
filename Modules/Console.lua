@@ -70,6 +70,27 @@ local ALEGRE_KEY = {
 	click = { 1.00, 0.89, 0.48 },
 }
 
+-- ESTELAR: el marco de una tecla (base oscura con esquinas cortadas, brillo
+-- interior y filo). Devuelve base, brillo y filo
+local function EstelarKeyFrame(b)
+	local base = b:CreateTexture(nil, "BACKGROUND")
+	base:SetAllPoints()
+	HUI:Slice(base, "cham_s_fill.tga", 8)
+	base:SetVertexColor(0.024, 0.063, 0.11, 0.95)
+	local glow = b:CreateTexture(nil, "BORDER")
+	glow:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\Estelar\halo.tga]])
+	glow:SetSize(KEY - 4, KEY - 4)
+	glow:SetPoint("CENTER", 0, 3)
+	glow:SetBlendMode("ADD")
+	local edge = b:CreateTexture(nil, "ARTWORK")
+	edge:SetAllPoints()
+	HUI:Slice(edge, "cham_s_edge.tga", 8)
+	local c = C.border
+	glow:SetVertexColor(c[1], c[2], c[3], 0.30)
+	edge:SetVertexColor(c[1], c[2], c[3], 1)
+	return base, glow, edge
+end
+
 -- onClick: función (botón normal) · secure: tabla de atributos (botón seguro)
 local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 	local b
@@ -115,6 +136,54 @@ local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 			GameTooltip:Show()
 		end)
 		b:SetScript("OnLeave", function() tile:SetPoint("CENTER", 0, 0) GameTooltip_Hide() end)
+		return b
+	end
+	-- ESTELAR (2026-12-10): tecla de esquinas cortadas con filo cian, brillo
+	-- interior y glifo de trazo fino en blanco; el nombre debajo, sin códigos.
+	-- Encima: filo y brillo más claros · pulsada: en ámbar · inactiva: gris
+	if HUI.isEstelar then
+		local k = icon:gsub("^tac_", "")
+		local cy, am = C.border, C.accent
+		local _, glow, edge = EstelarKeyFrame(b)
+		-- iconos propios de las teclas (Estelar\k_*.tga, angulares)
+		local g = b:CreateTexture(nil, "OVERLAY")
+		g:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\Estelar\k_]] .. k .. ".tga")
+		g:SetSize(KEY_ICON, KEY_ICON)
+		g:SetPoint("CENTER")
+		local t = HUI:CreateText(parent, 8, { 0.62, 0.85, 0.97, 1 }, true)
+		t:SetPoint("TOP", b, "BOTTOM", 0, -2)
+		t:SetText(label == "HUB-1" and "HUB" or label:upper())
+		HUI:FitText(t, KEY + KGAP - 2)
+		b.huiIcon, b.huiLabel = g, t
+		local function Paint(state)
+			if not active then
+				edge:SetVertexColor(0.23, 0.29, 0.35, 1)
+				glow:SetVertexColor(1, 1, 1, 0.03)
+				g:SetVertexColor(0.34, 0.41, 0.48, 1)
+				t:SetTextColor(0.34, 0.41, 0.48, 1)
+				return
+			end
+			local c = state == "down" and am or cy
+			if state == "over" then edge:SetVertexColor(0.61, 0.90, 1, 1)
+			else edge:SetVertexColor(c[1], c[2], c[3], 1) end
+			glow:SetVertexColor(c[1], c[2], c[3], (state == "down" and 0.55) or (state == "over" and 0.50) or 0.30)
+			g:SetVertexColor(0.91, 0.965, 1, 1)
+			t:SetTextColor(unpack(state == "down" and { am[1], am[2], am[3], 1 } or { 0.62, 0.85, 0.97, 1 }))
+		end
+		Paint()
+		if onClick then b:SetScript("OnClick", onClick) end
+		if active then
+			b:HookScript("OnMouseDown", function() Paint("down") g:SetPoint("CENTER", 0, -1) HUI:Sound("click") end)
+			b:HookScript("OnMouseUp", function() Paint(b:IsMouseOver() and "over" or nil) g:SetPoint("CENTER", 0, 0) end)
+		end
+		b:SetScript("OnEnter", function(self)
+			if active then Paint("over") end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			if type(tooltip) == "function" then tooltip(self) else GameTooltip:AddLine(tooltip or label, 1, 1, 1) end
+			if not active then GameTooltip:AddLine(L["Próximamente"], 0.6, 0.6, 0.6) end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() Paint() GameTooltip_Hide() end)
 		return b
 	end
 	HUI:SlotBack(b) -- sin marco, como las ranuras de BANK A/B
@@ -295,6 +364,7 @@ local stats = {
 	levelPlayed = nil,           -- segundos jugados en este nivel (servidor)
 	levelPlayedAt = nil,         -- GetTime() en el que se recibió
 }
+HUI.sessionStats = stats -- también lo lee EXTRAS de CP-1 (ESTELAR)
 
 local function FormatTime(sec)
 	if not sec or sec ~= sec or sec == math.huge then return "--" end
@@ -482,6 +552,12 @@ function Console:Build()
 	local k8label = HUI:CreateText(right, 7, C.dim)
 	k8label:SetPoint("TOP", k8, "BOTTOM", 0, -2)
 	k8label:SetText("MENU")
+	if HUI.isEstelar then
+		-- ESTELAR: la ranura con el marco de las demás teclas (el botón real va encima)
+		EstelarKeyFrame(k8)
+		HUI:SetFont(k8label, 8, true)
+		k8label:SetTextColor(0.62, 0.85, 0.97, 1)
+	end
 	HUI:FitText(k8label, KEY + KGAP - 2)
 	local menuMod = HUI.modules.Menu
 	if menuMod and menuMod.SetExternalSlot and MainMenuMicroButton then
@@ -564,7 +640,13 @@ function Console:Build()
 		{ "rested", "RESTED", "150%" }, { "kills", "KILLS TO LV", "8888" } }
 	local need, total = {}, 0
 	-- ALEGRE: rótulos en español y cada valor de su color
-	local AL = HUI.isAlegre and {
+	-- ESTELAR: los mismos rótulos en mayúsculas y cada valor de su color
+	local ES = HUI.isEstelar and {
+		xphr = { L["XP/h"]:upper(), { 0.235, 0.784, 1.00 } }, tolevel = { L["Al nivel"]:upper(), { 0.24, 0.55, 1.00 } },
+		thislevel = { L["Este nivel"]:upper(), { 0.17, 0.82, 0.36 } }, session = { L["Sesión"]:upper(), { 1.00, 0.71, 0.24 } },
+		rested = { L["Descanso"]:upper(), { 1.00, 0.48, 0.72 } }, kills = { L["Muertes al nivel"]:upper(), { 1.00, 0.35, 0.29 } },
+	}
+	local AL = ES or HUI.isAlegre and {
 		xphr = { L["XP/h"], { 0.64, 0.55, 1.00 } }, tolevel = { L["Al nivel"], { 0.50, 0.82, 1.00 } },
 		thislevel = { L["Este nivel"], { 0.53, 0.94, 0.66 } }, session = { L["Sesión"], { 1.00, 0.85, 0.44 } },
 		rested = { L["Descanso"], { 1.00, 0.60, 0.84 } }, kills = { L["Muertes al nivel"], { 1.00, 0.60, 0.54 } },

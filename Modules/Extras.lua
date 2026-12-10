@@ -104,9 +104,10 @@ function CB:Enable()
 	local code = HUI:CreateText(f, 10, C.text, true)
 	code:SetPoint("LEFT", led, "RIGHT", 5, 0)
 	code:SetText(HUI:ShowCode("CB-1"))
+	HUI:LedToGlyph(led, "CB-1", code)
 	local title = HUI:CreateText(f, 9, C.dim)
 	title:SetPoint("LEFT", code, "RIGHT", 5, 0)
-	title:SetText(HUI.isAlegre and "" or "COMBAT") -- ALEGRE: el nombre ya lo dice
+	title:SetText(HUI.noCodes and "" or "COMBAT") -- ALEGRE: el nombre ya lo dice
 	local time = HUI:CreateText(f, 13, C.accent, true)
 	time:SetPoint("RIGHT", -8, 0)
 	time:SetText("00:00")

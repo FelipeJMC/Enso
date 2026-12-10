@@ -5054,31 +5054,110 @@ local function Deserialize(str)
 end
 
 function CF:BuildProfiles(p)
-	Section(p, L["DÓNDE SE GUARDA"], 0)
+	-- PERFILES GUARDADOS (2026-12-10): una copia de todo con nombre
+	-- «Personaje - Clase - Spec - Estilo - fecha»; se elige en la lista y
+	-- CARGAR la aplica (recarga). Se guardan en la cuenta.
+	Section(p, L["PERFILES GUARDADOS"], 0)
+	local function Sel()
+		local list = HUI:SavedProfiles()
+		return list[CF.profSel or 0]
+	end
+	local save = Button(p, L["GUARDAR PERFIL"], 130, 22, function()
+		local pr, i = HUI:SaveNamedProfile()
+		CF.profSel = i
+		CF:RefreshSaved()
+		HUI:Print(L["Perfil guardado: "] .. pr.name)
+	end)
+	save:SetPoint("TOPLEFT", 0, -20)
+	local LOAD_W, DEL_W = 80, 70
+	local dd = Button(p, "", CW - 130 - LOAD_W - DEL_W - 8 - 6 - 6, 22, function(self)
+		local list = HUI:SavedProfiles()
+		if #list == 0 then return end
+		if not (MenuUtil and MenuUtil.CreateContextMenu) then
+			-- sin menús (cliente antiguo): cada clic pasa al siguiente
+			CF.profSel = ((CF.profSel or 0) % #list) + 1
+			CF:RefreshSaved()
+			return
+		end
+		MenuUtil.CreateContextMenu(self, function(_, root)
+			root:CreateTitle(L["PERFILES GUARDADOS"])
+			for i = #list, 1, -1 do -- los más nuevos arriba
+				root:CreateRadio(list[i].name or "?", function() return CF.profSel == i end,
+					function() CF.profSel = i CF:RefreshSaved() end)
+			end
+		end)
+	end)
+	dd:SetPoint("LEFT", save, "RIGHT", 8, 0)
+	dd.text:ClearAllPoints()
+	dd.text:SetPoint("LEFT", 8, 0)
+	dd.text:SetPoint("RIGHT", -22, 0)
+	dd.text:SetJustifyH("LEFT")
+	dd.text:SetWordWrap(false)
+	local chev = HUI:CreateIcon(dd, "chevron_down", 10, C.dim, "OVERLAY")
+	chev:SetPoint("RIGHT", -7, 0)
+	local load = Button(p, L["CARGAR"], LOAD_W, 22, function()
+		local pr = Sel()
+		if pr then HUI:LoadNamedProfile(pr) end
+	end)
+	load:SetPoint("LEFT", dd, "RIGHT", 6, 0)
+	local del = Button(p, L["BORRAR"], DEL_W, 22, function()
+		local pr = Sel()
+		if not pr then return end
+		StaticPopupDialogs.HARDWAREUI_DELETE_PROFILE = StaticPopupDialogs.HARDWAREUI_DELETE_PROFILE or {
+			text = L["¿Borrar el perfil «%s»?"], button1 = YES, button2 = NO,
+			OnAccept = function()
+				local list = HUI:SavedProfiles()
+				for i, x in ipairs(list) do
+					if x == CF.profDel then table.remove(list, i) break end
+				end
+				CF.profSel = #list > 0 and #list or nil
+				CF:RefreshSaved()
+			end,
+			timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+		}
+		CF.profDel = pr
+		StaticPopup_Show("HARDWAREUI_DELETE_PROFILE", pr.name)
+	end)
+	del:SetPoint("LEFT", load, "RIGHT", 6, 0)
+	local hint = Label(p, L["Guarda todo: estilo, marcos, posiciones y paneles. CARGAR recarga la interfaz."], 8)
+	hint:SetPoint("TOPLEFT", 0, -48)
+	self.profDD, self.profLoad, self.profDel = dd, load, del
+	function CF:RefreshSaved()
+		local list = HUI:SavedProfiles()
+		if not list[self.profSel or 0] then self.profSel = #list > 0 and #list or nil end
+		local pr = list[self.profSel or 0]
+		self.profDD.text:SetText(pr and pr.name or L["Sin perfiles guardados"])
+		self.profDD.text:SetTextColor(unpack(pr and C.text or C.dim))
+		self.profLoad:SetAlpha(pr and 1 or 0.4)
+		self.profDel:SetAlpha(pr and 1 or 0.4)
+	end
+	self:RefreshSaved()
+
+	Section(p, L["DÓNDE SE GUARDA"], -64)
 	local where = Label(p, L["Cuenta:     WTF\\Account\\<CUENTA>\\SavedVariables\\HardwareUI.lua\n"] ..
 		L["Personaje: WTF\\Account\\<CUENTA>\\<REINO>\\<PJ>\\SavedVariables\\HardwareUI.lua\n"] ..
 		L["Se escribe al recargar (/reload) o al salir del juego."], 8, C.text)
-	where:SetPoint("TOPLEFT", 0, -18)
+	where:SetPoint("TOPLEFT", 0, -82)
 	where:SetJustifyH("LEFT")
 	where:SetWordWrap(true)
 	where:SetWidth(CW)
 
-	Section(p, L["DISEÑO ACTIVO (POSICIÓN, ESCALA, OPACIDAD)"], -70)
+	Section(p, L["DISEÑO ACTIVO (POSICIÓN, ESCALA, OPACIDAD)"], -134)
 	local names = {}
 	for _, n in ipairs(HUI.LAYOUT_NAMES) do names[#names + 1] = { n, L["PERFIL "] .. n } end
 	self.layoutChoice = Choice(p, names, 90, function() return HUI.layoutName end,
 		function(v) HUI:SetLayout(v) end)
-	self.layoutChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -92)
+	self.layoutChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -156)
 	self.perChar = Choice(p, { { true, L["POR PERSONAJE"] }, { false, L["COMPARTIDO (CUENTA)"] } }, 150,
 		function() return HUI.char.perCharacter and true or false end,
 		function(v)
 			HUI.char.perCharacter = v or nil
 			HUI.char.layout = v and HUI.layoutName or nil
 		end)
-	self.perChar:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -118)
+	self.perChar:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -182)
 
 	local cl = Label(p, L["COPIAR EL ACTIVO A:"])
-	cl:SetPoint("TOPLEFT", 0, -150)
+	cl:SetPoint("TOPLEFT", 0, -214)
 	local x = 130
 	for _, n in ipairs(HUI.LAYOUT_NAMES) do
 		local b = Button(p, n, 30, 20, function()
@@ -5090,16 +5169,16 @@ function CF:BuildProfiles(p)
 			end
 			HUI:Print(L["Perfil "] .. HUI.layoutName .. L[" copiado a "] .. n .. ".")
 		end)
-		b:SetPoint("TOPLEFT", x, -146)
+		b:SetPoint("TOPLEFT", x, -210)
 		x = x + 34
 	end
 	local reset = Button(p, L["RESTABLECER EL ACTIVO"], 170, 20, function() StaticPopup_Show("HARDWAREUI_RESET_ALL") end)
-	reset:SetPoint("TOPLEFT", x + 16, -146)
+	reset:SetPoint("TOPLEFT", x + 16, -210)
 
-	Section(p, L["EXPORTAR / IMPORTAR (ESTILO + DISEÑO ACTIVO)"], -182)
+	Section(p, L["EXPORTAR / IMPORTAR (ESTILO + DISEÑO ACTIVO)"], -246)
 	local box = CreateFrame("EditBox", nil, p)
 	box:SetSize(CW, 60)
-	box:SetPoint("TOPLEFT", 0, -202)
+	box:SetPoint("TOPLEFT", 0, -266)
 	box:SetMultiLine(true)
 	box:SetAutoFocus(false)
 	box:SetFont(M.font, HUI:FS(9), "")
@@ -5140,6 +5219,7 @@ function CF:BuildProfiles(p)
 end
 
 function CF:RefreshProfiles()
+	if self.RefreshSaved then self:RefreshSaved() end
 	self.layoutChoice:Refresh()
 	self.perChar:Refresh()
 end
@@ -5480,7 +5560,7 @@ function CF:ApplyWindowLook()
 	for _, t in ipairs(f.huiTactile or {}) do t:Hide() end
 	EdgeColor(f, HB.line)
 	local a = C.accent
-	self.title:SetText(string.format("|cff%02x%02x%02x" .. (HUI.isAlegre and "Hub" or "HUB-1") .. "|r  HARDWAREUI", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
+	self.title:SetText(string.format("|cff%02x%02x%02x" .. ((HUI.isEstelar and "HUB") or (HUI.isAlegre and "Hub") or "HUB-1") .. "|r  HARDWAREUI", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
 	if not self.verText then
 		local GM = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 		local v = GM and GM(ADDON, "Version")

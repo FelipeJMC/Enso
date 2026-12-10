@@ -27,18 +27,29 @@ local AL_LABEL = {
 	ilvl = "iLvl", dur = "Dur", vol = "Vol", spec = "Spec", pos = "Pos",
 }
 local AL_STATE = { alert = { 0.95, 0.42, 0.36, 1 }, warn = { 0.96, 0.72, 0.20, 1 } }
+-- ESTELAR (2026-12-10): sin LED; franja vertical del color del dato,
+-- etiqueta con palabras en ese color y el valor en blanco (alerta en rojo)
+local ES_COL = {
+	time = { 0.235, 0.784, 1.00 }, perf = { 0.17, 0.82, 0.36 }, friends = { 1.00, 0.48, 0.72 },
+	guild = { 0.17, 0.82, 0.36 }, gold = { 1.00, 0.71, 0.24 }, crests = { 1.00, 0.54, 0.24 },
+	ilvl = { 0.70, 0.42, 1.00 }, dur = { 1.00, 0.54, 0.24 }, vol = { 0.24, 0.55, 1.00 },
+	spec = { 1.00, 0.35, 0.29 }, pos = { 0.235, 0.784, 1.00 },
+}
+local ES_LABEL = {
+	time = L["HORA"], perf = "", friends = L["AMIGOS"], guild = L["HERMANDAD"], gold = L["ORO"],
+	crests = L["CRESTAS"], -- ilvl, dur, vol, spec y pos: las de siempre
+}
+local ES_STATE = { alert = { 1.00, 0.35, 0.29, 1 }, warn = { 1.00, 0.71, 0.24, 1 } }
 local AL_PROF = { 0.56, 0.45, 0.96 }
 local AL_PROF_MAX = { 0.30, 0.78, 0.47 }
 
 ---------------------------------------------------------------------------
 -- Lectores de datos
 ---------------------------------------------------------------------------
-local GetSpec     = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
-local GetSpecInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
 
 local function SpecName()
-	local idx = GetSpec and GetSpec()
-	local name = idx and idx > 0 and GetSpecInfo and select(2, GetSpecInfo(idx))
+	-- HUI:PlayerSpecName (Style.lua): en Forever, la rama de talentos con más puntos
+	local name = HUI.PlayerSpecName and HUI:PlayerSpecName()
 	return (name or UnitClass("player") or "?"):upper()
 end
 
@@ -185,6 +196,7 @@ local CRESTS = {
 	{ id = 3442, hex = "1eff00" }, { id = 3443, hex = "0070dd" }, { id = 3444, hex = "a335ee" },
 	{ id = 3445, hex = "ff8000" }, { id = 3446, hex = "ffd100" },
 }
+HUI.CRESTS = CRESTS -- también lo lee EXTRAS de CP-1 (ESTELAR)
 local CREST_SET = {}
 for _, c in ipairs(CRESTS) do CREST_SET[c.id] = true end
 
@@ -439,6 +451,7 @@ local EVENT_MAP = {
 	BN_FRIEND_ACCOUNT_ONLINE       = "friends",
 	BN_FRIEND_ACCOUNT_OFFLINE      = "friends",
 	PLAYER_SPECIALIZATION_CHANGED  = "spec",
+	TRAIT_CONFIG_UPDATED           = "spec", -- Forever: talentos
 	ZONE_CHANGED_NEW_AREA          = "pos",
 	PLAYER_EQUIPMENT_CHANGED       = "*",
 	UPDATE_INVENTORY_DURABILITY    = "dur",
@@ -463,6 +476,10 @@ local function UpdateCell(cell)
 		cell.value:SetTextColor(unpack(AL_STATE[state] or (state == "off" and C.dim) or { 1, 1, 1, 1 }))
 		return
 	end
+	if HUI.isEstelar then
+		cell.value:SetTextColor(unpack(ES_STATE[state] or (state == "off" and C.dim) or C.text))
+		return
+	end
 	-- Valor en rojo cuando el estado es de alerta (acento SPEC)
 	cell.value:SetTextColor(unpack(state == "alert" and C.accent or C.text))
 end
@@ -473,8 +490,9 @@ end
 function DataBar.FitCell(cell, w)
 	cell.w = w
 	cell:SetWidth(w)
-	HUI:FitText(cell.label, w * (HUI.isAlegre and 0.5 or 0.4))
-	local used = 10 + 6 + 6 + (cell.def.icon and 16 or 0) + cell.label:GetStringWidth()
+	HUI:FitText(cell.label, w * (HUI.noCodes and 0.5 or 0.4))
+	-- ESTELAR: sin icono (franja de 4 px)
+	local used = 10 + 6 + 6 + ((cell.def.icon and not HUI.isEstelar) and 16 or 0) + cell.label:GetStringWidth()
 	HUI:AutoFit(cell.value, math.max(10, w - used - 16))
 end
 
@@ -499,11 +517,12 @@ local function CreateCell(bar, def, prev)
 	end
 
 	local AL = HUI.isAlegre
-	cell.label = HUI:CreateText(cell, AL and 12 or 9, C.dim, AL)
+	local ES = HUI.isEstelar
+	cell.label = HUI:CreateText(cell, (AL or ES) and 12 or 9, C.dim, AL or ES)
 	cell.label:SetPoint("LEFT", anchor, "RIGHT", 5, 0)
 	cell.label:SetText(def.label)
 
-	cell.value = HUI:CreateText(cell, AL and 14 or 12, C.text, true)
+	cell.value = HUI:CreateText(cell, (AL or ES) and 14 or 12, C.text, true)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
 
@@ -525,6 +544,21 @@ local function CreateCell(bar, def, prev)
 			cell.label:SetPoint("LEFT", bub, "RIGHT", 6, 0)
 		end
 		cell.label:SetText(AL_LABEL[def.key] or def.label)
+		cell.label:SetTextColor(col[1], col[2], col[3], 1)
+	end
+	if ES then
+		local col = ES_COL[def.key] or ES_COL.time
+		cell.led:Hide()
+		if cell.icon then cell.icon:Hide() end
+		local strip = cell:CreateTexture(nil, "ARTWORK")
+		strip:SetTexture(M.white)
+		strip:SetSize(4, 18)
+		strip:SetPoint("LEFT", 10, 0)
+		strip:SetVertexColor(col[1], col[2], col[3], 1)
+		cell.strip = strip
+		cell.label:ClearAllPoints()
+		cell.label:SetPoint("LEFT", strip, "RIGHT", 7, 0)
+		cell.label:SetText(ES_LABEL[def.key] or def.label)
 		cell.label:SetTextColor(col[1], col[2], col[3], 1)
 	end
 
@@ -582,8 +616,8 @@ local FLY_ROW, FLY_W = 32, 212
 local function ProfTip(b)
 	local e = b.entry
 	if not e then return end
-	local AL = HUI.isAlegre
-	-- ALEGRE: las filas del desplegable sacan el tooltip a un lado (no tapa las demás)
+	local AL = HUI.isAlegre or HUI.isEstelar
+	-- ALEGRE / ESTELAR: las filas del desplegable sacan el tooltip a un lado (no tapa las demás)
 	if AL and not b.main then GameTooltip:SetOwner(b, "ANCHOR_RIGHT", 6, 0)
 	elseif DataBar.docked then GameTooltip:SetOwner(b, "ANCHOR_TOP", 0, 4)
 	else GameTooltip:SetOwner(b, "ANCHOR_BOTTOM", 0, -4) end
@@ -620,7 +654,7 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.icon:SetSize(PROF_ICON, PROF_ICON)
 	b.icon:SetPoint("LEFT", 10, 0)
 	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	local AL = HUI.isAlegre
+	local AL = HUI.isAlegre or HUI.isEstelar -- ESTELAR: la misma disposición
 	b.name = HUI:CreateText(b, AL and 13 or 9, C.text, true)
 	b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, 1)
 	b.name:SetJustifyH("LEFT")
@@ -638,11 +672,13 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT")
 	b.fill:SetTexture(M.white)
 	if AL then
-		-- ALEGRE: icono redondo, carril oscuro algo más grueso
-		local mk = b:CreateMaskTexture()
-		mk:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-		mk:SetAllPoints(b.icon)
-		b.icon:AddMaskTexture(mk)
+		-- ALEGRE: icono redondo (ESTELAR: cuadrado), carril oscuro algo más grueso
+		if HUI.isAlegre then
+			local mk = b:CreateMaskTexture()
+			mk:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mk:SetAllPoints(b.icon)
+			b.icon:AddMaskTexture(mk)
+		end
 		b.icon:SetSize(PROF_ICON + 4, PROF_ICON + 4)
 		track:SetVertexColor(0, 0, 0, 0.6)
 		-- [icono] Nombre grande al lado ········ 36/75 sobre una barra corta
@@ -663,7 +699,7 @@ local function MakeProfButton(parent, name, w, h, main)
 		-- ALEGRE: sin el tooltip de Blizzard; al pasar por una profesión se abre
 		-- nuestro desplegable (las secundarias). En combate no se puede abrir:
 		-- entonces sí el tooltip, que las lista.
-		if HUI.isAlegre then
+		if HUI.isAlegre or HUI.isEstelar then
 			if self.main and InCombatLockdown() then ProfTip(self)
 			elseif self.main then DataBar:OpenProfFly() end
 			return
@@ -684,6 +720,12 @@ local function PaintProf(b, e)
 	HUI:FitText(b.name, b.nameW or (b.trackW - 46))
 	b.lvl:SetText(full and "MAX" or (e.level .. "/" .. e.max))
 	b.fill:SetWidth(math.max(0.01, b.trackW * pct))
+	if HUI.isEstelar then -- ESTELAR: cian; al máximo, verde
+		local col = full and ES_COL.perf or C.border
+		b.lvl:SetTextColor(col[1], col[2], col[3], 1)
+		b.fill:SetVertexColor(col[1], col[2], col[3], 1)
+		return
+	end
 	if HUI.isAlegre then
 		local col = full and AL_PROF_MAX or AL_PROF
 		b.lvl:SetTextColor(col[1], col[2], col[3], 1)
@@ -718,7 +760,8 @@ function DataBar:BuildProfs(bar)
 	-- Flecha: hay secundarias (también abre el desplegable)
 	local chev = CreateFrame("Button", nil, blk)
 	chev:SetSize(CHEV_W, BAR_H)
-	chev.icon = HUI:CreateIcon(chev, "chevron_up", HUI.isAlegre and 14 or 12, HUI.isAlegre and AL_PROF or nil)
+	chev.icon = HUI:CreateIcon(chev, "chevron_up", (HUI.isAlegre or HUI.isEstelar) and 14 or 12,
+		(HUI.isAlegre and AL_PROF) or (HUI.isEstelar and C.border) or nil)
 	chev.icon:SetPoint("CENTER")
 	chev:SetScript("OnEnter", function() DataBar:OpenProfFly() end)
 	chev:Hide()
@@ -1097,7 +1140,7 @@ function DataBar:Refresh(which)
 end
 
 function DataBar:Enable()
-	if HUI.isAlegre then
+	if HUI.isAlegre or HUI.isEstelar then -- ESTELAR: los mismos tamaños que ALEGRE
 		BAR_H = AL_BAR_H
 		PROF_W, FLY_W = 260, 250 -- nombre de la profesión al lado del icono
 		FLY_ROW = 38
@@ -1112,10 +1155,11 @@ function DataBar:Enable()
 	local codeCell = CreateFrame("Frame", nil, bar)
 	codeCell:SetSize(66, BAR_H)
 	codeCell:SetPoint("LEFT", 0, 0)
-	if HUI.isAlegre then
+	if HUI.noCodes then
 		-- ALEGRE: la etiqueta de color «Data bar»; la celda se ajusta a su ancho
-		-- (antes medía 66 y las profesiones tapaban el nombre)
-		local tag = HUI:AlegreTag(codeCell, "IP-1")
+		-- (antes medía 66 y las profesiones tapaban el nombre) · ESTELAR: su
+		-- pestaña «DATA BAR», en la misma fila
+		local tag = HUI:StyleTag(codeCell, "IP-1")
 		tag:ClearAllPoints()
 		tag:SetPoint("LEFT", 8, 0)
 		local function FitCode() codeCell:SetWidth(math.ceil(tag:GetWidth()) + 16) end

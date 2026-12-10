@@ -298,7 +298,7 @@ local function CreateButton(parent, i)
 	b:SetScript("OnEnter", function(self)
 		if not self.e then return end
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine("RM-1 · " .. self.e.label, 1, 1, 1)
+		GameTooltip:AddLine(HUI:ShowCode("RM-1") .. " · " .. self.e.label, 1, 1, 1)
 		GameTooltip:AddLine(self.e.tip, 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 	end)

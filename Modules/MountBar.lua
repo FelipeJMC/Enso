@@ -130,7 +130,7 @@ local function OpenMenu(b)
 		return
 	end
 	MenuUtil.CreateContextMenu(b, function(_, root)
-		root:CreateTitle("MT-1 · " .. role.title)
+		root:CreateTitle(HUI:ShowCode("MT-1") .. " · " .. role.title)
 		for _, p in ipairs(OwnedPresets(role)) do
 			root:CreateButton(p.name, function() Assign(i, { kind = "mount", id = p.id }) end)
 		end

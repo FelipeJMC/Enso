@@ -22,6 +22,11 @@ local function NewPage(parent, y, h)
 	local p = CreateFrame("Frame", nil, parent)
 	p:SetPoint("TOPLEFT", 10, y or -68)
 	p:SetSize(PAGE_W, h or PAGE_H)
+	-- ESTELAR: cabecera de 26 y ventana de 720 → la página sube y crece
+	if HUI.isEstelar and not y then
+		p:SetPoint("TOPLEFT", 10, -36)
+		p:SetSize(PAGE_W, (h or PAGE_H) + 96)
+	end
 	return p
 end
 

@@ -109,24 +109,25 @@ def shaded(w, h, r, top, bottom, lip):
     return Image.fromarray(img, "RGBA")
 
 
-# Etiqueta (blanca: se tiñe). Gris claro arriba → algo más oscuro abajo
-save(shaded(64, 32, 16, np.array([255.0, 255, 255]), np.array([206.0, 206, 206]), 0.12), "tag.tga")
+if __name__ == "__main__":
+    # Etiqueta (blanca: se tiñe). Gris claro arriba → algo más oscuro abajo
+    save(shaded(64, 32, 16, np.array([255.0, 255, 255]), np.array([206.0, 206, 206]), 0.12), "tag.tga")
 
-# Burbuja del icono
-b = rrect_alpha(64, 64, 32)
-save(Image.fromarray(np.dstack([np.full((64, 64, 3), 255, np.uint8), (b * 255).astype(np.uint8)]), "RGBA"), "bubble.tga")
+    # Burbuja del icono
+    b = rrect_alpha(64, 64, 32)
+    save(Image.fromarray(np.dstack([np.full((64, 64, 3), 255, np.uint8), (b * 255).astype(np.uint8)]), "RGBA"), "bubble.tga")
 
-# Glifos
-for n in G:
-    save(glyph(n, 64), "g_" + n + ".tga")
+    # Glifos
+    for n in G:
+        save(glyph(n, 64), "g_" + n + ".tga")
 
-# Teclas «caramelo»
-for n, (c1, c2) in KEYS.items():
-    tile = shaded(128, 128, 38, hex2(c1), hex2(c2), 0.09)
-    g = glyph(n, 66, 3.0)
-    tile.alpha_composite(g, (31, 29))
-    save(tile, "key_" + n + ".tga")
+    # Teclas «caramelo»
+    for n, (c1, c2) in KEYS.items():
+        tile = shaded(128, 128, 38, hex2(c1), hex2(c2), 0.09)
+        g = glyph(n, 66, 3.0)
+        tile.alpha_composite(g, (31, 29))
+        save(tile, "key_" + n + ".tga")
 
-# Barra recta de ALEGRE v2 (máscara): esquinas apenas redondeadas · 256×32
-r = rrect_alpha(256, 32, 5)
-save(Image.fromarray(np.dstack([np.full((32, 256, 3), 255, np.uint8), (r * 255).astype(np.uint8)]), "RGBA"), "rbar.tga")
+    # Barra recta de ALEGRE v2 (máscara): esquinas apenas redondeadas · 256×32
+    r = rrect_alpha(256, 32, 5)
+    save(Image.fromarray(np.dstack([np.full((32, 256, 3), 255, np.uint8), (r * 255).astype(np.uint8)]), "RGBA"), "rbar.tga")

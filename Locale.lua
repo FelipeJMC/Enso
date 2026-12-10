@@ -12,14 +12,14 @@ local _, ns = ...
 -- ALEGRE v2 (2026-12-10): en ALEGRE no se ven los códigos (CX-1, AM-1...).
 -- Cada texto que se pide con L[...] cambia el código por el nombre del panel
 -- (ns.PANEL_NAMES, más abajo). Los códigos siguen por dentro (búsqueda,
--- posiciones guardadas): solo cambia lo que se muestra. TÁCTICO y ESTELAR,
--- igual que siempre.
+-- posiciones guardadas): solo cambia lo que se muestra. ESTELAR igual desde
+-- 2026-12-10 (HUI.noCodes); TÁCTICO, con códigos como siempre.
 local DICT -- textos en inglés (solo con el cliente en inglés)
 local decoded = {}
 local L = setmetatable({}, { __index = function(_, k)
 	local v = DICT and DICT[k] or k
 	local H = ns.HUI
-	if H and H.isAlegre and type(v) == "string" and v:find("%u%-%d") then
+	if H and H.noCodes and type(v) == "string" and v:find("%u%-%d") then
 		local d = decoded[v]
 		if not d then d = ns.DecodeCodes(v) decoded[v] = d end
 		return d
@@ -851,6 +851,43 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	-- Perfiles guardados (2026-12-10)
+	["PERFILES GUARDADOS"] = "SAVED PROFILES",
+	["GUARDAR PERFIL"] = "SAVE PROFILE",
+	["Perfil guardado: "] = "Profile saved: ",
+	["CARGAR"] = "LOAD",
+	["¿Borrar el perfil «%s»?"] = "Delete the profile “%s”?",
+	["Guarda todo: estilo, marcos, posiciones y paneles. CARGAR recarga la interfaz."] = "Saves everything: style, frames, positions and panels. LOAD reloads the interface.",
+	["Sin perfiles guardados"] = "No saved profiles",
+	-- CP-1 ESTELAR (2026-12-10)
+	["Encantado"] = "Enchanted",
+	["MAZMORRAS MÍTICA+"] = "MYTHIC+ DUNGEONS",
+	["Sin encantar"] = "Not enchanted",
+	["Faltan encantamientos"] = "Missing enchants",
+	["Hueco vacío"] = "Empty socket",
+	["Durabilidad baja"] = "Low durability",
+	["Sin profesiones"] = "No professions",
+	["%d pieza necesita atención"] = "%d item needs attention",
+	["%d piezas necesitan atención"] = "%d items need attention",
+	["Equipo en orden"] = "Gear in order",
+	["Clic: abrir EXTRAS"] = "Click: open EXTRAS",
+	["PUNTUACIÓN MÍTICA+"] = "MYTHIC+ RATING",
+	["GRAN CÁMARA"] = "GREAT VAULT",
+	["¡Recompensas listas!"] = "Rewards ready!",
+	["Sin recompensas"] = "No rewards",
+	["Mostrar u ocultar EXTRAS"] = "Show or hide EXTRAS",
+	["Para subir"] = "To level",
+	["Huecos vacíos"] = "Empty sockets",
+	["Mejorables"] = "Upgradeable",
+	["EQUIPO COMPLETO"] = "GEAR COMPLETION",
+	["Encantamientos"] = "Enchants",
+	["Gemas"] = "Gems",
+	["Bandas"] = "Raid",
+	["Mítica+"] = "Mythic+",
+	["Mundo"] = "World",
+	["Llave más alta"] = "Highest key",
+	["Puntuación"] = "Rating",
+	["Durabilidad"] = "Durability",
 	-- ALEGRE v2 · CP-1
 	["¡Sin encantar!"] = "Not enchanted!",
 	["¡Hueco vacío!"] = "Empty socket!",

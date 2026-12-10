@@ -298,6 +298,13 @@ function Menu:Layout()
 			-- mismo tamaño de icono que las teclas de CX-1
 			if b.huiGlyph and b.huiGlyph.SetSize then b.huiGlyph:SetSize(18, 18) end
 			if b.huiGlyphAcc then b.huiGlyphAcc:SetSize(18, 18) end
+			-- ESTELAR: la ranura ya trae el marco de las teclas; fuera el fondo
+			-- propio y el icono en blanco, como los glifos de las demás
+			if HUI.isEstelar then
+				if b.huiBg then b.huiBg:SetAlpha(0) end
+				if b.huiGlyph and b.huiGlyph.SetVertexColor then b.huiGlyph:SetVertexColor(0.91, 0.965, 1, 1) end
+				if b.huiGlyphAcc and b.huiGlyphAcc.SetVertexColor then b.huiGlyphAcc:SetVertexColor(0.91, 0.965, 1, 1) end
+			end
 		elseif b:IsShown() then
 			if b:GetParent() ~= home then b:SetParent(home) end
 			Place(b)

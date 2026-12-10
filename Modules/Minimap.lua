@@ -22,8 +22,8 @@ local hidden = CreateFrame("Frame")
 hidden:Hide()
 
 -- Otros addons (iconos de minimapa) preguntan la forma con esta función global
--- (ESTELAR: redondo)
-function GetMinimapShape() return HUI.isEstelar and "ROUND" or "SQUARE" end
+-- (ESTELAR v2, 2026-12-10: también cuadrado, como los demás paneles)
+function GetMinimapShape() return "SQUARE" end
 
 local HEAD_H, FOOT_H, PAD = 20, 0, 4 -- sin pie: la hora ya está en IP-1
 
@@ -54,8 +54,8 @@ end
 
 function NV:Build()
 	local mm = Minimap
-	-- Cuadrado (ESTELAR, 2026-12-10: redondo con aro cian)
-	mm:SetMaskTexture(HUI.isEstelar and M.circleMask or M.white)
+	-- Cuadrado en todos los estilos (ESTELAR fue redondo hasta ESTELAR v2)
+	mm:SetMaskTexture(M.white)
 	if MinimapCompassTexture then HUI:KillTexture(MinimapCompassTexture) end
 
 	-- Lo que sustituimos con nuestro panel
@@ -87,16 +87,8 @@ function NV:Build()
 	HUI:CreateBorder(p)
 	self.panel = p
 
-	-- Borde fino alrededor del propio mapa (ESTELAR: aro cian detrás del
-	-- mapa redondo, 2 px más grande)
-	if HUI.isEstelar then
-		local ring = p:CreateTexture(nil, "ARTWORK")
-		ring:SetTexture(M.path .. [[Textures\port_circle.tga]])
-		ring:SetPoint("TOPLEFT", mm, "TOPLEFT", -2, 2)
-		ring:SetPoint("BOTTOMRIGHT", mm, "BOTTOMRIGHT", 2, -2)
-		ring:SetVertexColor(unpack(C.border))
-		self.ring = ring
-	else
+	-- Borde fino alrededor del propio mapa (ESTELAR: cian, del color del borde)
+	do
 		local frame = CreateFrame("Frame", nil, mm)
 		frame:SetAllPoints()
 		frame:SetFrameLevel(mm:GetFrameLevel() + 5)
@@ -109,6 +101,7 @@ function NV:Build()
 	local code = HUI:CreateText(p, 9, C.text, true)
 	code:SetPoint("LEFT", led, "RIGHT", 5, 0)
 	code:SetText(HUI:ShowCode("NV-1"))
+	HUI:LedToGlyph(led, "NV-1", code)
 	self.zone = HUI:CreateText(p, 9, C.text, true)
 	self.zone:SetPoint("LEFT", code, "RIGHT", 6, 0)
 	self.zone:SetJustifyH("LEFT")

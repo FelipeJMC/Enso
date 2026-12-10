@@ -215,6 +215,19 @@ end
 -- dónde hay un hueco vacío; el botón la cubre entera. No lleva el relieve de
 -- los botones: es una ranura hundida.
 function HUI:SlotBack(s)
+	-- ESTELAR (2026-12-10): ranura oscura con esquinas cortadas y filo cian tenue
+	if self.isEstelar then
+		local bg = s:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		self:Slice(bg, "cham_s_fill.tga", 8)
+		bg:SetVertexColor(0.024, 0.063, 0.11, 0.85)
+		local e = s:CreateTexture(nil, "BACKGROUND", nil, 2)
+		e:SetAllPoints()
+		self:Slice(e, "cham_s_edge.tga", 8)
+		e:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.22)
+		s.huiBg, s.huiBorder, s.huiSlotEdge = bg, {}, e
+		return bg
+	end
 	local bg = s:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
@@ -689,7 +702,14 @@ local function ReliefEstelar(f)
 			local pushed = f:CreateTexture(nil, "OVERLAY", nil, 7)
 			pushed:SetAllPoints()
 			Slice(pushed, "cham_s_fill.tga", 8)
-			pushed:SetVertexColor(0, 0, 0, 0.35)
+			-- pulsado en ámbar (tablero EstelarPaneles2), algo transparente
+			-- para que el texto se siga leyendo
+			local a = C.accent
+			if pushed.SetGradient and CreateColor then
+				pushed:SetGradient("VERTICAL", CreateColor(a[1], a[2], a[3], 0.55), CreateColor(a[1] * 0.42, a[2] * 0.36, a[3] * 0.1, 0.55))
+			else
+				pushed:SetVertexColor(a[1], a[2], a[3], 0.45)
+			end
 			pcall(f.SetPushedTexture, f, pushed)
 		end
 	end
@@ -866,6 +886,22 @@ function HUI:CreateLED(parent, size)
 	return led
 end
 
+-- ESTELAR (2026-12-10): el LED de una cabecera hecha a mano pasa a ser el
+-- glifo del panel (cian; apagado = gris, aviso/alerta = ámbar) y el texto
+-- del código (que ya muestra el nombre) va en ámbar
+function HUI:LedToGlyph(led, code, codeFS)
+	if not (self.isEstelar and led) then return end
+	local _, _, icon = self:PanelInfo(code)
+	led:SetTexture(TEX .. "Estelar\\g_" .. (icon or "apps") .. ".tga")
+	led:SetSize(12, 12)
+	function led:SetState(state)
+		local c = (state == "off" and C.dim) or ((state == "warn" or state == "alert") and C.accent) or C.border
+		self:SetVertexColor(c[1], c[2], c[3], 1)
+	end
+	led:SetState("on")
+	if codeFS then codeFS:SetTextColor(C.accent[1], C.accent[2], C.accent[3], 1) end
+end
+
 -- Panel base. opts = { code = "CX-1", title = "Console", width, height }
 function HUI:CreatePanel(name, parent, opts)
 	opts = opts or {}
@@ -919,14 +955,18 @@ function HUI:PanelInfo(code, title)
 end
 -- Código suelto que se muestra (cabeceras hechas a mano): en ALEGRE, el nombre
 function HUI:ShowCode(code)
-	if not self.isAlegre then return code end
-	return (self:PanelInfo(code))
+	if not self.noCodes then return code end
+	local name = self:PanelInfo(code)
+	return self.isEstelar and name:upper() or name -- ESTELAR: en mayúsculas
 end
 -- "CX-1  ·  CONSOLE" (etiquetas de MOVE UI y similares) → "Console"
 function HUI:ShowLabel(s)
-	if not (self.isAlegre and type(s) == "string") then return s end
+	if not (self.noCodes and type(s) == "string") then return s end
 	local code, title = s:match("^(%u%u%u?%-%d)%s*·%s*(.+)$")
-	if code then return (self:PanelInfo(code, title)) end
+	if code then
+		local name = self:PanelInfo(code, title)
+		return self.isEstelar and name:upper() or name
+	end
 	return ns.DecodeCodes and ns.DecodeCodes(s) or s
 end
 -- Glifo de ALEGRE (Media\Textures\Alegre\g_*.tga, blanco: se tiñe)
@@ -967,14 +1007,64 @@ function HUI:AlegreTag(parent, code, title, align)
 	return tag, fs
 end
 
+---------------------------------------------------------------------------
+-- ESTELAR (2026-12-10): pestaña de cabecera que sobresale del panel, con las
+-- esquinas arriba-der. y abajo-izq. cortadas (Estelar\tab*.tga), filete
+-- cian arriba, glifo de trazo fino (Estelar\g_*.tga) y el nombre en ámbar.
+---------------------------------------------------------------------------
+function HUI:EstelarGlyph(parent, name, size, layer)
+	local t = parent:CreateTexture(nil, layer or "OVERLAY")
+	t:SetTexture(TEX .. "Estelar\\g_" .. (name or "apps") .. ".tga")
+	t:SetSize(size, size)
+	return t
+end
+function HUI:EstelarTag(parent, code, title, align)
+	local name, _, icon = self:PanelInfo(code, title)
+	local b = C.border
+	local tag = CreateFrame("Frame", nil, parent)
+	tag:SetFrameLevel(parent:GetFrameLevel() + 6)
+	tag:SetHeight(20)
+	if align == "RIGHT" then tag:SetPoint("TOPRIGHT", -12, 9) else tag:SetPoint("TOPLEFT", 12, 9) end
+	local base = tag:CreateTexture(nil, "BACKGROUND")
+	base:SetAllPoints()
+	Slice(base, "Estelar\\tab.tga", 8)
+	base:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], 0.92)
+	local bg = tag:CreateTexture(nil, "BORDER")
+	bg:SetAllPoints()
+	Slice(bg, "Estelar\\tab_grad.tga", 8)
+	bg:SetVertexColor(b[1], b[2], b[3], 0.40)
+	local top = tag:CreateTexture(nil, "ARTWORK")
+	top:SetTexture(M.white)
+	top:SetHeight(1)
+	top:SetPoint("TOPLEFT", 0, 0)
+	top:SetPoint("TOPRIGHT", -8, 0)
+	top:SetVertexColor(b[1], b[2], b[3], 1)
+	local g = self:EstelarGlyph(tag, icon, 12, "ARTWORK")
+	g:SetPoint("LEFT", 10, 0)
+	g:SetVertexColor(b[1], b[2], b[3], 1)
+	local fs = self:CreateText(tag, 11, C.accent, true)
+	fs:SetPoint("LEFT", g, "RIGHT", 5, 0)
+	local function Fit() tag:SetWidth(math.ceil(10 + 12 + 5 + fs:GetStringWidth() + 14)) end
+	hooksecurefunc(fs, "SetText", Fit)
+	tag:SetScript("OnShow", Fit)
+	fs:SetText(name:upper())
+	tag.text, tag.bg, tag.glyph, tag.top = fs, bg, g, top
+	return tag, fs
+end
+-- La etiqueta del estilo: ALEGRE (cápsula de color) o ESTELAR (pestaña)
+function HUI:StyleTag(parent, code, title, align)
+	if self.isEstelar then return self:EstelarTag(parent, code, title, align) end
+	return self:AlegreTag(parent, code, title, align)
+end
+
 -- Cabecera:  ■ [CX-1] CONSOLE ──────────   (código en etiqueta rellena,
 -- título en fuente condensada, regla hasta el borde). align = "RIGHT" la
 -- pega a la esquina superior derecha.
 function HUI:CreateHeader(f, code, title, align)
-	if self.isAlegre then
-		-- ALEGRE: la etiqueta hace de «código» (así el modo compacto de las
-		-- barras, que oculta el título, sigue mostrando el nombre)
-		local tag, fs = self:AlegreTag(f, code, title, align)
+	if self.noCodes then
+		-- ALEGRE / ESTELAR: la etiqueta hace de «código» (así el modo compacto
+		-- de las barras, que oculta el título, sigue mostrando el nombre)
+		local tag, fs = self:StyleTag(f, code, title, align)
 		local titleFS = self:CreateText(f, 10, C.dim)
 		titleFS:SetText("")
 		titleFS:SetPoint("LEFT", tag, "RIGHT", 0, 0)
@@ -1010,14 +1100,14 @@ end
 
 -- Cabeceras hechas a mano (Skins): código en etiqueta y título tras él
 function HUI:HudSep(parent, codeFS, titleFS)
-	if self.isAlegre then
-		-- ALEGRE: fuera el LED, el código y el título; va la etiqueta
+	if self.noCodes then
+		-- ALEGRE / ESTELAR: fuera el LED, el código y el título; va la etiqueta
 		local code, title = codeFS:GetText(), titleFS:GetText()
 		local _, rel = codeFS:GetPoint(1)
 		if rel and rel ~= parent and rel.Hide and rel.GetObjectType and rel:GetObjectType() == "Texture" then rel:Hide() end
 		codeFS:Hide()
 		titleFS:Hide()
-		parent.huiTag = self:AlegreTag(parent, code, title)
+		parent.huiTag = self:StyleTag(parent, code, title)
 		self:RegisterSection(parent, code, title)
 		return
 	end

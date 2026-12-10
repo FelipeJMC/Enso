@@ -25,7 +25,7 @@ local W, H = 170, 58
 local AL_W, AL_H = 210, 80
 local function NameText(n)
 	n = tostring(n or "")
-	return HUI.isAlegre and n or n:upper()
+	return (HUI.isAlegre or HUI.isEstelar) and n or n:upper()
 end
 local CLASSES = { HUNTER = true, WARRIOR = true, ROGUE = true }
 
@@ -212,7 +212,7 @@ end
 -- Construcción
 ---------------------------------------------------------------------------
 function AM:Build()
-	local AL = HUI.isAlegre
+	local AL = HUI.isAlegre or HUI.isEstelar -- ESTELAR: la misma disposición que ALEGRE
 	local f = HUI:CreatePanel("HardwareUI_Ammo", UIParent,
 		{ code = "AM-1", title = "Ammo", width = AL and AL_W or W, height = AL and AL_H or H })
 	f:SetFrameStrata("LOW")
@@ -259,7 +259,8 @@ function AM:Build()
 		f.count:ClearAllPoints()
 		f.count:SetPoint("TOPLEFT", ih, "TOPRIGHT", 10, 0)
 		f.name:SetFont(M.fontBold, HUI:FS(11), "")
-		f.name:SetTextColor(0.86, 0.84, 0.95, 1)
+		if HUI.isEstelar then f.name:SetTextColor(0.62, 0.85, 0.97, 1)
+		else f.name:SetTextColor(0.86, 0.84, 0.95, 1) end
 		f.name:ClearAllPoints()
 		f.name:SetPoint("BOTTOMLEFT", ih, "BOTTOMRIGHT", 10, 1)
 		f.name:SetPoint("RIGHT", -10, 0)
@@ -268,7 +269,17 @@ function AM:Build()
 		f.bar:SetPoint("BOTTOMRIGHT", -10, 9)
 		f.bar:SetHeight(8)
 		bg:SetVertexColor(0, 0, 0, 0.6)
-		HUI:PillBar(f.bar)
+		if HUI.isEstelar then
+			-- ESTELAR: carril oscuro con filete cian de 1 px
+			bg:SetVertexColor(0.024, 0.063, 0.11, 1)
+			local edge = f.bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+			edge:SetPoint("TOPLEFT", -1, 1)
+			edge:SetPoint("BOTTOMRIGHT", 1, -1)
+			edge:SetTexture(M.white)
+			edge:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.45)
+		else
+			HUI:PillBar(f.bar)
+		end
 	end
 
 	f:EnableMouse(true)

@@ -293,11 +293,18 @@ function DMM:Enable()
 	self.frame = f
 
 	local code
-	if HUI.isAlegre then
+	if HUI.noCodes then
 		-- ALEGRE: etiqueta de color «[⚡ Meter]» dentro de la cabecera
-		code = HUI:AlegreTag(f, "DM-1", "Damage")
+		-- (ESTELAR: su pestaña, también dentro: a su lado va el selector)
+		code = HUI:StyleTag(f, "DM-1", "Damage")
 		code:ClearAllPoints()
-		code:SetPoint("TOPLEFT", 6, -4)
+		if HUI.isEstelar then
+			-- ESTELAR: la pestaña entera sobre el borde (como una carpeta) y la
+			-- fila de la cabecera queda para los selectores y el reinicio
+			code:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 14, -1)
+		else
+			code:SetPoint("TOPLEFT", 6, -4)
+		end
 	else
 		local led = HUI:CreateLED(f)
 		led:SetPoint("TOPLEFT", 8, -11)
@@ -332,6 +339,19 @@ function DMM:Enable()
 		reset:SetSize(20, 20)
 		reset:ClearAllPoints()
 		reset:SetPoint("TOPRIGHT", -6, -5)
+	end
+	if HUI.isEstelar then
+		-- selectores desde la izquierda; se reparten el ancho que deja el
+		-- reinicio (antes CURRENT llegaba hasta el borde y quedaba debajo)
+		self.typeKey:ClearAllPoints()
+		self.typeKey:SetPoint("TOPLEFT", 8, -6)
+		local function FitKeys(w)
+			local avail = math.max(80, (w or f:GetWidth()) - 8 - 4 - 8 - 20 - 6)
+			self.typeKey:SetWidth(math.floor(avail * 0.56))
+			self.sessionKey:SetWidth(math.floor(avail * 0.44))
+		end
+		f:HookScript("OnSizeChanged", function(_, w) FitKeys(w) end)
+		FitKeys()
 	end
 	reset:SetScript("OnClick", function()
 		if IsShiftKeyDown() then
