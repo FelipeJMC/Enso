@@ -274,3 +274,15 @@ def key_glyphs():
         print("ok", out)
 
 key_glyphs()
+
+# thumb.tga: tirador de los deslizadores ESTELAR (pentágono con punta arriba,
+# 32×32, se estira a 12×16 y se tiñe)
+def thumb():
+    s = 32
+    x, y = grid(s, s)
+    inside = (y >= 0) & (y <= s) & (x >= 0) & (x <= s)
+    # techo: dos rectas desde la punta (16,0) a los lados en y = 10
+    inside &= y >= 10 - (10 / 16) * np.minimum(x, s - x)
+    save_alpha(down(inside, s, s), os.path.join("Estelar", "thumb.tga"))
+
+thumb()

@@ -192,6 +192,39 @@ local function Toggle(parent, get, set)
 		b.label:SetPoint(on and "LEFT" or "RIGHT", on and 6 or -5, 0)
 		b.label:SetText(on and "ON" or "OFF")
 		if on then b.label:SetTextColor(unpack(HB.input)) else b.label:SetTextColor(unpack(C.dim)) end
+		if b.esBox then
+			-- ESTELAR: casilla con esquinas cortadas; encendida, rellena de ámbar
+			b.esFill:SetShown(on)
+			b.label:ClearAllPoints()
+			b.label:SetPoint("LEFT", b.esBox, "RIGHT", 6, 0)
+			b.label:SetTextColor(unpack(on and C.text or C.dim))
+		end
+	end
+	-- ESTELAR (tablero EstelarPaneles2): casilla en vez de interruptor
+	if HUI.isEstelar then
+		b.bg:SetAlpha(0)
+		for _, l in ipairs(b.huiBorder or {}) do l:SetAlpha(0) end
+		knob:Hide()
+		local box = CreateFrame("Frame", nil, b)
+		box:SetSize(18, 18)
+		box:SetPoint("LEFT", 0, 0)
+		local base = box:CreateTexture(nil, "BACKGROUND")
+		base:SetAllPoints()
+		HUI:Slice(base, "cham_s_fill.tga", 8)
+		base:SetVertexColor(unpack(HB.input))
+		local fill = box:CreateTexture(nil, "BORDER")
+		fill:SetPoint("TOPLEFT", 3, -3)
+		fill:SetPoint("BOTTOMRIGHT", -3, 3)
+		HUI:Slice(fill, "cham_s_fill.tga", 8)
+		fill:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+		local edge = box:CreateTexture(nil, "ARTWORK")
+		edge:SetAllPoints()
+		HUI:Slice(edge, "cham_s_edge.tga", 8)
+		edge:SetVertexColor(C.border[1], C.border[2], C.border[3], 1)
+		b.esBox, b.esFill = box, fill
+		HUI:SetFont(b.label, 9, true)
+		b:HookScript("OnEnter", function() edge:SetVertexColor(0.61, 0.90, 1, 1) end)
+		b:HookScript("OnLeave", function() edge:SetVertexColor(C.border[1], C.border[2], C.border[3], 1) end)
 	end
 	return row
 end
@@ -360,6 +393,62 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 		set(v)
 	end)
 	bar:SetScript("OnUpdate", function(self) if self.drag then show(fromCursor()) end end)
+	-- ESTELAR (tablero EstelarPaneles2): flechas ◀ ▶ a los lados (un paso),
+	-- carril de 6 px con filete cian, tramo cian y tirador en pentágono; en
+	-- uso (arrastrando), tramo y tirador en ámbar
+	if HUI.isEstelar then
+		local cy, am = C.border, C.accent
+		local AW, AG = 16, 6
+		local function Arrow(dir)
+			local a = CreateFrame("Button", nil, holder)
+			a:SetSize(AW, AW)
+			local base = a:CreateTexture(nil, "BACKGROUND")
+			base:SetAllPoints()
+			HUI:Slice(base, "cham_s_fill.tga", 8)
+			base:SetVertexColor(cy[1], cy[2], cy[3], 0.20)
+			local edge = a:CreateTexture(nil, "BORDER")
+			edge:SetAllPoints()
+			HUI:Slice(edge, "cham_s_edge.tga", 8)
+			edge:SetVertexColor(cy[1], cy[2], cy[3], 1)
+			local ic = HUI:CreateIcon(a, "chevron_up", 10, C.text, "ARTWORK")
+			ic:SetPoint("CENTER")
+			ic:SetRotation(dir < 0 and math.pi / 2 or -math.pi / 2)
+			a:SetScript("OnEnter", function() base:SetVertexColor(cy[1], cy[2], cy[3], 0.40) end)
+			a:SetScript("OnLeave", function() base:SetVertexColor(cy[1], cy[2], cy[3], 0.20) end)
+			a:SetScript("OnClick", function()
+				HUI:Sound("click")
+				box:ClearFocus()
+				local v = math.max(minV, math.min(maxV, round((get() or minV) + dir * step)))
+				show(v)
+				if v ~= get() then set(v) end
+			end)
+			return a
+		end
+		local left, right = Arrow(-1), Arrow(1)
+		left:SetPoint("LEFT", 0, 0)
+		bar:ClearAllPoints()
+		bar:SetPoint("LEFT", left, "RIGHT", AG, 0)
+		bar:SetSize(w - BOX_W - 14 - 2 * (AW + AG), 6)
+		right:SetPoint("LEFT", bar, "RIGHT", AG, 0)
+		bg:SetVertexColor(unpack(HB.input))
+		local rim = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+		rim:SetPoint("TOPLEFT", -1, 1)
+		rim:SetPoint("BOTTOMRIGHT", 1, -1)
+		rim:SetTexture(M.white)
+		rim:SetVertexColor(cy[1], cy[2], cy[3], 0.40)
+		knob:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\]] .. "Estelar\\thumb.tga")
+		knob:SetSize(12, 16)
+		knob:ClearAllPoints()
+		knob:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 1)
+		local function Paint(busy)
+			local c = busy and am or cy
+			bar:SetStatusBarColor(c[1], c[2], c[3])
+			knob:SetVertexColor(c[1], c[2], c[3], 1)
+		end
+		Paint()
+		bar:HookScript("OnMouseDown", function() Paint(true) end)
+		bar:HookScript("OnMouseUp", function() Paint(false) end)
+	end
 	function holder:Refresh() show(get()) end
 	-- Cambiar el rango (diseñadores: cada tipo de marco tiene el suyo)
 	function holder:SetRange(a, b)

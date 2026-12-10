@@ -83,6 +83,37 @@ local function Animate(tt)
 	tt.huiAnim:Play()
 end
 
+-- ESTELAR (tablero EstelarPaneles2): título en ámbar y rótulos en cian
+-- apagado. Solo se tocan los blancos del título (no los colores de calidad
+-- de los objetos ni los de clase o reacción) y los grises de las demás líneas
+local ES_LABEL = { 0.50, 0.65, 0.78 }
+local function EstelarTint(tt)
+	local name = tt.GetName and tt:GetName()
+	if not name then return end
+	local okN, n = pcall(tt.NumLines, tt)
+	if not okN or not Plain(n) then return end
+	local isItem = false
+	if tt.GetItem then
+		local okI, itemName = pcall(tt.GetItem, tt)
+		isItem = okI and Plain(itemName) and itemName ~= nil
+	end
+	for i = 1, math.min(n, 30) do
+		local fs = _G[name .. "TextLeft" .. i]
+		if fs then
+			local ok, r, g, b = pcall(fs.GetTextColor, fs)
+			if ok and Plain(r) and Plain(g) and Plain(b) then
+				if i == 1 then
+					if not isItem and r > 0.95 and g > 0.95 and b > 0.95 then
+						fs:SetTextColor(C.accent[1], C.accent[2], C.accent[3])
+					end
+				elseif math.abs(r - g) < 0.04 and math.abs(g - b) < 0.04 and r > 0.45 and r < 0.75 then
+					fs:SetTextColor(ES_LABEL[1], ES_LABEL[2], ES_LABEL[3])
+				end
+			end
+		end
+	end
+end
+
 local function StyleTooltip(tt)
 	if not tt or styled[tt] then return end
 	styled[tt] = true
@@ -95,6 +126,7 @@ local function StyleTooltip(tt)
 	if tt.HasScript and tt:HasScript("OnTooltipCleared") then
 		tt:HookScript("OnTooltipCleared", ResetBorder)
 	end
+	if HUI.isEstelar and tt.Show then hooksecurefunc(tt, "Show", EstelarTint) end
 end
 
 local function StyleFonts()
@@ -122,6 +154,14 @@ local function StyleStatusBar()
 	bg:SetPoint("BOTTOMRIGHT", 1, -1)
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(0, 0, 0, 0.8)
+	if HUI.isEstelar then
+		-- ESTELAR: carril oscuro con filete cian de 1 px
+		bg:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.45)
+		local well = sb:CreateTexture(nil, "BACKGROUND", nil, 1)
+		well:SetAllPoints()
+		well:SetTexture(M.white)
+		well:SetVertexColor(0.024, 0.063, 0.11, 1)
+	end
 	-- Texto de vida que algunas versiones añaden: fuera
 	if sb.TextString then sb.TextString:SetAlpha(0) end
 	TT.statusBar = sb

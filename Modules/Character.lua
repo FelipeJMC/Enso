@@ -255,6 +255,33 @@ local function Key(parent, w, text, onClick, tip)
 		self.text:SetTextColor(unpack(on and C.accent or C.text))
 	end
 	if HUI.isAlegre and AlegreKeyHook then AlegreKeyHook(b) end
+	-- ESTELAR (tablero EstelarPaneles2): las pestañas (isTab, se marca tras
+	-- crearlas) con esquinas arriba-der. y abajo-izq. cortadas y filete de
+	-- 2 px arriba: la elegida en ámbar con texto blanco, las demás en cian
+	if HUI.isEstelar then
+		local plain = b.SetActive
+		function b:SetActive(on)
+			if not self.isTab then return plain(self, on) end
+			self.active = on
+			if not self.esTab then
+				if self.bg then self.bg:SetAlpha(0) end
+				for _, l in ipairs(self.huiBorder or {}) do l:SetAlpha(0) end
+				local fill = self:CreateTexture(nil, "BACKGROUND", nil, 1)
+				fill:SetAllPoints()
+				HUI:Slice(fill, "Estelar\\tab_grad.tga", 8)
+				local top = self:CreateTexture(nil, "BORDER")
+				top:SetTexture(M.white)
+				top:SetHeight(2)
+				top:SetPoint("TOPLEFT")
+				top:SetPoint("TOPRIGHT", -8, 0)
+				self.esTab = { fill = fill, top = top }
+			end
+			local c = on and C.accent or C.border
+			self.esTab.fill:SetVertexColor(c[1], c[2], c[3], on and 0.45 or 0.14)
+			self.esTab.top:SetVertexColor(c[1], c[2], c[3], 1)
+			self.text:SetTextColor(unpack(on and { 1, 1, 1, 1 } or { 0.62, 0.85, 0.97, 1 }))
+		end
+	end
 	return b
 end
 CP.Key = Key

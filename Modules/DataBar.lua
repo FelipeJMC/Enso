@@ -522,7 +522,8 @@ local function CreateCell(bar, def, prev)
 	cell.label:SetPoint("LEFT", anchor, "RIGHT", 5, 0)
 	cell.label:SetText(def.label)
 
-	cell.value = HUI:CreateText(cell, (AL or ES) and 14 or 12, C.text, true)
+	-- ALEGRE / ESTELAR: el oro, un punto más grande (se leía muy chico)
+	cell.value = HUI:CreateText(cell, (AL or ES) and (def.key == "gold" and 15 or 14) or 12, C.text, true)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
 
@@ -964,7 +965,12 @@ function DataBar:Item(key)
 	local d = c and c[key]
 	local cell = self.cells and self.cells[key]
 	local defW = cell and cell.def.width or 0
-	return not (d and d.show == false), (d and d.w) or defW, (d and d.side) or self:DefaultSide(key), defW
+	local w = (d and d.w) or defW
+	-- ALEGRE / ESTELAR: el oro no baja del 85 % de su ancho (un ancho guardado
+	-- en TÁCTICO, con «GLD» y letra 12, lo dejaba diminuto tras la burbuja y
+	-- la palabra «Gold»)
+	if key == "gold" and HUI.noCodes then w = math.max(w, math.floor(defW * 0.85)) end
+	return not (d and d.show == false), w, (d and d.side) or self:DefaultSide(key), defW
 end
 
 function DataBar:ItemShown(key) return (self:Item(key)) end
