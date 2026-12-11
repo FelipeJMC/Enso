@@ -297,6 +297,117 @@ local AL_VIOLET = { 0.64, 0.55, 1.00, 1 }
 local AL_CORAL = { 1.00, 0.60, 0.54, 1 }
 local AL_MINT = { 0.53, 0.94, 0.66, 1 }
 local AL_STAT = { { 1, 1, 1, 1 }, AL_CORAL, AL_GOLD, AL_MINT, { 0.50, 0.82, 1.00, 1 }, { 1.00, 0.60, 0.84, 1 }, AL_VIOLET }
+
+---------------------------------------------------------------------------
+-- ALEGRE v3 (2026-12-11, tablero AlegreCP1v3): CP-1 como la captura del
+-- usuario. Modelo alto a la izquierda, cabecera y stats en fichas, equipo en
+-- 2 columnas con el icono de la RANURA (arte propio, tools/gen_alegre_gear.py)
+-- en una burbuja del color de la calidad y pestañas abajo con glifo. Solo
+-- CP-1; CP-2 conserva su tamaño pero también lleva las burbujas.
+-- Todo en una tabla (el archivo va justo de variables locales).
+---------------------------------------------------------------------------
+local A3 = { W = 1240, H = 820, PAD = 12, TAB_H = 46, STAGE_W = 420, HEAD_H = 76, STATS_H = 104, ROW_H = 56, GAP = 5 }
+A3.CONTENT_B = A3.H - A3.PAD - A3.TAB_H - 10            -- fin del contenido (752)
+A3.RX = A3.PAD + A3.STAGE_W + A3.PAD                    -- columna derecha
+A3.RW = A3.W - A3.RX - A3.PAD
+A3.COL_W = math.floor((A3.RW - 8) / 2)
+A3.GEAR_Y = -(A3.PAD + A3.HEAD_H + 8 + A3.STATS_H + 8)
+A3.LEFT = { 1, 2, 3, 15, 5, 9, 10, 6, 19 }
+A3.RIGHT = FOREVER and { 7, 8, 11, 12, 13, 14, 16, 17, 18 } or { 7, 8, 11, 12, 13, 14, 16, 17, 4 }
+A3.TEX = AL_TEX .. "Alegre\\Gear\\"
+A3.SLOT_GLYPH = { [1] = "head", [2] = "neck", [3] = "shoulder", [15] = "back", [5] = "chest", [4] = "shirt",
+	[19] = "tabard", [9] = "wrist", [10] = "hands", [6] = "waist", [7] = "legs", [8] = "feet", [11] = "finger",
+	[12] = "finger", [13] = "trinket", [14] = "trinket", [16] = "sword", [17] = "shield", [18] = "bow" }
+-- Armas (clase 2) por subclase
+A3.WEAPON_GLYPH = { [0] = "axe", [1] = "axe", [2] = "bow", [3] = "gun", [4] = "mace", [5] = "mace", [6] = "polearm",
+	[7] = "sword", [8] = "sword", [9] = "glaive", [10] = "staff", [13] = "fist", [15] = "dagger", [16] = "dagger",
+	[18] = "crossbow", [19] = "wand" }
+-- Burbuja por calidad: tonos más hondos que los de Blizzard para que el
+-- glifo blanco se lea (común y pobre en pizarra índigo)
+A3.BUBBLE_Q = { [0] = { 0.30, 0.31, 0.40 }, [1] = { 0.32, 0.33, 0.48 }, [2] = { 0.18, 0.60, 0.30 },
+	[3] = { 0.22, 0.46, 0.86 }, [4] = { 0.55, 0.30, 0.88 }, [5] = { 0.88, 0.46, 0.10 }, [6] = { 0.74, 0.58, 0.30 },
+	[7] = { 0.10, 0.58, 0.74 }, [8] = { 0.10, 0.58, 0.74 } }
+A3.BUBBLE_EMPTY = { 0.20, 0.21, 0.29 }
+CP.A3 = A3
+
+-- Glifo de una casilla: el arma según su tipo; si no, el de la ranura
+function CP:GlyphFor(slot, d)
+	if d and not d.empty and d.link and (slot == 16 or slot == 17 or slot == 18) then
+		local _, _, _, equipLoc, _, classID, subID = Safe(C_Item.GetItemInfoInstant, d.link)
+		if classID == 2 and A3.WEAPON_GLYPH[subID] then return A3.WEAPON_GLYPH[subID] end
+		if equipLoc == "INVTYPE_SHIELD" or (classID == 4 and subID == 6) then return "shield" end
+		if equipLoc == "INVTYPE_HOLDABLE" then return "orb" end
+		if equipLoc == "INVTYPE_RELIC" then return "tome" end
+	end
+	return A3.SLOT_GLYPH[slot] or "empty"
+end
+
+-- Burbuja dentro del marco del icono: relleno teñido + brillo/sombra +
+-- glifo blanco + acento (más oscuro) + aro dorado de BiS
+function CP:MakeBubble(ib, size)
+	local b = {}
+	b.fill = ib:CreateTexture(nil, "BACKGROUND", nil, 3)
+	b.fill:SetTexture(A3.TEX .. "bubble.tga")
+	b.fill:SetAllPoints()
+	b.fx = ib:CreateTexture(nil, "BORDER", nil, 2)
+	b.fx:SetTexture(A3.TEX .. "bubble_fx.tga")
+	b.fx:SetAllPoints()
+	b.glyph = ib:CreateTexture(nil, "ARTWORK", nil, 1)
+	b.glyph:SetPoint("CENTER")
+	b.acc = ib:CreateTexture(nil, "ARTWORK", nil, 2)
+	b.acc:SetPoint("CENTER")
+	b.ring = ib:CreateTexture(nil, "OVERLAY", nil, 1)
+	b.ring:SetTexture(A3.TEX .. "bubble_ring.tga")
+	b.ring:SetPoint("TOPLEFT", -3, 3)
+	b.ring:SetPoint("BOTTOMRIGHT", 3, -3)
+	b.ring:SetVertexColor(AL_GOLD[1], AL_GOLD[2], AL_GOLD[3], 1)
+	b.ring:Hide()
+	function b:Resize(s)
+		self.glyph:SetSize(s * 0.72, s * 0.72)
+		self.acc:SetSize(s * 0.72, s * 0.72)
+	end
+	b:Resize(size)
+	return b
+end
+
+function CP:PaintBubble(r, d)
+	local b = r.bub
+	if not b then return end
+	local g = self:GlyphFor(r.slot, d)
+	b.glyph:SetTexture(A3.TEX .. "gear_" .. g .. ".tga")
+	local c = d.empty and A3.BUBBLE_EMPTY or A3.BUBBLE_Q[d.quality or 1] or A3.BUBBLE_Q[1]
+	b.fill:SetVertexColor(c[1], c[2], c[3], 1)
+	b.glyph:SetVertexColor(1, 1, 1, d.empty and 0.35 or 1)
+	if d.empty or g == "empty" then
+		b.acc:Hide()
+	else
+		b.acc:SetTexture(A3.TEX .. "gear_" .. g .. "_acc.tga")
+		b.acc:SetVertexColor(c[1] * 0.42, c[2] * 0.42, c[3] * 0.42, 1)
+		b.acc:Show()
+	end
+	b.ring:SetShown(r.bis:IsShown())
+	-- el icono real del objeto solo al pasar el ratón
+	r.hoverIcon = not d.empty
+	r.icon:SetAlpha(0)
+	b.glyph:SetAlpha(1)
+	b.acc:SetAlpha(1)
+	if r.al3 then
+		r.name:SetTextColor(unpack(d.empty and C.dim or { 1, 1, 1, 1 }))
+		HUI:FitText(r.name, r.nameW, 9)
+		HUI:FitText(r.extra, r.nameW - 20, 7)
+		local ok = not d.empty and d.enchant and not d.missingEnchant and (d.emptySockets or 0) == 0
+		r.extraStar:SetShown(ok and true or false)
+	end
+end
+
+function CP:RowLeave(r)
+	GameTooltip:Hide()
+	if r.bub and r.hoverIcon then
+		r.icon:SetAlpha(0)
+		r.bub.glyph:SetAlpha(1)
+		r.bub.acc:SetAlpha(1)
+	end
+end
 local ACC = { ["Á"] = "á", ["É"] = "é", ["Í"] = "í", ["Ó"] = "ó", ["Ú"] = "ú", ["Ñ"] = "ñ" }
 local KEEP = { BIS = "BiS", PVP = "PvP", ["M+"] = "M+", ["2V2"] = "2v2", ["3V3"] = "3v3", AUTO = "Auto", RAID = "Raid" }
 -- "ITEM LEVEL" → "Item level" (solo en ALEGRE y solo si viene en mayúsculas)
@@ -378,12 +489,21 @@ function CP:AlegreRow(r, ib, hl, sep)
 	r.icon:ClearAllPoints()
 	r.icon:SetPoint("TOPLEFT", 3, -3)
 	r.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+	-- v3 (2026-12-11): burbuja del color de la calidad con el glifo de la
+	-- ranura; el icono real del objeto (recortado con la forma de la burbuja)
+	-- sale encima solo al pasar el ratón
+	if ib.huiBg then ib.huiBg:SetAlpha(0) end
+	r.bub = CP:MakeBubble(ib, 36)
+	r.icon:SetDrawLayer("ARTWORK", 4)
+	r.icon:ClearAllPoints()
+	r.icon:SetAllPoints()
+	r.icon:SetAlpha(0)
 	local im = ib:CreateMaskTexture()
-	im:SetTexture(AL_TEX .. "round_s_fill.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	im:SetTexture(A3.TEX .. "bubble.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	im:SetAllPoints(r.icon)
 	r.icon:AddMaskTexture(im)
 	hooksecurefunc(r.edge, "SetVertexColor", function(_, cr, cg, cb)
-		if ib.huiBg then ib.huiBg:SetVertexColor(cr, cg, cb, 1) end
+		if r.al3 then return end
 		r.ilvl:SetTextColor(cr, cg, cb, 1)
 		if r.ilvlChip then ChipColor(r.ilvlChip, cr, cg, cb) end
 	end)
@@ -672,7 +792,7 @@ local function NewRow(view, parent, slot, side)
 	if HUI.isEstelar then CP:EstelarRow(r, ib, hl, sep) end
 
 	r:SetScript("OnEnter", function(self) CP:RowEnter(self) end)
-	r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	r:SetScript("OnLeave", function(self) CP:RowLeave(self) end)
 	r:SetScript("OnClick", function(self, button) CP:RowClick(self, button) end)
 	r:SetScript("OnDragStart", function(self)
 		if self.view.mode ~= "player" or InCombatLockdown() then return end
@@ -721,6 +841,11 @@ local function NewRow(view, parent, slot, side)
 end
 
 function CP:UpdateRow(r, d)
+	self:UpdateRowBase(r, d)
+	if r.bub then self:PaintBubble(r, d) end
+end
+
+function CP:UpdateRowBase(r, d)
 	r.data = d
 	for _, g in ipairs(r.gems) do g:Hide() end
 	for _, p in ipairs(r.pips) do p:Hide() end
@@ -826,8 +951,13 @@ function CP:UpdateRow(r, d)
 end
 
 function CP:RowEnter(r)
-	GameTooltip:SetOwner(r, r.side == "L" and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
+	GameTooltip:SetOwner(r, r.tipAnchor or (r.side == "L" and "ANCHOR_RIGHT" or "ANCHOR_LEFT"))
 	local d = r.data
+	if r.bub and r.hoverIcon then
+		r.icon:SetAlpha(1)
+		r.bub.glyph:SetAlpha(0)
+		r.bub.acc:SetAlpha(0)
+	end
 	if not d or d.empty then
 		GameTooltip:AddLine(SLOT_LABEL[r.slot], 1, 1, 1)
 		if r.view.mode == "player" then GameTooltip:AddLine(L["Clic: elegir pieza de las bolsas"], 0.6, 0.6, 0.6) end
@@ -1144,8 +1274,30 @@ local function BuildModel(view, parent, x, y, w, h)
 		m:SetFacing(a)
 	end
 	m:SetScript("OnMouseWheel", function(self, delta) Zoom(self.zoom + delta * 0.1) end)
+	-- ALEGRE v3: cuatro botones anchos abajo: « Girar · Girar » · - Zoom · Zoom +
+	if view.al3 then
+		local defs = {
+			{ "« " .. L["Girar"], function() Turn(m.facing - 0.5) end, L["Girar a la izquierda"] },
+			{ L["Girar"] .. " »", function() Turn(m.facing + 0.5) end, L["Girar a la derecha"] },
+			{ "- Zoom", function() Zoom(m.zoom - 0.1) end, L["Alejar"] },
+			{ "Zoom +", function() Zoom(m.zoom + 0.1) end, L["Acercar"] },
+		}
+		local gap = 8
+		local kw = math.floor((w - 24 - gap * 3) / 4)
+		for i, k in ipairs(defs) do
+			local b = Key(box, kw, k[1], k[2], k[3])
+			b:SetHeight(30)
+			b:SetPoint("BOTTOMLEFT", 12 + (i - 1) * (kw + gap), 12)
+			b:SetFrameLevel(m:GetFrameLevel() + 2)
+			b.text:SetFont(HUI.media.fontBold, HUI:FS(11), "")
+			b.text:SetShadowOffset(0, 0)
+		end
+		local hint = HUI:CreateText(box, 8, AL_LABEL)
+		hint:SetPoint("BOTTOM", 0, 50)
+		hint:SetText(Cap(L["ARRASTRAR: GIRAR  ·  RUEDA: ZOOM"]))
+	end
 	-- Teclas del visor:  [<] [RESET] [>]  [-] [+]
-	local keys = {
+	local keys = view.al3 and {} or {
 		{ 26, "<", function() Turn(m.facing - 0.5) end, L["Girar a la izquierda"] },
 		{ 52, "RESET", function() Turn(0) Zoom(0) end, L["Vista inicial"] },
 		{ 26, ">", function() Turn(m.facing + 0.5) end, L["Girar a la derecha"] },
@@ -1161,9 +1313,11 @@ local function BuildModel(view, parent, x, y, w, h)
 		b:SetFrameLevel(m:GetFrameLevel() + 2)
 		x = x + k[1] + 4
 	end
-	local hint = HUI:CreateText(box, 7, C.dim)
-	hint:SetPoint("BOTTOM", 0, 32)
-	hint:SetText(L["ARRASTRAR: GIRAR  ·  RUEDA: ZOOM"])
+	if not view.al3 then
+		local hint = HUI:CreateText(box, 7, C.dim)
+		hint:SetPoint("BOTTOM", 0, 32)
+		hint:SetText(L["ARRASTRAR: GIRAR  ·  RUEDA: ZOOM"])
+	end
 	-- Fondo del visor (FONDO: ESTRELLAS · CLASE · RAZA · PROPIO · NADA)
 	view.bgTex = {}
 	for i = 1, 4 do
@@ -1308,6 +1462,7 @@ local function Cell(parent, w)
 end
 
 function CP:CreateGearView(parent, mode)
+	if HUI.isAlegre and mode == "player" then return self:CreateAl3View(parent, mode) end
 	local view = { mode = mode, rows = {} }
 	for i, slot in ipairs(LEFT_SLOTS) do
 		local r = NewRow(view, parent, slot, "L")
@@ -1527,6 +1682,7 @@ function CP:UpdateGearView(view, unit, links)
 	view.summary = { ench = ench, enchMax = enchMax, gems = gems, gemsMax = gemsMax, dur = dur, durMax = durMax,
 		upgradeable = upg, sockets = sockets }
 	local gc = view.gearCells
+	if view.al3 then self:UpdateAl3Info(view) end
 	if not gc then
 		self:UpdateFooter(view, unit)
 		SetModelUnit(view, unit)
@@ -1923,6 +2079,7 @@ local FOREVER_CELLS = { "ATTACK POWER", "SPELL POWER", "CRIT", "SPELL CRIT", "HI
 	"INT", "SPI" }
 
 function CP:UpdateStats()
+	if self.al3s then return self:UpdateAl3Stats() end
 	if self.band then
 		self:UpdateBand(self.band, "player", self.view)
 		self:UpdateDrawer()
@@ -2656,12 +2813,385 @@ end
 ---------------------------------------------------------------------------
 -- Ventana CP-1
 ---------------------------------------------------------------------------
-local function MakeWindow(name, code, title, noHub)
+---------------------------------------------------------------------------
+-- ALEGRE v3: CP-1 (constantes en A3, arriba)
+---------------------------------------------------------------------------
+local function A3Card(parent, x, y, w, h, col)
+	local t = parent:CreateTexture(nil, "BACKGROUND")
+	HUI:Slice(t, "round_fill.tga", 16)
+	col = col or C.bgHi
+	t:SetVertexColor(col[1], col[2], col[3], 1)
+	t:SetPoint("TOPLEFT", x, y)
+	t:SetSize(w, h)
+	return t
+end
+
+-- Fila de equipo de CP-1: icono siempre a la izquierda; nombre · pista y
+-- gemas · encantamiento; nivel a la derecha con BiS encima
+function CP:Al3Row(r)
+	r.al3 = true
+	r:SetSize(A3.COL_W, A3.ROW_H)
+	local ib = r.iconBox
+	local bs = A3.ROW_H - 10
+	ib:SetSize(bs, bs)
+	ib:ClearAllPoints()
+	ib:SetPoint("LEFT", 6, 0)
+	r.bub:Resize(bs)
+	local tx = 6 + bs + 11
+	local nameW = A3.COL_W - tx - 54
+	r.nameW = nameW
+	r.ilvl:ClearAllPoints()
+	r.ilvl:SetPoint("RIGHT", -14, -2)
+	r.ilvl:SetFont(HUI.media.fontBold, HUI:FS(16), "")
+	r.ilvl:SetTextColor(1, 1, 1, 1)
+	if r.ilvlChip then r.ilvlChip:SetAlpha(0) end
+	r.bis:ClearAllPoints()
+	r.bis:SetPoint("BOTTOM", r.ilvl, "TOP", 0, 3)
+	r.name:ClearAllPoints()
+	r.name:SetPoint("TOPLEFT", tx, -6)
+	r.name:SetFont(HUI.media.fontBold, HUI:FS(13), "")
+	r.name:SetJustifyH("LEFT")
+	r.name:SetWidth(nameW)
+	r.track:ClearAllPoints()
+	r.track:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 6, -5)
+	r.track:SetJustifyH("LEFT")
+	r.extra:ClearAllPoints()
+	r.extra:SetPoint("TOPLEFT", r.track, "BOTTOMLEFT", 8, -5)
+	r.extra:SetJustifyH("LEFT")
+	r.extra:SetWidth(nameW - 20)
+	r.extraStar = HUI:AlegreGlyph(r, "spark", 10, "ARTWORK")
+	r.extraStar:SetPoint("RIGHT", r.extra, "LEFT", -4, 0)
+	r.extraStar:SetVertexColor(AL_GOLD[1], AL_GOLD[2], AL_GOLD[3], 1)
+	r.extraStar:Hide()
+	for i, g in ipairs(r.gems) do
+		g:ClearAllPoints()
+		g:SetSize(12, 12)
+		g:SetPoint("LEFT", i == 1 and r.track or r.gems[i - 1], "RIGHT", i == 1 and 12 or 3, 0)
+	end
+end
+
+function CP:CreateAl3View(parent, mode)
+	local view = { mode = mode, rows = {}, al3 = true }
+	for col, list in ipairs({ A3.LEFT, A3.RIGHT }) do
+		for i, slot in ipairs(list) do
+			local r = NewRow(view, parent, slot, "L")
+			self:Al3Row(r)
+			r.tipAnchor = col == 1 and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", A3.RX + (col - 1) * (A3.COL_W + 8), A3.GEAR_Y - (i - 1) * (A3.ROW_H + A3.GAP))
+			view.rows[slot] = r
+		end
+	end
+	BuildModel(view, parent, A3.PAD, -A3.PAD, A3.STAGE_W, A3.CONTENT_B - A3.PAD)
+	-- Fichas arriba a la izquierda del escenario: mítica+ · encant. · gemas · durab.
+	local box = view.modelBox
+	view.info = {}
+	local prev
+	for i = 1, 4 do
+		local t = HUI:CreateText(box, 10, { 1, 1, 1, 1 }, true)
+		t:SetShadowOffset(0, 0)
+		if prev then t:SetPoint("LEFT", prev, "RIGHT", 16, 0) else t:SetPoint("TOPLEFT", 20, -18) end
+		t.chip = Chip(box, t, { 0.05, 0.05, 0.09, 1 }, 0.55, 8, 4)
+		view.info[i] = t
+		prev = t
+	end
+	return view
+end
+
+function CP:UpdateAl3Info(view)
+	local sm = view.summary or {}
+	local items = {}
+	if not FOREVER then
+		local summary = C_PlayerInfo and C_PlayerInfo.GetPlayerMythicPlusRatingSummary
+			and Safe(C_PlayerInfo.GetPlayerMythicPlusRatingSummary, "player")
+		local score = summary and summary.currentSeasonScore or 0
+		if score > 0 then
+			local col = C_ChallengeMode and Safe(C_ChallengeMode.GetDungeonScoreRarityColor, score)
+			local hex = col and string.format("%02x%02x%02x", col.r * 255, col.g * 255, col.b * 255) or "ffffff"
+			items[#items + 1] = Cap(L["MÍTICA+"]) .. "  |cff" .. hex .. BreakUpLargeNumbers(math.floor(score)) .. "|r"
+		end
+	end
+	local function Frac(label, a, b)
+		if not b or b <= 0 then return end
+		local hex = a < b and "ffb35a" or "88f0a8"
+		items[#items + 1] = Cap(label) .. "  |cff" .. hex .. a .. "/" .. b .. "|r"
+	end
+	Frac(L["ENCANT."], sm.ench or 0, sm.enchMax)
+	Frac(L["GEMAS"], sm.gems or 0, sm.gemsMax)
+	if sm.durMax and sm.durMax > 0 then
+		local pct = math.floor(sm.dur / sm.durMax * 100 + 0.5)
+		local hex = pct < 35 and "ff6a5a" or pct < 70 and "ffb35a" or "ffffff"
+		items[#items + 1] = Cap(L["DURAB."]) .. "  |cff" .. hex .. pct .. "%|r"
+	end
+	for i, t in ipairs(view.info or {}) do t:SetText(items[i] or "") end
+end
+
+-- Cabecera (nombre, nivel, spec · clase, hermandad · nivel de objeto ·
+-- conjunto) y tarjeta de stats con glifos, prioridad y Auto · M+ · Raid · PvP
+function CP:BuildAl3Stats(parent, f)
+	local s = CreateFrame("Frame", nil, parent)
+	s:SetPoint("TOPLEFT", A3.RX, -A3.PAD)
+	s:SetSize(A3.RW, A3.HEAD_H + 8 + A3.STATS_H)
+	A3Card(s, 0, 0, A3.RW, A3.HEAD_H)
+	local sy = -(A3.HEAD_H + 8)
+	A3Card(s, 0, sy, A3.RW, A3.STATS_H)
+
+	s.name = HUI:CreateText(s, 22, C.text, true)
+	s.name:SetFont(HUI.media.fontBold, HUI:FS(22), "")
+	s.name:SetPoint("TOPLEFT", 18, -13)
+	local function NewChip(prev, col, ink)
+		local t = HUI:CreateText(s, 10, ink or { 1, 1, 1, 1 }, true)
+		if prev then t:SetPoint("LEFT", prev, "RIGHT", 16, 0) else t:SetPoint("TOPLEFT", s.name, "BOTTOMLEFT", 8, -9) end
+		t:SetShadowOffset(0, 0)
+		t.chip = Chip(s, t, col, col and col[4] or 0.2, 8, 3)
+		return t
+	end
+	s.lv = NewChip(nil, { 0.96, 0.77, 0.26, 1 }, { 0.16, 0.10, 0.0, 1 })
+	s.cls = NewChip(s.lv, { 0.06, 0.06, 0.10, 0.55 })
+	s.guild = NewChip(s.cls, { 0.06, 0.06, 0.10, 0.55 }, AL_LABEL)
+
+	-- Derecha: [nivel de objeto] [Conjunto 2/5 ●●○○○] [x]
+	s.pips = {}
+	for i = 1, 8 do
+		local p = s:CreateTexture(nil, "ARTWORK")
+		p:SetTexture(AL_TEX .. "Alegre\\bubble.tga")
+		p:SetSize(12, 12)
+		s.pips[i] = p
+	end
+	s.tierL = HUI:CreateText(s, 10, AL_LABEL, true)
+	s.tierL:SetPoint("RIGHT", s.pips[1], "LEFT", -9, 0)
+	s.ilvlL = HUI:CreateText(s, 9, AL_LABEL, true)
+	s.ilvlL:SetText(L["Nivel de objeto"])
+	s.ilvl = HUI:CreateText(s, 30, AL_GOLD, true)
+	s.ilvl:SetFont(HUI.media.fontBold, HUI:FS(30), "")
+	s.ilvl:SetPoint("RIGHT", s.tierL, "LEFT", -34, 5)
+	s.ilvlL:SetPoint("TOP", s.ilvl, "BOTTOM", 0, -1)
+	if f and f.closeKey then
+		f.closeKey:ClearAllPoints()
+		f.closeKey:SetPoint("RIGHT", s, "TOPRIGHT", -16, -A3.HEAD_H / 2)
+		f.closeKey:SetSize(26, 26)
+		f.closeKey:SetFrameLevel(s:GetFrameLevel() + 5)
+	end
+
+	-- Stats: 5 fichas
+	s.cells = {}
+	local n, gap = 5, 8
+	local cw = math.floor((A3.RW - 24 - gap * (n - 1)) / n)
+	for i = 1, n do
+		local c = CreateFrame("Frame", nil, s)
+		c:SetSize(cw, 56)
+		c:SetPoint("TOPLEFT", 12 + (i - 1) * (cw + gap), sy - 10)
+		local bg = c:CreateTexture(nil, "BACKGROUND", nil, 1)
+		HUI:Slice(bg, "round_fill.tga", 16)
+		bg:SetAllPoints()
+		bg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], 1)
+		c.chip = c:CreateTexture(nil, "BORDER")
+		HUI:Slice(c.chip, "round_s_fill.tga", 8)
+		c.chip:SetSize(36, 36)
+		c.chip:SetPoint("LEFT", 10, 0)
+		c.glyph = HUI:AlegreGlyph(c, "gem", 20, "ARTWORK")
+		c.glyph:SetPoint("CENTER", c.chip, "CENTER")
+		c.label = HUI:CreateText(c, 9, AL_LABEL, true)
+		c.label:SetPoint("TOPLEFT", c.chip, "TOPRIGHT", 10, -1)
+		c.value = HUI:CreateText(c, 18, C.text, true)
+		c.value:SetFont(HUI.media.fontBold, HUI:FS(18), "")
+		c.value:SetPoint("BOTTOMLEFT", c.chip, "BOTTOMRIGHT", 10, -1)
+		c.cw = cw
+		s.cells[i] = c
+	end
+	-- Toda la lista al pasar el ratón por las fichas
+	local hit = CreateFrame("Frame", nil, s)
+	hit:SetPoint("TOPLEFT", 0, sy)
+	hit:SetSize(A3.RW, 76)
+	hit:EnableMouse(true)
+	hit:SetScript("OnEnter", function(self) StatsTip(self) end)
+	hit:SetScript("OnLeave", GameTooltip_Hide)
+
+	-- Prioridad + contexto
+	s.prio = HUI:CreateText(s, 11, C.text, true)
+	s.prio:SetPoint("TOPLEFT", 16, sy - 76)
+	s.prio:SetJustifyH("LEFT")
+	s.keys = {}
+	local x = -12
+	for i = 4, 1, -1 do
+		local def = ({ { "auto", "AUTO" }, { "mplus", "M+" }, { "raid", "RAID" }, { "pvp", "PVP" } })[i]
+		local w = def[1] == "auto" and 46 or 40
+		local b = Key(s, w, def[2], function()
+			HUI.db.character.codexCtx = def[1]
+			CP:Refresh()
+		end)
+		b:SetHeight(22)
+		b:SetPoint("TOPRIGHT", x, sy - 72)
+		x = x - w - 4
+		s.keys[def[1]] = b
+	end
+	return s
+end
+
+A3.STAT_GLYPH = { STR = "sword", AGI = "wing", INT = "scroll", STA = "heart", STAMINA = "heart", SPI = "eye",
+	CRIT = "spark", HASTE = "bolt", MASTERY = "star", VERSATILITY = "shield", ARMOR = "shield",
+	["ATTACK POWER"] = "sword", ["RANGED AP"] = "target", HIT = "target", ["SPELL POWER"] = "spark",
+	["SPELL CRIT"] = "spark", ["RANGED CRIT"] = "target", DODGE = "wing", PARRY = "sword", BLOCK = "shield",
+	LEECH = "heart", AVOIDANCE = "wing", SPEED = "bolt" }
+A3.STAT_COL = { CRIT = AL_CORAL, HASTE = AL_GOLD, MASTERY = AL_MINT, VERSATILITY = { 0.50, 0.82, 1.00, 1 },
+	crit = AL_CORAL, haste = AL_GOLD, mastery = AL_MINT, versatility = { 0.50, 0.82, 1.00, 1 } }
+A3.PRIO_NAME = { crit = "Crit", haste = "Haste", mastery = "Mastery", versatility = "Vers" }
+
+function CP:UpdateAl3Stats()
+	local s = self.al3s
+	-- Nivel de objeto y conjunto
+	local overall, equipped = Safe(GetAverageItemLevel)
+	if equipped then
+		s.ilvl:SetText(string.format("%.1f", equipped))
+	else
+		s.ilvl:SetText("--")
+	end
+	local tier = self.view and self.view.tier
+	local have, total = tier and tier.have or 0, tier and tier.total or 5
+	s.tierL:SetText(Cap("TIER SET") .. "  " .. (tier and (have .. "/" .. total) or "—"))
+	-- bolitas alineadas a la derecha (5 en Retail, hasta 8 en Forever)
+	total = math.min(total, #s.pips)
+	for i, p in ipairs(s.pips) do
+		p:SetShown(i <= total)
+		p:ClearAllPoints()
+		p:SetPoint("RIGHT", s, "TOPRIGHT", -62 - (total - i) * 15, -A3.HEAD_H / 2)
+		if i <= have then p:SetVertexColor(AL_GOLD[1], AL_GOLD[2], AL_GOLD[3], 1)
+		else p:SetVertexColor(0.22, 0.23, 0.32, 1) end
+	end
+
+	-- Prioridad (ClassCodex)
+	local _, tiers = self:StatPriority()
+	if tiers then
+		local parts = {}
+		for _, t in ipairs(tiers) do
+			local names = {}
+			for _, e in ipairs(type(t) == "table" and t or { t }) do
+				local key = type(e) == "table" and e.stat or e
+				local col = A3.STAT_COL[key] or { 1, 1, 1, 1 }
+				names[#names + 1] = string.format("|cff%02x%02x%02x%s|r", col[1] * 255, col[2] * 255, col[3] * 255,
+					A3.PRIO_NAME[key] or Cap(tostring(key):upper()))
+			end
+			parts[#parts + 1] = table.concat(names, " = ")
+		end
+		s.prio:SetText(Cap("STAT PRIORITY") .. ":  " .. table.concat(parts, "  ›  "))
+		local cur = Opt("codexCtx", "auto")
+		for k, b in pairs(s.keys) do b:SetActive(k == cur) b:Show() end
+	else
+		s.prio:SetText("")
+		for _, b in pairs(s.keys) do b:Hide() end
+	end
+	HUI:FitText(s.prio, A3.RW - 230, 8)
+
+	-- Fichas: atributo principal + secundarias (Retail) · las más útiles (Forever)
+	local list = {}
+	for _, st in ipairs(self:CollectStats()) do
+		if FOREVER then
+			list[#list + 1] = st
+		elseif st.section == L["SECUNDARIAS"] or (st.section == L["ATRIBUTOS"] and #list == 0) then
+			list[#list + 1] = st
+		end
+	end
+	if FOREVER then
+		local order = {}
+		for i, k in ipairs(FOREVER_CELLS) do order[k] = i end
+		table.sort(list, function(a, b) return (order[a.label] or 99) < (order[b.label] or 99) end)
+	end
+	for i, c in ipairs(s.cells) do
+		local st = list[i]
+		if st then
+			local col = A3.STAT_COL[st.label] or (i == 1 and { 1, 1, 1, 1 }) or AL_STAT[(i - 1) % #AL_STAT + 1]
+			c.glyph:SetTexture(AL_TEX .. "Alegre\\g_" .. (A3.STAT_GLYPH[st.label] or "gem") .. ".tga")
+			c.glyph:SetVertexColor(col[1], col[2], col[3], 1)
+			c.chip:SetVertexColor(col[1], col[2], col[3], 0.16)
+			c.label:SetText(Cap(st.label))
+			c.value:SetText(st.value or "--")
+			c.value:SetTextColor(col[1], col[2], col[3], 1)
+			HUI:FitText(c.value, c.cw - 62, 11)
+			HUI:FitText(c.label, c.cw - 62, 7)
+			c:Show()
+		else
+			c:Hide()
+		end
+	end
+end
+
+function CP:UpdateAl3Header()
+	local s = self.al3s
+	if not s then return end
+	local name = UnitName("player")
+	local _, class = UnitClass("player")
+	local c = class and RAID_CLASS_COLORS[class]
+	s.name:SetText(name or "?")
+	s.lv:SetText(tostring(UnitLevel("player") or "?"))
+	local _, spec = self:SpecInfo()
+	s.cls:SetText(((spec and (spec .. " · ")) or "") .. (UnitClass("player") or ""))
+	if c then s.cls:SetTextColor(c.r, c.g, c.b, 1) end
+	local guild = GetGuildInfo("player")
+	s.guild:SetText(guild and ("<" .. guild .. ">") or "")
+end
+
+-- Pestañas abajo, a todo el ancho, con glifo encima del nombre
+A3.TAB_GLYPH = { GEAR = "user", SETS = "shield", TITLES = "flag", CURRENCY = "coin", REP = "star", ALTS = "users",
+	CODEX = "trophy", ITEMS = "bags", BLIZZ = "hub" }
+function CP:LayoutAl3Tabs()
+	local f = self.frame
+	local shown = {}
+	for _, key in ipairs(self.pageOrder) do
+		local page = self.pages[key]
+		local tab = self.tabs[key]
+		if not tab then
+			tab = Key(f, 80, page.label, function()
+				if page.onClick then page.onClick() else CP:SelectPage(key) end
+			end)
+			tab.isTab = true
+			tab:SetHeight(A3.TAB_H)
+			tab.text:ClearAllPoints()
+			tab.text:SetPoint("BOTTOM", 0, 7)
+			tab.text:SetFont(HUI.media.fontBold, HUI:FS(10), "")
+			tab.glyph = HUI:AlegreGlyph(tab, A3.TAB_GLYPH[key] or "apps", 18, "OVERLAY")
+			tab.glyph:SetPoint("TOP", 0, -7)
+			local base = tab.SetActive
+			function tab:SetActive(on)
+				base(self, on)
+				if on then self.glyph:SetVertexColor(1, 1, 1, 1)
+				else self.glyph:SetVertexColor(0.72, 0.70, 0.86, 1) end
+			end
+			tab:SetActive(false)
+			self.tabs[key] = tab
+		end
+		local ok = not page.cond or page.cond()
+		tab:SetShown(ok)
+		if ok then shown[#shown + 1] = tab end
+	end
+	local n = #shown
+	if n == 0 then return end
+	local gap = 8
+	local tw = math.floor((A3.W - 2 * A3.PAD - gap * (n - 1)) / n)
+	for i, tab in ipairs(shown) do
+		tab:SetWidth(tw)
+		tab:ClearAllPoints()
+		tab:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", A3.PAD + (i - 1) * (tw + gap), A3.PAD)
+		tab:SetActive(tab.active or false)
+	end
+	if not f.tabTrack then
+		f.tabTrack = f:CreateTexture(nil, "BORDER")
+		HUI:Slice(f.tabTrack, "round_fill.tga", 16)
+		f.tabTrack:SetVertexColor(0, 0, 0, 0.30)
+	end
+	f.tabTrack:ClearAllPoints()
+	f.tabTrack:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", A3.PAD - 4, A3.PAD - 4)
+	f.tabTrack:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", -(A3.PAD - 4), A3.PAD + A3.TAB_H + 4)
+end
+
+local function MakeWindow(name, code, title, noHub, al3)
 	-- ALEGRE (2026-12-10): CP-1 sin la barra de accesos de abajo → más baja
 	local h = noHub and (H - HUB_H - 6) or H
+	local w = W
+	if al3 then w, h = A3.W, A3.H end
 	local est = HUI.isEstelar
 	-- ESTELAR: sin la cabecera de código; pestaña «CHARACTER» sobre el marco
-	local f = HUI:CreatePanel(name, UIParent, { code = (not est) and code or nil, title = title, width = W, height = h })
+	local f = HUI:CreatePanel(name, UIParent, { code = (not est) and code or nil, title = title, width = w, height = h })
+	f.al3 = al3
 	if est then HUI:RegisterSection(f, code, title and title:upper()) end
 	f:SetFrameStrata("HIGH")
 	f:SetToplevel(true)
@@ -2672,6 +3202,20 @@ local function MakeWindow(name, code, title, noHub)
 	local close = Key(f, 18, "x", function() f:Hide() end, L["Cerrar"])
 	close:SetPoint("TOPRIGHT", -6, -6)
 	f.closeKey = close
+	-- Las filas de equipo llevan capas seguras: en combate la ventana queda
+	-- PROTEGIDA y un Hide() normal da ADDON_ACTION_BLOCKED. La x cierra con
+	-- un clic seguro (vale también en combate) y ESC sale de UISpecialFrames
+	-- mientras dura el combate (ver PLAYER_REGEN_DISABLED)
+	local sc = CreateFrame("Button", nil, close, "SecureHandlerClickTemplate")
+	sc:SetAllPoints(close)
+	sc:SetFrameLevel(close:GetFrameLevel() + 5)
+	sc:RegisterForClicks("AnyUp")
+	sc:SetFrameRef("win", f)
+	sc:SetAttribute("_onclick", [=[ local w = self:GetFrameRef("win") if w then w:Hide() end ]=])
+	sc:HookScript("OnClick", function() HUI:Sound("click") end)
+	sc:SetScript("OnEnter", function() local fn = close:GetScript("OnEnter") if fn then fn(close) end end)
+	sc:SetScript("OnLeave", function() local fn = close:GetScript("OnLeave") if fn then fn(close) end end)
+	f.escName = name
 	f.name = HUI:CreateText(f, 17, C.text, true)
 	f.name:SetPoint("TOPLEFT", 10, -22)
 	f.sub = HUI:CreateText(f, 9, C.dim, true)
@@ -2693,6 +3237,12 @@ local function MakeWindow(name, code, title, noHub)
 		if f.header and f.header.pill then
 			f.header.pill:ClearAllPoints()
 			f.header.pill:SetPoint("TOPLEFT", 6, 16)
+		end
+		-- v3: el nombre y las chapitas van en la tarjeta de cabecera de GEAR
+		if al3 then
+			f.name:Hide()
+			f.sub:Hide()
+			return f
 		end
 		-- Avatar redondo con aro del color de clase; nombre grande en blanco y
 		-- debajo chapitas: nivel (dorada) · raza y clase · hermandad
@@ -2814,7 +3364,7 @@ end
 
 function CP:Build()
 	EstelarLayout()
-	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character", HUI.isAlegre)
+	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character", HUI.isAlegre, HUI.isAlegre)
 	self.frame = f
 	f:SetMovable(true)
 	f:RegisterForDrag("LeftButton")
@@ -2830,7 +3380,14 @@ function CP:Build()
 	else
 		f:SetPoint("CENTER", 0, 40)
 	end
-	f:SetScale((HUI.db.style and HUI.db.style.uiScale) or 1)
+	local uis = (HUI.db.style and HUI.db.style.uiScale) or 1
+	if f.al3 then
+		-- ALEGRE v3 es grande: si no cabe en la pantalla, se encoge lo justo
+		local fit = math.min(1, (UIParent:GetHeight() - 70) / (A3.H * uis), (UIParent:GetWidth() - 40) / (A3.W * uis))
+		f:SetScale(uis * fit)
+	else
+		f:SetScale(uis)
+	end
 
 	-- Páginas: GEAR es la vista principal; el resto las añade CharacterPages.lua
 	self.pages, self.tabs = {}, {}
@@ -2838,7 +3395,7 @@ function CP:Build()
 	gear:SetAllPoints()
 	self.gearPage = gear
 	self.view = self:CreateGearView(gear, "player")
-	self:BuildStats(gear)
+	if f.al3 then self.al3s = self:BuildAl3Stats(gear, f) else self:BuildStats(gear) end
 	self:AddPage("GEAR", "GEAR", function() return gear end, function() CP:Refresh() end)
 	if HUI.isEstelar then
 		self:BuildDrawer(gear, f)
@@ -2884,6 +3441,7 @@ end
 
 function CP:LayoutTabs()
 	local f = self.frame
+	if f.al3 then return self:LayoutAl3Tabs() end
 	local x = HUI.isEstelar and -30 or -6
 	local ty = HUI.isEstelar and -5 or -34
 	local first, last
@@ -2943,6 +3501,7 @@ function CP:UpdateHeader()
 	local name = UnitName("player")
 	local _, class = UnitClass("player")
 	local c = class and RAID_CLASS_COLORS[class]
+	if f.al3 then return self:UpdateAl3Header() end
 	if f.avatar then return AlegreHeader(f, "player", name, c) end
 	if self.band then return end
 	f.name:SetText((name or ""):upper())
@@ -3412,11 +3971,29 @@ function CP:Enable()
 		"PLAYER_AVG_ITEM_LEVEL_UPDATE", "UNIT_STATS", "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "SPEED_UPDATE",
 		"LIFESTEAL_UPDATE", "AVOIDANCE_UPDATE", "PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED",
 		"SOCKET_INFO_UPDATE", "ENCHANT_SPELL_COMPLETED", "PLAYER_LEVEL_UP", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED",
-		"CURRENT_SPELL_CAST_CHANGED", "INSPECT_READY", "ADDON_LOADED", "UNIT_INVENTORY_CHANGED", "PLAYER_GUILD_UPDATE")
+		"CURRENT_SPELL_CAST_CHANGED", "INSPECT_READY", "ADDON_LOADED", "UNIT_INVENTORY_CHANGED", "PLAYER_GUILD_UPDATE",
+		"PLAYER_REGEN_DISABLED")
+	-- ESC en combate: CP-1/CP-2 fuera de UISpecialFrames (protegidas por sus
+	-- capas seguras; CloseWindows daría ADDON_ACTION_BLOCKED). Se cierran con
+	-- la x o con la tecla de personaje
+	local function EscList(on)
+		for _, f in ipairs({ CP.frame, CP.inspectFrame }) do
+			local n = f and f.escName
+			if n then
+				for i = #UISpecialFrames, 1, -1 do
+					if UISpecialFrames[i] == n then table.remove(UISpecialFrames, i) end
+				end
+				if on then tinsert(UISpecialFrames, n) end
+			end
+		end
+	end
 	ev:SetScript("OnEvent", function(_, event, arg1)
 		if event == "UPDATE_BINDINGS" then
 			CP:UpdateKey()
+		elseif event == "PLAYER_REGEN_DISABLED" then
+			EscList(false)
 		elseif event == "PLAYER_REGEN_ENABLED" then
+			EscList(true)
 			if CP.keyPending then CP:UpdateKey() end
 			if CP.togglePending then CP:BindSecureToggle() end
 		elseif event == "ADDON_LOADED" then

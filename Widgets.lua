@@ -109,10 +109,11 @@ end
 
 -- Barras que siguen la TEXTURA DE BARRAS: se cambian todas al momento
 local texBars = setmetatable({}, { __mode = "k" })
-function HUI:UseBarTex(bar)
+-- noPill: ALEGRE sin cápsula (fichas de banda: las recorta su propia máscara)
+function HUI:UseBarTex(bar, noPill)
 	texBars[bar] = true
 	bar:SetStatusBarTexture(self:BarTex())
-	if self.isAlegre then self:PillBar(bar) end
+	if self.isAlegre and not noPill then self:PillBar(bar) end
 end
 
 -- ALEGRE: barra en cápsula (extremos redondos). Máscara sobre el relleno y
@@ -142,7 +143,7 @@ function HUI:PillBar(bar)
 		o:SetShown(bar:IsShown())
 		bar:HookScript("OnShow", function() o:Show() end)
 		bar:HookScript("OnHide", function() o:Hide() end)
-		bar.huiOutline = o
+		bar.huiOutline, bar.huiOutlineMask = o, om
 	end
 	local function Mask()
 		local done = bar.huiPillDone or {}
@@ -158,6 +159,14 @@ function HUI:PillBar(bar)
 	end
 	Mask()
 	C_Timer.After(0, Mask)
+end
+-- ALEGRE grupo (2026-12-11): cápsula de verdad (extremos del todo redondos)
+-- en vez de las esquinas apenas redondeadas de PillBar
+local ROUND_PILL = M.path .. [[Textures\pill.tga]]
+function HUI:RoundPill(bar)
+	if not bar.huiPill then self:PillBar(bar) end
+	if bar.huiPill then bar.huiPill:SetTexture(ROUND_PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+	if bar.huiOutlineMask then bar.huiOutlineMask:SetTexture(ROUND_PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
 end
 function HUI:IsTexBar(bar) return texBars[bar] and true or false end
 function HUI:BarTexFile(key) return key and BAR_TEX[key] end

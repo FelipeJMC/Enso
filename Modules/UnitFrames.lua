@@ -57,6 +57,7 @@ local function PercentCurve()
 	end
 	return pctCurve
 end
+HUI.PercentCurve = PercentCurve -- (también grupo y banda en ALEGRE)
 
 -- ¿AbbreviateNumbers acepta secretos? Se comprueba una sola vez.
 local canAbbreviate

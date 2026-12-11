@@ -851,6 +851,19 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["ANCHO PODER GRUPO (%)"] = "PARTY POWER WIDTH (%)",
+	["ANCHO PODER BANDA (%)"] = "RAID POWER WIDTH (%)",
+	["El ancho del recurso es un % del marco."] = "Power width is a % of the frame.",
+	["Retrato redondo con el aro del color de la clase."] = "Round portrait with the class-colour ring.",
+	["Muerto"] = "Dead",
+	["Desconectado"] = "Offline",
+	["Girar"] = "Rotate",
+	-- BG-1: categorías v2 (2026-12-11)
+	["ARMAS"] = "WEAPONS", ["CABEZA"] = "HEAD", ["CUELLO"] = "NECK", ["HOMBROS"] = "SHOULDERS",
+	["ESPALDA"] = "BACK", ["PECHO"] = "CHEST", ["MUÑECAS"] = "WRISTS", ["MANOS"] = "HANDS",
+	["CINTURA"] = "WAIST", ["PIERNAS"] = "LEGS", ["PIES"] = "FEET", ["ANILLOS"] = "RINGS",
+	["OTRO EQUIPO"] = "OTHER GEAR", ["POCIONES"] = "POTIONS", ["COMIDA Y BEBIDA"] = "FOOD & DRINK",
+	["VENDAS"] = "BANDAGES", ["RECETAS"] = "RECIPES", ["Clic: plegar / desplegar"] = "Click: collapse / expand",
 	-- Perfiles guardados (2026-12-10)
 	["PERFILES GUARDADOS"] = "SAVED PROFILES",
 	["GUARDAR PERFIL"] = "SAVE PROFILE",

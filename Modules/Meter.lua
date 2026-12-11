@@ -124,8 +124,13 @@ local function CreateRow(parent, i)
 	bg:SetVertexColor(unpack(C.bgHi))
 	-- textura de STYLE (y cápsula en ALEGRE); ApplyLook pone la propia
 	HUI:UseBarTex(r.bar)
+	-- el puesto aparte: el nombre puede ser un valor secreto (Midnight /
+	-- Forever en combate) y con SetFormattedText quedaba en blanco; SetText
+	-- sí lo muestra
+	r.rank = HUI:CreateText(r.bar, 11, C.text, true)
+	r.rank:SetPoint("LEFT", 5, 0)
 	r.name = HUI:CreateText(r.bar, 11, C.text, true)
-	r.name:SetPoint("LEFT", 5, 0)
+	r.name:SetPoint("LEFT", r.rank, "RIGHT", 3, 0)
 	r.name:SetJustifyH("LEFT")
 	r.name:SetWordWrap(false)
 	r.value = HUI:CreateText(r.bar, 11, C.text, true)
@@ -165,11 +170,11 @@ function DMM:LayoutRow(r, i)
 	-- Letra: la propia (la letra en vivo de STYLE no la toca) o la de la UI
 	local F = Cfg().font and HUI:FontByKey(Cfg().font)
 	local size = HUI:FS(Dim("fontSize"))
-	for _, fs in ipairs({ r.name, r.value }) do
+	for _, fs in ipairs({ r.rank, r.name, r.value }) do
 		fs:SetFont(F and F.bold or M.fontBold, size, HUI.isAlegre and "OUTLINE" or "")
 		fs.huiTac = F and true or nil
 	end
-	r.name:SetWidth(math.max(40, w - 12 - (icons and rh or 0) - 10 - math.floor(size * 9)))
+	r.name:SetWidth(math.max(40, w - 12 - (icons and rh or 0) - 10 - math.floor(size * 9) - math.floor(size * 1.6)))
 end
 
 function DMM:ApplyLook()
@@ -199,7 +204,8 @@ function DMM:PaintPreview()
 			r.bar:SetValue(d[3] * (1 - math.floor((i - 1) / #FAKE) * 0.5))
 			local c = RAID_CLASS_COLORS[d[1]]
 			r.bar:SetStatusBarColor(c.r, c.g, c.b, BarAlpha())
-			r.name:SetFormattedText("%d. %s", i, d[2])
+			r.rank:SetText(i .. ".")
+			r.name:SetText(d[2])
 			r.value:SetFormattedText("%s (%s)", Num(d[3]), Num(d[4]))
 			r:Show()
 		else
@@ -253,7 +259,8 @@ function DMM:Refresh()
 			local ok, c = pcall(function() return RAID_CLASS_COLORS[src.classFilename] end)
 			local a = BarAlpha()
 			if ok and c then r.bar:SetStatusBarColor(c.r, c.g, c.b, a) else r.bar:SetStatusBarColor(0.5, 0.5, 0.5, a) end
-			r.name:SetFormattedText("%d. %s", i, V(src.name, "?"))
+			r.rank:SetText(i .. ".")
+			r.name:SetText(V(src.name, "?"))
 			local okV = pcall(function()
 				r.value:SetFormattedText("%s (%s)", Num(V(src.totalAmount, 0)), Num(V(src.amountPerSecond, 0)))
 			end)
@@ -340,17 +347,22 @@ function DMM:Enable()
 		reset:ClearAllPoints()
 		reset:SetPoint("TOPRIGHT", -6, -5)
 	end
-	if HUI.isEstelar then
-		-- selectores desde la izquierda; se reparten el ancho que deja el
-		-- reinicio (antes CURRENT llegaba hasta el borde y quedaba debajo)
-		self.typeKey:ClearAllPoints()
-		self.typeKey:SetPoint("TOPLEFT", 8, -6)
+	if HUI.noCodes then
+		-- selectores: se reparten el ancho que deja el reinicio (antes CURRENT
+		-- llegaba hasta el borde y quedaba debajo). ESTELAR: desde la izquierda
+		-- (la pestaña va sobre el borde) · ALEGRE: tras su etiqueta
+		if HUI.isEstelar then
+			self.typeKey:ClearAllPoints()
+			self.typeKey:SetPoint("TOPLEFT", 8, -6)
+		end
 		local function FitKeys(w)
-			local avail = math.max(80, (w or f:GetWidth()) - 8 - 4 - 8 - 20 - 6)
+			local start = HUI.isEstelar and 8 or (6 + math.ceil(code:GetWidth()) + 8)
+			local avail = math.max(80, (w or f:GetWidth()) - start - 4 - 8 - 20 - 6)
 			self.typeKey:SetWidth(math.floor(avail * 0.56))
 			self.sessionKey:SetWidth(math.floor(avail * 0.44))
 		end
 		f:HookScript("OnSizeChanged", function(_, w) FitKeys(w) end)
+		if code.HookScript then code:HookScript("OnSizeChanged", function() FitKeys() end) end
 		FitKeys()
 	end
 	reset:SetScript("OnClick", function()

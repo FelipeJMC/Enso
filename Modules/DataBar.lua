@@ -1168,9 +1168,19 @@ function DataBar:Enable()
 		local tag = HUI:StyleTag(codeCell, "IP-1")
 		tag:ClearAllPoints()
 		tag:SetPoint("LEFT", 8, 0)
-		local function FitCode() codeCell:SetWidth(math.ceil(tag:GetWidth()) + 16) end
+		local function FitCode()
+			codeCell:SetWidth(math.ceil(tag:GetWidth()) + 24)
+			-- arriba (sin acoplar) el ancho de la barra depende de esta celda
+			if DataBar.bar and DataBar.ApplyDock and not InCombatLockdown() then DataBar:ApplyDock() end
+		end
 		tag:HookScript("OnSizeChanged", FitCode)
 		FitCode()
+		-- Al crearse, la letra aún no está cargada y el texto mide de menos (las
+		-- profesiones tapaban el nombre): se vuelve a medir cuando ya está
+		local function Remeasure() if tag.text then tag.text:SetText(tag.text:GetText()) end end
+		C_Timer.After(0.2, Remeasure)
+		C_Timer.After(2, Remeasure)
+		codeCell:HookScript("OnShow", Remeasure)
 	else
 	local led = HUI:CreateLED(codeCell)
 	led:SetPoint("LEFT", 10, 0)

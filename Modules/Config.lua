@@ -2271,17 +2271,18 @@ function CF:SizeDefs(kind)
 				G(L["ALTO GRUPO"], 20, 60, 1, "party", "height", 32, "Party"),
 				G(L["ALTO VIDA GRUPO"], 3, 30, 1, "party", "hpHeight", 7, "Party"),
 				G(L["ALTO PODER GRUPO"], 0, 10, 1, "party", "pwHeight", 3, "Party"),
+				G(L["ANCHO PODER GRUPO (%)"], 20, 100, 5, "party", "pwWidth", 100, "Party"),
 				G(L["SEPARACIÓN GRUPO"], 0, 20, 1, "party", "gap", 5, "Party"),
 			},
 			reset = function()
-				for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight" }) do
+				for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight", "pwWidth" }) do
 					if HUI.db.party then HUI.db.party[k] = nil end
 				end
 				ClearLayoutScale("party", "HardwareUI_Party")
 				ApplyMod("Party")
 			end,
 			buttons = { { L["VER GRUPO"], function() if HUI.tests.party then HUI.tests.party() end end } },
-			note = L["ALTO PODER 0 = sin barra de recurso. En combate el cambio espera a que salgas."],
+			note = L["ALTO PODER 0 = sin barra de recurso. En combate el cambio espera a que salgas."] .. " " .. L["El ancho del recurso es un % del marco."],
 		}
 	end
 	if kind == "20" or kind == "40" then
@@ -2293,6 +2294,7 @@ function CF:SizeDefs(kind)
 				G(L["ANCHO " .. tag], 50, 200, 2, "raid", "w" .. kind, 96, "Raid"),
 				G(L["ALTO " .. tag], 16, 64, 1, "raid", "h" .. kind, 36, "Raid"),
 				G(L["ALTO PODER BANDA"], 0, 8, 1, "raid", "pwHeight", 2, "Raid"),
+				G(L["ANCHO PODER BANDA (%)"], 20, 100, 5, "raid", "pwWidth", 100, "Raid"),
 			},
 			reset = function()
 				for _, k in ipairs({ "w" .. kind, "h" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
@@ -2300,7 +2302,7 @@ function CF:SizeDefs(kind)
 				ApplyMod("Raid")
 			end,
 			buttons = { { L["VER BANDA"], function() if HUI.tests.raid then HUI.tests.raid() end end } },
-			note = L["LETRA BANDA y ALTO PODER BANDA valen para RD-1 y RD-2."],
+			note = L["LETRA BANDA y ALTO PODER BANDA valen para RD-1 y RD-2."] .. " " .. L["El ancho del recurso es un % del marco."],
 		}
 	end
 end

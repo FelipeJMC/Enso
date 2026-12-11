@@ -27,6 +27,16 @@ local function NewPage(parent, y, h)
 		p:SetPoint("TOPLEFT", 10, -36)
 		p:SetSize(PAGE_W, (h or PAGE_H) + 96)
 	end
+	-- ALEGRE v3: ventana más grande con las pestañas abajo → la página se
+	-- agranda (escala) hasta llenar el hueco entre la cabecera y las pestañas
+	local A3 = CP.A3
+	if A3 and HUI.isAlegre and not y and parent == CP.frame then
+		local top = 76 -- debajo de la x de cerrar
+		local sc = math.min((A3.W - 2 * A3.PAD) / PAGE_W, (A3.CONTENT_B - top) / (h or PAGE_H))
+		p:SetScale(sc)
+		p:ClearAllPoints()
+		p:SetPoint("TOPLEFT", A3.PAD / sc, -top / sc)
+	end
 	return p
 end
 

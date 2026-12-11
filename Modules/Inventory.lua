@@ -68,20 +68,215 @@ local CATS = {
 	{ key = "reagent", label = "REAGENT BAG" },
 }
 
+-- CATEGORÍAS v2 (2026-12-11):
+--  · EQUIPMENT por lugar (armas, cabeza, pecho... anillos, abalorios)
+--  · CONSUMABLES por tipo (pociones, comida y bebida, vendas, mejoras)
+--  · una sección por cada profesión TUYA con sus materiales, recetas y
+--    herramientas (herrería: barras; minería: menas y piedras...)
+--  · RECIPES: recetas de profesiones que no tienes
+--  · QUEST solo para objetos de misión de verdad (clase Misión, ligados a
+--    la misión o que empiezan una): un material que una misión pide (tela,
+--    menas...) se queda en su sitio
+-- Dentro de cada sección: calidad, nivel de objeto (equipo) y mismo objeto
+-- junto. Clic en una cabecera: plegar / desplegar.
+local SLOT_OF = {
+	INVTYPE_WEAPON = "weapon", INVTYPE_2HWEAPON = "weapon", INVTYPE_WEAPONMAINHAND = "weapon",
+	INVTYPE_WEAPONOFFHAND = "weapon", INVTYPE_SHIELD = "weapon", INVTYPE_HOLDABLE = "weapon",
+	INVTYPE_RANGED = "weapon", INVTYPE_RANGEDRIGHT = "weapon", INVTYPE_THROWN = "weapon", INVTYPE_RELIC = "weapon",
+	INVTYPE_HEAD = "head", INVTYPE_NECK = "neck", INVTYPE_SHOULDER = "shoulder", INVTYPE_CLOAK = "back",
+	INVTYPE_CHEST = "chest", INVTYPE_ROBE = "chest", INVTYPE_WRIST = "wrist", INVTYPE_HAND = "hands",
+	INVTYPE_WAIST = "waist", INVTYPE_LEGS = "legs", INVTYPE_FEET = "feet", INVTYPE_FINGER = "finger",
+	INVTYPE_TRINKET = "trinket",
+}
+local EQUIP_SUBS = {
+	{ "weapon", L["ARMAS"] }, { "head", L["CABEZA"] }, { "neck", L["CUELLO"] }, { "shoulder", L["HOMBROS"] },
+	{ "back", L["ESPALDA"] }, { "chest", L["PECHO"] }, { "wrist", L["MUÑECAS"] }, { "hands", L["MANOS"] },
+	{ "waist", L["CINTURA"] }, { "legs", L["PIERNAS"] }, { "feet", L["PIES"] }, { "finger", L["ANILLOS"] },
+	{ "trinket", L["ABALORIOS"] }, { "other", L["OTRO EQUIPO"] },
+}
+-- Consumibles por subclase: 1-3 pociones/elixires/frascos · 5 comida ·
+-- 6 mejoras (piedras de afilar, aceites) · 7 vendas
+local CONSUME_OF = { [1] = "potion", [2] = "potion", [3] = "potion", [5] = "food", [6] = "enhance", [7] = "bandage" }
+local CONSUME_SUBS = {
+	{ "potion", L["POCIONES"] }, { "food", L["COMIDA Y BEBIDA"] }, { "bandage", L["VENDAS"] },
+	{ "enhance", L["MEJORAS"] }, { "other", L["OTROS"] },
+}
+-- Profesiones (línea de habilidad): 164 herrería · 165 peletería ·
+-- 171 alquimia · 182 herboristería · 185 cocina · 186 minería · 197 sastrería
+-- · 202 ingeniería · 333 encantamiento · 393 desuello · 755 joyería ·
+-- 773 inscripción · 356 pesca · 129 primeros auxilios
+-- Materiales (clase 7) por subclase → profesiones, en orden de preferencia
+local TRADE_PROF = {
+	[1] = { 202 }, [2] = { 202 }, [3] = { 202 }, [4] = { 755 }, [5] = { 197, 129 }, [6] = { 165, 393 },
+	[7] = { 164, 186, 202, 755 }, [8] = { 185 }, [9] = { 182, 171, 773 }, [12] = { 333 }, [16] = { 773 },
+}
+-- Menas y piedras en bruto: primero minería (las barras, primero herrería)
+local RAW_ORE = {
+	[2770] = true, [2771] = true, [2772] = true, [2775] = true, [2776] = true, [3858] = true, [7911] = true,
+	[10620] = true, [11370] = true, [2835] = true, [2836] = true, [2838] = true, [7912] = true, [12365] = true,
+}
+local ORE_FIRST = { 186, 164, 202, 755 }
+-- Recetas (clase 9) por subclase → profesión
+local RECIPE_PROF = { [1] = 165, [2] = 197, [3] = 202, [4] = 164, [5] = 185, [6] = 171, [7] = 129, [8] = 333,
+	[9] = 356, [10] = 755, [11] = 773 }
+-- Herramientas (Forever: se equipan como armas): martillo, pico, cuchillo
+-- de desollar, llaves de ingeniero, varas de encantador
+local TOOL_PROF = { [5956] = 164, [2901] = 186, [7005] = 393, [6219] = 202, [10498] = 202, [6218] = 333,
+	[6339] = 333, [11130] = 333, [11145] = 333, [16207] = 333 }
+-- Equipo de profesión de Retail (clase 19) por subclase
+local PROFEQ_PROF = { [0] = 164, [1] = 165, [2] = 171, [3] = 182, [4] = 185, [5] = 186, [6] = 197, [7] = 202,
+	[8] = 333, [9] = 356, [10] = 393, [11] = 755, [12] = 773 }
+
+-- Profesiones del personaje: { [línea] = nombre } y la lista en orden
+INV.profs, INV.profList = {}, {}
+function INV:RefreshProfs()
+	local PR = HUI.modules.Professions
+	local ok, list = pcall(function() return PR and PR.Scan and PR:Scan() or {} end)
+	wipe(self.profs)
+	wipe(self.profList)
+	for _, e in ipairs(ok and list or {}) do
+		if e.skillLine and e.name and not self.profs[e.skillLine] then
+			self.profs[e.skillLine] = e.name
+			self.profList[#self.profList + 1] = { skill = e.skillLine, name = e.name }
+		end
+	end
+end
+local function Owned(list)
+	for _, sk in ipairs(list or {}) do if INV.profs[sk] then return sk end end
+end
+local function ProfFor(itemID, classID, subID)
+	local own = INV.profs
+	if TOOL_PROF[itemID] and own[TOOL_PROF[itemID]] then return TOOL_PROF[itemID] end
+	if classID == 7 then
+		if subID == 7 and RAW_ORE[itemID] then return Owned(ORE_FIRST) end
+		return Owned(TRADE_PROF[subID])
+	elseif classID == 3 then
+		return own[755] and 755 or nil
+	elseif classID == 9 then
+		local sk = RECIPE_PROF[subID]
+		return sk and own[sk] and sk or nil
+	elseif classID == 19 then
+		local sk = PROFEQ_PROF[subID]
+		return sk and own[sk] and sk or nil
+	end
+end
+
+-- Lista ordenada de secciones (cambia con las profesiones del personaje).
+-- group = sección madre (equipo, consumibles) con sus subsecciones
+function INV:Sections()
+	self:RefreshProfs()
+	local out = { { key = "new", label = "NEW" } }
+	for _, e in ipairs(EQUIP_SUBS) do
+		out[#out + 1] = { key = "equip_" .. e[1], label = e[2], group = "equip", groupLabel = "EQUIPMENT" }
+	end
+	out[#out + 1] = { key = "ammo", label = "AMMO" }
+	for _, e in ipairs(CONSUME_SUBS) do
+		out[#out + 1] = { key = "consume_" .. e[1], label = e[2], group = "consume", groupLabel = "CONSUMABLES" }
+	end
+	for _, p in ipairs(self.profList) do
+		-- mayúsculas también con tilde (HERRERÍA): á..ý (C3 A0-BF) → Á..Ý (C3 80-9F)
+		local up = tostring(p.name):upper():gsub("\195([\160-\190])", function(c)
+			return "\195" .. string.char(c:byte() - 32)
+		end)
+		out[#out + 1] = { key = "prof" .. p.skill, label = up }
+	end
+	out[#out + 1] = { key = "recipe", label = L["RECETAS"] }
+	out[#out + 1] = { key = "trade", label = "TRADE GOODS" }
+	out[#out + 1] = { key = "quest", label = "QUEST" }
+	out[#out + 1] = { key = "other", label = "OTHER" }
+	out[#out + 1] = { key = "junk", label = "JUNK" }
+	out[#out + 1] = { key = "reagent", label = "REAGENT BAG" }
+	return out
+end
+
 local function Categorize(bag, slot, info, reagentBag)
 	if bag == reagentBag then return "reagent" end
 	if C_NewItems and C_NewItems.IsNewItem(bag, slot) then return "new" end
 	if info.quality == 0 then return "junk" end
-	local _, _, _, equipLoc, _, classID = C_Item.GetItemInfoInstant(info.itemID)
+	local _, _, _, equipLoc, _, classID, subID = C_Item.GetItemInfoInstant(info.itemID)
 	-- Munición (Forever): flechas y balas, aparte del equipo
 	if classID == 6 or equipLoc == "INVTYPE_AMMO" then return "ammo" end
+	if classID == 12 then return "quest" end
 	local q = C_Container.GetContainerItemQuestInfo(bag, slot)
-	if (q and (q.isQuestItem or q.questID)) or classID == 12 then return "quest" end
+	if q and q.questID then return "quest" end -- empieza una misión
+	if q and q.isQuestItem then
+		-- ligado a la misión (bindType 4) = de misión; si aún no hay datos,
+		-- solo cuenta si no es material ni consumible
+		local bind = select(14, C_Item.GetItemInfo(info.itemID))
+		if bind == 4 or (bind == nil and classID ~= 7 and classID ~= 0) then return "quest" end
+	end
+	local prof = ProfFor(info.itemID, classID, subID)
+	if prof then return "prof" .. prof end
 	if classID == 2 or classID == 4 or (equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
-		and equipLoc ~= "INVTYPE_BAG") then return "equip" end
-	if classID == 0 then return "consume" end
-	if classID == 7 or classID == 5 or classID == 9 or classID == 3 then return "trade" end
+		and equipLoc ~= "INVTYPE_BAG") then return "equip_" .. (SLOT_OF[equipLoc] or "other") end
+	if classID == 0 then return "consume_" .. (CONSUME_OF[subID] or "other") end
+	if classID == 9 then return "recipe" end
+	if classID == 7 or classID == 5 or classID == 3 then return "trade" end
 	return "other"
+end
+
+-- Orden dentro de una sección: calidad, nivel de objeto (equipo), mismo
+-- objeto junto (montón más grande primero) y, si no, el orden de la bolsa
+function INV.SortList(list, infoOf, withLevel)
+	local key = {}
+	for i, b in ipairs(list) do
+		local info = infoOf[b] or {}
+		local lvl = 0
+		if withLevel and info.hyperlink then
+			local ok, v = pcall(C_Item.GetDetailedItemLevelInfo, info.hyperlink)
+			if ok and type(v) == "number" and not IsSecret(v) then lvl = v end
+		end
+		key[b] = { q = info.quality or 1, lvl = lvl, id = info.itemID or 0, n = info.stackCount or 1, i = i }
+	end
+	table.sort(list, function(a, b)
+		local A, B = key[a], key[b]
+		if A.q ~= B.q then return A.q > B.q end
+		if A.lvl ~= B.lvl then return A.lvl > B.lvl end
+		if A.id ~= B.id then return A.id < B.id end
+		if A.n ~= B.n then return A.n > B.n end
+		return A.i < B.i
+	end)
+	return list
+end
+
+-- Dibuja las secciones. api = { Header(text, key), Sub(text), Grid(list),
+-- collapsed = tabla o nil }. Las de un mismo grupo van bajo una cabecera
+-- madre; con una sola subsección llena, sin subcabecera
+function INV.RenderSections(order, sections, infoOf, api)
+	local col = api.collapsed or {}
+	local i = 1
+	while i <= #order do
+		local c = order[i]
+		if c.group then
+			local subs, n, j = {}, 0, i
+			while j <= #order and order[j].group == c.group do
+				local l = sections[order[j].key]
+				if l and #l > 0 then subs[#subs + 1] = order[j] n = n + #l end
+				j = j + 1
+			end
+			if n > 0 then
+				api.Header(string.format("%s  ·  %d", c.groupLabel, n), c.group)
+				if not col[c.group] then
+					local lvl = c.group == "equip"
+					for _, sub in ipairs(subs) do
+						local l = sections[sub.key]
+						if #subs > 1 then api.Sub(string.format("%s  ·  %d", sub.label, #l)) end
+						api.Grid(INV.SortList(l, infoOf, lvl))
+					end
+				end
+			end
+			i = j
+		else
+			local l = sections[c.key]
+			if c.key ~= "reagent" and l and #l > 0 then
+				api.Header(string.format("%s  ·  %d", c.label, #l), c.key)
+				if not col[c.key] then api.Grid(INV.SortList(l, infoOf)) end
+			elseif c.key == "reagent" and api.Reagent then
+				api.Reagent(c, l)
+			end
+			i = i + 1
+		end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -251,8 +446,9 @@ function INV:Layout()
 	local owner = GameTooltip:GetOwner()
 	local bags, reagentBag = Bags()
 
-	local sections, order = {}, {}
-	for _, c in ipairs(CATS) do sections[c.key] = {} order[#order + 1] = c end
+	local sections, order = {}, useCats and self:Sections() or {}
+	for _, c in ipairs(order) do sections[c.key] = {} end
+	local infoOf = {}
 	local plain, free, freeReagent = {}, {}, {}
 	local total, used = 0, 0
 	local usedBy, totals = {}, {}
@@ -269,7 +465,9 @@ function INV:Layout()
 					used = used + 1
 					usedBy[bag] = usedBy[bag] + 1
 					if useCats then
-						table.insert(sections[Categorize(bag, slot, info, reagentBag)], b)
+						infoOf[b] = info
+						local key = Categorize(bag, slot, info, reagentBag)
+						table.insert(sections[key] or sections.other, b)
 					else
 						plain[#plain + 1] = b
 					end
@@ -292,7 +490,11 @@ function INV:Layout()
 	-- nunca más angosta que la cabecera (buscar, CAT, SORT) y el pie
 	local w = math.max(400, PAD * 2 + cols * (SIZE + GAP) - GAP)
 	local y = -(HEAD_H + 4 + BAR_H)
-	for _, h in ipairs(self.headers) do h:Hide() h.line:Hide() end
+	for _, h in ipairs(self.headers) do
+		h:Hide()
+		h.line:Hide()
+		if h.btn then h.btn:Hide() h.chev:Hide() end
+	end
 	local hi = 0
 	local placed = {}
 
@@ -307,40 +509,87 @@ function INV:Layout()
 		end
 		y = y - math.ceil(#list / cols) * (SIZE + GAP)
 	end
-	local function Header(text)
+	-- Cabecera de sección: con key, un clic la pliega / despliega (la flecha
+	-- de la derecha apunta abajo abierta y a la derecha plegada)
+	local collapsed = (HUI.db.inventory and HUI.db.inventory.collapsed) or {}
+	local function Header(text, key)
 		hi = hi + 1
 		local h = self.headers[hi]
 		if not h then
 			h = HUI:CreateText(self.frame, 9, C.dim, true)
 			h.line = HUI:CreateLine(self.frame)
+			h.chev = HUI:CreateIcon(self.frame, "chevron_down", 10, C.dim, "OVERLAY")
+			h.btn = CreateFrame("Button", nil, self.frame)
+			h.btn:SetScript("OnClick", function(btn)
+				if not btn.key then return end
+				HUI.db.inventory = HUI.db.inventory or {}
+				local db = HUI.db.inventory
+				db.collapsed = db.collapsed or {}
+				db.collapsed[btn.key] = (not db.collapsed[btn.key]) or nil
+				HUI:Sound("click")
+				INV:Relayout()
+			end)
+			h.btn:SetScript("OnEnter", function(btn)
+				if not btn.key then return end
+				GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+				GameTooltip:AddLine(L["Clic: plegar / desplegar"], 1, 1, 1)
+				GameTooltip:Show()
+			end)
+			h.btn:SetScript("OnLeave", GameTooltip_Hide)
 			self.headers[hi] = h
 		end
 		h:ClearAllPoints()
 		h:SetPoint("TOPLEFT", PAD, y - 3)
 		h:SetText(text)
+		h.chev:ClearAllPoints()
+		h.chev:SetPoint("RIGHT", self.frame, "TOPRIGHT", -PAD, y - 3 - 5)
+		h.chev:SetRotation(key and collapsed[key] and math.pi / 2 or 0)
+		h.chev:SetShown(key ~= nil)
 		h.line:ClearAllPoints()
 		h.line:SetPoint("LEFT", h, "RIGHT", 6, 0)
-		h.line:SetPoint("RIGHT", self.frame, "RIGHT", -PAD, 0)
+		h.line:SetPoint("RIGHT", self.frame, "RIGHT", key and -(PAD + 14) or -PAD, 0)
+		h.btn.key = key
+		h.btn:ClearAllPoints()
+		h.btn:SetPoint("TOPLEFT", self.frame, "TOPLEFT", PAD, y)
+		h.btn:SetPoint("BOTTOMRIGHT", self.frame, "TOPRIGHT", -PAD, y - SECT_H)
+		h.btn:Show()
 		h:Show()
 		h.line:Show()
 		y = y - SECT_H
 	end
+	-- Subcabecera (equipo y consumibles): más chica y algo metida
+	local si = 0
+	self.subHeaders = self.subHeaders or {}
+	for _, t in ipairs(self.subHeaders) do t:Hide() end
+	local function Sub(text)
+		si = si + 1
+		local t = self.subHeaders[si]
+		if not t then
+			t = HUI:CreateText(self.frame, 8, C.dim, true)
+			self.subHeaders[si] = t
+		end
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", PAD + 6, y - 1)
+		t:SetText(text)
+		t:SetAlpha(0.8)
+		t:Show()
+		y = y - 13
+	end
 
 	if useCats then
-		for _, c in ipairs(order) do
-			local list = sections[c.key]
-			if c.key == "reagent" then
-				-- Bolsa de componentes: sus objetos + una casilla libre agrupada
+		INV.RenderSections(order, sections, infoOf, {
+			Header = Header, Sub = Sub, Grid = Grid, collapsed = collapsed,
+			-- Bolsa de componentes: sus objetos + una casilla libre agrupada
+			Reagent = function(c, list)
+				local n = #list
+				INV.SortList(list, infoOf)
 				if freeReagent[1] then list[#list + 1] = freeReagent[1] end
 				if #list > 0 then
-					Header(string.format("%s  ·  %d", c.label, #sections[c.key] - (freeReagent[1] and 1 or 0)))
-					Grid(list)
+					Header(string.format("%s  ·  %d", c.label, n), "reagent")
+					if not collapsed.reagent then Grid(list) end
 				end
-			elseif #list > 0 then
-				Header(string.format("%s  ·  %d", c.label, #list))
-				Grid(list)
-			end
-		end
+			end,
+		})
 		-- Casillas libres: una sola, con el número (se puede soltar un objeto ahí)
 		if free[1] then
 			Header("FREE")
@@ -955,7 +1204,8 @@ function INV:Build()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "INVENTORY_SEARCH_UPDATE",
 		"PLAYER_MONEY", "QUEST_ACCEPTED", "UNIT_QUEST_LOG_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED",
-		"BAG_NEW_ITEMS_UPDATED", "PLAYER_REGEN_ENABLED", "BAG_CONTAINER_UPDATE")
+		"BAG_NEW_ITEMS_UPDATED", "PLAYER_REGEN_ENABLED", "BAG_CONTAINER_UPDATE",
+		"SKILL_LINES_CHANGED") -- profesiones aprendidas u olvidadas: sus secciones
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_MONEY" then
 			if INV.frame:IsShown() then INV.goldText:SetText(GetMoneyString(GetMoney(), true)) end

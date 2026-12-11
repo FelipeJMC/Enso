@@ -226,8 +226,11 @@ function BK:Layout()
 	end
 
 	local total, used = 0, 0
+	-- Las categorías de BG-1 (equipo por lugar, consumibles por tipo, una
+	-- sección por profesión tuya...): INV:Sections / INV.RenderSections
 	local sections, free = {}, {}
-	for _, c in ipairs(INV.CATS) do sections[c.key] = {} end
+	local order, infoOf = INV:Sections(), {}
+	for _, c in ipairs(order) do sections[c.key] = {} end
 	local single = {}
 	for _, t in ipairs(tabs) do
 		for slot = 1, t.slots do
@@ -242,7 +245,8 @@ function BK:Layout()
 					if info and info.itemID then
 						local cat = INV.Categorize(t.bag, slot, info, nil)
 						if cat == "new" then cat = "other" end
-						table.insert(sections[cat], b)
+						infoOf[b] = info
+						table.insert(sections[cat] or sections.other, b)
 					else
 						free[#free + 1] = b
 					end
@@ -263,13 +267,7 @@ function BK:Layout()
 		if state.tab ~= 0 then
 			Grid(single)
 		else
-			for _, c in ipairs(INV.CATS) do
-				local list = sections[c.key]
-				if #list > 0 then
-					Header(string.format("%s  ·  %d", c.label, #list))
-					Grid(list)
-				end
-			end
+			INV.RenderSections(order, sections, infoOf, { Header = Header, Sub = Header, Grid = Grid })
 			if free[1] then
 				Header("FREE")
 				Grid({ free[1] })

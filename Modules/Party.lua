@@ -24,7 +24,12 @@ local PF = HUI:NewModule("Party")
 local DEF_W, DEF_H, DEF_HP, DEF_GAP, DEF_PW = 130, 34, 7, 5, 3
 local function Dims()
 	local c = HUI.db.party or {}
-	return c.width or DEF_W, c.height or DEF_H, c.hpHeight or DEF_HP, c.gap or DEF_GAP, c.pwHeight or DEF_PW
+	local W, H, HP, GAP, PW = c.width or DEF_W, c.height or DEF_H, c.hpHeight or DEF_HP, c.gap or DEF_GAP, c.pwHeight or DEF_PW
+	if HUI.isAlegre then
+		-- ALEGRE: nombre encima de una cápsula gruesa → pide más sitio (mínimos)
+		W, H, HP, GAP = math.max(W, 170), math.max(H, 44), math.max(HP, 16), math.max(GAP, 8)
+	end
+	return W, H, HP, GAP, PW
 end
 
 
@@ -67,7 +72,7 @@ GD.PARTS = GD.KIND_PARTS.party
 GD.LABEL = {
 	name = L["NOMBRE"], level = L["NIVEL"], role = L["ROL"], leader = L["LÍDER"], status = L["ESTADO"],
 	hp = L["VIDA"], power = L["RECURSO"], dispel = L["DISIPABLES"],
-	portrait = L["RETRATO"], hpText = L["TEXTO DE VIDA"], led = "LED", code = L["CÓDIGO"],
+	portrait = L["RETRATO"], port = L["RETRATO"], hpText = L["TEXTO DE VIDA"], led = "LED", code = L["CÓDIGO"],
 	pct = L["PORCENTAJE"], cast = L["LANZAMIENTO"], buffs = L["BUFFS"], debuffs = L["DEBUFFS"],
 	icon = L["ICONO"], text = L["HECHIZO"], time = L["TIEMPO"], shield = L["ESCUDO"], bar = L["BARRA"],
 }
@@ -81,6 +86,7 @@ GD.DESC = {
 	power = L["Barra de recurso. El alto se cambia en TAMAÑO (0 = sin ella)."],
 	dispel = L["Debuffs que tú puedes disipar, con borde del color del tipo."],
 	portrait = L["Retrato con la forma elegida en APARIENCIA. Tamaño y posición son los mismos que en ROMBO."],
+	port = L["Retrato redondo con el aro del color de la clase."],
 	hpText = L["Vida en número o porcentaje."],
 	led = L["Luz de estado: verde amistoso, roja hostil."],
 	code = L["Código del marco (BS-1...)."],
@@ -387,14 +393,36 @@ function GD:FakeDispel(parent, size, growLeft)
 end
 
 -- Vida encima de la barra de recurso (alto 0 = sin recurso)
+local AL_TOP = 21 -- ALEGRE: alto de la fila de rol + nombre, encima de la vida
+-- ANCHO PODER GRUPO (HUB-1): % del ancho disponible; 100 = de lado a lado
+local function PowerW(inner)
+	local pct = (HUI.db.party and HUI.db.party.pwWidth) or 100
+	if pct >= 100 then return nil end
+	return math.max(4, inner * pct / 100)
+end
 local function PlaceBars(f, H, HP, PW)
 	local hx, hy, px, py = GD:BarOffsets("party")
+	local pwW = PowerW((Dims()) - 12)
+	if f.alegre then
+		local hpH = math.max(6, math.min(HP, H - AL_TOP - (PW > 0 and (PW + 3) or 0)))
+		f.hp:ClearAllPoints()
+		f.hp:SetPoint("TOPLEFT", hx, -AL_TOP + hy)
+		f.hp:SetPoint("TOPRIGHT", hx, -AL_TOP + hy)
+		f.hp:SetHeight(hpH)
+		f.power:SetShown(PW > 0)
+		f.power:SetHeight(math.max(1, PW))
+		f.power:ClearAllPoints()
+		f.power:SetPoint("TOPLEFT", 6 + px, -(AL_TOP + hpH + 3) + py)
+		if pwW then f.power:SetWidth(pwW)
+		else f.power:SetPoint("TOPRIGHT", -6 + px, -(AL_TOP + hpH + 3) + py) end
+		return
+	end
 	local up = PW > 0 and (PW + 2) or 0
 	f.power:SetShown(PW > 0)
 	f.power:SetHeight(math.max(1, PW))
 	f.power:ClearAllPoints()
 	f.power:SetPoint("BOTTOMLEFT", 6 + px, 6 + py)
-	f.power:SetPoint("BOTTOMRIGHT", -6 + px, 6 + py)
+	if pwW then f.power:SetWidth(pwW) else f.power:SetPoint("BOTTOMRIGHT", -6 + px, 6 + py) end
 	f.hp:ClearAllPoints()
 	f.hp:SetPoint("BOTTOMLEFT", 6 + hx, 6 + up + hy)
 	f.hp:SetPoint("BOTTOMRIGHT", -6 + hx, 6 + up + hy)
@@ -410,6 +438,136 @@ local hidden = CreateFrame("Frame")
 hidden:Hide()
 
 local ROLE_ICON = { TANK = "shield", HEALER = "heart_pulse", DAMAGER = "swords" }
+
+---------------------------------------------------------------------------
+-- ALEGRE (2026-12-11): grupo y banda como la captura de referencia.
+-- Burbuja de color por rol (Media\Textures\Alegre\role_*.tga, arte propio:
+-- tools/gen_alegre_roles.py), vida con un degradado vivo del color de la
+-- clase (a la izquierda más hondo, a la derecha más claro con el tono un poco
+-- girado) y % dentro de la barra. Raid.lua usa lo mismo (HUI.AlegreGroup).
+---------------------------------------------------------------------------
+local AG = {}
+HUI.AlegreGroup = AG
+local ATEX = M.path .. [[Textures\Alegre\]]
+AG.ROLE = { TANK = ATEX .. "role_tank.tga", HEALER = ATEX .. "role_heal.tga", DAMAGER = ATEX .. "role_dps.tga" }
+AG.TILE = ATEX .. "tile.tga"
+AG.WHITE = { 1, 1, 1, 1 }
+AG.DIMNAME = { 0.60, 0.59, 0.72, 1 }
+AG.GOLD = { 1, 0.85, 0.44, 1 }
+AG.RIM = { 0.047, 0.047, 0.07, 1 }
+-- Degradados (izquierda, derecha) por clase: los mismos de la maqueta
+local GRAD = {
+	MAGE = { { 0.027, 0.647, 0.812 }, { 0.522, 0.71, 0.961 } },
+	PALADIN = { { 0.976, 0.106, 0.49 }, { 0.973, 0.663, 0.686 } },
+	HUNTER = { { 0.498, 0.733, 0.18 }, { 0.702, 0.898, 0.651 } },
+	PRIEST = { { 0.604, 0.627, 0.722 }, { 1.0, 1.0, 1.0 } },
+	DRUID = { { 0.745, 0.345, 0.0 }, { 1.0, 0.894, 0.404 } },
+	WARRIOR = { { 0.651, 0.439, 0.212 }, { 0.867, 0.835, 0.639 } },
+	SHAMAN = { { 0.0, 0.314, 0.624 }, { 0.294, 0.4, 1.0 } },
+	ROGUE = { { 1.0, 0.925, 0.012 }, { 0.894, 1.0, 0.631 } },
+	WARLOCK = { { 0.114, 0.122, 0.933 }, { 0.776, 0.675, 0.961 } },
+	MONK = { { 0.0, 0.718, 0.427 }, { 0.376, 1.0, 0.973 } },
+	DEATHKNIGHT = { { 0.588, 0.047, 0.137 }, { 0.918, 0.49, 0.388 } },
+	DEMONHUNTER = { { 0.475, 0.102, 0.596 }, { 0.886, 0.475, 0.839 } },
+	EVOKER = { { 0.122, 0.435, 0.369 }, { 0.427, 0.753, 0.812 } },
+}
+-- Colores ya creados (la vida se repinta muy a menudo: sin basura)
+local gradCols = {}
+local function GradCols(key)
+	local g = gradCols[key]
+	if g then return g end
+	local a, b
+	if key == "gray" then
+		a, b = { 0.24, 0.25, 0.30 }, { 0.34, 0.35, 0.42 }
+	elseif GRAD[key] then
+		a, b = GRAD[key][1], GRAD[key][2]
+	else
+		local c = RAID_CLASS_COLORS[key]
+		local r, gg, bb = 0.3, 0.8, 0.5
+		if c then r, gg, bb = c.r, c.g, c.b end
+		a, b = { r * 0.75, gg * 0.75, bb * 0.75 }, { r, gg, bb }
+	end
+	g = { CreateColor(a[1], a[2], a[3], 1), CreateColor(b[1], b[2], b[3], 1) }
+	gradCols[key] = g
+	return g
+end
+-- Vida con el degradado de la clase (gris si está muerto o desconectado).
+-- Nunca SetStatusBarColor: pisaría el degradado.
+function AG.PaintHP(bar, class, gray)
+	local t = bar:GetStatusBarTexture()
+	if not (t and t.SetGradient and CreateColor) then return end
+	if class and issecretvalue and issecretvalue(class) then class = nil end
+	local g = GradCols(gray and "gray" or class or "none")
+	t:SetGradient("HORIZONTAL", g[1], g[2])
+end
+-- Burbuja del rol (ya trae su color: sin teñir)
+function AG.Role(tex, role)
+	local ok, path = pcall(function() return AG.ROLE[role] end)
+	path = ok and path or nil
+	tex:SetShown(path ~= nil)
+	if path then
+		tex:SetTexture(path)
+		tex:SetVertexColor(1, 1, 1, 1)
+	end
+end
+-- % de vida dentro de la barra (Midnight: valor secreto, sin cuentas)
+function AG.SetPct(fs, unit)
+	local ok = pcall(function()
+		local curve = HUI.PercentCurve and HUI.PercentCurve()
+		if UnitHealthPercent and curve then
+			fs:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, curve))
+		else
+			fs:SetFormattedText("%.0f%%", UnitHealth(unit) / math.max(1, UnitHealthMax(unit)) * 100)
+		end
+	end)
+	if not ok then fs:SetText("") end
+end
+-- Texto blanco con contorno negro (como la captura)
+function AG.Outline(fs)
+	local file, size = fs:GetFont()
+	if file then fs:SetFont(file, size, "OUTLINE") end
+	fs:SetShadowColor(0, 0, 0, 0.6)
+	fs:SetShadowOffset(0, -1)
+end
+-- Estado dentro de la barra: Muerto / Desconectado, si no el %
+function AG.State(f, unit, dead, offline)
+	local st = dead and L["Muerto"] or offline and L["Desconectado"] or ""
+	f.status:SetText(st)
+	f.pct:SetShown(st == "")
+	if st == "" and unit then AG.SetPct(f.pct, unit) end
+	f.name:SetTextColor(unpack((dead or offline) and AG.DIMNAME or AG.WHITE))
+end
+
+-- Icono (TÁCTICO / ESTELAR) o burbuja (ALEGRE) del rol
+local function SetRole(f, role)
+	if f.alegre then return AG.Role(f.role, role) end
+	local ok, icon = pcall(function() return ROLE_ICON[role] end)
+	icon = ok and icon or nil
+	f.role:SetShown(icon ~= nil)
+	if icon then f.role:SetTexture(HUI:IconPath(icon)) end
+end
+-- Vida: color plano de clase o degradado (ALEGRE)
+local function PaintHP(f, class, gray)
+	if f.alegre then return AG.PaintHP(f.hp, class, gray) end
+	local c = class and RAID_CLASS_COLORS[class]
+	if gray then f.hp:SetStatusBarColor(0.4, 0.4, 0.4)
+	elseif c then f.hp:SetStatusBarColor(c.r, c.g, c.b)
+	else f.hp:SetStatusBarColor(unpack(C.led)) end
+end
+-- ALEGRE: corona justo detrás del nombre (con el desplazamiento del diseñador)
+local function PlaceCrown(f)
+	if not f.alegre then return end
+	local _, _, dx, dy = GD:Get("party", "leader")
+	local ok, w = pcall(function() return math.min(f.name:GetStringWidth(), f.name:GetWidth()) end)
+	f.leader:ClearAllPoints()
+	if ok and w then
+		f.leader:SetPoint("LEFT", f.name, "LEFT", w + 4 + dx, 1 + dy)
+	else
+		-- (ancho secreto: encima de la burbuja del rol, sin tapar el nombre)
+		f.leader:SetPoint("BOTTOM", f.role, "TOP", dx, -4 + dy)
+	end
+end
+local function NameW(f, W) return math.max(20, W - (f.alegre and 50 or 64)) end
 
 ---------------------------------------------------------------------------
 -- Marco de un miembro
@@ -437,9 +595,10 @@ local function CreateMember(container, unit, index)
 	HUI:AttachRaidMark(f, 16, 0)
 	f.huiMarkAt = function() return f.port or f end
 	-- Debuffs que TÚ puedes disipar (borde del color del tipo), a la derecha
+	-- (ALEGRE: a la izquierda del retrato, creciendo hacia fuera)
 	f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
-		size = 18, max = 3, perLine = 3, debuff = true })
-	if f.dispel then f.dispel:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -6) end
+		size = 18, max = 3, perLine = 3, debuff = true, growLeft = f.alegre or nil })
+	if f.dispel then PF.PlaceDispel(f) end
 
 	if unit == "player" then
 		-- Tú: solo mientras estés en grupo
@@ -457,7 +616,7 @@ local PORT_CIRCLE = M.path .. [[Textures\port_circle.tga]]
 local function PartyPort(f, H)
 	if not HUI.isAlegre then return end
 	local p = CreateFrame("Frame", nil, f)
-	p:SetPoint("RIGHT", f, "LEFT", -4, 0)
+	p:SetPoint("RIGHT", f, "LEFT", f.alegre and -8 or -4, 0)
 	p:SetSize(H, H)
 	local ring = p:CreateTexture(nil, "BACKGROUND")
 	ring:SetTexture(PORT_CIRCLE)
@@ -494,8 +653,63 @@ function PF.PaintPort(f, unit, class, gray)
 	f.portFace:SetDesaturated(gray and true or false)
 end
 
+-- Debuffs disipables: a la derecha del marco; en ALEGRE, a la izquierda del retrato
+function PF.PlaceDispel(f)
+	f.dispel:ClearAllPoints()
+	if f.alegre and f.port then f.dispel:SetPoint("TOPRIGHT", f.port, "TOPLEFT", -6, -2)
+	else f.dispel:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -6) end
+end
+
+-- ALEGRE: sin caja. Arriba la burbuja del rol, el nombre en blanco con
+-- contorno y la corona; debajo la vida en cápsula (degradado de clase, % o
+-- estado dentro) y el recurso fino; el retrato redondo a la izquierda.
+-- Todo se coloca aquí, antes del primer GD:Apply (el diseñador guarda los
+-- anclajes de cada pieza la primera vez).
+function PF.SkinAlegre(f, W, H, HP, PW)
+	f.alegre = true
+	f.level = HUI:CreateText(f, 8, C.dim, true) -- (sin uso en ALEGRE: oculto)
+	f.level:SetPoint("TOPRIGHT", 0, -3)
+	f.level:Hide()
+	f.role = f:CreateTexture(nil, "OVERLAY")
+	f.role:SetSize(18, 18)
+	f.role:SetPoint("TOPLEFT", 0, 0)
+	f.name = HUI:CreateText(f, 12, AG.WHITE, true)
+	AG.Outline(f.name)
+	f.name:SetPoint("LEFT", f.role, "RIGHT", 5, 0)
+	f.name:SetWidth(NameW(f, W))
+	f.name:SetJustifyH("LEFT")
+	f.leader = HUI:CreateIcon(f, "crown", 11, AG.GOLD, "OVERLAY")
+	f.leader:SetPoint("LEFT", f.name, "LEFT", 0, 1)
+	f.leader:Hide()
+
+	f.hp = CreateFrame("StatusBar", nil, f)
+	HUI:UseBarTex(f.hp)
+	HUI:RoundPill(f.hp)
+	f.power = HUI:CreatePowerBar(f)
+	PlaceBars(f, H, HP, PW)
+	local bg = f.hp:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(0.078, 0.082, 0.118, 1)
+	HUI:InsetTrack(f.hp)
+	HUI:AttachPrediction(f.hp)
+
+	-- Textos dentro de la barra, por encima del relleno y las predicciones
+	local tx = CreateFrame("Frame", nil, f.hp)
+	tx:SetAllPoints()
+	tx:SetFrameLevel(f.hp:GetFrameLevel() + 4)
+	f.pct = HUI:CreateText(tx, 11, AG.WHITE, true)
+	AG.Outline(f.pct)
+	f.pct:SetPoint("RIGHT", f.hp, "RIGHT", -8, 0)
+	f.status = HUI:CreateText(tx, 10, AG.WHITE, true)
+	AG.Outline(f.status)
+	f.status:SetPoint("RIGHT", f.hp, "RIGHT", -8, 0)
+	PartyPort(f, H)
+end
+
 -- Aspecto de un miembro (también para la vista previa de HUB-1)
 function PF.Skin(f, W, H, HP, PW)
+	if HUI.isAlegre then return PF.SkinAlegre(f, W, H, HP, PW) end
 	HUI:CreateBackground(f)
 	HUI:CreateBorder(f)
 
@@ -546,14 +760,10 @@ function PF:UpdateHealth(f)
 
 	local dead = HUI:SafeBool(UnitIsDeadOrGhost, u)
 	local offline = not HUI:SafeBool(UnitIsConnected, u)
-	f.status:SetText(dead and "DEAD" or offline and "OFF" or "")
 	local class = HUI:UnitClassToken(u)
-	if dead or offline then
-		f.hp:SetStatusBarColor(0.4, 0.4, 0.4)
-	else
-		local c = class and RAID_CLASS_COLORS[class]
-		if c then f.hp:SetStatusBarColor(c.r, c.g, c.b) else f.hp:SetStatusBarColor(unpack(C.led)) end
-	end
+	if f.alegre then AG.State(f, u, dead, offline)
+	else f.status:SetText(dead and "DEAD" or offline and "OFF" or "") end
+	PaintHP(f, class, dead or offline)
 	if f.port and f.portGray ~= (dead or offline) then
 		f.portGray = dead or offline
 		PF.PaintPort(f, u, class, f.portGray)
@@ -564,7 +774,8 @@ function PF:UpdateInfo(f)
 	if self.test then return end
 	local u = f.unit
 	if not UnitExists(u) then return end
-	f.name:SetText(HUI:SafeUpper(UnitName(u)))
+	-- (ALEGRE: el nombre tal cual, como la captura; si no, en mayúsculas)
+	if f.alegre then f.name:SetText(UnitName(u)) else f.name:SetText(HUI:SafeUpper(UnitName(u))) end
 	-- Nivel: gris si es el tuyo, amarillo si no (de un vistazo quién va atrás)
 	local okL, txt, same = pcall(function()
 		local l = UnitLevel(u)
@@ -578,12 +789,10 @@ function PF:UpdateInfo(f)
 	end
 
 	local ok, role = pcall(UnitGroupRolesAssigned, u)
-	local okIcon, icon = pcall(function() return ROLE_ICON[role] end)
-	icon = ok and okIcon and icon or nil
-	f.role:SetShown(icon ~= nil)
-	if icon then f.role:SetTexture(HUI:IconPath(icon)) end
+	SetRole(f, ok and role or nil)
 
 	f.leader:SetShown(HUI:SafeBool(UnitIsGroupLeader, u))
+	PlaceCrown(f)
 	if f.port then
 		f.portGray = nil -- (UpdateHealth lo repinta con el retrato nuevo)
 	end
@@ -651,22 +860,25 @@ function PF:SetTestMode(on)
 			if f.unit == "player" then UnregisterStateDriver(f, "visibility") else UnregisterUnitWatch(f) end
 			f:SetAttribute("unit", "player")
 			f:Show()
-			f.name:SetText(d.name)
+			f.name:SetText(f.alegre and (d.name:sub(1, 1) .. d.name:sub(2):lower()) or d.name)
 			f.level:SetText(d.level)
 			f.level:SetTextColor(unpack(d.level == 25 and C.dim or (C.warn or C.text)))
-			f.role:SetTexture(HUI:IconPath(ROLE_ICON[d.role]))
-			f.role:Show()
+			SetRole(f, d.role)
 			f.leader:SetShown(d.leader or false)
+			PlaceCrown(f)
 			f.hp:SetMinMaxValues(0, 1)
 			f.hp:SetValue(d.hp)
 			local pc = PowerBarColor[d.class == "WARRIOR" and "RAGE" or "MANA"]
 			f.power:SetMinMaxValues(0, 1)
 			f.power:SetValue(d.dead and 0 or (d.class == "WARRIOR" and 0.3 or 0.75))
 			if pc then f.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
-			f.status:SetText(d.dead and "DEAD" or d.offline and "OFF" or "")
-			local col = RAID_CLASS_COLORS[d.class]
-			if d.dead or d.offline then f.hp:SetStatusBarColor(0.4, 0.4, 0.4)
-			else f.hp:SetStatusBarColor(col.r, col.g, col.b) end
+			if f.alegre then
+				AG.State(f, nil, d.dead, d.offline)
+				f.pct:SetFormattedText("%.0f%%", d.hp * 100)
+			else
+				f.status:SetText(d.dead and "DEAD" or d.offline and "OFF" or "")
+			end
+			PaintHP(f, d.class, d.dead or d.offline)
 			f:SetAlpha(d.far and OUT_OF_RANGE_ALPHA or 1)
 			PF.PaintPort(f, nil, d.class, d.dead or d.offline)
 		end
@@ -701,23 +913,27 @@ end
 
 -- Un miembro de muestra (marco normal, no seguro) para el diseñador
 function PF:CreateDesignPreview(parent)
+	PF.AddPortPart()
 	local W, H, HP, _, PW = Dims()
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetSize(W, H)
 	PF.Skin(f, W, H, HP, PW)
-	f.dispel = GD:FakeDispel(f, 18)
-	f.dispel:SetPoint("TOPLEFT", f, "TOPRIGHT", 4, -6)
+	f.dispel = GD:FakeDispel(f, 18, f.alegre)
+	PF.PlaceDispel(f)
 	local d = FAKE[1]
-	f.name:SetText(d.name)
+	f.name:SetText(f.alegre and (d.name:sub(1, 1) .. d.name:sub(2):lower()) or d.name)
 	f.level:SetText(tostring((UnitLevel("player") or 1) + 1))
 	f.level:SetTextColor(unpack(C.warn or C.text))
-	f.role:SetTexture(HUI:IconPath(ROLE_ICON[d.role]))
+	SetRole(f, d.role)
 	f.leader:Show()
 	f.status:SetText("OFF")
+	if f.alegre then
+		f.status:SetText("")
+		f.pct:SetText("72%")
+	end
 	f.hp:SetMinMaxValues(0, 1)
 	f.hp:SetValue(0.72)
-	local col = RAID_CLASS_COLORS[d.class]
-	f.hp:SetStatusBarColor(col.r, col.g, col.b)
+	PaintHP(f, d.class)
 	local pc = PowerBarColor and PowerBarColor.RAGE
 	f.power:SetMinMaxValues(0, 1)
 	f.power:SetValue(0.45)
@@ -732,10 +948,11 @@ function PF:PaintDesignPreview()
 	local f = self.dpreview
 	local W, H, HP, _, PW = Dims()
 	f:SetSize(W, H)
-	f.name:SetWidth(math.max(20, W - 64))
-	if f.port then f.port:SetSize(H, H) end
+	f.name:SetWidth(NameW(f, W))
+	if f.port then f.port:SetSize(H, H) f.port.huiGDSize = nil end
 	PlaceBars(f, H, HP, PW)
 	GD:Apply(f, "party", true)
+	PlaceCrown(f)
 	HUI:ApplyFontScale(f, HUI.db.party and HUI.db.party.font or 1)
 end
 
@@ -758,10 +975,11 @@ function PF:ApplySize()
 		f:SetSize(W, H)
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", self.container, "TOPLEFT", 0, -(i - 1) * (H + GAP))
-		f.name:SetWidth(math.max(20, W - 64))
-		if f.port then f.port:SetSize(H, H) end
+		f.name:SetWidth(NameW(f, W))
+		if f.port then f.port:SetSize(H, H) f.port.huiGDSize = nil end
 		PlaceBars(f, H, HP, PW)
 		GD:Apply(f, "party")
+		PlaceCrown(f)
 		if not self.test then self:UpdatePower(f) end
 	end
 	if self.dpreview then self:PaintDesignPreview() end
@@ -774,7 +992,15 @@ function PF:ApplyFonts()
 	if self.container then HUI:ApplyFontScale(self.container, HUI.db.party and HUI.db.party.font or 1) end
 end
 
+-- ALEGRE: el retrato es una pieza más del diseñador (mostrar, tamaño,
+-- posición). Solo ahí existe, así que se añade al construir.
+function PF.AddPortPart()
+	if not HUI.isAlegre or GD:HasPart("party", "port") then return end
+	table.insert(GD.KIND_PARTS.party, 1, "port")
+end
+
 function PF:Build()
+	PF.AddPortPart()
 	local W, H, _, GAP = Dims()
 	local c = CreateFrame("Frame", "HardwareUI_Party", UIParent)
 	c:SetSize(W, #UNITS * (H + GAP) - GAP)

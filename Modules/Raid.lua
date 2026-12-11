@@ -33,16 +33,39 @@ local function PwH()
 end
 -- Con el diseño de HUB-1 (HUI.GroupDesign, Party.lua): b.designKind = "20" o "40"
 local function GD() return HUI.GroupDesign end
+-- ANCHO PODER BANDA (HUB-1): % del ancho disponible; 100 = de lado a lado
+local function PowerW(b, inset)
+	local pct = (HUI.db.raid and HUI.db.raid.pwWidth) or 100
+	if pct >= 100 then return nil end
+	local w = Dims(b.designKind or "20")
+	return math.max(4, (w - 2 * inset) * pct / 100)
+end
 local function PlaceBars(b)
 	local pw = PwH()
 	local hx, hy, px, py = 0, 0, 0, 0
 	if GD() then hx, hy, px, py = GD():BarOffsets(b.designKind or "20") end
+	if b.alegre then
+		-- ALEGRE: la vida llena la ficha; el recurso, fino abajo
+		pw = pw > 0 and math.max(pw, 3) or 0
+		local up = pw > 0 and (pw + 4) or 0
+		b.power:SetShown(pw > 0)
+		b.power:SetHeight(math.max(1, pw))
+		b.power:ClearAllPoints()
+		b.power:SetPoint("BOTTOMLEFT", 7 + px, 2 + py)
+		local pwW = PowerW(b, 7)
+		if pwW then b.power:SetWidth(pwW) else b.power:SetPoint("BOTTOMRIGHT", -7 + px, 2 + py) end
+		b.hp:ClearAllPoints()
+		b.hp:SetPoint("TOPLEFT", hx, hy)
+		b.hp:SetPoint("BOTTOMRIGHT", hx, up + hy)
+		return
+	end
 	local up = pw > 0 and (pw + 1) or 0
 	b.power:SetShown(pw > 0)
 	b.power:SetHeight(math.max(1, pw))
 	b.power:ClearAllPoints()
 	b.power:SetPoint("BOTTOMLEFT", 5 + px, 5 + py)
-	b.power:SetPoint("BOTTOMRIGHT", -5 + px, 5 + py)
+	local pwW = PowerW(b, 5)
+	if pwW then b.power:SetWidth(pwW) else b.power:SetPoint("BOTTOMRIGHT", -5 + px, 5 + py) end
 	b.hp:ClearAllPoints()
 	b.hp:SetPoint("BOTTOMLEFT", 5 + hx, 5 + up + hy)
 	b.hp:SetPoint("BOTTOMRIGHT", -5 + hx, 5 + up + hy)
@@ -57,6 +80,24 @@ end
 local ROLE_ICON = { TANK = "shield", HEALER = "heart_pulse", DAMAGER = "swords" }
 local OUT_OF_RANGE = 0.4
 
+-- ALEGRE: burbuja del rol y degradado de clase (HUI.AlegreGroup, Party.lua)
+local function AG() return HUI.AlegreGroup end
+local function SetRole(b, role)
+	if b.alegre then return AG().Role(b.role, role) end
+	local ok, icon = pcall(function() return ROLE_ICON[role] end)
+	icon = ok and icon or nil
+	b.role:SetShown(icon ~= nil)
+	if icon then b.role:SetTexture(HUI:IconPath(icon)) end
+end
+local function PaintHP(b, class, gray)
+	if b.alegre then return AG().PaintHP(b.hp, class, gray) end
+	local c = class and RAID_CLASS_COLORS[class]
+	if gray then b.hp:SetStatusBarColor(0.4, 0.4, 0.4)
+	elseif c then b.hp:SetStatusBarColor(c.r, c.g, c.b)
+	else b.hp:SetStatusBarColor(unpack(C.led)) end
+end
+local function NameW(b, w) return math.max(20, w - (b.alegre and 30 or 24)) end
+
 local hidden = CreateFrame("Frame")
 hidden:Hide()
 
@@ -65,8 +106,7 @@ local skinned = setmetatable({}, { __mode = "k" })
 ---------------------------------------------------------------------------
 -- Aspecto de un miembro (sirve también para la vista previa de prueba)
 ---------------------------------------------------------------------------
-local function Style(b)
-	if skinned[b] then return end
+local function Style0(b)
 	HUI:CreateBackground(b)
 	HUI:CreateBorder(b)
 	b.name = HUI:CreateText(b, 9, C.text, true)
@@ -90,6 +130,62 @@ local function Style(b)
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(unpack(C.bgHi))
 	HUI:InsetTrack(b.hp)
+end
+
+-- ALEGRE (2026-12-11): ficha redondeada oscura; la vida la llena con el
+-- degradado de la clase (recortada por la misma forma), burbuja del rol
+-- arriba a la izquierda con el nombre al lado, % o estado abajo a la derecha
+-- y el recurso fino abajo. El borde de la ficha se pinta al ser tu objetivo.
+-- Todo se coloca antes del primer GD:Apply (el diseñador guarda los anclajes).
+local function StyleAlegre(b)
+	local ag = AG()
+	b.alegre = true
+	local rim = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+	rim:SetTexture(ag.TILE)
+	rim:SetPoint("TOPLEFT", -1.5, 1.5)
+	rim:SetPoint("BOTTOMRIGHT", 1.5, -1.5)
+	rim:SetVertexColor(unpack(ag.RIM))
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetTexture(ag.TILE)
+	bg:SetAllPoints()
+	bg:SetVertexColor(0.078, 0.082, 0.118, 0.95)
+	b.huiBg, b.huiBorder = bg, { rim }
+
+	b.hp = CreateFrame("StatusBar", nil, b)
+	HUI:UseBarTex(b.hp, true)
+	b.power = HUI:CreatePowerBar(b)
+	PlaceBars(b)
+	HUI:InsetTrack(b.hp)
+	-- Recorte con la forma de la ficha (relleno y sombra hundida)
+	local m = b.hp:CreateMaskTexture()
+	m:SetTexture(ag.TILE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	m:SetAllPoints(b)
+	b.hp:GetStatusBarTexture():AddMaskTexture(m)
+	b.hp.huiInset:AddMaskTexture(m)
+	b.hpMask = m
+
+	local tx = CreateFrame("Frame", nil, b)
+	tx:SetAllPoints()
+	tx:SetFrameLevel(b.hp:GetFrameLevel() + 4)
+	b.role = tx:CreateTexture(nil, "OVERLAY")
+	b.role:SetSize(16, 16)
+	b.role:SetPoint("TOPLEFT", 4, -4)
+	b.name = HUI:CreateText(tx, 11, ag.WHITE, true)
+	ag.Outline(b.name)
+	b.name:SetPoint("LEFT", b.role, "RIGHT", 3, 0)
+	b.name:SetWidth(NameW(b, b:GetWidth() or W))
+	b.name:SetJustifyH("LEFT")
+	b.pct = HUI:CreateText(tx, 10, ag.WHITE, true)
+	ag.Outline(b.pct)
+	b.pct:SetPoint("BOTTOMRIGHT", b.hp, "BOTTOMRIGHT", -5, 3)
+	b.status = HUI:CreateText(tx, 9, ag.WHITE, true)
+	ag.Outline(b.status)
+	b.status:SetPoint("BOTTOMRIGHT", b.hp, "BOTTOMRIGHT", -5, 3)
+end
+
+local function Style(b)
+	if skinned[b] then return end
+	if HUI.isAlegre and AG() then StyleAlegre(b) else Style0(b) end
 	-- Hecho solo cuando ya tiene fondo, textos y barra: si algo de lo opcional
 	-- falla, el miembro se sigue viendo
 	skinned[b] = true
@@ -112,7 +208,9 @@ function RD:AddDispel(b)
 	b.dispel = HUI:CreateAuraContainer(b, { filter = "HARMFUL|RAID", size = 13, max = 3, perLine = 3,
 		growLeft = true, debuff = true })
 	if b.dispel then
-		b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -16)
+		b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, b.alegre and -4 or -16)
+		-- (ALEGRE: arriba a la derecha, por encima del final del nombre)
+		if b.alegre then b.dispel:SetFrameLevel(b:GetFrameLevel() + 8) end
 		local u = b:GetAttribute("unit")
 		if u then pcall(b.dispel.SetUnit, b.dispel, u) pcall(b.dispel.SetEnabled, b.dispel, true) end
 		ApplyGD(b)
@@ -147,34 +245,27 @@ end
 local function UpdateMember(b)
 	local u = b:GetAttribute("unit")
 	if not u or not UnitExists(u) then return end
-	b.name:SetText(HUI:SafeUpper(UnitName(u)))
+	if b.alegre then b.name:SetText(UnitName(u)) else b.name:SetText(HUI:SafeUpper(UnitName(u))) end
 	b.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(b.hp, UnitHealth(u), u)
 	HUI:UpdatePrediction(b.hp, u)
 
 	local dead = HUI:SafeBool(UnitIsDeadOrGhost, u)
 	local offline = not HUI:SafeBool(UnitIsConnected, u)
-	b.status:SetText(dead and "DEAD" or offline and "OFF" or "")
-	if dead or offline then
-		b.hp:SetStatusBarColor(0.4, 0.4, 0.4)
-	else
-		local class = HUI:UnitClassToken(u)
-		local c = class and RAID_CLASS_COLORS[class]
-		if c then b.hp:SetStatusBarColor(c.r, c.g, c.b) else b.hp:SetStatusBarColor(unpack(C.led)) end
-	end
+	if b.alegre then AG().State(b, u, dead, offline)
+	else b.status:SetText(dead and "DEAD" or offline and "OFF" or "") end
+	PaintHP(b, HUI:UnitClassToken(u), dead or offline)
 
 	if b.power:IsShown() then HUI:UpdatePowerBar(b.power, u) end
 
 	local ok, role = pcall(UnitGroupRolesAssigned, u)
-	local okI, icon = pcall(function() return ROLE_ICON[role] end)
-	icon = ok and okI and icon or nil
-	b.role:SetShown(icon ~= nil)
-	if icon then b.role:SetTexture(HUI:IconPath(icon)) end
+	SetRole(b, ok and role or nil)
 
-	-- Borde rojo si es tu objetivo
+	-- Borde rojo si es tu objetivo (ALEGRE: el aro de la ficha, oscuro si no)
 	local isTarget = HUI:SafeBool(UnitIsUnit, u, "target")
+	local rest = b.alegre and AG().RIM or C.border
 	for _, line in ipairs(b.huiBorder) do
-		line:SetVertexColor(unpack(isTarget and C.accent or C.border))
+		line:SetVertexColor(unpack(isTarget and C.accent or rest))
 	end
 end
 
@@ -367,7 +458,7 @@ function RD:ApplySize()
 		while b do
 			b:SetSize(w, h)
 			b.designKind = key
-			if b.name then b.name:SetWidth(math.max(20, w - 24)) end
+			if b.name then b.name:SetWidth(NameW(b, w)) end
 			if b.power then PlaceBars(b) end
 			if skinned[b] then ApplyGD(b) b.huiGDDone = true end
 			i = i + 1
@@ -382,7 +473,7 @@ function RD:ApplySize()
 		local w, h = Dims("20")
 		for i, b in ipairs(self.preview.members) do
 			b:SetSize(w, h)
-			b.name:SetWidth(math.max(20, w - 24))
+			b.name:SetWidth(NameW(b, w))
 			PlaceBars(b)
 			ApplyGD(b)
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
@@ -415,17 +506,23 @@ function RD:TogglePreview()
 			b.designKind = "20"
 			Style(b)
 			ApplyGD(b)
-			b.name:SetText("MEMBER " .. i)
+			b.name:SetText((b.alegre and "Member " or "MEMBER ") .. i)
 			local role = (i % 5 == 1) and "TANK" or (i % 5 == 2) and "HEALER" or "DAMAGER"
-			b.role:SetTexture(HUI:IconPath(ROLE_ICON[role]))
-			local c = RAID_CLASS_COLORS[CLASSES[(i - 1) % #CLASSES + 1]]
+			SetRole(b, role)
+			local class = CLASSES[(i - 1) % #CLASSES + 1]
 			b.hp:SetMinMaxValues(0, 1)
 			if i == 9 or i == 17 then
 				b.hp:SetValue(0)
-				b.status:SetText("DEAD")
+				if b.alegre then AG().State(b, nil, true) else b.status:SetText("DEAD") end
+				PaintHP(b, class, true)
 			else
-				b.hp:SetValue(0.3 + ((i * 37) % 70) / 100)
-				b.hp:SetStatusBarColor(c.r, c.g, c.b)
+				local v = 0.3 + ((i * 37) % 70) / 100
+				b.hp:SetValue(v)
+				PaintHP(b, class)
+				if b.alegre then
+					AG().State(b, nil)
+					b.pct:SetFormattedText("%.0f%%", math.min(1, v) * 100)
+				end
 				local pc = PowerBarColor[(i % 4 == 0) and "RAGE" or (i % 4 == 1) and "ENERGY" or "MANA"]
 				b.power:SetMinMaxValues(0, 1)
 				b.power:SetValue(0.25 + ((i * 53) % 70) / 100)
@@ -460,14 +557,18 @@ function RD:CreateDesignPreview(parent, key)
 	b:SetSize(Dims(key))
 	Style(b)
 	b.dispel = GD():FakeDispel(b, 13, true)
-	b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, -16)
-	b.name:SetText("MASAKARI")
-	b.role:SetTexture(HUI:IconPath(ROLE_ICON.TANK))
+	b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, b.alegre and -4 or -16)
+	if b.alegre then b.dispel:SetFrameLevel(b:GetFrameLevel() + 8) end
+	b.name:SetText(b.alegre and "Masakari" or "MASAKARI")
+	SetRole(b, "TANK")
 	b.status:SetText("OFF")
+	if b.alegre then
+		b.status:SetText("")
+		b.pct:SetText("68%")
+	end
 	b.hp:SetMinMaxValues(0, 1)
 	b.hp:SetValue(0.68)
-	local c = RAID_CLASS_COLORS.WARRIOR
-	b.hp:SetStatusBarColor(c.r, c.g, c.b)
+	PaintHP(b, "WARRIOR")
 	local pc = PowerBarColor and PowerBarColor.RAGE
 	b.power:SetMinMaxValues(0, 1)
 	b.power:SetValue(0.45)
@@ -482,7 +583,7 @@ function RD:PaintDesignPreview(key)
 	local b = self.dpreviews[key]
 	local w, h = Dims(key)
 	b:SetSize(w, h)
-	b.name:SetWidth(math.max(20, w - 24))
+	b.name:SetWidth(NameW(b, w))
 	PlaceBars(b)
 	GD():Apply(b, key, true)
 	HUI:ApplyFontScale(b, HUI.db.raid and HUI.db.raid.font or 1)
