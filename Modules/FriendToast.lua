@@ -260,14 +260,29 @@ local function Create()
 end
 
 -- d = { online, name, color, token, info, whisper }
+-- Avisos de chat (CH-1, 2026-12-12): head (texto de cabecera), headCol
+-- (color de la etiqueta), led, key (mismo remitente = se actualiza el
+-- aviso), time, force (aunque FT-1 esté apagado), silent, noUpper
 function FT:Show(d)
-	if not On() then return end
-	local t = table.remove(pool) or Create()
+	if not d.force and not On() then return end
+	local t
+	if d.key then
+		for i, s in ipairs(shown) do
+			if s.key == d.key then t = table.remove(shown, i) break end
+		end
+	end
+	t = t or table.remove(pool) or Create()
+	t.key = d.key
 	t:SetScale(self:Scale())
-	t.led:SetState(d.online and "on" or "off")
-	t:SetHead(d.online)
+	t.led:SetState(d.led or (d.online and "on" or "off"))
+	if d.head then t.head:SetText(d.head) else t:SetHead(d.online) end
+	if t.tag then
+		local hc = d.headCol or HUI.TAG_FAMILY.social
+		if t.tag.bg and HUI.isAlegre then t.tag.bg:SetVertexColor(hc[1], hc[2], hc[3], 1) end
+		if t.tag.top then local tc = d.headCol or C.border t.tag.top:SetVertexColor(tc[1], tc[2], tc[3], 1) end
+	end
 	local name = d.name or "?"
-	t.name:SetText(t.upper and HUI:SafeUpper(name) or name)
+	t.name:SetText((t.upper and not d.noUpper) and HUI:SafeUpper(name) or name)
 	local col = d.color or C.text
 	local a = d.online and 1 or 0.6
 	t.name:SetTextColor(col[1], col[2], col[3], a)
@@ -290,13 +305,13 @@ function FT:Show(d)
 	end
 	t.info:SetText(d.info or "")
 	t.whisper = d.whisper
-	t.left, t.hold = SHOW_TIME, false
+	t.left, t.hold = d.time or SHOW_TIME, false
 	t:SetAlpha(1)
 	table.insert(shown, 1, t)
 	while #shown > MAX_SHOWN do Release(shown[#shown]) end
 	Layout()
 	t:Show()
-	HUI:Sound("click")
+	if not d.silent then HUI:Sound("click") end
 end
 
 -- Tamaño en vivo (UTILIDADES)

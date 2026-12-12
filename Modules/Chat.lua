@@ -6,8 +6,9 @@
 -- acompaña. ANCHO, ALTO y ESCALA se pueden fijar en HUB-1 > CHAT (si no,
 -- manda Blizzard).
 --
--- Solo cambiamos el aspecto (texturas, fuentes, anclajes); nunca leemos
--- ni modificamos el contenido de los mensajes.
+-- Sobre todo cambiamos el aspecto (texturas, fuentes, anclajes). Los
+-- mensajes solo se tocan para convertir URLs en enlaces y marcar tu nombre
+-- en hermandad; susurro y hermandad se leen para sus avisos (al final).
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -138,6 +139,7 @@ local function SkinTab(tab)
 	a:SetDuration(0.55)
 	pulse:SetLooping("BOUNCE")
 	tab.huiLED, tab.huiPulse = led, pulse
+	Chat:SkinTabBig(tab)
 end
 
 local function ColorTab(tab, selected)
@@ -145,7 +147,9 @@ local function ColorTab(tab, selected)
 	tab.huiLine:SetShown(selected and true or false)
 	if tab.huiText then
 		local col = (selected or tab.huiLevel) and C.text or C.dim
-		tab.huiText:SetTextColor(unpack(col))
+		-- susurro / hermandad sin leer: el nombre en el color del canal
+		if tab.huiBig and not selected then col = Chat.KIND_COLOR[tab.huiBig] end
+		tab.huiText:SetTextColor(col[1], col[2], col[3], 1)
 	end
 end
 
@@ -161,8 +165,117 @@ function Chat:SetAlert(cf, level)
 		tab.huiLevel = nil
 		tab.huiPulse:Stop()
 		tab.huiLED:Hide()
+		Chat:ClearBig(tab)
 	end
 	ColorTab(tab, cf == SelectedFrame())
+end
+
+---------------------------------------------------------------------------
+-- Aviso GRANDE en la pestaña (solo susurro y hermandad, 2026-12-12): la
+-- pestaña entera se pinta del color del canal, con contador de mensajes
+-- sin leer; late 3 veces al llegar uno y luego se queda quieta encendida.
+--   TÁCTICO  relleno + franja arriba + contador cuadrado
+--   ALEGRE   relleno redondeado + burbuja con el número en la esquina
+--   ESTELAR  relleno y filete de esquinas cortadas + contador ámbar
+---------------------------------------------------------------------------
+Chat.KIND_COLOR = { W = { 0.96, 0.45, 0.90 }, G = { 0.30, 0.90, 0.40 } }
+
+function Chat:SkinTabBig(tab)
+	if tab.huiBigF then return end
+	-- relleno y filete en la propia pestaña (su arte ya está quitado), así
+	-- no quedan por debajo del panel
+	local f = tab
+	local fill = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+	fill:SetPoint("TOPLEFT", 3, -3)
+	fill:SetPoint("BOTTOMRIGHT", -3, 3)
+	fill:Hide()
+	local edge
+	if HUI.isAlegre then
+		HUI:Slice(fill, "round_s_fill.tga", 8)
+	elseif HUI.isEstelar then
+		HUI:Slice(fill, "cham_s_fill.tga", 8)
+		edge = f:CreateTexture(nil, "BORDER")
+		edge:SetAllPoints(fill)
+		HUI:Slice(edge, "cham_s_edge.tga", 8)
+	else
+		fill:SetTexture(M.white)
+		edge = f:CreateTexture(nil, "BORDER") -- franja arriba
+		edge:SetTexture(M.white)
+		edge:SetPoint("TOPLEFT", fill)
+		edge:SetPoint("TOPRIGHT", fill)
+		edge:SetHeight(2)
+	end
+	if edge then edge:Hide() end
+	-- contador (por encima del texto de la pestaña)
+	local b = CreateFrame("Frame", nil, tab)
+	b:SetFrameLevel(tab:GetFrameLevel() + 4)
+	b:SetSize(14, 14)
+	b:SetPoint("CENTER", tab, "TOPRIGHT", -5, -5)
+	b:Hide()
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	local num = HUI:CreateText(b, 8, { 1, 1, 1, 1 }, true)
+	num:SetPoint("CENTER", 0, 0)
+	if HUI.isAlegre then
+		bg:SetTexture(M.path .. [[Textures\port_circle.tga]])
+		b:SetSize(15, 15)
+	elseif HUI.isEstelar then
+		HUI:Slice(bg, "cham_s_fill.tga", 4)
+		bg:SetVertexColor(0.024, 0.063, 0.11, 0.95)
+		num:SetTextColor(C.accent[1], C.accent[2], C.accent[3], 1)
+	else
+		bg:SetTexture(M.white)
+	end
+	-- 3 latidos al llegar un mensaje (toda la pestaña)
+	local ag = tab:CreateAnimationGroup()
+	for i = 1, 6 do
+		local a = ag:CreateAnimation("Alpha")
+		a:SetOrder(i)
+		a:SetDuration(0.22)
+		if i % 2 == 1 then a:SetFromAlpha(1) a:SetToAlpha(0.25) else a:SetFromAlpha(0.25) a:SetToAlpha(1) end
+	end
+	tab.huiBigF, tab.huiBigFill, tab.huiBigEdge, tab.huiBadge, tab.huiBadgeBG, tab.huiBadgeNum, tab.huiBigAnim =
+		true, fill, edge, b, bg, num, ag
+	-- Blizzard atenúa las pestañas no elegidas sin el ratón encima: con
+	-- aviso grande se queda entera
+	hooksecurefunc(tab, "SetAlpha", function(t, a)
+		if t.huiBig and a < 1 then t:SetAlpha(1) end
+	end)
+end
+
+function Chat:SetBig(cf, kind)
+	local tab = TabOf(cf)
+	if not tab or not tab.huiBigF then return end
+	-- susurro manda sobre hermandad (el color se queda en rosa)
+	if tab.huiBig ~= "W" then tab.huiBig = kind end
+	tab.huiCount = (tab.huiCount or 0) + 1
+	local col = self.KIND_COLOR[tab.huiBig]
+	tab.huiBigFill:SetVertexColor(col[1], col[2], col[3], HUI.isEstelar and 0.20 or 0.24)
+	if tab.huiBigEdge then tab.huiBigEdge:SetVertexColor(col[1], col[2], col[3], 1) end
+	if not HUI.isEstelar then tab.huiBadgeBG:SetVertexColor(col[1], col[2], col[3], 1) end
+	if not HUI.isEstelar then
+		-- número oscuro sobre el verde / rosa claro
+		tab.huiBadgeNum:SetTextColor(0.06, 0.06, 0.08, 1)
+	end
+	tab.huiBadgeNum:SetText(tab.huiCount > 99 and "99" or tab.huiCount)
+	local w = math.max(14, math.ceil(tab.huiBadgeNum:GetStringWidth()) + 7)
+	tab.huiBadge:SetWidth(HUI.isAlegre and math.max(15, w) or w)
+	tab.huiBigFill:Show()
+	if tab.huiBigEdge then tab.huiBigEdge:Show() end
+	tab.huiBadge:Show()
+	tab:SetAlpha(1)
+	tab.huiBigAnim:Stop()
+	tab.huiBigAnim:Play()
+	ColorTab(tab, cf == SelectedFrame())
+end
+
+function Chat:ClearBig(tab)
+	if not tab or not tab.huiBigF then return end
+	tab.huiBig, tab.huiCount = nil, nil
+	tab.huiBigAnim:Stop()
+	tab.huiBigFill:Hide()
+	if tab.huiBigEdge then tab.huiBigEdge:Hide() end
+	tab.huiBadge:Hide()
 end
 
 function Chat:RefreshTabs()
@@ -1102,4 +1215,247 @@ function Chat:Enable()
 	baseEnable(self)
 	self:SetupURLs()
 	self:SetupFade()
+end
+
+---------------------------------------------------------------------------
+-- Avisos de SUSURRO y HERMANDAD (2026-12-12). El resto de canales sigue con
+-- el LED pequeño: hay mucho más chat y con sonido sería insoportable.
+--   · pestaña entera del color del canal con contador (SetBig, arriba)
+--   · sonido propio: whisper.ogg (dos notas que suben) / guild.ogg (toque
+--     suave y grave). Anti-ruido: un susurrador cada 3 s, hermandad cada
+--     10 s, opcionalmente sin sonido de hermandad en combate
+--   · aviso emergente (el de FT-1, con su diseño por estilo): susurro si no
+--     lo estás viendo; hermandad SIEMPRE / SOLO SI TE NOMBRAN / NUNCA
+--   · en hermandad, las líneas que dicen tu nombre llevan una barrita verde
+--     y tu nombre resaltado (y avisan aunque la hermandad no avise)
+-- Opciones: HUB-1 > CHAT > AVISOS (db.chat.notify)
+---------------------------------------------------------------------------
+local NOTIFY_DEF = { wSound = true, gSound = true, wToast = true, gToast = "NAME", gCombat = true, channel = "Master" }
+local KIND_OF = { CHAT_MSG_WHISPER = "W", CHAT_MSG_BN_WHISPER = "W", CHAT_MSG_GUILD = "G", CHAT_MSG_OFFICER = "G" }
+local SOUND_FILE = { W = M.path .. [[Sounds\whisper.ogg]], G = M.path .. [[Sounds\guild.ogg]] }
+
+function Chat:NotifyCfg()
+	local c = HUI.db.chat
+	c.notify = c.notify or {}
+	local n = c.notify
+	for k, v in pairs(NOTIFY_DEF) do if n[k] == nil then n[k] = v end end
+	return n
+end
+
+local function Plain(v) return v ~= nil and not IsSecret(v) end
+
+function Chat:PlayKind(kind)
+	local n = self:NotifyCfg()
+	pcall(PlaySoundFile, SOUND_FILE[kind], n.channel or "Master")
+end
+
+-- ¿El mensaje dice tu nombre? (palabra entera, sin distinguir mayúsculas)
+local function Mentions(msg, me)
+	if not (Plain(msg) and type(msg) == "string" and me) then return false end
+	local lo, ml = msg:lower(), me:lower()
+	local init = 1
+	while true do
+		local s, e = lo:find(ml, init, true)
+		if not s then return false end
+		local before, after = lo:sub(s - 1, s - 1), lo:sub(e + 1, e + 1)
+		if not before:find("[%w]") and not after:find("[%w]") then return true end
+		init = e + 1
+	end
+end
+
+-- Texto limpio para el aviso: sin colores, enlaces ni iconos
+local function CleanText(msg)
+	if not (Plain(msg) and type(msg) == "string") then return "" end
+	local s = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h(.-)|h", "%1")
+		:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", "")
+	if #s > 140 then
+		s = s:sub(1, 140):gsub("[\192-\255][\128-\191]*$", "") .. "..."
+	end
+	return s
+end
+
+-- ¿Lo estás viendo en una pestaña propia? (General no cuenta: ahí los
+-- susurros se pierden entre todo lo demás)
+local function FrameSeesEvent(event)
+	for cf in pairs(Chat.frames) do
+		if cf ~= ChatFrame1 and cf:IsVisible() and FrameShowsEvent(cf, event) then return true end
+	end
+	return false
+end
+
+local function OpenChat(text)
+	local fn = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
+	if fn then pcall(fn, text) end
+end
+local function SendTell(name)
+	local fn = ChatFrame_SendTell or (ChatFrameUtil and ChatFrameUtil.SendTell)
+	if fn then pcall(fn, name) end
+end
+local function SendBNetTell(name)
+	local fn = ChatFrame_SendBNetTell or (ChatFrameUtil and ChatFrameUtil.SendBNetTell)
+	if fn then pcall(fn, name) end
+end
+
+local KIND_HEAD = {
+	W = { L["Susurro"], L["SUSURRO"] },
+	G = { L["Hermandad"], L["HERMANDAD"] },
+}
+local function HeadText(kind)
+	local h = KIND_HEAD[kind]
+	if HUI.isAlegre then return h[1] end
+	if HUI.isEstelar then return h[2] end
+	return HUI:ShowCode("CH-1") .. "  " .. h[2]
+end
+
+function Chat:OnNotify(event, msg, sender, guid, bnID)
+	local kind = KIND_OF[event]
+	local n = self:NotifyCfg()
+	local me = UnitName("player")
+	-- tus propios mensajes de hermandad no avisan
+	if kind == "G" and Plain(sender) and Ambiguate and Ambiguate(sender, "none") == me then return end
+	local mention = kind == "G" and Mentions(msg, me)
+	local now = GetTime()
+	self.lastSound = self.lastSound or {}
+
+	-- pestañas: aviso grande en las acopladas que no estás viendo
+	for cf in pairs(self.frames) do
+		if cf ~= ChatFrame2 and (cf == ChatFrame1 or cf.isDocked)
+			and not cf:IsVisible() and FrameShowsEvent(cf, event) then
+			self:SetBig(cf, kind)
+		end
+	end
+
+	-- sonido
+	local want = (kind == "W" and n.wSound) or (kind == "G" and n.gSound)
+	if want and kind == "G" and n.gCombat and InCombatLockdown() and not mention then want = false end
+	if want then
+		local key = kind == "W" and ("W" .. (Plain(sender) and tostring(sender) or "?")) or "G"
+		local gap = kind == "W" and 3 or 10
+		if mention or not self.lastSound[key] or now - self.lastSound[key] >= gap then
+			self.lastSound[key] = now
+			self:PlayKind(kind)
+		end
+	end
+
+	-- aviso emergente
+	local toast = false
+	if kind == "W" then toast = n.wToast
+	elseif n.gToast == "ALWAYS" then toast = true
+	elseif n.gToast == "NAME" then toast = mention end
+	if not toast or (kind == "W" and FrameSeesEvent(event)) then return end
+	local FT = HUI.modules.FriendToast
+	if not (FT and FT.Show) then return end
+
+	local name, token, reply, noUpper = "?", nil, nil, false
+	if event == "CHAT_MSG_BN_WHISPER" then
+		-- el nombre llega como |K…|k (protegido): se muestra tal cual
+		name, noUpper = Plain(sender) and sender or "?", true
+		local acc = Plain(bnID) and C_BattleNet and C_BattleNet.GetAccountInfoByID
+			and select(2, pcall(C_BattleNet.GetAccountInfoByID, bnID))
+		if type(acc) == "table" then
+			local g = acc.gameAccountInfo
+			if g and Plain(g.className) and LOCALIZED_CLASS_NAMES_MALE then
+				for tk, loc in pairs(LOCALIZED_CLASS_NAMES_MALE) do
+					if loc == g.className then token = tk break end
+				end
+			end
+			if acc.accountName then reply = function() SendBNetTell(acc.accountName) end end
+		end
+	else
+		if Plain(sender) then
+			name = Ambiguate and Ambiguate(sender, "short") or sender
+			local full = sender
+			reply = kind == "W" and function() SendTell(full) end or function() OpenChat("/g ") end
+		end
+		if Plain(guid) and guid ~= "" and GetPlayerInfoByGUID then
+			local ok, _, cls = pcall(GetPlayerInfoByGUID, guid)
+			if ok and Plain(cls) then token = cls end
+		end
+	end
+	local cc = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+	FT:Show({
+		online = true, force = true, silent = true, time = 8,
+		key = kind .. tostring(name), name = name, noUpper = noUpper, token = token,
+		color = cc and { cc.r, cc.g, cc.b } or self.KIND_COLOR[kind],
+		head = HeadText(kind), headCol = self.KIND_COLOR[kind],
+		led = kind == "W" and "alert" or "on",
+		info = CleanText(msg), whisper = reply,
+	})
+end
+
+-- Tu nombre en hermandad: barrita del color del canal + nombre resaltado
+local function MentionFilter(_, _, msg, sender, ...)
+	if not (Plain(msg) and type(msg) == "string") then return false end
+	local me = UnitName("player")
+	if not Mentions(msg, me) then return false end
+	if Plain(sender) and Ambiguate and Ambiguate(sender, "none") == me then return false end
+	local g = Chat.KIND_COLOR.G
+	local r, gg, b = math.floor(g[1] * 255), math.floor(g[2] * 255), math.floor(g[3] * 255)
+	local bar = string.format("|T%s:12:3:0:0:8:8:0:8:0:8:%d:%d:%d|t ", M.white, r, gg, b)
+	local out = msg
+	-- con enlaces dentro no se toca el texto (solo la barrita)
+	if not msg:find("|H", 1, true) then
+		local lo, ml = msg:lower(), me:lower()
+		local parts, init = {}, 1
+		while true do
+			local s, e = lo:find(ml, init, true)
+			if not s then break end
+			local before, after = lo:sub(s - 1, s - 1), lo:sub(e + 1, e + 1)
+			if not before:find("[%w]") and not after:find("[%w]") then
+				parts[#parts + 1] = msg:sub(init, s - 1)
+				parts[#parts + 1] = string.format("|cff%02x%02x%02x%s|r", r, gg, b, msg:sub(s, e))
+			else
+				parts[#parts + 1] = msg:sub(init, e)
+			end
+			init = e + 1
+		end
+		parts[#parts + 1] = msg:sub(init)
+		out = table.concat(parts)
+	end
+	return false, bar .. out, sender, ...
+end
+
+function Chat:SetupNotify()
+	self:NotifyCfg()
+	local f = CreateFrame("Frame")
+	for ev in pairs(KIND_OF) do HUI:SafeRegister(f, ev) end
+	-- WHISPER: msg, sender, ..., [12] guid, [13] bnSenderID
+	f:SetScript("OnEvent", function(_, event, msg, sender, _, _, _, _, _, _, _, _, _, guid, bnID)
+		local ok, err = pcall(Chat.OnNotify, Chat, event, msg, sender, guid, bnID)
+		if not ok and HUI.debug then HUI:Print(tostring(err)) end
+	end)
+	local add = (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter) or ChatFrame_AddMessageEventFilter
+	if add then
+		pcall(add, "CHAT_MSG_GUILD", MentionFilter)
+		pcall(add, "CHAT_MSG_OFFICER", MentionFilter)
+	end
+end
+
+-- Prueba desde HUB-1 (sin mensaje de verdad)
+function Chat:TestNotify(kind)
+	local me = UnitName("player") or "?"
+	local _, cls = UnitClass("player")
+	local cc = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
+	self:PlayKind(kind)
+	local cf = ChatFrame1
+	for c in pairs(self.frames) do
+		if c ~= ChatFrame2 and not c:IsVisible() and c.isDocked
+			and FrameShowsEvent(c, kind == "W" and "CHAT_MSG_WHISPER" or "CHAT_MSG_GUILD") then cf = c break end
+	end
+	if cf ~= SelectedFrame() then self:SetBig(cf, kind) end
+	local FT = HUI.modules.FriendToast
+	if FT and FT.Show then
+		FT:Show({
+			online = true, force = true, silent = true, time = 8, key = "test" .. kind,
+			name = me, token = cls, color = cc and { cc.r, cc.g, cc.b },
+			head = HeadText(kind), headCol = self.KIND_COLOR[kind], led = kind == "W" and "alert" or "on",
+			info = kind == "W" and L["¿Vamos a la mazmorra?"] or (me .. L[", ¿tienes un momento?"]),
+		})
+	end
+end
+
+local baseEnable2 = Chat.Enable
+function Chat:Enable()
+	baseEnable2(self)
+	self:SetupNotify()
 end

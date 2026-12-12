@@ -174,7 +174,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **NV-1** | Minimapa cuadrado con la zona y botón de aplicaciones. Recuerda el rastreo activo (Buscar minerales, Buscar hierbas…) y lo vuelve a encender tras /reload (Forever lo apaga al recargar). |
 | **MN-1** | Micromenú: dentro de IP-1 cuando va abajo; en panel propio si IP-1 va arriba. |
 | **PA-1** | Menú de mascota: un solo botón que despliega todas las habilidades de mascota que conoces (cazador: llamar mascota 1-5, revivir, aliviar, retirar, alimentar, domesticar…; también brujo, caballero de la muerte y mago). Funciona en combate y se cierra al lanzar una; ahorra una barra entera. |
-| **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. |
+| **CH-1** | Chat con aspecto propio, pestañas preparadas y avisos. Susurro y hermandad avisan más: la pestaña se pinta del color del canal (rosa / verde) con el número de mensajes sin leer y late 3 veces, sonido propio para cada uno (con pausas para no molestar y la hermandad en silencio en combate), aviso emergente con el diseño de FT-1 (susurro si no lo ves; hermandad siempre, solo si te nombran o nunca) y tu nombre marcado en el chat de hermandad. Opciones y pruebas en HUB-1 > CHAT > AVISOS. Los demás canales siguen con el LED pequeño. |
 | **OT-1** | Seguimiento de misiones. |
 | **TT-1** | Tooltips con color de clase o reacción, hermandad y objetivo. Salen en su soporte fijo (movible); junto al cursor es opcional. |
 | **BF-1** | Bufos del jugador (se oculta si los llevas en UF-1). |

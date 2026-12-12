@@ -851,6 +851,14 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["AVISOS: SUSURRO Y HERMANDAD"] = "ALERTS: WHISPER AND GUILD", ["SONIDO SUSURRO"] = "WHISPER SOUND",
+	["SONIDO HERMANDAD"] = "GUILD SOUND", ["HERMANDAD EN COMBATE"] = "GUILD IN COMBAT", ["EN SILENCIO"] = "SILENT",
+	["CON SONIDO"] = "WITH SOUND", ["AVISO SUSURRO"] = "WHISPER POPUP", ["AVISO HERMANDAD"] = "GUILD POPUP",
+	["SI TE NOMBRAN"] = "IF NAMED", ["NUNCA"] = "NEVER", ["CANAL DE AUDIO"] = "AUDIO CHANNEL",
+	["EFECTOS"] = "EFFECTS", ["DIÁLOGO"] = "DIALOG", ["PROBAR SUSURRO"] = "TEST WHISPER", ["PROBAR HERMANDAD"] = "TEST GUILD",
+	["Susurro"] = "Whisper", ["SUSURRO"] = "WHISPER",
+	["¿Vamos a la mazmorra?"] = "Dungeon run?", [", ¿tienes un momento?"] = ", got a minute?",
+	["La pestaña se pinta del color del canal con el número de mensajes sin leer. El aviso emergente de susurro sale si no estás viendo esa pestaña; en hermandad, las líneas con tu nombre se marcan y avisan siempre. Los demás canales siguen con el LED pequeño."] = "The tab lights up in the channel color with the unread count. The whisper popup shows if you are not looking at that tab; in guild, lines with your name are marked and always alert. Other channels keep the small LED.",
 	["RS-1 resalte de habilidades (Forever)"] = "RS-1 ability highlight (Forever)",
 	["RS-1 RESALTE DE HABILIDADES"] = "RS-1 ABILITY HIGHLIGHT", ["RESALTAR"] = "HIGHLIGHT", ["NO RESALTAR"] = "NO HIGHLIGHT",
 	["Revenge, Overpower, Execute, Riposte, Counterattack, Mongoose Bite y Hammer of Wrath se resaltan en las barras mientras se pueden usar. El resalte cambia con el estilo."] = "Revenge, Overpower, Execute, Riposte, Counterattack, Mongoose Bite and Hammer of Wrath are highlighted on your bars while usable. The highlight follows the style.",

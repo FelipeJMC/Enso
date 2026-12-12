@@ -4488,6 +4488,36 @@ function CF:BuildChat(p)
 	clear:SetPoint("LEFT", save, "RIGHT", 6, 0)
 	y = y - 36
 
+	-- Avisos de susurro y hermandad (db.chat.notify; Chat.lua)
+	Section(p, L["AVISOS: SUSURRO Y HERMANDAD"], y) y = y - 22
+	self.chatNotify = {}
+	local function NC() return CH and CH.NotifyCfg and CH:NotifyCfg() or {} end
+	local function NRow(label, items, w, key)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		local c = Choice(p, items, w, function() return NC()[key] end, function(v) NC()[key] = v end)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 170, y)
+		self.chatNotify[#self.chatNotify + 1] = c
+		y = y - 26
+	end
+	local YN = { { true, L["SÍ"] }, { false, "NO" } }
+	NRow(L["SONIDO SUSURRO"], YN, 70, "wSound")
+	NRow(L["SONIDO HERMANDAD"], YN, 70, "gSound")
+	NRow(L["HERMANDAD EN COMBATE"], { { true, L["EN SILENCIO"] }, { false, L["CON SONIDO"] } }, 110, "gCombat")
+	NRow(L["AVISO SUSURRO"], YN, 70, "wToast")
+	NRow(L["AVISO HERMANDAD"], { { "ALWAYS", L["SIEMPRE"] }, { "NAME", L["SI TE NOMBRAN"] }, { "OFF", L["NUNCA"] } }, 110, "gToast")
+	NRow(L["CANAL DE AUDIO"], { { "Master", L["GENERAL"] }, { "SFX", L["EFECTOS"] }, { "Dialog", L["DIÁLOGO"] } }, 96, "channel")
+	local tw = Button(p, L["PROBAR SUSURRO"], 140, 22, function() if CH and CH.TestNotify then CH:TestNotify("W") end end)
+	tw:SetPoint("TOPLEFT", 170, y)
+	local tg = Button(p, L["PROBAR HERMANDAD"], 140, 22, function() if CH and CH.TestNotify then CH:TestNotify("G") end end)
+	tg:SetPoint("LEFT", tw, "RIGHT", 6, 0)
+	y = y - 30
+	local nn = Label(p, L["La pestaña se pinta del color del canal con el número de mensajes sin leer. El aviso emergente de susurro sale si no estás viendo esa pestaña; en hermandad, las líneas con tu nombre se marcan y avisan siempre. Los demás canales siguen con el LED pequeño."], 8)
+	nn:SetPoint("TOPLEFT", 0, y)
+	nn:SetWidth(CW)
+	nn:SetJustifyH("LEFT")
+	y = y - 40
+
 	Section(p, L["RESTABLECER"], y) y = y - 24
 	local reset = Button(p, L["CHAT DE BLIZZARD DE FÁBRICA"], 220, 24, function() StaticPopup_Show("HARDWAREUI_CHAT_RESET") end)
 	reset:SetPoint("TOPLEFT", 0, y)
@@ -4546,6 +4576,7 @@ function CF:RefreshChat()
 	end
 	self.chatNoChan:SetShown(#joined == 0)
 	self.chatGeneral:Refresh()
+	for _, c in ipairs(self.chatNotify or {}) do c:Refresh() end
 end
 
 ---------------------------------------------------------------------------
