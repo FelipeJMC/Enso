@@ -6,19 +6,24 @@
 --   │ Nv 60 Mago · Elwynn Forest        │   · nivel, clase y zona (o el juego)
 --   └──────────────────────────────────┘   · clic = susurrar · se apila (máx. 3)
 --
+-- Un diseño por estilo (2026-12-12): TÁCTICO (LED y código, franja de
+-- clase), ALEGRE (etiqueta rosa, burbuja redonda con el icono de clase) y
+-- ESTELAR (pestaña ámbar, icono con filete cian, franja de clase).
+-- Tamaño: db.friendtoast.scale (UTILIDADES).
 -- Va encima del chat (ChatAlertFrame, que Chat.lua coloca sobre CH-1).
--- El aviso de Blizzard sonaba pero no se veía; este no depende de él (el de
--- Blizzard no se toca: invitaciones, etc. siguen siendo suyos).
+-- Mientras está activo, el aviso de Blizzard de amigos que se conectan o
+-- se desconectan se apaga (CVars showToastOnline/Offline y sus eventos);
+-- se devuelve como estaba al desactivar FT-1. Invitaciones y solicitudes
+-- siguen siendo de Blizzard.
 -- /hui toast        prueba · /hui toast on|off   activar / desactivar
 
 local _, ns = ...
 local HUI = ns.HUI
 local L = ns.L
-local C = HUI.colors
+local C, M = HUI.colors, HUI.media
 
 local FT = HUI:NewModule("FriendToast")
 
-local W, H = 250, 50
 local SHOW_TIME, FADE = 6, 0.4
 local MAX_SHOWN = 3
 
@@ -28,6 +33,61 @@ local function Plain(v) return v ~= nil and not IsSecret(v) end
 local function On()
 	local db = HUI.db.friendtoast
 	return not (db and db.show == false)
+end
+
+local function Look()
+	if HUI.isAlegre then return "ALEGRE" end
+	if HUI.isEstelar then return "ESTELAR" end
+	return "TACTICAL"
+end
+
+-- Medidas de cada estilo. lift = lo que la etiqueta sobresale por arriba
+local DIMS = {
+	TACTICAL = { w = 250, h = 50, lift = 0 },
+	ALEGRE   = { w = 260, h = 60, lift = 5 },
+	ESTELAR  = { w = 260, h = 58, lift = 9 },
+}
+
+function FT:Scale()
+	local db = HUI.db.friendtoast
+	return (db and db.scale) or 1
+end
+
+---------------------------------------------------------------------------
+-- Aviso de Blizzard (Battle.net): apagado mientras FT-1 está activo
+---------------------------------------------------------------------------
+local CVARS = { "showToastOnline", "showToastOffline" }
+local EVENTS = { "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE" }
+local GetCV = (C_CVar and C_CVar.GetCVar) or GetCVar
+local SetCV = (C_CVar and C_CVar.SetCVar) or SetCVar
+
+-- Los valores originales van en db.friendBlizz (común a los 3 estilos:
+-- db.friendtoast es de cada estilo y al cambiar de estilo se perderían)
+function FT:SyncBlizzard()
+	local on = On()
+	for _, cv in ipairs(CVARS) do
+		local ok, cur = pcall(GetCV, cv)
+		if ok and cur ~= nil then
+			local saved = HUI.db.friendBlizz
+			if on then
+				if cur ~= "0" then
+					HUI.db.friendBlizz = saved or {}
+					HUI.db.friendBlizz[cv] = cur
+					pcall(SetCV, cv, "0")
+				end
+			elseif saved and saved[cv] then
+				pcall(SetCV, cv, saved[cv])
+				saved[cv] = nil
+			end
+		end
+	end
+	-- por si el cliente no mira las CVars: sin los eventos no hay aviso
+	local tf = _G.BNToastFrame
+	if tf then
+		for _, ev in ipairs(EVENTS) do
+			if on then pcall(tf.UnregisterEvent, tf, ev) else pcall(tf.RegisterEvent, tf, ev) end
+		end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -41,10 +101,11 @@ end
 
 local function Layout()
 	local prev
+	local lift = DIMS[Look()].lift
 	for _, t in ipairs(shown) do
 		t:ClearAllPoints()
 		if prev then
-			t:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, 4)
+			t:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, 4 + lift)
 		elseif Anchor() == UIParent then
 			t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 260)
 		else
@@ -61,24 +122,123 @@ local function Release(t)
 	Layout()
 end
 
+-- Icono de clase (o el glifo de amigos si no hay clase)
+local CLASS_TEX = [[Interface\TargetingFrame\UI-Classes-Circles]]
+local function SetClassIcon(tex, token, glyph)
+	local tc = token and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[token]
+	if tc then
+		tex:SetTexture(CLASS_TEX)
+		tex:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+		tex:SetVertexColor(1, 1, 1, 1)
+		return true
+	end
+	tex:SetTexture(glyph)
+	tex:SetTexCoord(0, 1, 0, 1)
+	return false
+end
+
+local Builders = {}
+
+-- TÁCTICO: LED + código, nombre, datos; franja fina del color de clase
+function Builders.TACTICAL(t, d)
+	t.led = HUI:CreateLED(t)
+	t.led:SetPoint("TOPLEFT", 10, -8)
+	t.head = HUI:CreateText(t, 9, C.dim, true)
+	t.head:SetPoint("LEFT", t.led, "RIGHT", 6, 0)
+	t.name = HUI:CreateText(t, 12, C.text, true)
+	t.name:SetPoint("TOPLEFT", 10, -19)
+	t.info = HUI:CreateText(t, 9, C.dim)
+	t.info:SetPoint("TOPLEFT", 10, -35)
+	t.stripe = t:CreateTexture(nil, "ARTWORK")
+	t.stripe:SetTexture(M.white)
+	t.stripe:SetPoint("TOPLEFT", 2, -2)
+	t.stripe:SetPoint("BOTTOMLEFT", 2, 2)
+	t.stripe:SetWidth(2)
+	function t:SetHead(online)
+		self.head:SetText(HUI:ShowCode("FT-1") .. "  " .. (online and L["AMIGO CONECTADO"] or L["AMIGO DESCONECTADO"]))
+	end
+end
+
+-- ALEGRE: etiqueta rosa arriba, burbuja redonda con aro de clase
+function Builders.ALEGRE(t, d)
+	local tag, fs = HUI:AlegreTag(t, "FT-1")
+	t.tag, t.head = tag, fs
+	local bub = CreateFrame("Frame", nil, t)
+	bub:SetSize(32, 32)
+	bub:SetPoint("TOPLEFT", 10, -21)
+	t.ring = bub:CreateTexture(nil, "BACKGROUND")
+	t.ring:SetTexture(M.path .. [[Textures\port_circle.tga]])
+	t.ring:SetAllPoints()
+	t.icon = bub:CreateTexture(nil, "ARTWORK")
+	t.icon:SetPoint("TOPLEFT", 2, -2)
+	t.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+	local im = bub:CreateMaskTexture()
+	im:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	im:SetAllPoints(t.icon)
+	t.icon:AddMaskTexture(im)
+	t.glyph = M.path .. [[Textures\Alegre\g_users.tga]]
+	t.led = HUI:CreateLED(t, 7)
+	t.led:SetPoint("TOPRIGHT", -10, -10)
+	t.name = HUI:CreateText(t, 13, C.text, true)
+	t.name:SetPoint("TOPLEFT", bub, "TOPRIGHT", 9, -1)
+	t.info = HUI:CreateText(t, 10, { 0.86, 0.84, 0.95, 1 })
+	t.info:SetPoint("BOTTOMLEFT", bub, "BOTTOMRIGHT", 9, 2)
+	function t:SetHead(online)
+		self.head:SetText(online and L["Amigo conectado"] or L["Amigo desconectado"])
+	end
+end
+
+-- ESTELAR: pestaña ámbar, franja de clase, icono cuadrado con filete cian
+function Builders.ESTELAR(t, d)
+	local tag, fs = HUI:EstelarTag(t, "FT-1")
+	t.tag, t.head = tag, fs
+	t.stripe = t:CreateTexture(nil, "ARTWORK")
+	t.stripe:SetTexture(M.white)
+	t.stripe:SetPoint("TOPLEFT", 3, -14)
+	t.stripe:SetPoint("BOTTOMLEFT", 3, 6)
+	t.stripe:SetWidth(2)
+	local ih = CreateFrame("Frame", nil, t)
+	ih:SetSize(30, 30)
+	ih:SetPoint("TOPLEFT", 12, -18)
+	local edge = ih:CreateTexture(nil, "BACKGROUND")
+	edge:SetAllPoints()
+	edge:SetTexture(M.white)
+	edge:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.7)
+	local inner = ih:CreateTexture(nil, "BORDER")
+	inner:SetPoint("TOPLEFT", 1, -1)
+	inner:SetPoint("BOTTOMRIGHT", -1, 1)
+	inner:SetTexture(M.white)
+	inner:SetVertexColor(0.024, 0.063, 0.11, 1)
+	t.icon = ih:CreateTexture(nil, "ARTWORK")
+	t.icon:SetPoint("TOPLEFT", 2, -2)
+	t.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+	t.glyph = M.path .. [[Textures\Estelar\g_users.tga]]
+	t.glyphCol = C.border
+	t.led = HUI:CreateLED(t)
+	t.led:SetPoint("TOPRIGHT", -10, -12)
+	t.name = HUI:CreateText(t, 12, C.text, true)
+	t.name:SetPoint("TOPLEFT", ih, "TOPRIGHT", 9, -1)
+	t.info = HUI:CreateText(t, 10, { 0.62, 0.85, 0.97, 1 })
+	t.info:SetPoint("BOTTOMLEFT", ih, "BOTTOMRIGHT", 9, 2)
+	t.upper = true
+	function t:SetHead(online)
+		self.head:SetText(online and L["AMIGO CONECTADO"] or L["AMIGO DESCONECTADO"])
+	end
+end
+
 local function Create()
+	local look = Look()
+	local dm = DIMS[look]
 	local t = CreateFrame("Button", nil, UIParent)
-	t:SetSize(W, H)
+	t:SetSize(dm.w, dm.h)
 	t:SetFrameStrata("DIALOG")
 	t:SetClampedToScreen(true)
 	HUI:CreateBackground(t)
 	HUI:CreateBorder(t)
-	t.led = HUI:CreateLED(t)
-	t.led:SetPoint("TOPLEFT", 8, -8)
-	t.head = HUI:CreateText(t, 9, C.dim, true)
-	t.head:SetPoint("LEFT", t.led, "RIGHT", 6, 0)
-	t.name = HUI:CreateText(t, 12, C.text, true)
-	t.name:SetPoint("TOPLEFT", 8, -19)
-	t.name:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+	Builders[look](t)
+	t.name:SetPoint("RIGHT", t, "RIGHT", -22, 0)
 	t.name:SetJustifyH("LEFT")
-	t.info = HUI:CreateText(t, 9, C.dim)
-	t.info:SetPoint("TOPLEFT", 8, -35)
-	t.info:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+	t.info:SetPoint("RIGHT", t, "RIGHT", -10, 0)
 	t.info:SetJustifyH("LEFT")
 	t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	t:SetScript("OnClick", function(self, button)
@@ -99,15 +259,35 @@ local function Create()
 	return t
 end
 
--- d = { online, name, color, info, whisper }
+-- d = { online, name, color, token, info, whisper }
 function FT:Show(d)
 	if not On() then return end
 	local t = table.remove(pool) or Create()
+	t:SetScale(self:Scale())
 	t.led:SetState(d.online and "on" or "off")
-	t.head:SetText(HUI:ShowCode("FT-1") .. "  " .. (d.online and L["AMIGO CONECTADO"] or L["AMIGO DESCONECTADO"]))
-	t.name:SetText(d.name or "?")
+	t:SetHead(d.online)
+	local name = d.name or "?"
+	t.name:SetText(t.upper and HUI:SafeUpper(name) or name)
 	local col = d.color or C.text
-	t.name:SetTextColor(col[1], col[2], col[3], d.online and 1 or 0.6)
+	local a = d.online and 1 or 0.6
+	t.name:SetTextColor(col[1], col[2], col[3], a)
+	if t.stripe then
+		local sc = d.color or C.dim
+		t.stripe:SetVertexColor(sc[1], sc[2], sc[3], a)
+	end
+	if t.ring then
+		local rc = d.color or HUI.TAG_FAMILY.social
+		t.ring:SetVertexColor(rc[1], rc[2], rc[3], 1)
+	end
+	if t.icon then
+		local isClass = SetClassIcon(t.icon, d.token, t.glyph)
+		if not isClass then
+			local gc = t.glyphCol or { 1, 1, 1 }
+			t.icon:SetVertexColor(gc[1], gc[2], gc[3], 1)
+		end
+		t.icon:SetDesaturated(not d.online)
+		t.icon:SetAlpha(d.online and 1 or 0.6)
+	end
 	t.info:SetText(d.info or "")
 	t.whisper = d.whisper
 	t.left, t.hold = SHOW_TIME, false
@@ -119,17 +299,29 @@ function FT:Show(d)
 	HUI:Sound("click")
 end
 
+-- Tamaño en vivo (UTILIDADES)
+function FT:ApplyScale()
+	local s = self:Scale()
+	for _, t in ipairs(shown) do t:SetScale(s) end
+	for _, t in ipairs(pool) do t:SetScale(s) end
+end
+
 ---------------------------------------------------------------------------
 -- Datos de cada tipo de amigo
 ---------------------------------------------------------------------------
-local function ClassColor(className)
+-- Nombre de clase (traducido) → token en inglés
+local function ClassToken(className)
 	if not Plain(className) or not LOCALIZED_CLASS_NAMES_MALE then return end
 	for token, loc in pairs(LOCALIZED_CLASS_NAMES_MALE) do
 		if loc == className or (LOCALIZED_CLASS_NAMES_FEMALE and LOCALIZED_CLASS_NAMES_FEMALE[token] == className) then
-			local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-			if c then return { c.r, c.g, c.b } end
+			return token
 		end
 	end
+end
+
+local function TokenColor(token)
+	local c = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+	if c then return { c.r, c.g, c.b } end
 end
 
 local function Join(...)
@@ -149,9 +341,10 @@ function FT:OnBNet(id, online)
 	local g = acc.gameAccountInfo or {}
 	local name = acc.accountName
 	if not Plain(name) or name == "" then name = acc.battleTag end
-	local color, info
+	local color, info, token
 	if online and g.clientProgram == "WoW" and Plain(g.characterName) and g.characterName ~= "" then
-		color = ClassColor(g.className)
+		token = ClassToken(g.className)
+		color = TokenColor(token)
 		local lvl = Plain(g.characterLevel) and g.characterLevel and g.characterLevel > 0 and (L["Nv "] .. g.characterLevel) or nil
 		info = Join(g.characterName, lvl, g.className, g.areaName)
 	elseif online and Plain(g.clientProgram) and g.clientProgram ~= "" and g.clientProgram ~= "App" and g.clientProgram ~= "BSAp" then
@@ -160,7 +353,7 @@ function FT:OnBNet(id, online)
 		info = "Battle.net"
 	end
 	self:Show({
-		online = online, name = name, color = color, info = info,
+		online = online, name = name, color = color, token = token, info = info,
 		whisper = acc.accountName and ChatFrame_SendBNetTell and function() ChatFrame_SendBNetTell(acc.accountName) end,
 	})
 end
@@ -196,8 +389,10 @@ function FT:OnSystem(msg)
 	local f = FriendInfo(name)
 	if not f then return end -- solo amigos (no la hermandad)
 	local lvl = f.level and f.level > 0 and (L["Nv "] .. f.level) or nil
+	local token = ClassToken(f.className)
 	self:Show({
-		online = online, name = name:upper(), color = online and ClassColor(f.className),
+		online = online, name = HUI.isAlegre and name or name:upper(), token = token,
+		color = online and TokenColor(token),
 		info = online and Join(lvl, f.className, f.area) or nil,
 		whisper = ChatFrame_SendTell and function() ChatFrame_SendTell(name) end,
 	})
@@ -208,6 +403,7 @@ end
 ---------------------------------------------------------------------------
 function FT:Enable()
 	HUI.db.friendtoast = HUI.db.friendtoast or {}
+	self:SyncBlizzard()
 	local f = CreateFrame("Frame")
 	for _, ev in ipairs({ "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "CHAT_MSG_SYSTEM" }) do
 		pcall(f.RegisterEvent, f, ev)
@@ -227,18 +423,31 @@ end
 -- /hui toast [on|off]: prueba / activar / desactivar
 HUI:RegisterCommand("toast", L["aviso de amigos: /hui toast [on|off]"], function(arg)
 	HUI.db.friendtoast = HUI.db.friendtoast or {}
-	if arg == "off" then
-		HUI.db.friendtoast.show = false
-		return HUI:Print(L["FT-1: aviso de amigos desactivado."])
-	elseif arg == "on" then
-		HUI.db.friendtoast.show = true
+	if arg == "off" or arg == "on" then
+		FT:SetOn(arg == "on")
+		if arg == "off" then return HUI:Print(L["FT-1: aviso de amigos desactivado."]) end
 		HUI:Print(L["FT-1: aviso de amigos activado."])
 	end
 	if not On() then return HUI:Print(L["FT-1 está desactivado: /hui toast on"]) end
+	FT:Test()
+end)
+
+-- Activar / desactivar (también desde UTILIDADES): el aviso de Blizzard
+-- vuelve como estaba al desactivarlo
+function FT:SetOn(v)
+	HUI.db.friendtoast = HUI.db.friendtoast or {}
+	HUI.db.friendtoast.show = v and true or false
+	self:SyncBlizzard()
+end
+function FT:IsOn() return On() end
+
+-- Aviso de prueba con tu personaje
+function FT:Test()
+	if not On() then return HUI:Print(L["FT-1 está desactivado: /hui toast on"]) end
 	local _, cls = UnitClass("player")
-	local c = cls and RAID_CLASS_COLORS and RAID_CLASS_COLORS[cls]
-	FT:Show({
-		online = true, name = (UnitName("player") or "?"):upper(), color = c and { c.r, c.g, c.b },
+	local name = UnitName("player") or "?"
+	self:Show({
+		online = true, name = HUI.isAlegre and name or name:upper(), token = cls, color = TokenColor(cls),
 		info = Join(L["Nv "] .. (UnitLevel("player") or 0), UnitClass("player"), GetZoneText and GetZoneText()),
 	})
-end)
+end

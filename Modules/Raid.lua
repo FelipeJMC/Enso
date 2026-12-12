@@ -26,6 +26,12 @@ local function Dims(key)
 	return c["w" .. key] or W, c["h" .. key] or H
 end
 local COLUMNS = { ["20"] = 4, ["40"] = 8 }
+-- SEPARACIÓN (HUB-1): entre miembros de un grupo (filas) y entre grupos
+-- (columnas). db.raid.gap20/gap40 y cgap20/cgap40; por defecto GAP.
+local function Gaps(key)
+	local c = HUI.db.raid or {}
+	return c["gap" .. key] or GAP, c["cgap" .. key] or GAP
+end
 -- Alto de la barra de recurso de banda (HUI.db.raid.pwHeight; 0 = sin ella)
 local function PwH()
 	local c = HUI.db.raid or {}
@@ -73,6 +79,8 @@ end
 local function ApplyGD(b, preview)
 	if GD() and not (InCombatLockdown() and not b.isPreview) then
 		GD():Apply(b, b.designKind or "20", preview)
+		-- zona de clic = también las piezas desplazadas fuera (Party.lua)
+		if not b.isPreview and GD().FitHit then GD():FitHit(b, { b.hp, b.power, b.role }) end
 		return true
 	end
 	RD.pendingDesign = true
@@ -96,7 +104,7 @@ local function PaintHP(b, class, gray)
 	elseif c then b.hp:SetStatusBarColor(c.r, c.g, c.b)
 	else b.hp:SetStatusBarColor(unpack(C.led)) end
 end
-local function NameW(b, w) return math.max(20, w - (b.alegre and 30 or 24)) end
+local function NameW(b, w) return math.max(20, w - (b.alegre and 30 or 40)) end
 
 local hidden = CreateFrame("Frame")
 hidden:Hide()
@@ -117,6 +125,8 @@ local function Style0(b)
 	b.role:SetPoint("TOPRIGHT", -5, -5)
 	b.status = HUI:CreateText(b, 8, C.dim, true)
 	b.status:SetPoint("RIGHT", b.role, "LEFT", -3, 0)
+	b.level = HUI:CreateText(b, 8, C.dim, true)
+	b.level:SetPoint("RIGHT", b.status, "LEFT", -3, 0)
 	b.hp = CreateFrame("StatusBar", nil, b)
 	b.hp:SetHeight(8)
 	HUI:UseBarTex(b.hp)
@@ -181,6 +191,9 @@ local function StyleAlegre(b)
 	b.status = HUI:CreateText(tx, 9, ag.WHITE, true)
 	ag.Outline(b.status)
 	b.status:SetPoint("BOTTOMRIGHT", b.hp, "BOTTOMRIGHT", -5, 3)
+	b.level = HUI:CreateText(tx, 9, ag.WHITE, true)
+	ag.Outline(b.level)
+	b.level:SetPoint("BOTTOMLEFT", b.hp, "BOTTOMLEFT", 6, 3)
 end
 
 local function Style(b)
@@ -246,6 +259,7 @@ local function UpdateMember(b)
 	local u = b:GetAttribute("unit")
 	if not u or not UnitExists(u) then return end
 	if b.alegre then b.name:SetText(UnitName(u)) else b.name:SetText(HUI:SafeUpper(UnitName(u))) end
+	if b.level and GD() then GD():PaintLevel(b.level, u, b.alegre) end
 	b.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(b.hp, UnitHealth(u), u)
 	HUI:UpdatePrediction(b.hp, u)
@@ -297,11 +311,12 @@ local function CreateHeader(name, columns, visibility, key)
 	h:SetAttribute("groupBy", "GROUP")
 	h:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
 	h:SetAttribute("groupFilter", "1,2,3,4,5,6,7,8")
+	local gy, gx = Gaps(key)
 	h:SetAttribute("point", "TOP")
-	h:SetAttribute("yOffset", -GAP)
+	h:SetAttribute("yOffset", -gy)
 	h:SetAttribute("unitsPerColumn", 5)
 	h:SetAttribute("maxColumns", columns)
-	h:SetAttribute("columnSpacing", GAP)
+	h:SetAttribute("columnSpacing", gx)
 	h:SetAttribute("columnAnchorPoint", "LEFT")
 	RegisterStateDriver(h, "visibility", visibility)
 	return h
@@ -311,7 +326,8 @@ end
 local function CreateHolder(key, label, columns, default)
 	local holder = CreateFrame("Frame", "HardwareUI_" .. key, UIParent)
 	local w, h = Dims(key:sub(-2))
-	holder:SetSize(columns * (w + GAP) - GAP, 5 * (h + GAP) - GAP)
+	local gy, gx = Gaps(key:sub(-2))
+	holder:SetSize(columns * (w + gx) - gx, 5 * (h + gy) - gy)
 	HUI:MakeMovable(holder, key, default, { mouseOnlyUnlocked = true, label = label })
 	return holder
 end
@@ -389,7 +405,8 @@ function RD:Build()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "UNIT_HEALTH", "UNIT_MAXHEALTH",
 		"UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_NAME_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_TARGET_CHANGED",
-		"PLAYER_REGEN_ENABLED", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED")
+		"PLAYER_REGEN_ENABLED", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED",
+		"UNIT_LEVEL", "PLAYER_LEVEL_UP")
 	HUI:SafeRegister(ev, "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER")
 	ev:SetScript("OnEvent", function(_, event, unit)
 		if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_ROLES_ASSIGNED" then
@@ -404,7 +421,7 @@ function RD:Build()
 				RD.headers[1]:SetScale(RD.holder20:GetScale())
 				RD.headers[2]:SetScale(RD.holder40:GetScale())
 			end
-		elseif event == "PLAYER_TARGET_CHANGED" then
+		elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_LEVEL_UP" then
 			for _, list in pairs(RD.byUnit or {}) do for _, b in ipairs(list) do pcall(UpdateMember, b) end end
 		elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
 			-- Solo la barra de recurso (llega muy a menudo)
@@ -465,12 +482,15 @@ function RD:ApplySize()
 			b = hd:GetAttribute("child" .. i) or _G[base .. i]
 		end
 		local holder = key == "20" and self.holder20 or self.holder40
-		holder:SetSize(COLUMNS[key] * (w + GAP) - GAP, 5 * (h + GAP) - GAP)
+		local gy, gx = Gaps(key)
+		holder:SetSize(COLUMNS[key] * (w + gx) - gx, 5 * (h + gy) - gy)
+		hd:SetAttribute("columnSpacing", gx)
 		-- Cambiar un atributo hace que la cabecera recoloque a los miembros
-		hd:SetAttribute("yOffset", -GAP)
+		hd:SetAttribute("yOffset", -gy)
 	end
 	if self.preview then
 		local w, h = Dims("20")
+		local gy, gx = Gaps("20")
 		for i, b in ipairs(self.preview.members) do
 			b:SetSize(w, h)
 			b.name:SetWidth(NameW(b, w))
@@ -478,7 +498,7 @@ function RD:ApplySize()
 			ApplyGD(b)
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
 			b:ClearAllPoints()
-			b:SetPoint("TOPLEFT", col * (w + GAP), -row * (h + GAP))
+			b:SetPoint("TOPLEFT", col * (w + gx), -row * (h + gy))
 		end
 	end
 end
@@ -488,6 +508,36 @@ end
 ---------------------------------------------------------------------------
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK",
 	"MONK", "DRUID", "DEMONHUNTER", "DEATHKNIGHT", "EVOKER" }
+
+-- Un miembro ficticio número i (vista previa de banda y del diseñador)
+local function FakeMember(b, i)
+	b.name:SetText((b.alegre and "Member " or "MEMBER ") .. i)
+	local plv = UnitLevel("player") or 1
+	b.level:SetText(tostring(i % 4 == 0 and plv - 2 or plv))
+	GD():LevelColor(b.level, i % 4 ~= 0, b.alegre)
+	local role = (i % 5 == 1) and "TANK" or (i % 5 == 2) and "HEALER" or "DAMAGER"
+	SetRole(b, role)
+	local class = CLASSES[(i - 1) % #CLASSES + 1]
+	b.hp:SetMinMaxValues(0, 1)
+	if i == 9 or i == 17 then
+		b.hp:SetValue(0)
+		if b.alegre then AG().State(b, nil, true) else b.status:SetText("DEAD") end
+		PaintHP(b, class, true)
+	else
+		local v = 0.3 + ((i * 37) % 70) / 100
+		b.hp:SetValue(v)
+		PaintHP(b, class)
+		if b.alegre then
+			AG().State(b, nil)
+			b.pct:SetFormattedText("%.0f%%", math.min(1, v) * 100)
+		end
+		local pc = PowerBarColor[(i % 4 == 0) and "RAGE" or (i % 4 == 1) and "ENERGY" or "MANA"]
+		b.power:SetMinMaxValues(0, 1)
+		b.power:SetValue(0.25 + ((i * 53) % 70) / 100)
+		if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+	end
+	if i == 6 or i == 14 then b:SetAlpha(OUT_OF_RANGE) end
+end
 
 function RD:TogglePreview()
 	if not self.preview then
@@ -499,36 +549,15 @@ function RD:TogglePreview()
 			local b = CreateFrame("Frame", nil, p)
 			b.isPreview = true
 			local pw, ph = Dims("20")
+			local gy, gx = Gaps("20")
 			b:SetSize(pw, ph)
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
-			b:SetPoint("TOPLEFT", col * (pw + GAP), -row * (ph + GAP))
+			b:SetPoint("TOPLEFT", col * (pw + gx), -row * (ph + gy))
 			p.members[i] = b
 			b.designKind = "20"
 			Style(b)
 			ApplyGD(b)
-			b.name:SetText((b.alegre and "Member " or "MEMBER ") .. i)
-			local role = (i % 5 == 1) and "TANK" or (i % 5 == 2) and "HEALER" or "DAMAGER"
-			SetRole(b, role)
-			local class = CLASSES[(i - 1) % #CLASSES + 1]
-			b.hp:SetMinMaxValues(0, 1)
-			if i == 9 or i == 17 then
-				b.hp:SetValue(0)
-				if b.alegre then AG().State(b, nil, true) else b.status:SetText("DEAD") end
-				PaintHP(b, class, true)
-			else
-				local v = 0.3 + ((i * 37) % 70) / 100
-				b.hp:SetValue(v)
-				PaintHP(b, class)
-				if b.alegre then
-					AG().State(b, nil)
-					b.pct:SetFormattedText("%.0f%%", math.min(1, v) * 100)
-				end
-				local pc = PowerBarColor[(i % 4 == 0) and "RAGE" or (i % 4 == 1) and "ENERGY" or "MANA"]
-				b.power:SetMinMaxValues(0, 1)
-				b.power:SetValue(0.25 + ((i * 53) % 70) / 100)
-				if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
-			end
-			if i == 6 or i == 14 then b:SetAlpha(OUT_OF_RANGE) end
+			FakeMember(b, i)
 		end
 		self.preview = p
 		p:Hide()
@@ -560,6 +589,8 @@ function RD:CreateDesignPreview(parent, key)
 	b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, b.alegre and -4 or -16)
 	if b.alegre then b.dispel:SetFrameLevel(b:GetFrameLevel() + 8) end
 	b.name:SetText(b.alegre and "Masakari" or "MASAKARI")
+	b.level:SetText(tostring((UnitLevel("player") or 1) + 1))
+	GD():LevelColor(b.level, false, b.alegre)
 	SetRole(b, "TANK")
 	b.status:SetText("OFF")
 	if b.alegre then
@@ -573,6 +604,22 @@ function RD:CreateDesignPreview(parent, key)
 	b.power:SetMinMaxValues(0, 1)
 	b.power:SetValue(0.45)
 	if pc then b.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+	-- El resto de dos grupos (2 × 5), solo para ver la SEPARACIÓN: no se
+	-- pulsan; se mueven con el primero. mdGhost: Config los oculta al acoplar.
+	b.mdGhost = CreateFrame("Frame", nil, b)
+	b.mdGhost:SetAllPoints()
+	b.ghosts = {}
+	for i = 2, 10 do
+		local g = CreateFrame("Frame", nil, b.mdGhost)
+		g.isPreview, g.designKind = true, key
+		g:SetSize(Dims(key))
+		Style(g)
+		FakeMember(g, i)
+		g.dispel = GD():FakeDispel(g, 13, true)
+		g.dispel:SetPoint("TOPRIGHT", g, "TOPRIGHT", -4, g.alegre and -4 or -16)
+		if g.alegre then g.dispel:SetFrameLevel(g:GetFrameLevel() + 8) end
+		b.ghosts[#b.ghosts + 1] = g
+	end
 	self.dpreviews = self.dpreviews or {}
 	self.dpreviews[key] = b
 	self:PaintDesignPreview(key)
@@ -586,6 +633,16 @@ function RD:PaintDesignPreview(key)
 	b.name:SetWidth(NameW(b, w))
 	PlaceBars(b)
 	GD():Apply(b, key, true)
+	local gy, gx = Gaps(key)
+	for j, g in ipairs(b.ghosts or {}) do
+		g:SetSize(w, h)
+		g.name:SetWidth(NameW(g, w))
+		PlaceBars(g)
+		GD():Apply(g, key, true)
+		local col, row = math.floor(j / 5), j % 5
+		g:ClearAllPoints()
+		g:SetPoint("TOPLEFT", b, "TOPLEFT", col * (w + gx), -row * (h + gy))
+	end
 	HUI:ApplyFontScale(b, HUI.db.raid and HUI.db.raid.font or 1)
 end
 

@@ -1287,3 +1287,295 @@ function TM:Enable()
 	self:ApplyVisibility()
 	self:UpdateActive()
 end
+
+---------------------------------------------------------------------------
+-- RS-1 · Resalte de habilidades reactivas (solo Forever, 2026-12-12)
+--
+-- En vanilla, Revenge, Overpower, Execute, Riposte, Counterattack, Mongoose
+-- Bite y Hammer of Wrath solo se pueden usar en un momento concreto (tras
+-- bloquear/esquivar/desviar o con el objetivo bajo el 20 %). Blizzard solo
+-- les quita el gris; aquí se resalta el botón mientras dure la ventana
+-- (y la habilidad no esté en reutilización). Sin brillos:
+--   TÁCTICO  marco ámbar de 2 px que parpadea
+--   ALEGRE   aro redondeado amarillo que late (crece y vuelve)
+--   ESTELAR  cuatro esquinas cian que se cierran sobre el botón
+-- Sobre los botones REALES de Blizzard (todas las barras). db.reactive.
+---------------------------------------------------------------------------
+local RS = HUI:NewModule("Reactive")
+
+-- Ids de vanilla (rango 1): se comparan por NOMBRE, así sirven todos los rangos
+local REACTIVE_IDS = {
+	6572,  -- Revenge
+	7384,  -- Overpower
+	5308,  -- Execute
+	14251, -- Riposte
+	19306, -- Counterattack
+	1495,  -- Mongoose Bite
+	24275, -- Hammer of Wrath
+}
+local BUTTON_SETS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
+	"MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
+local IsSecretRS = issecretvalue or function() return false end
+
+local function RSOn()
+	local db = HUI.db.reactive
+	return not (db and db.enabled == false)
+end
+
+local function SpellNameRS(id)
+	if not id or IsSecretRS(id) then return end
+	if C_Spell and C_Spell.GetSpellName then
+		local ok, n = pcall(C_Spell.GetSpellName, id)
+		if ok and n then return n end
+	end
+	if GetSpellInfo then
+		local ok, n = pcall(GetSpellInfo, id)
+		if ok then return n end
+	end
+end
+
+-- Hechizo de un espacio de acción (también macros con #showtooltip)
+local function SlotSpell(slot)
+	if not slot or not GetActionInfo then return end
+	local ok, kind, id, sub = pcall(GetActionInfo, slot)
+	if not ok or IsSecretRS(kind) or IsSecretRS(id) then return end
+	if kind == "spell" then return id end
+	if kind == "macro" then
+		if sub == "spell" and id then return id end
+		if GetMacroSpell then
+			local ok2, sid = pcall(GetMacroSpell, id)
+			if ok2 and not IsSecretRS(sid) then return sid end
+		end
+	end
+end
+
+local function ButtonSlot(btn)
+	local a = btn.action
+	if (not a or IsSecretRS(a)) and btn.CalculateAction then
+		local ok, v = pcall(btn.CalculateAction, btn)
+		if ok then a = v end
+	end
+	if a and not IsSecretRS(a) and a > 0 then return a end
+end
+
+local function Usable(slot)
+	local fn = (C_ActionBar and C_ActionBar.IsUsableAction) or IsUsableAction
+	if not fn then return false end
+	local ok, u = pcall(fn, slot)
+	return ok and u == true
+end
+
+-- En reutilización de verdad (no el tiempo global)
+local function OnCooldown(slot)
+	local start, dur
+	if GetActionCooldown then
+		local ok, s, d = pcall(GetActionCooldown, slot)
+		if ok then start, dur = s, d end
+	elseif C_ActionBar and C_ActionBar.GetActionCooldown then
+		local ok, info = pcall(C_ActionBar.GetActionCooldown, slot)
+		if ok and type(info) == "table" then start, dur = info.startTime, info.duration end
+	end
+	if not start or IsSecretRS(start) or IsSecretRS(dur) then return false end
+	return dur > 1.6 and (start + dur - GetTime()) > 0.1
+end
+
+---------------------------------------------------------------------------
+-- El resalte de cada estilo (un marco hijo del botón, encima del icono)
+---------------------------------------------------------------------------
+local Looks = {}
+
+local function Edge(f, col, p1, p2, horiz, th)
+	local t = f:CreateTexture(nil, "OVERLAY", nil, 6)
+	t:SetColorTexture(col[1], col[2], col[3], 1)
+	t:SetPoint(p1)
+	t:SetPoint(p2)
+	if horiz then t:SetHeight(th) else t:SetWidth(th) end
+	return t
+end
+
+function Looks.TACTICAL(f)
+	local col = { 0.98, 0.70, 0.20 }
+	Edge(f, col, "TOPLEFT", "TOPRIGHT", true, 2)
+	Edge(f, col, "BOTTOMLEFT", "BOTTOMRIGHT", true, 2)
+	Edge(f, col, "TOPLEFT", "BOTTOMLEFT", false, 2)
+	Edge(f, col, "TOPRIGHT", "BOTTOMRIGHT", false, 2)
+	local wash = f:CreateTexture(nil, "OVERLAY", nil, 5)
+	wash:SetAllPoints()
+	wash:SetColorTexture(col[1], col[2], col[3], 0.12)
+	local ag = f:CreateAnimationGroup()
+	ag:SetLooping("BOUNCE")
+	local a = ag:CreateAnimation("Alpha")
+	a:SetFromAlpha(1) a:SetToAlpha(0.3) a:SetDuration(0.4)
+	f.anim = ag
+end
+
+function Looks.ALEGRE(f)
+	local ring = CreateFrame("Frame", nil, f)
+	ring:SetPoint("TOPLEFT", -3, 3)
+	ring:SetPoint("BOTTOMRIGHT", 3, -3)
+	local t = ring:CreateTexture(nil, "OVERLAY", nil, 6)
+	t:SetAllPoints()
+	HUI:Slice(t, "round_s_edge.tga", 8)
+	t:SetVertexColor(1.00, 0.84, 0.25, 1)
+	local t2 = ring:CreateTexture(nil, "OVERLAY", nil, 5) -- segundo trazo: más grueso
+	t2:SetPoint("TOPLEFT", 1, -1)
+	t2:SetPoint("BOTTOMRIGHT", -1, 1)
+	HUI:Slice(t2, "round_s_edge.tga", 8)
+	t2:SetVertexColor(1.00, 0.55, 0.35, 1)
+	local ag = ring:CreateAnimationGroup()
+	ag:SetLooping("BOUNCE")
+	local s = ag:CreateAnimation("Scale")
+	if s.SetScaleFrom then s:SetScaleFrom(1, 1) s:SetScaleTo(1.12, 1.12)
+	else s:SetScale(1.12, 1.12) end
+	s:SetDuration(0.35)
+	s:SetSmoothing("IN_OUT")
+	local a = ag:CreateAnimation("Alpha")
+	a:SetFromAlpha(1) a:SetToAlpha(0.6) a:SetDuration(0.35)
+	f.anim = ag
+end
+
+function Looks.ESTELAR(f)
+	local col, len, th, out = C.border, 8, 2, 4
+	f.anims = {}
+	-- { punto, dx, dy } : cada esquina empieza fuera y se acerca al botón
+	for _, c in ipairs({ { "TOPLEFT", -1, 1 }, { "TOPRIGHT", 1, 1 }, { "BOTTOMLEFT", -1, -1 }, { "BOTTOMRIGHT", 1, -1 } }) do
+		local pt, sx, sy = c[1], c[2], c[3]
+		local k = CreateFrame("Frame", nil, f)
+		k:SetSize(len, len)
+		k:SetPoint(pt, f, pt, sx * out, sy * out)
+		local h = k:CreateTexture(nil, "OVERLAY", nil, 6)
+		h:SetColorTexture(col[1], col[2], col[3], 1)
+		h:SetHeight(th)
+		h:SetPoint(sy > 0 and "TOPLEFT" or "BOTTOMLEFT")
+		h:SetPoint(sy > 0 and "TOPRIGHT" or "BOTTOMRIGHT")
+		local v = k:CreateTexture(nil, "OVERLAY", nil, 6)
+		v:SetColorTexture(col[1], col[2], col[3], 1)
+		v:SetWidth(th)
+		v:SetPoint(sx < 0 and "TOPLEFT" or "TOPRIGHT")
+		v:SetPoint(sx < 0 and "BOTTOMLEFT" or "BOTTOMRIGHT")
+		-- un grupo por esquina (cada una se mueve hacia el centro)
+		local ag = k:CreateAnimationGroup()
+		ag:SetLooping("BOUNCE")
+		local tr = ag:CreateAnimation("Translation")
+		tr:SetOffset(-sx * out, -sy * out)
+		tr:SetDuration(0.4)
+		tr:SetSmoothing("IN_OUT")
+		f.anims[#f.anims + 1] = ag
+	end
+	local wash = f:CreateTexture(nil, "OVERLAY", nil, 5)
+	wash:SetAllPoints()
+	HUI:Slice(wash, "cham_s_fill.tga", 8)
+	wash:SetVertexColor(col[1], col[2], col[3], 0.14)
+end
+
+function RS:Overlay(btn)
+	local f = btn.huiReactive
+	if f then return f end
+	f = CreateFrame("Frame", nil, btn)
+	f:SetAllPoints(btn)
+	f:SetFrameLevel(btn:GetFrameLevel() + 6)
+	local look = (HUI.isAlegre and "ALEGRE") or (HUI.isEstelar and "ESTELAR") or "TACTICAL"
+	Looks[look](f)
+	f.anims = f.anims or { f.anim }
+	f:Hide()
+	btn.huiReactive = f
+	return f
+end
+
+local function SetLit(btn, on)
+	local f = btn.huiReactive
+	if not f or (f:IsShown() == on) then return end
+	f:SetShown(on)
+	for _, ag in ipairs(f.anims) do
+		if on then ag:Play() else ag:Stop() end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Estado
+---------------------------------------------------------------------------
+-- Botones con una habilidad reactiva (se rehace al cambiar espacios/página)
+local function LoadNames(self)
+	self.names = {}
+	for _, id in ipairs(REACTIVE_IDS) do
+		local n = SpellNameRS(id)
+		if n then self.names[n] = true end
+	end
+end
+
+function RS:Rescan()
+	if not next(self.names) then LoadNames(self) end -- por si al cargar aún no había nombres
+	self.watch = {}
+	for _, btn in ipairs(self.buttons) do
+		local slot = ButtonSlot(btn)
+		local sid = slot and SlotSpell(slot)
+		local n = sid and SpellNameRS(sid)
+		if n and self.names[n] then
+			self.watch[#self.watch + 1] = btn
+		else
+			SetLit(btn, false)
+		end
+	end
+	self:Update()
+end
+
+function RS:Update()
+	if not self.watch then return end
+	local on = RSOn()
+	for _, btn in ipairs(self.watch) do
+		local slot = ButtonSlot(btn)
+		local lit = on and slot and btn:IsVisible() and Usable(slot) and not OnCooldown(slot)
+		SetLit(btn, lit and true or false)
+	end
+end
+
+function RS:SetLive(on)
+	HUI.db.reactive = HUI.db.reactive or {}
+	HUI.db.reactive.enabled = on and true or false
+	if self.buttons then self:Rescan()
+	elseif on then self:Enable() end -- estaba apagado al cargar
+end
+
+function RS:Enable()
+	if not HUI.IS_FOREVER or self.buttons then return end -- en Retail los procs ya brillan solos
+	HUI.db.reactive = HUI.db.reactive or {}
+	LoadNames(self)
+	self.buttons = {}
+	local first = true
+	for _, set in ipairs(BUTTON_SETS) do
+		for i = 1, 12 do
+			local b = _G[set .. i]
+			if b then
+				self.buttons[#self.buttons + 1] = b
+				-- el primero sin pcall: si algo falla, BugSack lo enseña
+				if first then first = false RS:Overlay(b) else pcall(RS.Overlay, RS, b) end
+			end
+		end
+	end
+
+	local dirty, rescan = true, true
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
+		"UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "UPDATE_MACROS",
+		"ACTIONBAR_UPDATE_USABLE", "ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_USABLE",
+		"PLAYER_TARGET_CHANGED", "UNIT_HEALTH", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED")
+	ev:SetScript("OnEvent", function(_, event, unit)
+		if event == "UNIT_HEALTH" and unit ~= "target" then return end
+		if event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR"
+			or event == "UPDATE_SHAPESHIFT_FORM" or event == "SPELLS_CHANGED" or event == "UPDATE_MACROS"
+			or event == "PLAYER_ENTERING_WORLD" then
+			rescan = true
+		end
+		dirty = true
+	end)
+	-- Como mucho 10 veces por segundo, y un repaso cada 0,25 s (la ventana
+	-- de Revenge/Overpower se cierra sola sin avisar siempre)
+	local acc, poll = 0, 0
+	ev:SetScript("OnUpdate", function(_, el)
+		acc, poll = acc + el, poll + el
+		if acc < 0.1 then return end
+		acc = 0
+		if rescan then rescan, dirty = false, false RS:Rescan() return end
+		if dirty or poll >= 0.25 then dirty, poll = false, 0 RS:Update() end
+	end)
+end

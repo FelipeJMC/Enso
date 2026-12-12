@@ -665,6 +665,7 @@ local function DockIn(p)
 			end
 			local w, h = f:GetWidth() or 1, f:GetHeight() or 1
 			local sc = math.min(maxS, (DOCK_W - 20) / math.max(1, w + extra))
+			if f.mdGhost then f.mdGhost:Hide() end
 			f:SetParent(box)
 			f:SetScale(sc)
 			f:ClearAllPoints()
@@ -685,6 +686,7 @@ local function DockOut(p)
 			f:ClearAllPoints()
 			for _, pt in ipairs(sv.pts) do f:SetPoint(unpack(pt)) end
 			f:SetShown(sv.shown)
+			if f.mdGhost then f.mdGhost:Show() end
 			f.mdSaved, f.mdDocked = nil, nil
 		end
 	end
@@ -766,6 +768,74 @@ local function PreviewBox(parent, w, h)
 	tag:SetPoint("TOPLEFT", 8, -6)
 	tag:SetText(L["VISTA PREVIA · PULSA O ARRASTRA UNA PIEZA"])
 	return box
+end
+
+-- Zoom automático: mide todo lo visible de la vista previa f (también lo
+-- desplazado fuera del marco, las auras y los demás miembros), la centra en
+-- su recuadro y la agranda lo que quepa (entre 0.5 y maxS). Mientras se
+-- arrastra (pieza o deslizador) espera a que sueltes para no mover nada
+-- bajo el ratón.
+local FIT_PAD_X, FIT_PAD_TOP, FIT_PAD_BOT = 28, 30, 18
+local function FitPreview(f, box, maxS)
+	if not (f and box and box:IsVisible() and f:IsVisible()) or f.mdDocked then return end
+	if IsMouseButtonDown("LeftButton") then
+		box.fitWait = { f, maxS }
+		if not box.fitHooked then
+			box.fitHooked = true
+			box:HookScript("OnUpdate", function(bx)
+				if bx.fitWait and not IsMouseButtonDown("LeftButton") then
+					local w = bx.fitWait
+					bx.fitWait = nil
+					FitPreview(w[1], bx, w[2])
+				end
+			end)
+		end
+		return
+	end
+	local E, Eb = f:GetEffectiveScale(), box:GetEffectiveScale()
+	local bw, bh = box:GetWidth(), box:GetHeight()
+	local capW, capH = bw * Eb * 3, bh * Eb * 3
+	local l, r, b, t
+	local function Add(o)
+		local ok, x, y, w, h = pcall(o.GetRect, o)
+		if not (ok and x and w and w > 0.5 and h > 0.5) then return end
+		local es = E
+		if o.GetEffectiveScale then
+			local ok2, v = pcall(o.GetEffectiveScale, o)
+			if ok2 and v then es = v end
+		end
+		x, y, w, h = x * es, y * es, w * es, h * es
+		if w > capW or h > capH then return end -- (fondos enormes: fuera)
+		l = l and math.min(l, x) or x
+		b = b and math.min(b, y) or y
+		r = r and math.max(r, x + w) or x + w
+		t = t and math.max(t, y + h) or y + h
+	end
+	local function Walk(o)
+		if not o:IsVisible() then return end
+		Add(o)
+		for _, rg in ipairs({ o:GetRegions() }) do
+			if rg:IsVisible() and (rg:GetAlpha() or 1) > 0.02 then Add(rg) end
+		end
+		for _, ch in ipairs({ o:GetChildren() }) do Walk(ch) end
+	end
+	pcall(Walk, f)
+	if not l or r - l < 1 or t - b < 1 then return end
+	local s0 = f:GetScale()
+	local k = math.min((bw - 2 * FIT_PAD_X) * Eb / (r - l), (bh - FIT_PAD_TOP - FIT_PAD_BOT) * Eb / (t - b))
+	local sc = math.max(0.5, math.min(maxS or 2, s0 * k))
+	-- centro de lo medido respecto al centro del marco, en unidades del marco
+	local fx, fy = f:GetCenter()
+	if not fx then return end
+	local ox, oy = (l + r) / 2 / E - fx, (b + t) / 2 / E - fy
+	f:SetScale(sc)
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", box, "CENTER", -ox, -oy - (FIT_PAD_TOP - FIT_PAD_BOT) / 2 / sc)
+end
+-- Ahora y al siguiente fotograma (cuando el juego ya colocó todo)
+local function FitPreviewSoon(f, box, maxS)
+	FitPreview(f, box, maxS)
+	C_Timer.After(0, function() FitPreview(f, box, maxS) end)
 end
 
 -- Zona clicable sobre una pieza de la vista previa. Con drag se puede
@@ -959,6 +1029,10 @@ local BINDINGS = {
 }
 if HUI.IS_FOREVER then
 	BINDINGS[#BINDINGS + 1] = { "CLICK HardwareUI_CampButton:LeftButton", L["CAMPAMENTO: SIGUIENTE PASO"] }
+	-- (en Forever abre las piedras, objetos y hechizos de viaje)
+	for _, b in ipairs(BINDINGS) do
+		if b[1] == "HARDWAREUI_TELEPORTS" then b[2] = L["VIAJE: PIEDRAS Y HECHIZOS"] end
+	end
 end
 _G.BINDING_HEADER_HARDWAREUI = "HardwareUI"
 for _, b in ipairs(BINDINGS) do _G["BINDING_NAME_" .. b[1]] = b[2] end
@@ -1585,17 +1659,6 @@ function CF:BuildGeneral(p)
 		function() return HUI.db.chat.fade ~= false end,
 		function(v) HUI.db.chat.fade = v end)
 	fade:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -188)
-	local meter = Choice(p, { { true, L["MEDIDOR: DM-1 PROPIO"] }, { false, L["MEDIDOR: BLIZZARD"] } }, 150,
-		function() return not (HUI.db.meter and HUI.db.meter.replaceBlizzard == false) end,
-		function(v)
-			HUI.db.meter = HUI.db.meter or {}
-			HUI.db.meter.replaceBlizzard = v
-			HUI.db.meter = HUI.db.meter
-			local key = "meter"
-			HUI.db[key].enabled = v
-			CF:NeedReload()
-		end)
-	meter:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -214)
 	-- Tooltips (TT-1), columna derecha
 	local function TO(k, default)
 		return function()
@@ -1622,26 +1685,26 @@ function CF:BuildGeneral(p)
 	local ttAnim = Choice(p, { { true, L["TOOLTIP: ANIMADO"] }, { false, L["TOOLTIP: SIN ANIMAR"] } }, 136,
 		TO("anim", true), TS("anim"))
 	ttAnim:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -240)
-	self.generalChoices = { snd, chat, fade, meter, ttCursor, ttIds, ttCombat, ttReag, ttAnim }
+	self.generalChoices = { snd, chat, fade, ttCursor, ttIds, ttCombat, ttReag, ttAnim }
 
 	-- Vendedor (las teclas SELL JUNK / REPAIR del pie de BG-1 van siempre)
 	local function VO(k)
 		return function() return not (HUI.db.vendor and HUI.db.vendor[k] == false) end
 	end
 	local function VS(k) return function(v) HUI.db.vendor = HUI.db.vendor or {} HUI.db.vendor[k] = v end end
-	Section(p, L["VENDEDOR"], -360)
+	Section(p, L["VENDEDOR"], -330)
 	local vSell = Choice(p, { { true, L["AUTO VENDER BASURA"] }, { false, L["VENDER A MANO"] } }, 136,
 		VO("autoSell"), VS("autoSell"))
-	vSell:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -382)
+	vSell:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -352)
 	local vRep = Choice(p, { { true, L["AUTO REPARAR"] }, { false, L["REPARAR A MANO"] } }, 136,
 		VO("autoRepair"), VS("autoRepair"))
-	vRep:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -382)
+	vRep:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -352)
 	table.insert(self.generalChoices, vSell)
 	table.insert(self.generalChoices, vRep)
 	if not HUI.IS_FOREVER then
 		local vGuild = Choice(p, { { true, L["REPARAR: HERMANDAD PRIMERO"] }, { false, L["REPARAR: MI ORO"] } }, 160,
 			VO("guildRepair"), VS("guildRepair"))
-		vGuild:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -408)
+		vGuild:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -378)
 		table.insert(self.generalChoices, vGuild)
 	end
 
@@ -1654,13 +1717,13 @@ function CF:BuildGeneral(p)
 			if k == "replaceKey" and HUI.Character and HUI.Character.UpdateKey then HUI.Character:UpdateKey() end
 		end
 	end
-	Section(p, L["PERSONAJE"], -440)
+	Section(p, L["PERSONAJE"], -410)
 	local cKey = Choice(p, { { true, L["TECLA C: CP-1"] }, { false, L["TECLA C: BLIZZARD"] } }, 136,
 		CO("replaceKey"), CS("replaceKey"))
-	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -462)
+	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -432)
 	local cIns = Choice(p, { { true, L["INSPECCIÓN: CP-2"] }, { false, L["INSPECCIÓN: BLIZZARD"] } }, 136,
 		CO("inspect"), CS("inspect"))
-	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -462)
+	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -432)
 	table.insert(self.generalChoices, cKey)
 	table.insert(self.generalChoices, cIns)
 
@@ -1672,12 +1735,6 @@ function CF:BuildGeneral(p)
 	edit:SetPoint("TOPLEFT", 0, -296)
 	local drawer = Button(p, "DRAWER", 100, 24, function() if HUI.ToggleDrawer then HUI:ToggleDrawer() end end)
 	drawer:SetPoint("LEFT", edit, "RIGHT", 6, 0)
-	local np = Button(p, L["PRUEBA: GRUPO"], 120, 24, function() if HUI.tests.party then HUI.tests.party() end end)
-	np:SetPoint("TOPLEFT", 0, -326)
-	local boss = Button(p, L["PRUEBA: JEFES"], 120, 24, function() if HUI.tests.boss then HUI.tests.boss() end end)
-	boss:SetPoint("LEFT", np, "RIGHT", 6, 0)
-	local raid = Button(p, L["PRUEBA: BANDA"], 120, 24, function() if HUI.tests.raid then HUI.tests.raid() end end)
-	raid:SetPoint("LEFT", boss, "RIGHT", 6, 0)
 end
 
 function CF:RefreshGeneral()
@@ -1699,7 +1756,7 @@ function CF:BuildStyle(p)
 	self.themeChoice = Choice(p, themes, 86, function() return st.theme end,
 		function(v) st.theme = v CF:ApplyStyleLive() end)
 	self.themeChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -22)
-	local tn = Label(p, L["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío · NAVY = azul marino con borde cian."], 8)
+	local tn = Label(p, L["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío · INDIGO = índigo (ALEGRE) · NAVY = azul marino con borde cian."], 8)
 	tn:SetPoint("TOPLEFT", 0, -48)
 
 	Section(p, L["COLOR DE ACENTO"], -74)
@@ -1732,12 +1789,14 @@ function CF:BuildStyle(p)
 	self.shadowChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -172)
 	-- ESTELAR > BRILLO DEL MARCO: halo cian quieto alrededor de los paneles
 	-- (apagado de serie; al recargar)
-	local gl = Label(p, L["BRILLO DEL MARCO (ESTELAR)"])
-	gl:SetPoint("TOPLEFT", 250, -176)
-	self.glowChoice = Choice(p, { { false, L["SIN BRILLO"] }, { true, L["CON BRILLO"] } }, 96,
-		function() return HUI.db.style.glow and true or false end,
-		function(v) st.glow = v or nil CF:NeedReload() end)
-	self.glowChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 420, -172)
+	if HUI.isEstelar then
+		local gl = Label(p, L["BRILLO DEL MARCO"])
+		gl:SetPoint("TOPLEFT", 250, -176)
+		self.glowChoice = Choice(p, { { false, L["SIN BRILLO"] }, { true, L["CON BRILLO"] } }, 96,
+			function() return HUI.db.style.glow and true or false end,
+			function(v) st.glow = v or nil CF:NeedReload() end)
+		self.glowChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 420, -172)
+	end
 
 	Section(p, L["FUENTE"], -206)
 	-- Fuentes de licencia abierta (Style.lua HUI.FONTS); al recargar
@@ -1848,7 +1907,8 @@ function CF:BuildFrameColors(p, y)
 	st.frameColors = st.frameColors or {}
 	self.framePickers = {}
 	Section(p, L["COLOR DEL MARCO"], y) y = y - 20
-	local n = Label(p, L["Pestaña y escuadra de los paneles, etiqueta del código y regla del título. En vivo."], 8)
+	local n = Label(p, HUI.noCodes and L["Pestaña y escuadra de los paneles. En vivo."]
+		or L["Pestaña y escuadra de los paneles, etiqueta del código y regla del título. En vivo."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(CW)
 	n:SetJustifyH("LEFT")
@@ -1977,68 +2037,40 @@ function CF:BuildUnits(p)
 		rows[#rows + 1] = c
 		y = y - 26
 	end
-	UFChoice(L["ESTILO"], { { "DIAMOND", L["ROMBO (B)"] }, { "TACTICAL", "TACTICAL" } }, 96,
-		function() return u.ufStyle == "TACTICAL" and "TACTICAL" or "DIAMOND" end,
-		function(v) u.ufStyle = v if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end end)
+	-- (ALEGRE y ESTELAR llevan siempre su piel: el ESTILO solo cuenta en TÁCTICO)
+	local tactico = not (HUI.isAlegre or HUI.isEstelar)
+	if tactico then
+		UFChoice(L["ESTILO"], { { "DIAMOND", L["ROMBO (B)"] }, { "TACTICAL", "TACTICAL" } }, 96,
+			function() return u.ufStyle == "TACTICAL" and "TACTICAL" or "DIAMOND" end,
+			function(v) u.ufStyle = v if HUI.UF and HUI.UF.Rebuild then HUI.UF:Rebuild() end end)
+	end
 	UFChoice(L["RETRATO"], { { "ICON", L["ICONO DE CLASE"] }, { "PORTRAIT", L["PERSONAJE"] } }, 110,
 		function() return HUI.UF and HUI.UF.PortMode and HUI.UF:PortMode() or (u.portrait == "PORTRAIT" and "PORTRAIT" or "ICON") end,
 		-- ALEGRE guarda el suyo aparte (de serie, PERSONAJE)
 		function(v) if HUI.isAlegre then u.portraitAlegre = v else u.portrait = v end
 			if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
 	-- Adorno del rombo: blasón de clase (jugadores) y dragón de rango (PNJ raro / élite / jefe)
-	UFChoice(L["BLASÓN"], { { "ON", L["DE CLASE"] }, { "OFF", "NO" } }, 96,
-		function() return u.crest == "OFF" and "OFF" or "ON" end,
-		function(v) u.crest = (v == "OFF") and "OFF" or nil if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
-	UFChoice(L["DRAGÓN DE RANGO"], { { "WING", L["CON ALA"] }, { "NOWING", L["SIN ALA"] }, { "OFF", "NO" } }, 80,
-		function() return u.rankDragon or "WING" end,
-		function(v) u.rankDragon = (v ~= "WING") and v or nil if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
-	local sn = Label(p, L["ROMBO: retrato en rombo, vida y recurso en cuña con degradado. RETRATO solo en ROMBO; los PNJ siempre muestran su retrato."], 8)
+	-- (ALEGRE: sin blasón ni dragón; ESTELAR: sin blasón, el rango es un aro)
+	if tactico then
+		UFChoice(L["BLASÓN"], { { "ON", L["DE CLASE"] }, { "OFF", "NO" } }, 96,
+			function() return u.crest == "OFF" and "OFF" or "ON" end,
+			function(v) u.crest = (v == "OFF") and "OFF" or nil if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
+		UFChoice(L["DRAGÓN DE RANGO"], { { "WING", L["CON ALA"] }, { "NOWING", L["SIN ALA"] }, { "OFF", "NO" } }, 80,
+			function() return u.rankDragon or "WING" end,
+			function(v) u.rankDragon = (v ~= "WING") and v or nil if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
+	elseif HUI.isEstelar then
+		UFChoice(L["ARO DE RANGO"], { { "WING", L["SÍ"] }, { "OFF", "NO" } }, 70,
+			function() return (u.rankDragon == "OFF") and "OFF" or "WING" end,
+			function(v) u.rankDragon = (v == "OFF") and "OFF" or nil if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
+	end
+	local sn = Label(p, tactico and L["ROMBO: retrato en rombo, vida y recurso en cuña con degradado. RETRATO solo en ROMBO; los PNJ siempre muestran su retrato."]
+		or L["Los PNJ siempre muestran su retrato. Tamaño y posición del retrato: pieza RETRATO del diseñador."], 8)
 	sn:SetPoint("TOPLEFT", 150, y + 2)
 	sn:SetWidth(CW - 150)
 	sn:SetWordWrap(true)
 	sn:SetJustifyH("LEFT")
 	y = y - 30
 
-	-- ROMBO: tamaño y posición de cada rombo (en vivo; solo con ESTILO = ROMBO)
-	Section(p, L["ROMBO"], y) y = y - 22
-	self.portUnit = self.portUnit or "player"
-	self.portSliders = {}
-	local function PK(k) return k .. "_" .. CF.portUnit end
-	local function Port() if HUI.UF and HUI.UF.LayoutPorts then HUI.UF:LayoutPorts() end end
-	UFChoice(L["MARCO"], { { "player", "UF-1" }, { "target", "UF-2" }, { "focus", "UF-3" }, { "targettarget", "TOT" }, { "pet", "PET" },
-		{ "cast_player", "CAST UF-1" }, { "cast_target", "CAST UF-2" } }, 58,
-		function() return CF.portUnit end,
-		function(v)
-			CF.portUnit = v
-			for _, sl in ipairs(CF.portSliders) do sl:Refresh() end
-		end)
-	local function PortSlider(label, minV, maxV, step, key, def, fmt)
-		local l = Label(p, label)
-		l:SetPoint("TOPLEFT", 0, y - 4)
-		local sl = Slider(p, 300, minV, maxV, step,
-			function() return u[PK(key)] or def end,
-			function(v)
-				if v == def then v = nil end
-				u[PK(key)] = v
-				Port()
-			end, fmt)
-		sl:SetPoint("TOPLEFT", 150, y)
-		self.portSliders[#self.portSliders + 1] = sl
-		y = y - 28
-	end
-	PortSlider(L["TAMAÑO"], 0.6, 1.8, 0.05, "portScale", 1, "%.2f")
-	PortSlider(L["HORIZONTAL"], -60, 60, 1, "portX", 0, "%d")
-	PortSlider(L["VERTICAL"], -40, 40, 1, "portY", 0, "%d")
-	local resetP = Button(p, L["RESTABLECER"], 130, 20, function()
-		for _, k in ipairs({ "portScale", "portX", "portY" }) do u[PK(k)] = nil end
-		Port()
-		for _, sl in ipairs(CF.portSliders) do sl:Refresh() end
-	end)
-	resetP:SetPoint("TOPLEFT", 150, y - 2)
-	y = y - 30
-	local pn = Label(p, L["HORIZONTAL > 0 = hacia las barras · VERTICAL > 0 = hacia arriba. Se aplica al momento."], 8)
-	pn:SetPoint("TOPLEFT", 150, y + 2)
-	y = y - 20
 	Row(L["TEXTO DE VIDA"], { { "NUMBER", "472K" }, { "PERCENT", "87%" } }, 70, "healthText",
 		function() if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
 	-- Color y textura de las barras (antes en STYLE): se guardan en db.style
@@ -2057,7 +2089,7 @@ function CF:BuildUnits(p)
 		function(v) st.health = v if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end
 			local np = HUI.modules and HUI.modules.Nameplates
 			if np and np.RefreshColors then np:RefreshColors() end end)
-	local hn = Label(p, L["UF-1, UF-2, ToT y mascota. CLASE también en las placas de jugadores (PNJ: reacción). BLANCO / NARANJA: blanca, naranja bajo el 30 %, recurso en gris. Grupo y banda: color de clase."], 8)
+	local hn = Label(p, (HUI.db.nameplates and HUI.db.nameplates.enabled == false) and L["UF-1, UF-2, ToT y mascota (PNJ: reacción). BLANCO / NARANJA: blanca, naranja bajo el 30 %, recurso en gris. Grupo y banda: color de clase."] or L["UF-1, UF-2, ToT y mascota. CLASE también en las placas de jugadores (PNJ: reacción). BLANCO / NARANJA: blanca, naranja bajo el 30 %, recurso en gris. Grupo y banda: color de clase."], 8)
 	hn:SetPoint("TOPLEFT", 150, y + 2)
 	hn:SetWidth(CW - 150)
 	hn:SetWordWrap(true)
@@ -2295,9 +2327,11 @@ function CF:SizeDefs(kind)
 				G(L["ALTO " .. tag], 16, 64, 1, "raid", "h" .. kind, 36, "Raid"),
 				G(L["ALTO PODER BANDA"], 0, 8, 1, "raid", "pwHeight", 2, "Raid"),
 				G(L["ANCHO PODER BANDA (%)"], 20, 100, 5, "raid", "pwWidth", 100, "Raid"),
+				G(L["SEPARACIÓN MIEMBROS"], 0, 20, 1, "raid", "gap" .. kind, 4, "Raid"),
+				G(L["SEPARACIÓN GRUPOS"], 0, 40, 1, "raid", "cgap" .. kind, 4, "Raid"),
 			},
 			reset = function()
-				for _, k in ipairs({ "w" .. kind, "h" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
+				for _, k in ipairs({ "w" .. kind, "h" .. kind, "gap" .. kind, "cgap" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
 				ClearLayoutScale("raid" .. kind, "HardwareUI_raid" .. kind)
 				ApplyMod("Raid")
 			end,
@@ -2404,7 +2438,7 @@ function CF:BuildUFDesigner(d)
 	self.ufdRows, self.ufdSliders = {}, {}
 	local function Pick(key) CF.ufdSel = key CF:RefreshUFDesigner() end
 
-	local BOX_H = 340
+	local BOX_H = 450
 	local left = ColCard(d, L["DISEÑADOR"], 0, 0, COL_L, 10)
 	local y = -24
 	local tabs = Choice(d, { { "player", "UF-1" }, { "target", "UF-2" } }, 100,
@@ -2414,8 +2448,13 @@ function CF:BuildUFDesigner(d)
 	self.ufdRows[#self.ufdRows + 1] = tabs
 	y = y - 30
 	self.ufdChips = {}
-	local PER = #UFm.DESIGN_PARTS > 10 and 6 or 5 -- (fichas por fila)
-	for i, key in ipairs(UFm.DESIGN_PARTS) do
+	-- ALEGRE no lleva dragón de élite: sin su ficha
+	local parts = {}
+	for _, key in ipairs(UFm.DESIGN_PARTS) do
+		if not (key == "elite" and HUI.isAlegre) then parts[#parts + 1] = key end
+	end
+	local PER = #parts > 10 and 6 or 5 -- (fichas por fila)
+	for i, key in ipairs(parts) do
 		local col, row = (i - 1) % PER, math.floor((i - 1) / PER)
 		local b = Button(d, UFm.DESIGN_LABEL[key], 120, 22, function() Pick(key) end)
 		b:SetPoint("TOPLEFT", col * 125, y - row * 26)
@@ -2427,7 +2466,7 @@ function CF:BuildUFDesigner(d)
 		b.key = key
 		self.ufdChips[i] = b
 	end
-	y = y - 26 * math.ceil(#UFm.DESIGN_PARTS / PER) - 4
+	y = y - 26 * math.ceil(#parts / PER) - 4
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
 	local pf = UFm:CreatePreview(box)
@@ -2435,6 +2474,8 @@ function CF:BuildUFDesigner(d)
 	pf:ClearAllPoints()
 	pf:SetPoint("CENTER", box, "CENTER", 0, -6 / 1.25)
 	self.ufdPreview = pf
+	self.ufdBox = box
+	box:HookScript("OnShow", function() C_Timer.After(0, function() CF:RefreshUFDesigner() end) end)
 	self.ufdHits = {}
 	for i, key in ipairs({ "power", "xp", "hpText", "level", "name", "combat", "portrait", "buffs", "debuffs",
 		"classPower", "elite" }) do
@@ -2761,7 +2802,7 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 	local function Pick(key) S.sel = key CF:RefreshMemberDesigner(S) end
 	local function Avail(key) return GDm:HasPart(S.kind, key) end
 
-	local BOX_H = 340
+	local BOX_H = 450
 	local left = ColCard(d, title, 0, 0, COL_L, 10)
 	local y = -24
 	local items = {}
@@ -2789,6 +2830,7 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
 	S.box = box
+	box:HookScript("OnShow", function() C_Timer.After(0, function() CF:RefreshMemberDesigner(S) end) end)
 	for _, k in ipairs(kinds) do
 		local f = MDCreatePreview(k, box)
 		if f then
@@ -2920,6 +2962,10 @@ function CF:RefreshMemberDesigner(S)
 	end
 	local f = S.previews[kind]
 	if f then GDm:RefreshPreview(kind) end
+	-- Zoom automático (no en lanzamiento: abajo tiene el suyo)
+	if f and not f.mdDocked and f.mdHome and not (HUI.UF and HUI.UF.CAST_KINDS and HUI.UF.CAST_KINDS[kind]) then
+		FitPreviewSoon(f, S.box, f.mdHome[2][1] + 0.6)
+	end
 	-- Lanzamiento: la barra cambia de ancho y alto; la vista previa se
 	-- encoge lo justo para que quepa entera (con el rombo y el texto)
 	if f and not f.mdDocked and f.mdHome and HUI.UF and HUI.UF.CAST_KINDS[kind] then
@@ -3333,6 +3379,7 @@ function CF:RefreshUFDesigner()
 	self:RefreshExtraRows(self.ufdExtra, UFm.AuraKind(unit), (not only or only == unit) and sel or nil)
 	self:RefreshSizeCard(self.ufdSize)
 	if self.ufdCastGo then self.ufdCastGo:SetShown(sel == "cast") end
+	if pv and self.ufdBox then FitPreviewSoon(pv, self.ufdBox, 2.2) end
 	self:RefreshAppearance(self.ufdApp)
 	for _, row in ipairs(self.ufdRows) do row:Refresh() end
 	for _, sl in ipairs(self.ufdSliders) do sl:Refresh() end
@@ -3343,7 +3390,6 @@ function CF:RefreshUnits()
 	for _, r in ipairs(self.unitRows) do r:Refresh() end
 	self.gapSlider:Refresh()
 	for _, sl in ipairs(self.sizeSliders or {}) do sl:Refresh() end
-	for _, sl in ipairs(self.portSliders or {}) do sl:Refresh() end
 	self:RefreshUFDesigner()
 	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
 end
@@ -3968,6 +4014,8 @@ function CF:BuildBars(p)
 		function() return HUI:ConsoleLayout() end,
 		function(v)
 			if v == HUI:ConsoleLayout() then return end
+			-- (las filas 3.ª solo con A y B: repintar al terminar el cambio)
+			C_Timer.After(0.3, function() CF:RefreshBars() end)
 			-- Reordena según AL CAMBIAR DE DISEÑO (Arrange.lua)
 			if HUI.SwitchConsoleLayout then return HUI:SwitchConsoleLayout(v) end
 			HUI.db.console.layout = (v ~= "CLASSIC") and v or nil
@@ -3984,6 +4032,8 @@ function CF:BuildBars(p)
 	local extras = { { "NONE", L["NINGUNA"] } }
 	for n = 3, 8 do extras[#extras + 1] = { "bar" .. n, "EX-" .. (n - 2) } end
 	self.cxExtras = {}
+	-- (3.ª fila: solo existe en los diseños A y B; en CLÁSICO se oculta)
+	self.cxRowAB = {}
 	for _, def in ipairs({ { "extraA", L["3.ª FILA BANK A"], "extraB" }, { "extraB", L["3.ª FILA BANK B"], "extraA" } }) do
 		local key, other = def[1], def[3]
 		local xl = Label(p, def[2])
@@ -4004,12 +4054,15 @@ function CF:BuildBars(p)
 			end)
 		c:SetPoint("TOPLEFT", p, "TOPLEFT", 130, y)
 		self.cxExtras[#self.cxExtras + 1] = c
+		self.cxRowAB[#self.cxRowAB + 1] = xl
+		self.cxRowAB[#self.cxRowAB + 1] = c
 		y = y - 26
 	end
 	local xn = Label(p, L["Solo con A y B: los botones de esa barra EX pasan a CX-1 bajo el banco (6 por fila; con más de 6, dos filas) y su panel suelto se oculta. Tamaño y espacio: los del banco. Cuántos: BOTONES de esa barra."], 8)
 	xn:SetPoint("TOPLEFT", 0, y - 2)
 	xn:SetWidth(CW)
 	xn:SetJustifyH("LEFT")
+	self.cxRowAB[#self.cxRowAB + 1] = xn
 	y = y - 32
 
 	-- Qué pasa con el resto de paneles al cambiar de diseño + Edit Mode
@@ -4202,11 +4255,32 @@ function CF:BuildBars(p)
 		y = y - 32
 	end
 	self.freeCtrls = ctrls
+
+	-- RS-1 (solo Forever): resalte de Revenge, Overpower, Execute...
+	if HUI.IS_FOREVER then
+		y = y - 8
+		Section(p, L["RS-1 RESALTE DE HABILIDADES"], y) y = y - 22
+		self.rsChoice = Choice(p, { { true, L["RESALTAR"] }, { false, L["NO RESALTAR"] } }, 110,
+			function() return not (HUI.db.reactive and HUI.db.reactive.enabled == false) end,
+			function(v)
+				local rs = HUI.modules.Reactive
+				if rs and rs.SetLive then rs:SetLive(v)
+				else HUI.db.reactive = HUI.db.reactive or {} HUI.db.reactive.enabled = v end
+			end)
+		self.rsChoice:SetPoint("TOPLEFT", 0, y)
+		y = y - 28
+		local n = Label(p, L["Revenge, Overpower, Execute, Riposte, Counterattack, Mongoose Bite y Hammer of Wrath se resaltan en las barras mientras se pueden usar. El resalte cambia con el estilo."], 8)
+		n:SetPoint("TOPLEFT", 0, y)
+		n:SetWidth(CW)
+		n:SetJustifyH("LEFT")
+	end
 end
 
 function CF:RefreshBars()
 	if self.cxLayout then self.cxLayout:Refresh() end
 	for _, c in ipairs(self.cxExtras or {}) do c:Refresh() end
+	local ab = HUI:ConsoleLayout() ~= "CLASSIC"
+	for _, o in ipairs(self.cxRowAB or {}) do o:SetShown(ab) end
 	for _, c in ipairs(self.freeCtrls or {}) do c:Refresh() end
 	-- UBICACIÓN solo existe para las barras 1 y 2
 	local w = self.whereRow
@@ -4218,6 +4292,7 @@ function CF:RefreshBars()
 		r.show:Refresh()
 		if r.count then r.count:Refresh() end
 	end
+	if self.rsChoice then self.rsChoice:Refresh() end
 end
 
 ---------------------------------------------------------------------------
@@ -4962,6 +5037,56 @@ function CF:BuildUtilities(p)
 	y = y - 30
 	Note(L["Agranda o achica la ventana de tiradas (también con la rueda del ratón en MOVE UI). VER PRUEBA muestra tiradas de muestra; otra vez para quitarlas."])
 
+	-- MR-1: tamaño = escala del panel en el diseño activo (como LR-1)
+	Section(p, L["MR-1 RESPIRACIÓN"], y) y = y - 22
+	local mt = Label(p, L["TAMAÑO"])
+	mt:SetPoint("TOPLEFT", 0, y - 4)
+	local msl = Slider(p, 300, 0.5, 2, 0.05,
+		function() local l = HUI.layout return (l and l.scales and l.scales.mirrortimer) or 1 end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			local l, f = HUI.layout, _G.HardwareUI_MirrorTimer
+			if not (l and f) then return end
+			l.scales.mirrortimer = math.floor(v * 100 + 0.5) / 100
+			HUI:ApplyLayout(f)
+		end)
+	msl:SetPoint("TOPLEFT", 120, y)
+	list[#list + 1] = msl
+	local mpv = Button(p, L["VER PRUEBA"], 110, 22, function()
+		local mr = HUI.modules.MirrorTimer
+		if mr and mr.TogglePreview then mr:TogglePreview() end
+	end)
+	mpv:SetPoint("TOPLEFT", 440, y)
+	y = y - 30
+	Note(L["Respiración, fatiga y fingir muerte (también con la rueda del ratón en MOVE UI). VER PRUEBA muestra una barra de muestra; otra vez para quitarla."])
+
+	-- FT-1: aviso propio de amigos; tamaño en db.friendtoast.scale
+	local function FTM() return HUI.modules.FriendToast end
+	Section(p, L["FT-1 AVISO DE AMIGOS"], y) y = y - 22
+	Add(Choice(p, { { true, L["AVISO DE LA UI"] }, { false, L["AVISO DE BLIZZARD"] } }, 150,
+		function() local m = FTM() return not m or not m.IsOn or m:IsOn() end,
+		function(v) local m = FTM() if m and m.SetOn then m:SetOn(v) end end))
+	y = y - 28
+	local ft = Label(p, L["TAMAÑO"])
+	ft:SetPoint("TOPLEFT", 0, y - 4)
+	local fsl = Slider(p, 300, 0.6, 1.6, 0.05,
+		function() return (HUI.db.friendtoast and HUI.db.friendtoast.scale) or 1 end,
+		function(v)
+			HUI.db.friendtoast = HUI.db.friendtoast or {}
+			HUI.db.friendtoast.scale = math.floor(v * 100 + 0.5) / 100
+			local m = FTM()
+			if m and m.ApplyScale then m:ApplyScale() end
+		end)
+	fsl:SetPoint("TOPLEFT", 120, y)
+	list[#list + 1] = fsl
+	local fpv = Button(p, L["VER PRUEBA"], 110, 22, function()
+		local m = FTM()
+		if m and m.Test then m:Test() end
+	end)
+	fpv:SetPoint("TOPLEFT", 440, y)
+	y = y - 30
+	Note(L["AVISO DE LA UI apaga el de Blizzard cuando un amigo se conecta o se desconecta (invitaciones y solicitudes siguen siendo suyas). AVISO DE BLIZZARD lo devuelve como estaba."])
+
 	-- DM-1 medidor propio: escala, ancho, alto de fila, filas, letra,
 	-- tamaño de letra, textura de barras e iconos (db.meter)
 	local function MT() HUI.db.meter = HUI.db.meter or {} return HUI.db.meter end
@@ -5022,7 +5147,7 @@ function CF:BuildUtilities(p)
 	end)
 	rs:SetPoint("TOPLEFT", 120, y)
 	y = y - 30
-	Note(L["Solo el medidor propio (HUB-1 > GENERAL > MEDIDOR: DM-1 PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."])
+	Note(L["Solo el medidor propio (HUB-1 > MÓDULOS > DM-1 MEDIDOR PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."])
 	self.utilChoices = list
 end
 
@@ -5046,7 +5171,15 @@ local MODULE_NAMES = {
 	DialogKeys = L["Teclas para diálogos (espacio, 1-9)"], Quickdraw = L["QD-1 quickdraw (anillo de acciones)"],
 	CombatText = L["CT-1 texto de combate propio"],
 	Skins = L["SK skin mapa/hechizos/menú"], Quests = L["QA-1 misiones automáticas"], Known = L["YC-1 ya conocido (vendedor)"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["CC click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["PR-1 profesiones"], MountBar = L["MT-1 monturas"],
+	Reactive = L["RS-1 resalte de habilidades (Forever)"],
 }
+
+-- Módulos que solo hacen algo en un cliente: en el otro no se listan
+-- (los que ni se cargan fuera de su cliente ya no aparecen solos)
+local CLIENT_ONLY = { Ammo = "FOREVER", Swing = "FOREVER", Stance = "FOREVER", Gather = "FOREVER",
+	Uprank = "FOREVER", MountBar = "RETAIL", Reactive = "FOREVER" }
+-- Nombre sin «(Forever)»: cada cliente ya solo ve los suyos
+local function ModName(n) return (MODULE_NAMES[n]:gsub("%s*%(Forever%)", "")) end
 
 function CF:BuildModules(p)
 	Section(p, L["MÓDULOS"], 0)
@@ -5056,7 +5189,7 @@ function CF:BuildModules(p)
 	-- Siempre en orden alfabético (por el nombre que se ve, sin mayúsculas ni
 	-- tildes), de arriba abajo en la columna izquierda y luego la derecha
 	local function SortKey(n)
-		local t = MODULE_NAMES[n]:lower()
+		local t = ModName(n):lower()
 		for from, to in pairs({ ["á"] = "a", ["é"] = "e", ["í"] = "i", ["ó"] = "o", ["ú"] = "u", ["ü"] = "u", ["ñ"] = "n~" }) do
 			t = t:gsub(from, to)
 		end
@@ -5064,7 +5197,9 @@ function CF:BuildModules(p)
 	end
 	local list = {}
 	for _, name in ipairs(HUI.moduleOrder) do
-		if MODULE_NAMES[name] then list[#list + 1] = name end
+		local only = CLIENT_ONLY[name]
+		local here = not only or ((only == "FOREVER") == (HUI.IS_FOREVER and true or false))
+		if MODULE_NAMES[name] and here then list[#list + 1] = name end
 	end
 	table.sort(list, function(a, b) return SortKey(a) < SortKey(b) end)
 	local perCol = math.ceil(#list / 2)
@@ -5076,6 +5211,8 @@ function CF:BuildModules(p)
 				local key = name:lower()
 				HUI.db[key] = HUI.db[key] or {}
 				HUI.db[key].enabled = (HUI.db[key].enabled == false)
+				-- DM-1: encender el propio vuelve a ocultar el de Blizzard
+				if key == "meter" then HUI.db.meter.replaceBlizzard = nil end
 				-- Módulos que saben apagarse/encenderse al momento; el resto, al recargar
 				local mod = HUI.modules[name]
 				if mod and mod.SetLive then
@@ -5093,7 +5230,7 @@ function CF:BuildModules(p)
 			b.failed = HUI:CreateText(b, 8, C.accent, true)
 			b.failed:SetPoint("RIGHT", -6, 0)
 			b.module = name
-			AddWords(p, MODULE_NAMES[name])
+			AddWords(p, ModName(name))
 			self.modButtons[#self.modButtons + 1] = b
 		end
 	end
@@ -5105,7 +5242,7 @@ function CF:RefreshModules()
 	for _, b in ipairs(self.modButtons) do
 		local cfg = HUI.db[b.module:lower()]
 		local on = not (cfg and cfg.enabled == false)
-		b.text:SetText(MODULE_NAMES[b.module])
+		b.text:SetText(ModName(b.module))
 		b.text:SetTextColor(unpack(on and C.text or C.dim))
 		b.led:SetState(failed[b.module] and "alert" or on and "on" or "off")
 		b.failed:SetText(failed[b.module] and "ERROR" or "")
@@ -5337,7 +5474,11 @@ function CF:BuildHelp(p)
 		{ "debug", "/hui debug", L["guardar diagnóstico (luego /reload)"] },
 	}
 	local seen, rows = { lock = true }, {}
-	for _, e in ipairs(base) do seen[e[1]] = true rows[#rows + 1] = { e[2], e[3] } end
+	local npOff = HUI.db.nameplates and HUI.db.nameplates.enabled == false
+	for _, e in ipairs(base) do
+		seen[e[1]] = true
+		if not (e[1] == "np" and npOff) then rows[#rows + 1] = { e[2], e[3] } end
+	end
 	local extra = {}
 	for cmd, def in pairs(HUI.commands or {}) do
 		if not seen[cmd] then extra[#extra + 1] = { "/hui " .. cmd, def.help or "" } end

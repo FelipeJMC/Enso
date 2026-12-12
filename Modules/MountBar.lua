@@ -16,6 +16,9 @@ local HUI = ns.HUI
 local L = ns.L
 local C, M = HUI.colors, HUI.media
 
+-- Forever (contenido clásico): no hay monturas de subasta ni de vendedor
+if HUI.IS_FOREVER then return end
+
 local MT = HUI:NewModule("MountBar")
 
 local SIZE, GAP = 36, 4

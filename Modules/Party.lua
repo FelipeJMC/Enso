@@ -27,7 +27,9 @@ local function Dims()
 	local W, H, HP, GAP, PW = c.width or DEF_W, c.height or DEF_H, c.hpHeight or DEF_HP, c.gap or DEF_GAP, c.pwHeight or DEF_PW
 	if HUI.isAlegre then
 		-- ALEGRE: nombre encima de una cápsula gruesa → pide más sitio (mínimos)
-		W, H, HP, GAP = math.max(W, 170), math.max(H, 44), math.max(HP, 16), math.max(GAP, 8)
+		W, H, HP = math.max(W, 170), math.max(H, 44), math.max(HP, 16)
+		-- (separación: 8 por defecto, pero la elegida en HUB-1 se respeta)
+		if c.gap == nil then GAP = 8 end
 	end
 	return W, H, HP, GAP, PW
 end
@@ -49,8 +51,8 @@ GD.KIND_LABEL = { party = "PF-1", ["20"] = "RD-1", ["40"] = "RD-2", tot = "TOT",
 	focus = L["FOCO"], boss = L["JEFES"], cast_player = "UF-1", cast_target = "UF-2", cast_focus = "UF-3", uf1 = "UF-1", uf2 = "UF-2" }
 GD.KIND_PARTS = {
 	party = { "name", "level", "role", "leader", "status", "hp", "power", "dispel", "buffs" },
-	["20"] = { "name", "role", "status", "hp", "power", "dispel", "buffs" },
-	["40"] = { "name", "role", "status", "hp", "power", "dispel", "buffs" },
+	["20"] = { "name", "level", "role", "status", "hp", "power", "dispel", "buffs" },
+	["40"] = { "name", "level", "role", "status", "hp", "power", "dispel", "buffs" },
 	-- barras de lanzamiento (UnitFrames.lua) y buffs en UF-1 (diseñador de UF)
 	cast_player = { "icon", "text", "time", "shield", "bar" },
 	cast_target = { "icon", "text", "time", "shield", "bar" },
@@ -339,6 +341,52 @@ function GD:Apply(f, kind, preview)
 	end
 	HUI:ApplyFrameLook(f, kind) -- letra y textura propias de este tipo de marco
 end
+
+-- Nivel de un miembro (grupo y banda): apagado si es el tuyo, resaltado si
+-- no (de un vistazo quién va atrás). ALEGRE: blanco suave / dorado.
+function GD:PaintLevel(fs, u, alegre)
+	local okL, txt, same = pcall(function()
+		local l = UnitLevel(u)
+		return (l and l > 0) and tostring(l) or "??", l == UnitLevel("player")
+	end)
+	if not okL then return fs:SetText("") end
+	fs:SetText(txt)
+	GD:LevelColor(fs, same, alegre)
+end
+function GD:LevelColor(fs, same, alegre)
+	if alegre then fs:SetTextColor(unpack(same and { 0.86, 0.85, 0.95, 1 } or { 1, 0.85, 0.44, 1 }))
+	else fs:SetTextColor(unpack(same and C.dim or (C.warn or C.text))) end
+end
+
+-- ZONA DE CLIC (2026-12-11): un botón seguro solo recibe clics dentro de su
+-- rectángulo. Si el diseñador saca piezas fuera (el retrato de ALEGRE a la
+-- izquierda, la vida o el recurso desplazados), los clics en esa parte no
+-- hacían nada. Se agranda la zona para cubrir las piezas visibles (texturas y
+-- barras: los textos pueden tener posición secreta). Solo fuera de combate,
+-- al fotograma siguiente (cuando ya están colocadas).
+function GD:FitHit(f, regions)
+	if not (f and f.SetHitRectInsets) then return end
+	C_Timer.After(0, function()
+		if InCombatLockdown() then return end
+		pcall(function()
+			local L, R, T, B = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+			if not L then return end
+			local l, r, t, b = L, R, T, B
+			for _, reg in ipairs(regions) do
+				if reg and reg:IsShown() and reg:GetAlpha() > 0.05 then
+					local a, z, tp, bt = reg:GetLeft(), reg:GetRight(), reg:GetTop(), reg:GetBottom()
+					if a and z and tp and bt then
+						l, r = math.min(l, a), math.max(r, z)
+						t, b = math.max(t, tp), math.min(b, bt)
+					end
+				end
+			end
+			-- (insets negativos = la zona crece hacia fuera)
+			f:SetHitRectInsets(l - L, R - r, T - t, b - B)
+		end)
+	end)
+end
+local function FitHitParty(f) GD:FitHit(f, { f.port, f.hp, f.power, f.role, f.leader }) end
 
 -- BUFFS de un miembro: bloque de auras (o de muestra en la vista previa),
 -- creado la primera vez que se enciende
@@ -667,9 +715,6 @@ end
 -- anclajes de cada pieza la primera vez).
 function PF.SkinAlegre(f, W, H, HP, PW)
 	f.alegre = true
-	f.level = HUI:CreateText(f, 8, C.dim, true) -- (sin uso en ALEGRE: oculto)
-	f.level:SetPoint("TOPRIGHT", 0, -3)
-	f.level:Hide()
 	f.role = f:CreateTexture(nil, "OVERLAY")
 	f.role:SetSize(18, 18)
 	f.role:SetPoint("TOPLEFT", 0, 0)
@@ -705,6 +750,15 @@ function PF.SkinAlegre(f, W, H, HP, PW)
 	AG.Outline(f.status)
 	f.status:SetPoint("RIGHT", f.hp, "RIGHT", -8, 0)
 	PartyPort(f, H)
+	-- Nivel: numerito con contorno sobre el borde de abajo del retrato. Va en
+	-- su propio marco por encima del retrato (se ve aunque ocultes el retrato)
+	-- y anclado a su aro, así lo sigue cuando el diseñador lo mueve.
+	local lv = CreateFrame("Frame", nil, f)
+	lv:SetAllPoints()
+	lv:SetFrameLevel(f.port:GetFrameLevel() + 3)
+	f.level = HUI:CreateText(lv, 11, AG.WHITE, true)
+	AG.Outline(f.level)
+	f.level:SetPoint("BOTTOM", f.portRing, "BOTTOM", 0, -3)
 end
 
 -- Aspecto de un miembro (también para la vista previa de HUB-1)
@@ -777,16 +831,7 @@ function PF:UpdateInfo(f)
 	-- (ALEGRE: el nombre tal cual, como la captura; si no, en mayúsculas)
 	if f.alegre then f.name:SetText(UnitName(u)) else f.name:SetText(HUI:SafeUpper(UnitName(u))) end
 	-- Nivel: gris si es el tuyo, amarillo si no (de un vistazo quién va atrás)
-	local okL, txt, same = pcall(function()
-		local l = UnitLevel(u)
-		return (l and l > 0) and tostring(l) or "??", l == UnitLevel("player")
-	end)
-	if okL then
-		f.level:SetText(txt)
-		f.level:SetTextColor(unpack(same and C.dim or (C.warn or C.text)))
-	else
-		f.level:SetText("")
-	end
+	GD:PaintLevel(f.level, u, f.alegre)
 
 	local ok, role = pcall(UnitGroupRolesAssigned, u)
 	SetRole(f, ok and role or nil)
@@ -848,6 +893,30 @@ local FAKE = {
 	{ name = "THRAX",    class = "MAGE",    role = "DAMAGER", hp = 0.80, offline = true, level = 25 },
 }
 
+-- Pinta un miembro ficticio (prueba de grupo y vista previa del diseñador)
+local function PaintFake(f, d)
+	f.name:SetText(f.alegre and (d.name:sub(1, 1) .. d.name:sub(2):lower()) or d.name)
+	f.level:SetText(d.level)
+	GD:LevelColor(f.level, d.level == 25, f.alegre)
+	SetRole(f, d.role)
+	f.leader:SetShown(d.leader or false)
+	PlaceCrown(f)
+	f.hp:SetMinMaxValues(0, 1)
+	f.hp:SetValue(d.hp)
+	local pc = PowerBarColor[d.class == "WARRIOR" and "RAGE" or "MANA"]
+	f.power:SetMinMaxValues(0, 1)
+	f.power:SetValue(d.dead and 0 or (d.class == "WARRIOR" and 0.3 or 0.75))
+	if pc then f.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
+	if f.alegre then
+		AG.State(f, nil, d.dead, d.offline)
+		f.pct:SetFormattedText("%.0f%%", d.hp * 100)
+	else
+		f.status:SetText(d.dead and "DEAD" or d.offline and "OFF" or "")
+	end
+	PaintHP(f, d.class, d.dead or d.offline)
+	PF.PaintPort(f, nil, d.class, d.dead or d.offline)
+end
+
 function PF:SetTestMode(on)
 	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
 	self.test = on
@@ -860,27 +929,8 @@ function PF:SetTestMode(on)
 			if f.unit == "player" then UnregisterStateDriver(f, "visibility") else UnregisterUnitWatch(f) end
 			f:SetAttribute("unit", "player")
 			f:Show()
-			f.name:SetText(f.alegre and (d.name:sub(1, 1) .. d.name:sub(2):lower()) or d.name)
-			f.level:SetText(d.level)
-			f.level:SetTextColor(unpack(d.level == 25 and C.dim or (C.warn or C.text)))
-			SetRole(f, d.role)
-			f.leader:SetShown(d.leader or false)
-			PlaceCrown(f)
-			f.hp:SetMinMaxValues(0, 1)
-			f.hp:SetValue(d.hp)
-			local pc = PowerBarColor[d.class == "WARRIOR" and "RAGE" or "MANA"]
-			f.power:SetMinMaxValues(0, 1)
-			f.power:SetValue(d.dead and 0 or (d.class == "WARRIOR" and 0.3 or 0.75))
-			if pc then f.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
-			if f.alegre then
-				AG.State(f, nil, d.dead, d.offline)
-				f.pct:SetFormattedText("%.0f%%", d.hp * 100)
-			else
-				f.status:SetText(d.dead and "DEAD" or d.offline and "OFF" or "")
-			end
-			PaintHP(f, d.class, d.dead or d.offline)
+			PaintFake(f, d)
 			f:SetAlpha(d.far and OUT_OF_RANGE_ALPHA or 1)
-			PF.PaintPort(f, nil, d.class, d.dead or d.offline)
 		end
 		HUI:Print(L["Prueba de grupo ACTIVADA. Escribe /hui test party otra vez para salir."])
 	else
@@ -923,7 +973,7 @@ function PF:CreateDesignPreview(parent)
 	local d = FAKE[1]
 	f.name:SetText(f.alegre and (d.name:sub(1, 1) .. d.name:sub(2):lower()) or d.name)
 	f.level:SetText(tostring((UnitLevel("player") or 1) + 1))
-	f.level:SetTextColor(unpack(C.warn or C.text))
+	GD:LevelColor(f.level, false, f.alegre)
 	SetRole(f, d.role)
 	f.leader:Show()
 	f.status:SetText("OFF")
@@ -939,6 +989,21 @@ function PF:CreateDesignPreview(parent)
 	f.power:SetValue(0.45)
 	if pc then f.power:SetStatusBarColor(pc.r, pc.g, pc.b) end
 	PF.PaintPort(f, nil, d.class)
+	-- Los otros 4 del grupo, solo para ver la SEPARACIÓN: no se pulsan y
+	-- siguen al primero. mdGhost: Config los oculta al acoplar la vista previa.
+	f.mdGhost = CreateFrame("Frame", nil, f)
+	f.mdGhost:SetAllPoints()
+	f.ghosts = {}
+	for i = 2, #FAKE do
+		local g = CreateFrame("Frame", nil, f.mdGhost)
+		g:SetSize(W, H)
+		PF.Skin(g, W, H, HP, PW)
+		PaintFake(g, FAKE[i])
+		g.dispel = GD:FakeDispel(g, 18, g.alegre)
+		PF.PlaceDispel(g)
+		g:SetAlpha(FAKE[i].far and OUT_OF_RANGE_ALPHA or 1)
+		f.ghosts[#f.ghosts + 1] = g
+	end
 	self.dpreview = f
 	self:PaintDesignPreview()
 	return f
@@ -946,13 +1011,19 @@ end
 
 function PF:PaintDesignPreview()
 	local f = self.dpreview
-	local W, H, HP, _, PW = Dims()
-	f:SetSize(W, H)
-	f.name:SetWidth(NameW(f, W))
-	if f.port then f.port:SetSize(H, H) f.port.huiGDSize = nil end
-	PlaceBars(f, H, HP, PW)
-	GD:Apply(f, "party", true)
-	PlaceCrown(f)
+	local W, H, HP, GAP, PW = Dims()
+	for j, m in ipairs({ f, unpack(f.ghosts or {}) }) do
+		m:SetSize(W, H)
+		m.name:SetWidth(NameW(m, W))
+		if m.port then m.port:SetSize(H, H) m.port.huiGDSize = nil end
+		PlaceBars(m, H, HP, PW)
+		GD:Apply(m, "party", true)
+		PlaceCrown(m)
+		if j > 1 then
+			m:ClearAllPoints()
+			m:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(j - 1) * (H + GAP))
+		end
+	end
 	HUI:ApplyFontScale(f, HUI.db.party and HUI.db.party.font or 1)
 end
 
@@ -980,6 +1051,7 @@ function PF:ApplySize()
 		PlaceBars(f, H, HP, PW)
 		GD:Apply(f, "party")
 		PlaceCrown(f)
+		FitHitParty(f)
 		if not self.test then self:UpdatePower(f) end
 	end
 	if self.dpreview then self:PaintDesignPreview() end
@@ -1047,6 +1119,7 @@ function PF:Build()
 
 	if HUI.db.party.hideBlizzard then HideBlizzard() end
 	self:UpdateAll()
+	for _, f in ipairs(self.frames) do FitHitParty(f) end
 end
 
 function PF:Enable()
