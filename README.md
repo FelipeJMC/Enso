@@ -181,7 +181,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **SK-1** | Ventanas de Blizzard con el aspecto de la UI (menú del juego, mapa y más). |
 | **QA-1** | Misiones automáticas: aceptar y entregar. Teclas para diálogos (ESPACIO acepta o continúa). |
 | Escenas | Saltar las cinemáticas ya vistas y control de la cabeza parlante. |
-| **FT-1** | Aviso de amigos conectados, con un diseño por estilo. Reemplaza el aviso de Blizzard de conexión y desconexión (vuelve al desactivarlo). Tamaño en UTILIDADES. |
+| **FT-1** | Aviso de amigos conectados, con un diseño por estilo. Reemplaza el aviso de Blizzard de conexión y desconexión (vuelve al desactivarlo). Tamaño en UTILIDADES; se coloca en MOVE UI. |
 | Subida de nivel | Aviso con las estadísticas ganadas. |
 
 ### Utilidades
@@ -191,7 +191,7 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `HardwareUI`, y r
 | **HUB-1** | Panel de configuración de todo el addon. |
 | **UM-1** | Modo mover: rejilla, imán, deshacer, escala y opacidad por panel, distribuciones y perfiles A / B / C. |
 | **DR-1** | *Drawer*: calendario y recordatorios, temporizador, volumen, CPU y memoria. |
-| **AR-1** | Arcade: minijuegos en pantalla LCD para las esperas. |
+| **AR-1** | Arcade: minijuegos en pantalla LCD para las esperas. Tamaño de 80 % a 200 % con − / + en la cabecera o Ctrl + rueda. |
 | **CM-1** | Campamento en un clic (Forever). |
 | Pesca | Doble clic derecho para pescar con la caña equipada (Forever). |
 | Rangos | Cambio automático de rangos de hechizo en las barras al aprender uno nuevo (Forever). |

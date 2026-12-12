@@ -851,6 +851,8 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["AVISO DE AMIGOS"] = "FRIEND ALERT", ["Se coloca en MOVE UI (arrastrar; la rueda cambia el tamaño de todo el grupo)."] = "Place it in MOVE UI (drag it; the mouse wheel resizes the whole stack).",
+	["Agrandar ventana"] = "Enlarge window", ["Achicar ventana"] = "Shrink window",
 	["AVISOS: SUSURRO Y HERMANDAD"] = "ALERTS: WHISPER AND GUILD", ["SONIDO SUSURRO"] = "WHISPER SOUND",
 	["SONIDO HERMANDAD"] = "GUILD SOUND", ["HERMANDAD EN COMBATE"] = "GUILD IN COMBAT", ["EN SILENCIO"] = "SILENT",
 	["CON SONIDO"] = "WITH SOUND", ["AVISO SUSURRO"] = "WHISPER POPUP", ["AVISO HERMANDAD"] = "GUILD POPUP",

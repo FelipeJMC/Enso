@@ -5116,7 +5116,8 @@ function CF:BuildUtilities(p)
 	end)
 	fpv:SetPoint("TOPLEFT", 440, y)
 	y = y - 30
-	Note(L["AVISO DE LA UI apaga el de Blizzard cuando un amigo se conecta o se desconecta (invitaciones y solicitudes siguen siendo suyas). AVISO DE BLIZZARD lo devuelve como estaba."])
+	Note(L["AVISO DE LA UI apaga el de Blizzard cuando un amigo se conecta o se desconecta (invitaciones y solicitudes siguen siendo suyas). AVISO DE BLIZZARD lo devuelve como estaba."] .. " " .. L["Se coloca en MOVE UI (arrastrar; la rueda cambia el tamaño de todo el grupo)."])
+	y = y - 10 -- la nota ocupa 3 líneas
 
 	-- DM-1 medidor propio: escala, ancho, alto de fila, filas, letra,
 	-- tamaño de letra, textura de barras e iconos (db.meter)

@@ -95,8 +95,15 @@ end
 ---------------------------------------------------------------------------
 local pool, shown = {}, {}
 
-local function Anchor()
-	return ChatAlertFrame or UIParent
+-- Soporte movible (MOVE UI, clave "friendtoast"): los avisos son hijos
+-- suyos y se apilan hacia arriba desde su esquina inferior izquierda.
+-- Su tamaño es el de un aviso; la rueda en MOVE UI escala todo el grupo.
+local holder
+
+local function SizeHolder()
+	if not holder then return end
+	local dm, s = DIMS[Look()], FT:Scale()
+	holder:SetSize(dm.w * s, dm.h * s)
 end
 
 local function Layout()
@@ -106,13 +113,36 @@ local function Layout()
 		t:ClearAllPoints()
 		if prev then
 			t:SetPoint("BOTTOMLEFT", prev, "TOPLEFT", 0, 4 + lift)
-		elseif Anchor() == UIParent then
-			t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 260)
+		elseif holder then
+			t:SetPoint("BOTTOMLEFT", holder, "BOTTOMLEFT", 0, 0)
 		else
-			t:SetPoint("BOTTOMLEFT", Anchor(), "BOTTOMLEFT", 0, 0)
+			t:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 20, 260)
 		end
 		prev = t
 	end
+end
+
+-- Por defecto donde iba antes: encima del chat (ChatAlertFrame)
+local function DefaultPos()
+	local caf = _G.ChatAlertFrame
+	local l, b = caf and caf:GetLeft(), caf and caf:GetBottom()
+	if l and b then
+		local k = caf:GetEffectiveScale() / (UIParent:GetEffectiveScale() * ((HUI.db.style and HUI.db.style.uiScale) or 1))
+		return { "BOTTOMLEFT", "BOTTOMLEFT", math.floor(l * k + 0.5), math.floor(b * k + 0.5) }
+	end
+	return { "BOTTOMLEFT", "BOTTOMLEFT", 20, 260 }
+end
+
+function FT:BuildHolder()
+	if holder then return end
+	holder = CreateFrame("Frame", "HardwareUI_FriendToast", UIParent)
+	holder:SetFrameStrata("MEDIUM")
+	SizeHolder()
+	HUI:MakeMovable(holder, "friendtoast", DefaultPos(),
+		{ mouseOnlyUnlocked = true, label = "FT-1  ·  " .. L["AVISO DE AMIGOS"] })
+	for _, t in ipairs(pool) do t:SetParent(holder) end
+	for _, t in ipairs(shown) do t:SetParent(holder) end
+	Layout()
 end
 
 local function Release(t)
@@ -229,7 +259,7 @@ end
 local function Create()
 	local look = Look()
 	local dm = DIMS[look]
-	local t = CreateFrame("Button", nil, UIParent)
+	local t = CreateFrame("Button", nil, holder or UIParent)
 	t:SetSize(dm.w, dm.h)
 	t:SetFrameStrata("DIALOG")
 	t:SetClampedToScreen(true)
@@ -319,6 +349,7 @@ function FT:ApplyScale()
 	local s = self:Scale()
 	for _, t in ipairs(shown) do t:SetScale(s) end
 	for _, t in ipairs(pool) do t:SetScale(s) end
+	SizeHolder()
 end
 
 ---------------------------------------------------------------------------
@@ -419,6 +450,7 @@ end
 function FT:Enable()
 	HUI.db.friendtoast = HUI.db.friendtoast or {}
 	self:SyncBlizzard()
+	self:BuildHolder()
 	local f = CreateFrame("Frame")
 	for _, ev in ipairs({ "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "CHAT_MSG_SYSTEM" }) do
 		pcall(f.RegisterEvent, f, ev)

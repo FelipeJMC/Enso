@@ -19,6 +19,8 @@
 --   siguientes se muestra la cuenta atrás.
 -- · Teclado: solo se "come" las teclas del juego mientras juegas; el resto
 --   (chat, atajos) siguen funcionando. En combate se oculta y se pausa.
+-- · Tamaño: botones - / + de la cabecera (o Ctrl + rueda sobre la ventana),
+--   de 80 % a 200 %; se guarda y la ventana crece desde su centro.
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -32,6 +34,7 @@ local COLS, ROWS = 20, 20
 local SW, SH = COLS * CELL, ROWS * CELL
 local PAD, HEAD_H, TABS_H, SIDE_W, ETA_H = 10, 26, 26, 104, 20
 local PCELL = 10 -- casillas de la vista previa
+local SCALE_MIN, SCALE_MAX, SCALE_STEP, SCALE_DEF = 0.8, 2.0, 0.1, 1.25
 
 local random, floor, max, min = math.random, math.floor, math.max, math.min
 
@@ -41,6 +44,7 @@ local function DB()
 	d.best = d.best or {}
 	d.routes = d.routes or {}
 	if d.auto == nil then d.auto = true end
+	if type(d.scale) ~= "number" then d.scale = SCALE_DEF end
 	return d
 end
 
@@ -531,6 +535,34 @@ function AR:UpdateETA()
 end
 
 ---------------------------------------------------------------------------
+-- Tamaño de la ventana (sobre la escala general de la UI)
+---------------------------------------------------------------------------
+function AR:ApplyScale(keepCenter)
+	local f = self.frame
+	if not f then return end
+	local db = DB()
+	local s = floor(min(SCALE_MAX, max(SCALE_MIN, db.scale)) * 100 + 0.5) / 100
+	db.scale = s
+	local cx, cy = f:GetCenter()
+	local e0 = f:GetEffectiveScale()
+	f:SetScale(((HUI.db.style and HUI.db.style.uiScale) or 1) * s)
+	if keepCenter and cx then
+		-- Mantiene el centro en el mismo sitio de la pantalla
+		local e1 = f:GetEffectiveScale()
+		f:ClearAllPoints()
+		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * e0 / e1, cy * e0 / e1)
+		local _, _, _, x, y = f:GetPoint(1)
+		db.pos = { "CENTER", "BOTTOMLEFT", x, y }
+	end
+	if self.sizeText then self.sizeText:SetText(floor(s * 100 + 0.5) .. "%") end
+end
+
+function AR:StepScale(dir)
+	DB().scale = DB().scale + dir * SCALE_STEP
+	self:ApplyScale(true)
+end
+
+---------------------------------------------------------------------------
 -- Construcción
 ---------------------------------------------------------------------------
 local function Key(parent, w, text, onClick, tip)
@@ -578,9 +610,9 @@ function AR:Build()
 	else
 		f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
 	end
-	f:SetScale((HUI.db.style and HUI.db.style.uiScale) or 1)
 	f:Hide()
 	self.frame = f
+	self:ApplyScale(false)
 
 	-- Cabecera: AUTO · ×
 	local close = Key(f, 18, "×", function() f:Hide() end, L["Cerrar"])
@@ -590,6 +622,23 @@ function AR:Build()
 		AR:Refresh()
 	end, L["Abrir AR-1 solo al despegar en un vuelo"])
 	self.auto:SetPoint("RIGHT", close, "LEFT", -4, 0)
+
+	-- Tamaño: -  125%  +
+	local bigger = Key(f, 18, "+", function() AR:StepScale(1) end, L["Agrandar ventana"])
+	bigger:SetPoint("RIGHT", self.auto, "LEFT", -8, 0)
+	self.sizeText = HUI:CreateText(f, 8, C.dim, true)
+	self.sizeText:SetPoint("RIGHT", bigger, "LEFT", -4, 0)
+	self.sizeText:SetWidth(32)
+	self.sizeText:SetJustifyH("CENTER")
+	local smaller = Key(f, 18, "-", function() AR:StepScale(-1) end, L["Achicar ventana"])
+	smaller:SetPoint("RIGHT", self.sizeText, "LEFT", -4, 0)
+	self:ApplyScale(false)
+
+	-- Ctrl + rueda sobre la ventana también cambia el tamaño
+	f:EnableMouseWheel(true)
+	f:SetScript("OnMouseWheel", function(_, delta)
+		if IsControlKeyDown() then AR:StepScale(delta > 0 and 1 or -1) end
+	end)
 
 	-- Pestañas de juego
 	self.tabs = {}
