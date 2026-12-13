@@ -70,12 +70,24 @@ local RAID_BUFFS = FOREVER and {
 -- Lectura de auras (fuera de combate)
 ---------------------------------------------------------------------------
 local WELL_FED_ICON = 136000
+-- Con las auras secretas (M+ en curso, encuentros) leerlas da error aunque
+-- no estemos en combate: entonces devuelve nil y RM-1 no adivina
+local GetAura = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex
+local function AurasSecret()
+	if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+		local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+		if ok and v then return true end
+	end
+	return false
+end
 local function Auras()
+	if not GetAura or AurasSecret() then return nil end
 	local ids, names, fed = {}, {}, false
 	local fedName = SpellName(19705)
 	fedName = fedName and fedName:lower()
 	for i = 1, 80 do
-		local a = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+		local ok, a = pcall(GetAura, "player", i, "HELPFUL")
+		if not ok then return nil end
 		if not a then break end
 		local id, n, icon = a.spellId, a.name, a.icon
 		if id and not IsSecret(id) then ids[id] = true end
@@ -221,6 +233,7 @@ local function ItemIcon(id) return C_Item.GetItemIconByID and C_Item.GetItemIcon
 function RM:Missing()
 	local out = {}
 	local ids, names, fed = Auras()
+	if not ids then return out end -- auras ilegibles ahora: sin avisos
 	local found, spells = self:ScanBags()
 	local maxLevel = UnitLevel("player") >= (GetMaxPlayerLevel and GetMaxPlayerLevel() or 999)
 
