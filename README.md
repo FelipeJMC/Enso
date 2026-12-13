@@ -319,3 +319,15 @@ HardwareUI/
 - **CODEX** solo lee en tiempo de ejecución los datos del addon *ClassCodex* (MIT) si lo tienes instalado; no incluye su código.
 
 World of Warcraft y Blizzard Entertainment son marcas de Blizzard Entertainment, Inc. HardwareUI es un proyecto de aficionado sin relación con Blizzard.
+
+---
+
+<p align="center">
+  <sub>Un proyecto de</sub><br>
+  <a href="https://fjmc.cl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/logo-fjmc-dark.svg">
+      <img src="docs/logo-fjmc-light.svg" alt="FJMC" width="140">
+    </picture>
+  </a>
+</p>

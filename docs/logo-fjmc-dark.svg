@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 60" role="img" aria-label="FJMC">
+  <title>FJMC</title>
+  <desc>Monograma FJMC: la M son las crestas de la cordillera, la C es la luna creciente.</desc>
+  <g fill="none" stroke="#F6F1E4" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14,12 V48"/>
+    <path d="M14,12 H40"/>
+    <path d="M14,29 H33"/>
+    <path d="M68,12 V37 A11,11 0 0 1 46,37"/>
+    <path d="M88,48 L101,15 L114,33 L127,15 L140,48" stroke="#9CBBFF"/>
+    <path d="M186.3,15.3 A18,18 0 1 0 186.3,44.7" stroke="#FFE7B0"/>
+  </g>
+</svg>
