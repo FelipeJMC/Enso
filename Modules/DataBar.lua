@@ -970,6 +970,8 @@ function DataBar:Item(key)
 	-- en TÁCTICO, con «GLD» y letra 12, lo dejaba diminuto tras la burbuja y
 	-- la palabra «Gold»)
 	if key == "gold" and HUI.noCodes then w = math.max(w, math.floor(defW * 0.85)) end
+	-- Lo mismo con «Friends»: un ancho guardado de 106 achicaba palabra y número
+	if key == "friends" and HUI.noCodes then w = math.max(w, defW) end
 	return not (d and d.show == false), w, (d and d.side) or self:DefaultSide(key), defW
 end
 
@@ -1160,6 +1162,8 @@ function DataBar:Enable()
 		FLY_ROW = 38
 		-- etiquetas con palabras y letra más grande: celdas algo más anchas
 		for _, def in ipairs(CELLS) do def.width = math.floor(def.width * 1.2 + 0.5) end
+		-- «Friends» es la palabra más larga para su celda: el número quedaba pegado
+		for _, def in ipairs(CELLS) do if def.key == "friends" then def.width = def.width + 24 end end
 	end
 	local bar = HUI:CreatePanel("HardwareUI_DataBar", UIParent)
 	bar:SetHeight(BAR_H)
