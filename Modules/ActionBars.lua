@@ -190,6 +190,13 @@ end
 ---------------------------------------------------------------------------
 -- Configuración de cada barra: { shown = bool, count = nº de botones o filas }
 -- grupos: bankA, bankB, side, side2, stance, pet
+-- PT-1 oculta: apagada en BARS o porque CL-1 (Forever, cazador/brujo) ya
+-- trae la barra de la mascota
+function AB:PetHidden()
+	if self:BarCfg("pet").shown == false then return true end
+	return HUI.ClassPanelPet and HUI:ClassPanelPet("petbar") or false
+end
+
 function AB:BarCfg(group)
 	local db = HUI.db.actionbars
 	db.bars = db.bars or {}
@@ -266,7 +273,7 @@ function AB:ApplyPanels()
 				local rows = math.max(1, math.min(cfg.count or g.rows, g.rows))
 				panel:SetHeight(g.top + rows * (g.size + g.gap) - g.gap + g.pad)
 			end
-			if cfg.shown == false then
+			if cfg.shown == false or (key == "pet" and self:PetHidden()) then
 				UnregisterStateDriver(panel, "visibility")
 				panel:Hide()
 			elseif key == "pet" then
@@ -413,7 +420,7 @@ function AB:OnLockChanged(locked)
 	if not self.pet or InCombatLockdown() then return end
 	self:LayoutStance() -- STANCE vacío (clases sin posturas) vuelve a ocultarse
 	self:UpdateFreeVisibility()
-	if self:BarCfg("pet").shown == false then
+	if self:PetHidden() then
 		UnregisterStateDriver(self.pet, "visibility")
 		self.pet:Hide()
 	elseif locked then
@@ -928,88 +935,9 @@ do
 	end)
 end
 
----------------------------------------------------------------------------
--- PA-1 · MENÚ DE MASCOTA
---
--- Un solo botón con todas las habilidades de mascota de tu clase: al pulsarlo
--- se despliega (hacia arriba) un menú con ellas; al lanzar una se cierra.
--- Ahorra una barra entera (llamar mascota 1-5, retirar, revivir, aliviar,
--- domesticar, alimentar...).
---   · Todo SEGURO: abrir/cerrar va por un manejador seguro y cada habilidad es
---     un botón de acción "spell" → funciona también en combate.
---   · Solo aparecen las que conoces; la lista se rehace fuera de combate.
---   · Se lanza por NOMBRE: en Forever usa el rango más alto.
---   · Sin ninguna habilidad de mascota (clase sin mascota) el panel no está.
----------------------------------------------------------------------------
-local PM = HUI:NewModule("PetMenu")
+-- (PA-1 · menú de mascota: quitado el 2026-12-12; en Forever lo hace CL-1)
 
--- Por clase, en orden (IDs de Retail y de Forever/clásico; las repetidas por
--- nombre se descartan)
-local PET_SPELLS = {
-	HUNTER = {
-		883, 83242, 83243, 83244, 83245,        -- llamar mascota 1-5
-		982,                                     -- revivir mascota
-		136,                                     -- aliviar mascota
-		2641,                                    -- retirar mascota
-		6991,                                    -- alimentar mascota
-		1515,                                    -- domesticar bestia
-		1462,                                    -- conocimiento de bestias
-		321297, 1002,                            -- ojos de la bestia
-		125050,                                  -- buscar (recoger botín)
-		5149,                                    -- adiestramiento de bestias
-		272651,                                  -- dar órdenes a la mascota
-	},
-	WARLOCK = {
-		688, 697, 712, 691, 30146, 366222,       -- invocar diablillo, abisario, súcubo, manáfago, guardia vil, sayaad
-		755,                                     -- canalizar salud
-		333889, 18708,                           -- dominación vil
-		18788,                                   -- sacrificio demoníaco (Forever)
-		119898,                                  -- orden: habilidad del demonio
-	},
-	DEATHKNIGHT = { 46584, 46585 },             -- alzar a un muerto
-	MAGE = { 31687 },                           -- invocar elemental de agua
-}
-
-local KEY, FLY_KEY, FLY_GAP, PER_ROW = 34, 34, 3, 6
-
-local function SpellNameOf(id)
-	if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
-	return GetSpellInfo and (GetSpellInfo(id))
-end
-
-local function SpellIconOf(id)
-	if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(id) end
-	return GetSpellTexture and GetSpellTexture(id)
-end
-
-local function Known(id, name)
-	if IsPlayerSpell and IsPlayerSpell(id) then return true end
-	if IsSpellKnown and (IsSpellKnown(id) or IsSpellKnown(id, true)) then return true end
-	-- Forever / clásico: por nombre solo responde si lo conoces (cualquier rango)
-	if name and not C_Spell and GetSpellInfo and GetSpellInfo(name) then return true end
-	return false
-end
-
-function PM:Scan()
-	local _, class = UnitClass("player")
-	local out, seen = {}, {}
-	for _, id in ipairs(PET_SPELLS[class] or {}) do
-		local name = SpellNameOf(id)
-		if name and not seen[name] and Known(id, name) then
-			seen[name] = true
-			out[#out + 1] = { id = id, name = name, icon = SpellIconOf(id) }
-		end
-	end
-	return out
-end
-
-local function Tip(b)
-	if not b.spellID then return end
-	GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-	if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(b.spellID) else GameTooltip:AddLine(b.spellName or "?") end
-	GameTooltip:Show()
-end
-
+-- Tecla cuadrada con icono (TM-1 la usa; venía de PA-1)
 local function SkinKey(b, size)
 	b:SetSize(size, size)
 	HUI:CreateBackground(b, C.bgHi)
@@ -1021,138 +949,6 @@ local function SkinKey(b, size)
 	local hl = b:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
 	hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.14)
-end
-
-function PM:Build()
-	local p = HUI:CreatePanel("HardwareUI_PetMenu", UIParent, { code = "PA-1", title = L["MASCOTA"], width = 60, height = KEY + 30 })
-	p:SetFrameStrata("MEDIUM")
-	self.panel = p
-
-	-- Botón: abre / cierra el menú con un manejador seguro (vale en combate)
-	local b = CreateFrame("Button", "HardwareUI_PetMenuButton", p, "SecureHandlerClickTemplate")
-	SkinKey(b, KEY)
-	b:SetPoint("BOTTOM", p, "BOTTOM", 0, 6)
-	b:RegisterForClicks("AnyUp")
-	b.chev = HUI:CreateIcon(b, "chevron_up", 10, C.text, "OVERLAY")
-	b.chev:SetPoint("TOPRIGHT", -2, -2)
-	self.button = b
-
-	local fly = CreateFrame("Frame", "HardwareUI_PetMenuFly", p, "SecureHandlerBaseTemplate")
-	fly:SetFrameStrata("DIALOG")
-	HUI:CreateBackground(fly, C.bg)
-	HUI:CreateBorder(fly)
-	fly:SetPoint("BOTTOM", b, "TOP", 0, 8)
-	fly:Hide()
-	self.fly = fly
-
-	b:SetFrameRef("fly", fly)
-	b:SetAttribute("_onclick", [=[
-		local fly = self:GetFrameRef("fly")
-		if fly:IsShown() then fly:Hide() else fly:Show() end
-	]=])
-	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Habilidades de mascota"], 1, 1, 1)
-		for _, e in ipairs(PM.list or {}) do GameTooltip:AddLine(e.name, 0.8, 0.8, 0.8) end
-		GameTooltip:AddLine(L["Clic: abrir / cerrar el menú"], 0.6, 0.6, 0.6)
-		GameTooltip:Show()
-	end)
-	b:SetScript("OnLeave", GameTooltip_Hide)
-
-	self.keys = {}
-	-- Fuera de combate se cierra solo si el ratón se aleja un rato
-	local idle = 0
-	fly:SetScript("OnShow", function() idle = 0 end)
-	fly:SetScript("OnUpdate", function(f, dt)
-		if InCombatLockdown() or f:IsMouseOver() or b:IsMouseOver() then idle = 0 return end
-		idle = idle + dt
-		if idle > 1.2 then f:Hide() end
-	end)
-
-	HUI:MakeMovable(p, "petmenu", { "BOTTOM", "BOTTOM", -420, 260 }, { label = "PA-1  ·  " .. L["MASCOTA"] })
-	RegisterStateDriver(p, "visibility", "[petbattle] hide; show")
-end
-
-function PM:Key(i)
-	local k = self.keys[i]
-	if k then return k end
-	k = CreateFrame("Button", "HardwareUI_PetMenuKey" .. i, self.fly, "SecureActionButtonTemplate")
-	SkinKey(k, FLY_KEY)
-	k:RegisterForClicks("AnyUp")
-	k:SetAttribute("useOnKeyDown", false)
-	k:SetScript("OnEnter", Tip)
-	k:SetScript("OnLeave", GameTooltip_Hide)
-	-- Al lanzar la habilidad el menú se cierra (seguro)
-	self.fly:WrapScript(k, "OnClick", [=[ return nil, true ]=], [=[ owner:Hide() ]=])
-	self.keys[i] = k
-	return k
-end
-
-function PM:Rebuild()
-	if not self.panel then return end
-	if InCombatLockdown() then self.pending = true return end
-	self.pending = false
-	local list = self:Scan()
-	self.list = list
-	local n = #list
-	for i = 1, math.max(n, #self.keys) do
-		local e = list[i]
-		local k = (e and self:Key(i)) or self.keys[i]
-		if k then
-			if e then
-				k:SetAttribute("type", "spell")
-				k:SetAttribute("spell", e.name)
-				k.spellID, k.spellName = e.id, e.name
-				k.icon:SetTexture(e.icon)
-				local c, r = (i - 1) % PER_ROW, math.floor((i - 1) / PER_ROW)
-				k:ClearAllPoints()
-				-- de abajo arriba: la primera fila, la más cercana al botón
-				k:SetPoint("BOTTOMLEFT", self.fly, "BOTTOMLEFT", 5 + c * (FLY_KEY + FLY_GAP), 5 + r * (FLY_KEY + FLY_GAP))
-				k:Show()
-			else
-				k:SetAttribute("type", nil)
-				k.spellID = nil
-				k:Hide()
-			end
-		end
-	end
-	local cols = math.min(math.max(n, 1), PER_ROW)
-	local rows = math.max(1, math.ceil(n / PER_ROW))
-	self.fly:SetSize(10 + cols * FLY_KEY + (cols - 1) * FLY_GAP, 10 + rows * FLY_KEY + (rows - 1) * FLY_GAP)
-	-- Icono del botón: la primera (llamar mascota / invocar)
-	self.button.icon:SetTexture(list[1] and list[1].icon or 134400)
-	if n == 0 then
-		self.fly:Hide()
-		UnregisterStateDriver(self.panel, "visibility")
-		self.panel:Hide()
-	else
-		RegisterStateDriver(self.panel, "visibility", "[petbattle] hide; show")
-	end
-end
-
-function PM:Enable()
-	local _, class = UnitClass("player")
-	if not PET_SPELLS[class] then return end
-	if InCombatLockdown() then
-		local f = CreateFrame("Frame")
-		f:RegisterEvent("PLAYER_REGEN_ENABLED")
-		f:SetScript("OnEvent", function(s) s:UnregisterAllEvents() PM:Enable() end)
-		return
-	end
-	self:Build()
-	local ev = CreateFrame("Frame")
-	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB",
-		"LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "PLAYER_REGEN_ENABLED")
-	ev:SetScript("OnEvent", function(_, event)
-		if event == "PLAYER_REGEN_ENABLED" then
-			if PM.pending then PM:Rebuild() end
-			return
-		end
-		if PM.queued then return end
-		PM.queued = true
-		C_Timer.After(0.3, function() PM.queued = false PM:Rebuild() end)
-	end)
-	self:Rebuild()
 end
 
 ---------------------------------------------------------------------------

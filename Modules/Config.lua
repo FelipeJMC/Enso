@@ -3020,6 +3020,390 @@ function CF:RefreshMemberDesigner(S)
 end
 
 ---------------------------------------------------------------------------
+-- DISEÑADOR de CL-1 (página CLASS PANEL, solo Forever): las secciones del
+-- panel de tu clase en una vista previa (botones de mentira, mismos
+-- ajustes). Pulsa una sección: a la derecha se muestra / oculta, su rótulo,
+-- tamaño, por fila, alto, orden (SUBIR / BAJAR) y qué botones salen. La
+-- ficha de la mascota es como un UF: retrato, alto de la vida y del recurso
+-- y la felicidad. Debajo de la vista previa: ancho y letra de todo el panel.
+---------------------------------------------------------------------------
+local CL_FALLBACK = { size = 30, h1 = 16, h2 = 11, cols = 0 }
+local CL_DESC = {
+	spells = "Botones de hechizos: salen los que conoces. Pulsa un icono de abajo para ocultarlo o volver a mostrarlo.",
+	stance = "Las habilidades de la actitud activa (cambian solas, también en combate).",
+	petbar = "Órdenes y habilidades de la mascota (clic derecho: autolanzado). Tamaño 0 = llenar el ancho.",
+	pet = "Ficha de la mascota, como un marco de unidad: retrato (0 = sin retrato), vida y recurso.",
+	forms = "Teclas grandes de las formas o actitudes, con su atajo.",
+	power = "Barra de tu recurso.",
+	combo = "Puntos de combo en el objetivo.",
+	shards = "Fragmentos de alma: número grande y una marca por fragmento.",
+	chips = "Fichas con lo que tienes puesto y lo que falta (en rojo si avisa).",
+	stock = "Piedras o comida conjurada: clic para usar, clic derecho para crear.",
+}
+local CL_HIDE_N, CL_HIDE_PER = 24, 8
+
+-- Valor de un ajuste de la sección (guardado o de serie)
+local function CLValue(CLm, key, field)
+	local v = CLm.K.Sec(key)[field]
+	if v ~= nil then return v end
+	local i = CLm:SectionInfo(key)
+	if i and i.def[field] ~= nil then return i.def[field] end
+	if i and i.kind == "forms" and field == "h1" then return CLm.K.FormsH() end
+	return CL_FALLBACK[field]
+end
+
+function CF:BuildClassPanel(p)
+	local CLm = HUI.modules.ClassPanel
+	local P = CLm and CLm.NewPreview and CLm:NewPreview(p)
+	if not P then
+		local n = Label(p, L["Tu clase no tiene panel CL-1."], 9, C.dim)
+		n:SetPoint("TOPLEFT", 0, -4)
+		return
+	end
+	local K = CLm.K
+	local S = { p = p, P = P, chips = {}, rows = {}, geom = {}, hide = {} }
+	self.cld = S
+	local function Pick(key) S.sel = key CF:RefreshClassPanel() end
+	local function Later() C_Timer.After(0.2, function() CF:RefreshClassPanel() end) end
+
+	-- Columna izquierda: secciones + vista previa
+	local BOX_H = 540
+	local left = ColCard(p, "CL-1  ·  " .. (UnitClass("player") or ""), 0, 0, COL_L, 10)
+	local y = -24
+	local secs = CLm:Sections()
+	S.per = math.floor((COL_L + 6) / 156)
+	S.chipY = y
+	for _, sec in ipairs(secs) do
+		local b = Button(p, sec.name, 150, 22, function() Pick(sec.key) end)
+		HUI:FitText(b.text, 130, 6)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("CENTER", 4, 0)
+		b.led = HUI:CreateLED(b, 5)
+		b.led:SetPoint("LEFT", 6, 0)
+		b.key = sec.key
+		S.chips[sec.key] = b
+	end
+	y = y - 26 * math.ceil(#secs / S.per) - 4
+	local box = PreviewBox(p, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	S.box = box
+	P.frame:SetParent(box)
+	P.frame:SetFrameLevel(box:GetFrameLevel() + 2)
+	P.onRebuilt = function() CF:LayoutClassPreview() end
+	-- la vista previa se actualiza como el panel (4 veces por segundo)
+	local acc = 0
+	box:HookScript("OnUpdate", function(_, e)
+		acc = acc + e
+		if acc < 0.25 then return end
+		acc = 0
+		P:Update()
+	end)
+	box:HookScript("OnShow", function()
+		-- hechizos o formas nuevos desde la última vez: rehacer la vista previa
+		C_Timer.After(0, function() P:Rebuild(true) CF:RefreshClassPanel() end)
+	end)
+	S.hits = {}
+	for i, sec in ipairs(secs) do
+		local hb = HitZone(box, box:GetFrameLevel() + 60 + i, sec.name, L[CL_DESC[sec.kind] or ""],
+			function() Pick(sec.key) end)
+		-- rueda sobre una sección: su tamaño principal
+		hb:EnableMouseWheel(true)
+		hb:SetScript("OnMouseWheel", function(_, d) S.sel = sec.key CF:ClassPanelWheel(sec.key, d) end)
+		S.hits[sec.key] = hb
+	end
+	S.selBox = SelBox(box, box:GetFrameLevel() + 90)
+	y = y - BOX_H - 10
+	local n = Label(p, L["Los cambios se ven al momento en la vista previa y en el panel (en combate, al salir). La rueda sobre una sección cambia su tamaño. Los ajustes son de tu clase y valen en los tres estilos."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(COL_L)
+	n:SetJustifyH("LEFT")
+	n:SetWordWrap(true)
+	y = y - 30
+	left:SetHeight(10 - y)
+
+	-- Todo el panel (debajo de la vista previa)
+	y = y - 22
+	local y0 = y
+	local pc = ColCard(p, L["PANEL"], 0, y, COL_L, 10)
+	y = y - 24
+	local half = math.floor((COL_L - 40) / 2)
+	local wl = Label(p, L["ANCHO"])
+	wl:SetPoint("TOPLEFT", 0, y)
+	local wsl = Slider(p, half, 240, 560, 10, function() return K.Width() end,
+		function(v) K.DB().width = v CLm:Changed() end, "%d")
+	wsl:SetPoint("TOPLEFT", 0, y - 14)
+	S.rows[#S.rows + 1] = wsl
+	local fl = Label(p, L["LETRA"])
+	fl:SetPoint("TOPLEFT", half + 40, y)
+	local fsl = Slider(p, half, 0.8, 1.5, 0.05,
+		function() local f = K.DB().font return type(f) == "number" and f or 1 end,
+		function(v) K.DB().font = v CLm:Changed() end, "%.2f")
+	fsl:SetPoint("TOPLEFT", half + 40, y - 14)
+	S.rows[#S.rows + 1] = fsl
+	y = y - 48
+	local sl = Label(p, L["PANEL CL-1"])
+	sl:SetPoint("TOPLEFT", 0, y - 4)
+	local show = Choice(p, { { true, L["MOSTRAR"] }, { false, L["OCULTAR"] } }, 110,
+		function() return not (HUI.db.classpanel and HUI.db.classpanel.enabled == false) end,
+		function(v) CLm:SetLive(v) end)
+	show:SetPoint("TOPLEFT", p, "TOPLEFT", 120, y)
+	S.rows[#S.rows + 1] = show
+	local ra = Button(p, L["RESTABLECER TODO"], 180, 20, function() CLm:ResetAll() Later() end)
+	ra:SetPoint("TOPLEFT", COL_L - 180, y)
+	y = y - 30
+	pc:SetHeight(y0 + 10 - y)
+
+	-- Columna derecha: la sección elegida (se coloca en RefreshClassPanel)
+	S.right = ColCard(p, L["SECCIÓN ELEGIDA"], COL_RX, 0, COL_RW, 10)
+	S.title = HUI:TacFont(Label(p, "", 12, C.accent), 14)
+	S.title:SetPoint("TOPLEFT", COL_RX, -24)
+	S.title:SetWidth(COL_RW)
+	S.title:SetJustifyH("LEFT")
+	S.desc = Label(p, "", 8)
+	S.desc:SetPoint("TOPLEFT", COL_RX, -44)
+	S.desc:SetWidth(COL_RW)
+	S.desc:SetJustifyH("LEFT")
+	S.desc:SetWordWrap(true)
+	local function SecTab() return K.Sec(S.sel or "?") end
+	-- Filas MOSTRAR / OCULTAR (no SÍ / NO: así se pueden ocultar)
+	local function Row(text, get, set)
+		local l = Label(p, text)
+		local c = Choice(p, { { true, L["MOSTRAR"] }, { false, L["OCULTAR"] } }, 80, get,
+			function(v) set(v) CLm:Changed() Later() end)
+		S.rows[#S.rows + 1] = c
+		return { label = l, choice = c }
+	end
+	-- (ficha / barra de mascota ocultas: vuelven PT-1 y el UF de mascota)
+	S.rShow = Row(L["SECCIÓN"], function() return SecTab().show ~= false end,
+		function(v) SecTab().show = v CLm:ApplyPetOwners() end)
+	S.rLabel = Row(L["RÓTULO"], function() return SecTab().label ~= false end, function(v) SecTab().label = v end)
+	S.rHappy = Row(L["FELICIDAD"], function() return CLValue(CLm, S.sel or "?", "happy") and true or false end,
+		function(v) SecTab().happy = v end)
+	-- Deslizadores (rango y rótulo según el tipo de sección)
+	for _, field in ipairs({ "size", "h1", "h2", "cols" }) do
+		local l = Label(p, "")
+		local sld = Slider(p, COL_RW, 0, 100, 1,
+			function() return CLValue(CLm, S.sel or "?", field) or 0 end,
+			function(v) SecTab()[field] = v CLm:Changed() end, "%d")
+		S.geom[#S.geom + 1] = { field = field, label = l, slider = sld }
+	end
+	-- Orden
+	S.ordLabel = Label(p, L["ORDEN"])
+	S.up = Button(p, L["SUBIR"], 90, 20, function() if S.sel then CLm:MoveSection(S.sel, -1) Later() end end)
+	S.down = Button(p, L["BAJAR"], 90, 20, function() if S.sel then CLm:MoveSection(S.sel, 1) Later() end end)
+	-- Botones de la sección (ocultar uno a uno)
+	S.hideLabel = Label(p, L["BOTONES (PULSA PARA OCULTAR)"])
+	S.hideNone = Label(p, L["(Aún no conoces ninguno.)"], 8)
+	for i = 1, CL_HIDE_N do
+		local b = CreateFrame("Button", nil, p)
+		b:SetSize(30, 30)
+		BG(b, HB.input)
+		BD(b, HB.edge)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetPoint("TOPLEFT", 2, -2)
+		b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		b.off = b:CreateTexture(nil, "OVERLAY")
+		b.off:SetTexture(M.white)
+		b.off:SetSize(34, 2)
+		b.off:SetPoint("CENTER")
+		b.off:SetRotation(math.rad(-45))
+		b.off:SetVertexColor(1, 0.3, 0.24, 1)
+		b:SetScript("OnClick", function(self)
+			HUI:Sound("click")
+			local h = K.Hidden()
+			h[self.id] = (not h[self.id]) or nil
+			CLm:Changed()
+			Later()
+		end)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			if not pcall(GameTooltip.SetSpellByID, GameTooltip, self.id) then GameTooltip:AddLine(K.Name(self.id) or "?", 1, 1, 1) end
+			GameTooltip:AddLine(K.Hidden()[self.id] and L["Oculto: pulsa para mostrarlo."] or L["Pulsa para ocultarlo."], 0.6, 0.6, 0.6)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		b:Hide()
+		S.hide[i] = b
+	end
+	S.reset = Button(p, L["RESTABLECER SECCIÓN"], COL_RW, 20, function()
+		if S.sel then CLm:ResetSection(S.sel) Later() end
+	end)
+	S.sel = secs[1] and secs[1].key
+	P:Rebuild(true)
+end
+
+-- Rueda sobre una sección de la vista previa: su tamaño principal
+function CF:ClassPanelWheel(key, d)
+	local CLm = HUI.modules.ClassPanel
+	local info = CLm and CLm:SectionInfo(key)
+	if not info then return end
+	local kd = CLm.KINDS[info.kind] or {}
+	local field = (kd.size and "size") or (kd.h1 and "h1")
+	if not field then return end
+	local r = kd[field]
+	local cur = CLValue(CLm, key, field) or r[1]
+	-- tamaño 0 = automático: la rueda empieza desde un valor razonable
+	if cur == 0 and d > 0 then cur = math.max(r[1], 24) - 2 end
+	CLm.K.Sec(key)[field] = math.max(r[1], math.min(r[2], cur + d * 2))
+	CLm:Changed()
+	self:RefreshClassPanel()
+end
+
+-- Vista previa: escala para que quepa, zonas de cada sección y contorno
+function CF:LayoutClassPreview()
+	local S = self.cld
+	if not (S and S.P and S.box) then return end
+	local f, box = S.P.frame, S.box
+	local fw, fh = f:GetWidth() or 1, f:GetHeight() or 1
+	local sc = math.max(0.5, math.min(1.6, (box:GetWidth() - 60) / fw, (box:GetHeight() - 56) / fh))
+	f:SetScale(sc)
+	f:ClearAllPoints()
+	f:SetPoint("TOP", box, "TOP", 0, -36 / sc)
+	local ranges = S.P.ranges or {}
+	for key, hb in pairs(S.hits) do
+		local r = ranges[key]
+		hb:ClearAllPoints()
+		if r then
+			hb:SetPoint("TOPLEFT", f, "TOPLEFT", 4 * sc, r[1] * sc)
+			hb:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -4 * sc, r[2] * sc)
+			hb:Show()
+		else
+			hb:Hide()
+		end
+	end
+	local r = S.sel and ranges[S.sel]
+	local sb = S.selBox
+	if r then
+		local info = HUI.modules.ClassPanel:SectionInfo(S.sel)
+		sb:ClearAllPoints()
+		sb:SetPoint("TOPLEFT", f, "TOPLEFT", 2 * sc, (r[1] + 2) * sc)
+		sb:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -2 * sc, (r[2] - 2) * sc)
+		sb.label:SetText(info and info.name or "")
+		sb:Show()
+	else
+		sb:Hide()
+	end
+	self:RefreshClassHide()
+end
+
+-- Iconos para ocultar botones sueltos (salen de lo que conoces)
+function CF:RefreshClassHide()
+	local S = self.cld
+	if not (S and S.P) then return end
+	local CLm = HUI.modules.ClassPanel
+	local info = CLm:SectionInfo(S.sel or "")
+	local kd = info and CLm.KINDS[info.kind] or {}
+	local ids = (kd.spells and S.P.secSpells[S.sel]) or {}
+	local hidden = CLm.K.Hidden()
+	for i, b in ipairs(S.hide) do
+		local id = kd.spells and S.hideTop and ids[i]
+		if id then
+			b.id = id
+			b.icon:SetTexture(CLm.K.Icon(id) or 134400)
+			local off = hidden[id] and true or false
+			b.icon:SetDesaturated(off)
+			b.icon:SetAlpha(off and 0.4 or 1)
+			b.off:SetShown(off)
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", S.p, "TOPLEFT", COL_RX + ((i - 1) % CL_HIDE_PER) * 36,
+				S.hideTop - math.floor((i - 1) / CL_HIDE_PER) * 36)
+			b:Show()
+		else
+			b:Hide()
+		end
+	end
+	S.hideNone:SetShown(kd.spells and S.hideTop and #ids == 0 or false)
+end
+
+function CF:RefreshClassPanel()
+	local S = self.cld
+	if not (S and S.P) then return end
+	local CLm = HUI.modules.ClassPanel
+	local p = S.p
+	-- botones de sección en el orden del panel, con su LED
+	local secs = CLm:Sections()
+	local found = false
+	for i, sec in ipairs(secs) do
+		local b = S.chips[sec.key]
+		if b then
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", p, "TOPLEFT", ((i - 1) % S.per) * 156, S.chipY - math.floor((i - 1) / S.per) * 26)
+			local shown = CLm.K.Sec(sec.key).show ~= false
+			local on = sec.key == S.sel
+			if on then found = true end
+			b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
+			b:SetColor(on and SEL or nil)
+			for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+			b.text:SetTextColor(unpack(on and C.accent or (shown and C.text or C.dim)))
+		end
+	end
+	if not found then S.sel = secs[1] and secs[1].key end
+	local info = CLm:SectionInfo(S.sel or "")
+	if not info then return end
+	local kd = CLm.KINDS[info.kind] or {}
+	S.title:SetText(info.name)
+	S.desc:SetText(L[CL_DESC[info.kind] or ""])
+	-- columna derecha de arriba abajo (cada tipo tiene sus ajustes)
+	local ry = -44 - math.max(24, math.ceil((S.desc:GetStringHeight() or 12) + 10))
+	local function PlaceRow(row, on)
+		row.label:SetShown(on)
+		row.choice:SetShown(on)
+		if not on then return end
+		row.label:ClearAllPoints()
+		row.label:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry - 4)
+		row.choice:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX + COL_RW - 168, ry)
+		ry = ry - 28
+	end
+	PlaceRow(S.rShow, true)
+	PlaceRow(S.rLabel, info.label and true or false)
+	PlaceRow(S.rHappy, info.kind == "pet" and CLm.class == "HUNTER")
+	local LBL = { size = L["TAMAÑO"], h1 = L["ALTO"], h2 = L["ALTO"], cols = L["POR FILA (0 = AUTO)"] }
+	for _, g in ipairs(S.geom) do
+		local r = kd[g.field]
+		local on = r and true or false
+		g.label:SetShown(on)
+		g.slider:SetShown(on)
+		if on then
+			local a, b = r[1], r[2]
+			g.slider:SetRange(a, b)
+			g.label:SetText(r[3] and L[r[3]] or LBL[g.field])
+			if g.field == "cols" and a > 0 then g.label:SetText(L["POR FILA"]) end
+			g.label:ClearAllPoints()
+			g.label:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry)
+			g.slider:ClearAllPoints()
+			g.slider:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry - 14)
+			ry = ry - 42
+		end
+	end
+	S.ordLabel:ClearAllPoints()
+	S.ordLabel:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry - 4)
+	S.up:ClearAllPoints()
+	S.up:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX + COL_RW - 184, ry)
+	S.down:ClearAllPoints()
+	S.down:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX + COL_RW - 90, ry)
+	ry = ry - 30
+	S.hideLabel:SetShown(kd.spells and true or false)
+	if kd.spells then
+		S.hideLabel:ClearAllPoints()
+		S.hideLabel:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry)
+		S.hideNone:ClearAllPoints()
+		S.hideNone:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry - 18)
+		S.hideTop = ry - 16
+		ry = ry - 16 - 36 * math.ceil(CL_HIDE_N / CL_HIDE_PER) - 4
+	else
+		S.hideTop = nil
+	end
+	S.reset:ClearAllPoints()
+	S.reset:SetPoint("TOPLEFT", p, "TOPLEFT", COL_RX, ry)
+	ry = ry - 26
+	S.right:SetHeight(10 - ry + 4)
+	for _, row in ipairs(S.rows) do row:Refresh() end
+	for _, g in ipairs(S.geom) do if g.slider:IsShown() then g.slider:Refresh() end end
+	self:LayoutClassPreview()
+end
+
+---------------------------------------------------------------------------
 -- DISEÑADOR de IP-1 (pestaña de GENERAL): las celdas en tres carriles
 -- (IZQUIERDA / CENTRO / DERECHA, como en la barra de abajo); se arrastran
 -- para cambiar el orden o el lado. Derecha: la celda elegida.
@@ -4273,6 +4657,29 @@ function CF:BuildBars(p)
 		n:SetPoint("TOPLEFT", 0, y)
 		n:SetWidth(CW)
 		n:SetJustifyH("LEFT")
+		-- CL-1 panel de clase (Stance.lua)
+		y = y - 34
+		Section(p, L["CL-1 PANEL DE CLASE"], y) y = y - 22
+		self.clChoice = Choice(p, { { true, L["MOSTRAR"] }, { false, L["OCULTAR"] } }, 110,
+			function() return not (HUI.db.classpanel and HUI.db.classpanel.enabled == false) end,
+			function(v)
+				local cl = HUI.modules.ClassPanel
+				if cl and cl.SetLive then cl:SetLive(v)
+				else HUI.db.classpanel = HUI.db.classpanel or {} HUI.db.classpanel.enabled = v end
+			end)
+		self.clChoice:SetPoint("TOPLEFT", 0, y)
+		local cd = Button(p, L["DISEÑADOR (CLASS PANEL)"], 200, 20, function() CF:Select("CLASS PANEL") end)
+		cd:SetPoint("TOPLEFT", 250, y - 2)
+		y = y - 28
+		local n2 = Label(p, L["Un panel con lo de tu clase: mascota, aspectos y rastreos (cazador), fragmentos, demonio y piedras (brujo), actitudes grandes (guerrero), auras y sellos (paladín), tótems (chamán), formas (druida), puntos de combo y venenos (pícaro), conjurar y portales (mago), bufos (sacerdote). Se mueve en MOVE UI."], 8)
+		n2:SetPoint("TOPLEFT", 0, y)
+		n2:SetWidth(CW)
+		n2:SetJustifyH("LEFT")
+		y = y - 40
+		local n3 = Label(p, L["Cazador y brujo: mientras CL-1 está a la vista, la barra PT-1 y el marco de mascota quedan ocultos (la mascota va en el panel). Si eliges OCULTAR, vuelven los dos."], 8)
+		n3:SetPoint("TOPLEFT", 0, y)
+		n3:SetWidth(CW)
+		n3:SetJustifyH("LEFT")
 	end
 end
 
@@ -4293,6 +4700,7 @@ function CF:RefreshBars()
 		if r.count then r.count:Refresh() end
 	end
 	if self.rsChoice then self.rsChoice:Refresh() end
+	if self.clChoice then self.clChoice:Refresh() end
 end
 
 ---------------------------------------------------------------------------
@@ -5203,13 +5611,13 @@ local MODULE_NAMES = {
 	DialogKeys = L["Teclas para diálogos (espacio, 1-9)"], Quickdraw = L["QD-1 quickdraw (anillo de acciones)"],
 	CombatText = L["CT-1 texto de combate propio"],
 	Skins = L["SK skin mapa/hechizos/menú"], Quests = L["QA-1 misiones automáticas"], Known = L["YC-1 ya conocido (vendedor)"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["CC click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["PR-1 profesiones"], MountBar = L["MT-1 monturas"],
-	Reactive = L["RS-1 resalte de habilidades (Forever)"],
+	Reactive = L["RS-1 resalte de habilidades (Forever)"], ClassPanel = L["CL-1 panel de clase (Forever)"],
 }
 
 -- Módulos que solo hacen algo en un cliente: en el otro no se listan
 -- (los que ni se cargan fuera de su cliente ya no aparecen solos)
 local CLIENT_ONLY = { Ammo = "FOREVER", Swing = "FOREVER", Stance = "FOREVER", Gather = "FOREVER",
-	Uprank = "FOREVER", MountBar = "RETAIL", Reactive = "FOREVER" }
+	Uprank = "FOREVER", MountBar = "RETAIL", Reactive = "FOREVER", ClassPanel = "FOREVER" }
 -- Nombre sin «(Forever)»: cada cliente ya solo ve los suyos
 local function ModName(n) return (MODULE_NAMES[n]:gsub("%s*%(Forever%)", "")) end
 
@@ -5559,6 +5967,11 @@ local NAV_GROUPS = {
 	{ L["BARRAS Y TECLAS"], { "BARS", "CONSUMABLES", "MOUNTS", "KEYBINDS", "CLICK CAST" } },
 	{ "EXTRAS", { "MODULES", "UTILITIES", "HELP" } },
 }
+-- CL-1 (panel de clase) solo existe en Forever: su diseñador, tras BARS
+if HUI.IS_FOREVER then
+	table.insert(SECTIONS, 7, { "CLASS PANEL", "shield" })
+	table.insert(NAV_GROUPS[3][2], 2, "CLASS PANEL")
+end
 -- MK-1 (Mítica+) solo existe en Retail
 if not HUI.IS_FOREVER then
 	table.insert(SECTIONS, #SECTIONS, { "MYTHIC+", "trophy" })
@@ -5569,7 +5982,7 @@ local BUILDERS = {
 	GENERAL = "BuildGeneral", STYLE = "BuildStyle", ["UNIT FRAMES"] = "BuildUnits",
 	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
-	OBJECTIVES = "BuildObjectives",
+	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel",
 }
 
 function CF:Build()
@@ -6188,6 +6601,7 @@ function CF:Select(name)
 	elseif name == "STYLE" then self:RefreshStyle()
 	elseif name == "UNIT FRAMES" then self:RefreshUnits()
 	elseif name == "BARS" then self:RefreshBars()
+	elseif name == "CLASS PANEL" then self:RefreshClassPanel()
 	elseif name == "CHAT" then self:RefreshChat()
 	elseif name == "CONSUMABLES" then self:RefreshConsumables()
 	elseif name == "MOUNTS" then self:RefreshMounts()
@@ -6227,7 +6641,7 @@ end
 -- nada nuestro (menú de unidad, chat, cámara... siguen como siempre).
 ---------------------------------------------------------------------------
 local PAGE_BY_KEY = {
-	console = "BARS", stance = "BARS", pet = "BARS", menu = "BARS",
+	console = "BARS", stance = "BARS", pet = "BARS", menu = "BARS", classpanel = "CLASS PANEL",
 	consumables = "CONSUMABLES",
 	unitframes = "UNIT FRAMES", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
 	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES", unitfocus = "UNIT FRAMES",

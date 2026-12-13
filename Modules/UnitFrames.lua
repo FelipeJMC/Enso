@@ -1171,6 +1171,8 @@ function UF:ApplyParts()
 	-- ToT y mascota
 	for key, create in pairs({ tot = "CreateToT", pet = "CreatePet" }) do
 		local on = Opt(key) ~= false
+		-- Forever: con CL-1 (cazador / brujo) la mascota va en el panel de clase
+		if key == "pet" and HUI.ClassPanelPet and HUI:ClassPanelPet("pet") then on = false end
 		local f = self[key]
 		if on and not f then
 			self[create](self)
@@ -3044,7 +3046,7 @@ function UF:Build()
 	RegisterUnitWatch(self.target)
 	self:CreateConnector()
 	if Opt("tot") ~= false then self:CreateToT() end
-	if Opt("pet") ~= false then self:CreatePet() end
+	if Opt("pet") ~= false and not (HUI.ClassPanelPet and HUI:ClassPanelPet("pet")) then self:CreatePet() end
 	if Opt("focus") ~= false then self:CreateFocus() end
 	self:CreateBosses()
 	self:MigrateAuraParts()
