@@ -1077,12 +1077,20 @@ local function AnchorCells(self, docked)
 	end
 	local host = self.menuHost
 	if docked then
-		for _, k in ipairs(lanes.LEFT) do Chain(items[k]) end
-		local total = 0
+		local leftEnd = self.codeCell:GetWidth()
+		for _, k in ipairs(lanes.LEFT) do Chain(items[k]) leftEnd = leftEnd + items[k]:GetWidth() end
+		-- El centro va centrado, pero si la izquierda ya llega hasta ahí
+		-- (profesiones + crestas en retail) se corre a la derecha en vez de
+		-- montarse; y si choca con la derecha, se arrima a ella
+		local total, rightW = 0, (host and host:IsShown()) and host:GetWidth() or 0
 		for _, k in ipairs(lanes.CENTER) do total = total + items[k]:GetWidth() end
-		local x = -total / 2
+		for _, k in ipairs(lanes.RIGHT) do rightW = rightW + items[k]:GetWidth() end
+		local barW = self.bar:GetWidth()
+		if not barW or barW < 1 then barW = UIParent:GetWidth() * UIParent:GetEffectiveScale() / self.bar:GetEffectiveScale() end
+		local x = math.max(barW / 2 - total / 2, leftEnd)
+		if x + total > barW - rightW then x = math.max(leftEnd, barW - rightW - total) end
 		for _, k in ipairs(lanes.CENTER) do
-			items[k]:SetPoint("LEFT", self.bar, "CENTER", x, 0)
+			items[k]:SetPoint("LEFT", self.bar, "LEFT", x, 0)
 			x = x + items[k]:GetWidth()
 		end
 		local nextCell = (host and host:IsShown()) and host or nil
@@ -1156,6 +1164,11 @@ function DataBar:Enable()
 	local bar = HUI:CreatePanel("HardwareUI_DataBar", UIParent)
 	bar:SetHeight(BAR_H)
 	bar:SetFrameStrata("MEDIUM")
+	-- Abajo, el centro se calcula con el ancho de la barra: al cambiar de
+	-- resolución o escala se vuelve a colocar
+	bar:HookScript("OnSizeChanged", function()
+		if DataBar.docked and DataBar.cells then AnchorCells(DataBar, true) end
+	end)
 
 	-- Bloque de código "■ [IP-1]" a la izquierda (código en etiqueta rellena)
 	local codeCell = CreateFrame("Frame", nil, bar)
