@@ -935,6 +935,12 @@ function CP:UpdateRowBase(r, d)
 		r.extra:SetText(table.concat(warn, "  "))
 		r.extra:SetTextColor(unpack(r.alegre and AL_CORAL or r.estelar and ES_RED or C.warn))
 		if r.extraChip then r.extraChip:SetAlpha(1) end
+		-- 2026-12-19 ALEGRE: aviso en píldora roja oscura con letra blanca
+		-- (antes coral sobre coral, no se leía)
+		if r.alegre then
+			r.extra:SetTextColor(1, 1, 1, 1)
+			if r.extraChip then r.extraChip:SetVertexColor(0.66, 0.20, 0.24, 0.95) end
+		end
 	elseif d.enchant then
 		r.extra:SetText(d.enchant == "ENCHANTED" and (r.estelar and L["Encantado"] or Cap(L["ENCANTADO"])) or d.enchant)
 		r.extra:SetTextColor(unpack(r.alegre and AL_MINT or r.estelar and ES_ENCH or GREEN))
@@ -2877,7 +2883,8 @@ function CP:Al3Row(r)
 	r.extra:ClearAllPoints()
 	r.extra:SetPoint("TOPLEFT", r.track, "BOTTOMLEFT", 8, -4)
 	r.extra:SetJustifyH("LEFT")
-	r.extra:SetWidth(nameW - 20)
+	-- sin ancho fijo: la píldora del aviso abraza el texto (FitText lo limita)
+	r.extra:SetWidth(0)
 	HUI:SetFont(r.extra, 11, true)
 	r.extra.huiFitBase = nil
 	r.extraStar = HUI:AlegreGlyph(r, "spark", 10, "ARTWORK")
