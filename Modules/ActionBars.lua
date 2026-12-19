@@ -1099,16 +1099,26 @@ end
 ---------------------------------------------------------------------------
 local RS = HUI:NewModule("Reactive")
 
--- Ids de vanilla (rango 1): se comparan por NOMBRE, así sirven todos los rangos
-local REACTIVE_IDS = {
-	6572,  -- Revenge
-	7384,  -- Overpower
-	5308,  -- Execute
-	14251, -- Riposte
-	19306, -- Counterattack
-	1495,  -- Mongoose Bite
-	24275, -- Hammer of Wrath
+-- Las de serie, por clase. Solo habilidades que Blizzard deja en gris hasta
+-- que pasa algo (una de siempre brillaría todo el rato). Se comparan por
+-- NOMBRE, así sirven todos los rangos. Forever trae algunas de SoD con ids
+-- propios (Victory Rush 402927). Las demás reactivas de Forever se buscan
+-- solas en el libro de hechizos (RS:Detect) y el jugador puede añadir o
+-- apagar las que quiera (HUB-1 > BARS > RS-1). db.reactive = { enabled,
+-- off = { [nombre] = true }, extra = { [spellID] = true } }
+local REACTIVE_BY_CLASS = {
+	WARRIOR = { 6572, 7384, 5308, 402927 }, -- Revenge, Overpower, Execute, Victory Rush
+	PALADIN = { 24275 },                    -- Hammer of Wrath
+	HUNTER  = { 1495, 19306 },              -- Mongoose Bite, Counterattack
+	ROGUE   = { 14251 },                    -- Riposte
 }
+-- Lectura de descripciones (enUS): frase con alguna de YES y ninguna de NO
+local DETECT_YES = { "only usable", "only useable", "usable only", "useable only", "can only be used",
+	"usable after", "useable after", "becomes active after", "becomes usable", "killing blow",
+	"after you kill", "after killing" }
+local DETECT_NO = { "stance", " form", "stealth", "combat", "outdoors", "indoors", "mount", "pet",
+	"dead", "corpse", "battleground", "arena", "resting", "yourself", "party", "raid", "swimming",
+	"underwater", "flying" }
 local BUTTON_SETS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
 	"MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
 local IsSecretRS = issecretvalue or function() return false end
@@ -1291,11 +1301,169 @@ end
 -- Estado
 ---------------------------------------------------------------------------
 -- Botones con una habilidad reactiva (se rehace al cambiar espacios/página)
+local function RSDB()
+	HUI.db.reactive = HUI.db.reactive or {}
+	local db = HUI.db.reactive
+	db.off = db.off or {}
+	db.extra = db.extra or {}
+	return db
+end
+
+local function SpellIconRS(id)
+	if C_Spell and C_Spell.GetSpellTexture then
+		local ok, t = pcall(C_Spell.GetSpellTexture, id)
+		if ok and t then return t end
+	end
+	return 134400
+end
+
+-- ¿La descripción dice que solo se puede usar tras algo?
+local function DescReactive(desc)
+	if not desc or desc == "" or IsSecretRS(desc) then return false end
+	desc = desc:lower()
+	for sentence in (desc .. "."):gmatch("([^%.]+)%.") do
+		local yes = false
+		for _, w in ipairs(DETECT_YES) do if sentence:find(w, 1, true) then yes = true break end end
+		if yes then
+			local no = false
+			for _, w in ipairs(DETECT_NO) do if sentence:find(w, 1, true) then no = true break end end
+			if not no then return true end
+		end
+	end
+	return false
+end
+
+local function SpellDesc(id)
+	if C_Spell and C_Spell.GetSpellDescription then
+		local ok, d = pcall(C_Spell.GetSpellDescription, id)
+		if ok then return d end
+	end
+end
+
+-- Hechizos activos del libro (C_SpellBook del motor 12)
+local function SpellbookSpells()
+	local out = {}
+	local SB = C_SpellBook
+	if not (SB and SB.GetNumSpellBookSkillLines and SB.GetSpellBookSkillLineInfo and SB.GetSpellBookItemInfo) then return out end
+	local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+	local spellType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+	local okN, nLines = pcall(SB.GetNumSpellBookSkillLines)
+	for l = 1, (okN and nLines or 0) do
+		local ok, info = pcall(SB.GetSpellBookSkillLineInfo, l)
+		if ok and info and not info.shouldHide then
+			local first = (info.itemIndexOffset or 0) + 1
+			for i = first, first + (info.numSpellBookItems or 0) - 1 do
+				local ok2, it = pcall(SB.GetSpellBookItemInfo, i, bank)
+				if ok2 and it and it.spellID and not it.isPassive and (not spellType or it.itemType == spellType) then
+					out[#out + 1] = it.spellID
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- Busca en el libro las reactivas que no están en la lista de serie
+function RS:Detect()
+	self.detected = {}
+	local pending = false
+	for _, id in ipairs(SpellbookSpells()) do
+		local d = SpellDesc(id)
+		if d == "" then pending = true end
+		if DescReactive(d) then self.detected[#self.detected + 1] = id end
+	end
+	-- descripciones aún sin cargar: se vuelve a mirar en un rato (3 veces)
+	self.detectTries = (self.detectTries or 0) + 1
+	if pending and self.detectTries <= 3 then
+		C_Timer.After(4, function() RS:Detect() RS:Reload() end)
+	end
+end
+
+-- Lista completa de tu clase: { id, name, icon, src = BASE | AUTO | USER, on }
+function RS:Entries()
+	local db, out, seen = RSDB(), {}, {}
+	local function Add(id, src)
+		local n = SpellNameRS(id)
+		if not n or seen[n] then return end
+		seen[n] = true
+		out[#out + 1] = { id = id, name = n, icon = SpellIconRS(id), src = src, on = not db.off[n] }
+	end
+	local _, class = UnitClass("player")
+	for _, id in ipairs(REACTIVE_BY_CLASS[class or ""] or {}) do Add(id, "BASE") end
+	for _, id in ipairs(self.detected or {}) do Add(id, "AUTO") end
+	local extra = {}
+	for id in pairs(db.extra) do extra[#extra + 1] = id end
+	table.sort(extra)
+	for _, id in ipairs(extra) do Add(id, "USER") end
+	return out
+end
+
 local function LoadNames(self)
 	self.names = {}
-	for _, id in ipairs(REACTIVE_IDS) do
-		local n = SpellNameRS(id)
-		if n then self.names[n] = true end
+	for _, e in ipairs(self:Entries()) do
+		if e.on then self.names[e.name] = true end
+	end
+end
+
+-- Tras cambiar la lista (UI): nombres de nuevo y repaso de los botones
+function RS:Reload()
+	if not self.buttons then return end
+	LoadNames(self)
+	self:Rescan()
+end
+
+function RS:SetSpellOn(name, on)
+	RSDB().off[name] = (not on) or nil
+	self:Reload()
+end
+
+-- Añadir por id o por nombre (de tu libro); devuelve el nombre o nil
+function RS:AddSpell(v)
+	local id = tonumber(v)
+	if not id and type(v) == "string" and v ~= "" and C_Spell and C_Spell.GetSpellInfo then
+		local ok, info = pcall(C_Spell.GetSpellInfo, v)
+		if ok and info then id = info.spellID end
+	end
+	local n = id and SpellNameRS(id)
+	if not n then return nil end
+	local db = RSDB()
+	db.extra[id] = true
+	db.off[n] = nil
+	self:Reload()
+	return n
+end
+
+function RS:RemoveSpell(id)
+	local db = RSDB()
+	db.extra[id] = nil
+	local n = SpellNameRS(id)
+	if n then db.off[n] = nil end
+	self:Reload()
+end
+
+function RS:ResetList()
+	local db = RSDB()
+	db.off, db.extra = {}, {}
+	self:Reload()
+end
+
+-- /hui rs: cada hechizo de las barras con usable / sin recurso (para ver
+-- qué habilidades de Forever se quedan en gris hasta que pasa algo)
+function RS:Diag()
+	HUI:Print(L["RS-1: hechizos en las barras (usable · sin recurso · en la lista · lo dice su texto)"])
+	local seen = {}
+	for _, btn in ipairs(self.buttons or {}) do
+		local slot = ButtonSlot(btn)
+		local sid = slot and SlotSpell(slot)
+		local n = sid and SpellNameRS(sid)
+		if n and not seen[n] then
+			seen[n] = true
+			local fn = (C_ActionBar and C_ActionBar.IsUsableAction) or IsUsableAction
+			local ok, u, noMana = pcall(fn, slot)
+			HUI:Print(string.format("  %s (%d) · %s · %s · %s · %s", n, sid,
+				tostring(ok and u), tostring(ok and noMana), (self.names or {})[n] and "RS-1" or "-",
+				DescReactive(SpellDesc(sid)) and L["SÍ"] or "NO"))
+		end
 	end
 end
 
@@ -1334,8 +1502,10 @@ end
 
 function RS:Enable()
 	if not HUI.IS_FOREVER or self.buttons then return end -- en Retail los procs ya brillan solos
-	HUI.db.reactive = HUI.db.reactive or {}
+	RSDB()
+	self:Detect()
 	LoadNames(self)
+	HUI:RegisterCommand("rs", L["rs: hechizos de las barras para RS-1 (resalte)"], function() RS:Diag() end)
 	self.buttons = {}
 	local first = true
 	for _, set in ipairs(BUTTON_SETS) do
@@ -1349,7 +1519,7 @@ function RS:Enable()
 		end
 	end
 
-	local dirty, rescan = true, true
+	local dirty, rescan, relist = true, true, false
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
 		"UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "UPDATE_MACROS",
@@ -1362,6 +1532,8 @@ function RS:Enable()
 			or event == "PLAYER_ENTERING_WORLD" then
 			rescan = true
 		end
+		-- habilidades nuevas (subir de nivel, entrenador): se vuelve a buscar
+		if event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then relist = true end
 		dirty = true
 	end)
 	-- Como mucho 10 veces por segundo, y un repaso cada 0,25 s (la ventana
@@ -1371,6 +1543,12 @@ function RS:Enable()
 		acc, poll = acc + el, poll + el
 		if acc < 0.1 then return end
 		acc = 0
+		-- (SPELLS_CHANGED llega a ráfagas: como mucho una búsqueda cada 2 s)
+		if relist and GetTime() - (RS.lastDetect or 0) > 2 then
+			relist, RS.lastDetect, RS.detectTries = false, GetTime(), 0
+			RS:Detect()
+			LoadNames(RS)
+		end
 		if rescan then rescan, dirty = false, false RS:Rescan() return end
 		if dirty or poll >= 0.25 then dirty, poll = false, 0 RS:Update() end
 	end)

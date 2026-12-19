@@ -386,15 +386,32 @@ function CP:PaintBubble(r, d)
 		b.acc:Show()
 	end
 	b.ring:SetShown(r.bis:IsShown())
-	-- el icono real del objeto solo al pasar el ratón
-	r.hoverIcon = not d.empty
-	r.icon:SetAlpha(0)
-	b.glyph:SetAlpha(1)
-	b.acc:SetAlpha(1)
+	-- 2026-12-19: con pieza puesta se ve siempre el icono real del objeto
+	-- (aro fino del color de calidad); el glifo de la ranura queda solo
+	-- para las casillas vacías
+	r.hoverIcon = false
+	r.icon:ClearAllPoints()
+	if d.empty then
+		r.icon:SetAllPoints()
+		r.icon:SetAlpha(0)
+		b.fx:Show()
+		b.glyph:Show()
+		b.glyph:SetAlpha(1)
+		b.acc:SetAlpha(1)
+	else
+		r.icon:SetPoint("TOPLEFT", 2, -2)
+		r.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+		r.icon:SetAlpha(1)
+		local qr, qg, qb = CP.QualityColor(d.quality)
+		b.fill:SetVertexColor(qr, qg, qb, 1)
+		b.fx:Hide()
+		b.glyph:Hide()
+		b.acc:Hide()
+	end
 	if r.al3 then
 		r.name:SetTextColor(unpack(d.empty and C.dim or { 1, 1, 1, 1 }))
 		HUI:FitText(r.name, r.nameW, 9)
-		HUI:FitText(r.extra, r.nameW - 20, 7)
+		HUI:FitText(r.extra, r.nameW - 20, 9)
 		local ok = not d.empty and d.enchant and not d.missingEnchant and (d.emptySockets or 0) == 0
 		r.extraStar:SetShown(ok and true or false)
 	end
@@ -2853,19 +2870,23 @@ function CP:Al3Row(r)
 	r.name:SetJustifyH("LEFT")
 	r.name:SetWidth(nameW)
 	r.track:ClearAllPoints()
-	r.track:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 6, -5)
+	r.track:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 6, -4)
 	r.track:SetJustifyH("LEFT")
+	-- 2026-12-19: pista y encantamiento más grandes (antes 8 y 9)
+	HUI:SetFont(r.track, 11, true)
 	r.extra:ClearAllPoints()
-	r.extra:SetPoint("TOPLEFT", r.track, "BOTTOMLEFT", 8, -5)
+	r.extra:SetPoint("TOPLEFT", r.track, "BOTTOMLEFT", 8, -4)
 	r.extra:SetJustifyH("LEFT")
 	r.extra:SetWidth(nameW - 20)
+	HUI:SetFont(r.extra, 11, true)
+	r.extra.huiFitBase = nil
 	r.extraStar = HUI:AlegreGlyph(r, "spark", 10, "ARTWORK")
 	r.extraStar:SetPoint("RIGHT", r.extra, "LEFT", -4, 0)
 	r.extraStar:SetVertexColor(AL_GOLD[1], AL_GOLD[2], AL_GOLD[3], 1)
 	r.extraStar:Hide()
 	for i, g in ipairs(r.gems) do
 		g:ClearAllPoints()
-		g:SetSize(12, 12)
+		g:SetSize(14, 14)
 		g:SetPoint("LEFT", i == 1 and r.track or r.gems[i - 1], "RIGHT", i == 1 and 12 or 3, 0)
 	end
 end

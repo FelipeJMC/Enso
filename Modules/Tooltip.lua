@@ -59,8 +59,18 @@ local ANIMATED = { GameTooltip = true, ItemRefTooltip = true, ShoppingTooltip1 =
 	ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true, FriendsTooltip = true }
 local ANIM_T, ANIM_DY = 0.14, 6
 
+-- Algunas ventanas (la casa de subastas, p. ej.) rehacen el tooltip a cada
+-- rato: SetOwner lo oculta y vuelve a mostrarlo. Si reaparece al momento
+-- (o pasas de una fila a otra) no se anima otra vez: el fundido repetido
+-- parpadeaba
+local function NoteHide(tt) tt.huiHideT = GetTime() end
+
 local function Animate(tt)
 	if Opt("anim") == false or tt.huiAnim == false then return end
+	if tt.huiHideT and GetTime() - tt.huiHideT < 0.3 then
+		if tt.huiAnim then tt.huiAnim:Stop() end
+		return
+	end
 	if not tt.huiAnim then
 		local ok, ag = pcall(function()
 			local g = tt:CreateAnimationGroup()
@@ -122,7 +132,10 @@ local function StyleTooltip(tt)
 	HUI:CreateBorder(tt)
 	ResetBorder(tt)
 	tt:HookScript("OnShow", HideNineSlice)
-	if ANIMATED[tt:GetName() or ""] then tt:HookScript("OnShow", Animate) end
+	if ANIMATED[tt:GetName() or ""] then
+		tt:HookScript("OnShow", Animate)
+		tt:HookScript("OnHide", NoteHide)
+	end
 	if tt.HasScript and tt:HasScript("OnTooltipCleared") then
 		tt:HookScript("OnTooltipCleared", ResetBorder)
 	end
@@ -529,6 +542,47 @@ function TT:DecorateSpell(tt, data)
 end
 
 ---------------------------------------------------------------------------
+-- Atajo de teclado del botón bajo el ratón (barras 1 a 8, posturas,
+-- mascota y cualquier botón con nombre atado por CLICK, p. ej. GSE)
+---------------------------------------------------------------------------
+local BIND_PREFIX = {
+	ActionButton = "ACTIONBUTTON", MultiBarBottomLeftButton = "MULTIACTIONBAR1BUTTON",
+	MultiBarBottomRightButton = "MULTIACTIONBAR2BUTTON", MultiBarRightButton = "MULTIACTIONBAR3BUTTON",
+	MultiBarLeftButton = "MULTIACTIONBAR4BUTTON", MultiBar5Button = "MULTIACTIONBAR5BUTTON",
+	MultiBar6Button = "MULTIACTIONBAR6BUTTON", MultiBar7Button = "MULTIACTIONBAR7BUTTON",
+	StanceButton = "SHAPESHIFTBUTTON", PetActionButton = "BONUSACTIONBUTTON",
+}
+
+local function KeysOf(cmd, out, seen)
+	if not cmd then return end
+	local ok, a, b, c = pcall(GetBindingKey, cmd, true)
+	if not ok then return end
+	for _, k in ipairs({ a, b, c }) do
+		if Plain(k) and k ~= "" and not seen[k] then
+			seen[k] = true
+			local okT, txt = pcall(GetBindingText, k)
+			out[#out + 1] = (okT and txt and txt ~= "") and txt or k
+		end
+	end
+end
+
+function TT:DecorateKeybind(tt)
+	if Opt("keys") == false or tt ~= GameTooltip then return end
+	local owner = tt:GetOwner()
+	local name = owner and owner.GetName and owner:GetName()
+	if not Plain(name) then return end
+	local out, seen = {}, {}
+	local prefix, n = name:match("^(.-)(%d+)$")
+	if prefix and BIND_PREFIX[prefix] then KeysOf(BIND_PREFIX[prefix] .. n, out, seen) end
+	if type(owner.commandName) == "string" then KeysOf(owner.commandName, out, seen) end
+	KeysOf("CLICK " .. name .. ":LeftButton", out, seen)
+	if #out == 0 then return end
+	tt:AddDoubleLine(L["TECLA"], table.concat(out, "  ·  "), C.dim[1], C.dim[2], C.dim[3],
+		C.accent[1], C.accent[2], C.accent[3])
+	tt:Show()
+end
+
+---------------------------------------------------------------------------
 -- Anclaje
 ---------------------------------------------------------------------------
 function TT:CreateAnchor()
@@ -594,6 +648,17 @@ function TT:Enable()
 						else pcall(TT.DecorateSpell, TT, tt, data) end
 					end
 				end)
+			end
+		end
+		-- La tecla del botón: con cualquier tipo de contenido (hechizo, objeto, macro...)
+		local function KeyPost(tt)
+			if not tt:IsForbidden() then pcall(TT.DecorateKeybind, TT, tt) end
+		end
+		if TooltipDataProcessor.AllTypes then
+			TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, KeyPost)
+		else
+			for _, kind in ipairs({ "Spell", "Item", "Macro", "Mount", "Toy", "PetAction" }) do
+				if T[kind] then TooltipDataProcessor.AddTooltipPostCall(T[kind], KeyPost) end
 			end
 		end
 	end

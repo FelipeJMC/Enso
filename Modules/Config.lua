@@ -1685,7 +1685,11 @@ function CF:BuildGeneral(p)
 	local ttAnim = Choice(p, { { true, L["TOOLTIP: ANIMADO"] }, { false, L["TOOLTIP: SIN ANIMAR"] } }, 136,
 		TO("anim", true), TS("anim"))
 	ttAnim:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -240)
-	self.generalChoices = { snd, chat, fade, ttCursor, ttIds, ttCombat, ttReag, ttAnim }
+	-- Tecla asignada al pasar sobre un botón de las barras
+	local ttKeys = Choice(p, { { true, L["TOOLTIP: CON TECLA"] }, { false, L["TOOLTIP: SIN TECLA"] } }, 150,
+		TO("keys", true), TS("keys"))
+	ttKeys:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -214)
+	self.generalChoices = { snd, chat, fade, ttCursor, ttIds, ttCombat, ttReag, ttAnim, ttKeys }
 
 	-- Vendedor (las teclas SELL JUNK / REPAIR del pie de BG-1 van siempre)
 	local function VO(k)
@@ -4653,10 +4657,12 @@ function CF:BuildBars(p)
 			end)
 		self.rsChoice:SetPoint("TOPLEFT", 0, y)
 		y = y - 28
-		local n = Label(p, L["Revenge, Overpower, Execute, Riposte, Counterattack, Mongoose Bite y Hammer of Wrath se resaltan en las barras mientras se pueden usar. El resalte cambia con el estilo."], 8)
+		local n = Label(p, L["Se resaltan en las barras las habilidades que se quedan en gris hasta que pasa algo (Revenge, Overpower, Execute, Victory Rush, Riposte, Mongoose Bite, Hammer of Wrath...) mientras se pueden usar. Además busca solas en tu libro las que dicen «Only usable after...». Los procs de bufos (Clearcasting, Nightfall) no cambian el gris y no se ven aquí."], 8)
 		n:SetPoint("TOPLEFT", 0, y)
 		n:SetWidth(CW)
 		n:SetJustifyH("LEFT")
+		y = y - math.max(54, math.ceil(n:GetStringHeight() or 0) + 12)
+		y = self:BuildReactiveList(p, y)
 		-- CL-1 panel de clase (Stance.lua)
 		y = y - 34
 		Section(p, L["CL-1 PANEL DE CLASE"], y) y = y - 22
@@ -4701,6 +4707,166 @@ function CF:RefreshBars()
 	end
 	if self.rsChoice then self.rsChoice:Refresh() end
 	if self.clChoice then self.clChoice:Refresh() end
+	self:RefreshReactiveList()
+end
+
+-- RS-1: rejilla con las habilidades de tu clase (de serie, encontradas en
+-- el libro y añadidas por ti) y la fila para añadir. Tamaño fijo: BARS
+-- coloca todo una vez y la rejilla no puede crecer.
+local RS_N, RS_PER = 28, 14
+function CF:BuildReactiveList(p, y)
+	local S = { slots = {} }
+	self.rsList = S
+	local function RSm() return HUI.modules.Reactive end
+	local function Later() C_Timer.After(0.1, function() CF:RefreshReactiveList() end) end
+	local hl = Label(p, L["HABILIDADES (CLIC: APAGAR / ENCENDER · CLIC DERECHO: QUITAR LAS TUYAS)"])
+	hl:SetPoint("TOPLEFT", 0, y)
+	S.none = Label(p, L["(Tu clase aún no tiene ninguna.)"], 8)
+	S.none:SetPoint("TOPLEFT", 0, y - 22)
+	y = y - 18
+	local SRC = { BASE = L["De serie"], AUTO = L["Encontrada en tu libro de hechizos"], USER = L["Añadida por ti"] }
+	for i = 1, RS_N do
+		local b = CreateFrame("Button", nil, p)
+		b:SetSize(30, 30)
+		b:SetPoint("TOPLEFT", ((i - 1) % RS_PER) * 34, y - math.floor((i - 1) / RS_PER) * 34)
+		BG(b, HB.input)
+		BD(b, HB.edge)
+		b.icon = b:CreateTexture(nil, "ARTWORK")
+		b.icon:SetPoint("TOPLEFT", 2, -2)
+		b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		b.off = b:CreateTexture(nil, "OVERLAY")
+		b.off:SetTexture(M.white)
+		b.off:SetSize(34, 2)
+		b.off:SetPoint("CENTER")
+		b.off:SetRotation(math.rad(-45))
+		b.off:SetVertexColor(1, 0.3, 0.24, 1)
+		-- marca de las tuyas (esquina) y de las encontradas
+		b.tag = b:CreateTexture(nil, "OVERLAY")
+		b.tag:SetTexture(M.white)
+		b.tag:SetSize(6, 6)
+		b.tag:SetPoint("TOPRIGHT", -2, -2)
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		b:SetScript("OnClick", function(self, button)
+			local rs, e = RSm(), self.e
+			if not (rs and e) then return end
+			HUI:Sound("click")
+			if button == "RightButton" then
+				if e.src == "USER" then rs:RemoveSpell(e.id) end
+			else
+				rs:SetSpellOn(e.name, not e.on)
+			end
+			Later()
+		end)
+		b:SetScript("OnEnter", function(self)
+			local e = self.e
+			if not e then return end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			if not pcall(GameTooltip.SetSpellByID, GameTooltip, e.id) then GameTooltip:AddLine(e.name, 1, 1, 1) end
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(SRC[e.src] or "", 0.55, 0.8, 1)
+			GameTooltip:AddLine(e.on and L["Se resalta: clic para apagarla."] or L["Apagada: clic para encenderla."], 0.6, 0.6, 0.6)
+			if e.src == "USER" then GameTooltip:AddLine(L["Clic derecho: quitarla de la lista."], 0.6, 0.6, 0.6) end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		b:Hide()
+		S.slots[i] = b
+	end
+	y = y - math.ceil(RS_N / RS_PER) * 34 - 6
+
+	-- Añadir: soltar una habilidad en el recuadro o escribir nombre / id
+	local al = Label(p, L["AÑADIR"])
+	al:SetPoint("TOPLEFT", 0, y - 8)
+	local function TakeCursor()
+		-- "spell", índice del libro, libro, spellID
+		local kind, _, _, id = GetCursorInfo()
+		if kind ~= "spell" then return end
+		ClearCursor()
+		local rs = RSm()
+		if rs and id and type(id) == "number" then
+			local n = rs:AddSpell(id)
+			S.msg:SetText(n and (L["Añadida: "] .. n) or L["No se pudo añadir."])
+			Later()
+		end
+	end
+	local drop = CreateFrame("Button", nil, p)
+	drop:SetSize(30, 30)
+	drop:SetPoint("TOPLEFT", 70, y)
+	BG(drop, HB.input)
+	BD(drop, HB.edge)
+	local plus = HUI:CreateText(drop, 16, C.accent, true)
+	plus:SetPoint("CENTER", 0, 1)
+	plus:SetText("+")
+	drop:SetScript("OnReceiveDrag", TakeCursor)
+	drop:SetScript("OnMouseUp", TakeCursor)
+	drop:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Arrastra aquí una habilidad de tu libro de hechizos."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	drop:SetScript("OnLeave", GameTooltip_Hide)
+	local box = CreateFrame("EditBox", nil, p)
+	box:SetSize(200, 22)
+	box:SetPoint("TOPLEFT", 110, y - 4)
+	box:SetAutoFocus(false)
+	box:SetFont(M.font, HUI:FS(10), "")
+	box:SetTextColor(unpack(C.text))
+	box:SetTextInsets(6, 6, 0, 0)
+	box:SetMaxLetters(48)
+	BG(box, C.bgHi)
+	BD(box)
+	local function AddTyped()
+		local rs = RSm()
+		local v = (box:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		if not rs or v == "" then return end
+		local n = rs:AddSpell(v)
+		S.msg:SetText(n and (L["Añadida: "] .. n) or L["No la encuentro: escribe el nombre exacto de tu libro o su id."])
+		if n then box:SetText("") end
+		box:ClearFocus()
+		Later()
+	end
+	box:SetScript("OnEscapePressed", box.ClearFocus)
+	box:SetScript("OnEnterPressed", AddTyped)
+	local add = Button(p, L["AÑADIR"], 80, 22, AddTyped)
+	add:SetPoint("TOPLEFT", 318, y - 4)
+	local reset = Button(p, L["RESTABLECER"], 110, 22, function()
+		local rs = RSm()
+		if rs then rs:ResetList() end
+		S.msg:SetText("")
+		Later()
+	end)
+	reset:SetPoint("TOPLEFT", 406, y - 4)
+	y = y - 36
+	S.msg = Label(p, "", 8, C.accent)
+	S.msg:SetPoint("TOPLEFT", 70, y + 2)
+	local n = Label(p, L["Nombre o id (de tu libro). Con /hui rs ves cada hechizo de tus barras y si está en gris ahora: las que se quedan en gris hasta que pasa algo son las que sirven."], 8)
+	n:SetPoint("TOPLEFT", 0, y - 12)
+	n:SetWidth(CW)
+	n:SetJustifyH("LEFT")
+	return y - 40
+end
+
+function CF:RefreshReactiveList()
+	local S = self.rsList
+	if not S then return end
+	local rs = HUI.modules.Reactive
+	local list = (rs and rs.Entries) and rs:Entries() or {}
+	for i, b in ipairs(S.slots) do
+		local e = list[i]
+		b.e = e
+		b:SetShown(e and true or false)
+		if e then
+			b.icon:SetTexture(e.icon)
+			b.icon:SetDesaturated(not e.on)
+			b.icon:SetAlpha(e.on and 1 or 0.45)
+			b.off:SetShown(not e.on)
+			b.tag:SetShown(e.src ~= "BASE")
+			if e.src == "USER" then b.tag:SetVertexColor(unpack(C.accent))
+			else b.tag:SetVertexColor(0.4, 0.8, 1, 1) end
+		end
+	end
+	S.none:SetShown(#list == 0)
 end
 
 ---------------------------------------------------------------------------
