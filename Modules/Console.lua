@@ -45,14 +45,27 @@ local HEIGHT = BANKS_TOP + BANKS_H + 8 + 22 + 2 -- tira de estadísticas (sin ba
 --   │ ⌂ ⌂ ⌂ ⌂          └──────────────┘       ⌂ ⌂ ⌂ ⌂ ⌂ │
 --   │ XP/HR …  TO LEVEL …                               │
 --   └────────────────────────────────────────────────────┘
+--   2026-12-19 (maquetas «A · centro compacto» y «B · alas»):
+--   B        · las teclas van justo debajo de los bancos (sin el hueco) y el
+--              minimapa baja a 160: CX-1 queda unos 36 px más baja.
+--   WINGS    · ALAS: CX-1 fina, solo las teclas en una fila y la tira de XP;
+--              las barras 1 y 2 salen a sus paneles (AB-1 / AB-2, a los lados
+--              bajo UF-1 / UF-2) y el minimapa vuelve a su sitio (NV-1).
 local LAYOUTS = {
 	A = { slot = 37, map = 156 },
-	B = { slot = 42, map = 196 },
+	B = { slot = 42, map = 160, keysUnder = true },
+	WINGS = { slot = 42, thin = true },
 }
 local MAP_GAP, MAP_TOP = 14, 42
 function HUI:ConsoleLayout()
 	local k = self.db and self.db.console and self.db.console.layout
 	return LAYOUTS[k] and k or "CLASSIC"
+end
+
+-- ¿CX-1 en ALAS (sin bancos)? Las barras 1 y 2 van entonces a su panel
+function HUI:ConsoleThin()
+	local LY = LAYOUTS[self:ConsoleLayout()]
+	return LY ~= nil and LY.thin == true
 end
 
 local floor, format = math.floor, string.format
@@ -92,6 +105,27 @@ local function EstelarKeyFrame(b)
 end
 
 -- onClick: función (botón normal) · secure: tabla de atributos (botón seguro)
+-- ALAS: teclas más grandes y su nombre legible (CX-1 fina tiene sitio)
+local THIN_KEY, THIN_GAP, THIN_LABEL = 44, 10, 11
+local function SizeKey(b, sz, lsz)
+	b:SetSize(sz, sz)
+	if b.huiTile then
+		b.huiTile:SetSize(sz, sz)
+	else
+		local isz = math.floor(sz * KEY_ICON / KEY + 0.5)
+		if b.huiIcon then b.huiIcon:SetSize(isz, isz) end
+		if b.huiAcc then b.huiAcc:SetSize(isz, isz) end
+	end
+	local t = b.huiLabel
+	if t then
+		local f, cur, fl = t:GetFont()
+		t.huiBaseSize = t.huiBaseSize or cur
+		if f then t:SetFont(f, lsz and HUI:FS(lsz) or t.huiBaseSize, fl) end
+		t.huiFitBase = nil
+		HUI:FitText(t, sz + KGAP + (lsz and 8 or -2))
+	end
+end
+
 local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 	local b
 	if secure then
@@ -778,7 +812,8 @@ end
 local function ValidBar(k) return (type(k) == "string" and k:match("^bar[3-8]$")) and k or nil end
 function Console:ExtraBars()
 	local c = HUI.db.console
-	if not (c and LAYOUTS[HUI:ConsoleLayout()]) then return end
+	local LY = LAYOUTS[HUI:ConsoleLayout()]
+	if not (c and LY) or LY.thin then return end
 	-- antes era una sola barra repartida entre los dos bancos
 	if c.extraBar then c.extraA, c.extraBar = c.extraA or c.extraBar, nil end
 	local a, b = ValidBar(c.extraA), ValidBar(c.extraB)
@@ -826,11 +861,26 @@ function Console:ApplyLayout()
 	local exA, exB = self:ExtraBars()
 	local nA, nB = ExtraCount(exA), ExtraCount(exB)
 	local rowsA, rowsB = 2 + math.ceil(nA / 6), 2 + math.ceil(nB / 6)
-	if LY then
+	local nKeys = #self.keys.l + 6
+	local thin = LY ~= nil and LY.thin
+	local TK, TG = thin and THIN_KEY or KEY, thin and THIN_GAP or KGAP
+	local thinKeysW = nKeys * TK + (nKeys - 1) * TG + TG * 2
+	do
+		local K0 = self.keys
+		for _, k in ipairs(K0.l) do SizeKey(k, TK, thin and THIN_LABEL) end
+		for _, k in ipairs({ K0.apps, K0.click, K0.r[1], K0.r[2], K0.r[3], K0.r[4] }) do SizeKey(k, TK, thin and THIN_LABEL) end
+	end
+	if thin then
+		-- ALAS: una fila de teclas grandes centrada y la tira de XP
+		width = math.max(600, PAD * 2 + thinKeysW)
+		keyY = HEAD_H + 8
+		height = keyY + TK + 18 + 8 + 32
+	elseif LY then
 		local wA, wB = BW(sA, gA, 6), BW(sB, gB, 6)
 		local bankBottom = BANKS_TOP + LABEL_H + math.max(rowsA * sA + (rowsA - 1) * gA, rowsB * sB + (rowsB - 1) * gB)
 		local bottom = math.max(MAP_TOP + LY.map, bankBottom + 8 + KEY + 9)
-		keyY = bottom - (KEY + 9)
+		-- B: teclas pegadas a los bancos (sin el hueco hasta el fondo del mapa)
+		keyY = LY.keysUnder and (bankBottom + 8) or (bottom - (KEY + 9))
 		mapX = PAD + wA + MAP_GAP
 		width = mapX + LY.map + MAP_GAP + wB + PAD
 		height = bottom + 8 + 32
@@ -843,17 +893,31 @@ function Console:ApplyLayout()
 
 	-- Teclas
 	local K = self.keys
+	-- Siempre por encima de lo demás de CX-1 (y de marcos invisibles de otros
+	-- que caigan encima): si no, solo respondían en un punto muy fino
+	local pst = panel:GetFrameStrata()
+	local kst = (pst == "BACKGROUND" or pst == "LOW") and "MEDIUM" or pst
+	for _, side in ipairs({ K.left, K.right }) do
+		side:SetFrameStrata(kst)
+		side:SetFrameLevel(panel:GetFrameLevel() + 30)
+	end
 	K.apps:SetShown(LY ~= nil)
 	K.apps.huiLabel:SetShown(LY ~= nil)
 	if LY then
 		-- en fila bajo cada banco; APPS la primera de la derecha
-		K.left:SetSize(#K.l * KEY + (#K.l - 1) * KGAP, KEY + 12)
-		Place(K.left, "TOPLEFT", panel, "TOPLEFT", PAD, -keyY)
-		for i, k in ipairs(K.l) do Place(k, "TOPLEFT", K.left, "TOPLEFT", (i - 1) * (KEY + KGAP), 0) end
-		K.right:SetSize(6 * KEY + 5 * KGAP, KEY + 12)
-		Place(K.right, "TOPRIGHT", panel, "TOPRIGHT", -PAD, -keyY)
+		-- (ALAS: las dos mitades juntas y centradas)
+		K.left:SetSize(#K.l * TK + (#K.l - 1) * TG, TK + 12)
+		local x0 = LY.thin and math.floor((width - thinKeysW) / 2) or PAD
+		Place(K.left, "TOPLEFT", panel, "TOPLEFT", x0, -keyY)
+		for i, k in ipairs(K.l) do Place(k, "TOPLEFT", K.left, "TOPLEFT", (i - 1) * (TK + TG), 0) end
+		K.right:SetSize(6 * TK + 5 * TG, TK + 12)
+		if LY.thin then
+			Place(K.right, "TOPRIGHT", panel, "TOPLEFT", x0 + thinKeysW, -keyY)
+		else
+			Place(K.right, "TOPRIGHT", panel, "TOPRIGHT", -PAD, -keyY)
+		end
 		for i, k in ipairs({ K.apps, K.click, K.r[1], K.r[2], K.r[3], K.r[4] }) do
-			Place(k, "TOPLEFT", K.right, "TOPLEFT", (i - 1) * (KEY + KGAP), 0)
+			Place(k, "TOPLEFT", K.right, "TOPLEFT", (i - 1) * (TK + TG), 0)
 		end
 	else
 		-- 3 × 2 a cada lado (clásico)
@@ -875,7 +939,14 @@ function Console:ApplyLayout()
 		local sz, g = sB, gB
 		if row == 2 then sz, g = sA, gA end
 		local bankW
-		if LY then
+		-- ALAS: sin bancos (las barras 1 y 2 están en sus paneles)
+		local thin = LY ~= nil and LY.thin
+		t:SetShown(not thin)
+		line:SetShown(not thin)
+		for _, sl in ipairs(list) do if thin then sl:Hide() end end
+		if thin then
+			bankW = 1
+		elseif LY then
 			-- BANK A · MAIN a la izquierda, BANK B a la derecha, 2 filas de 6
 			bankW = BW(sz, g, 6)
 			local onLeft = row == 2
@@ -904,7 +975,7 @@ function Console:ApplyLayout()
 				Place(sl, "TOPLEFT", panel, "TOPLEFT", x + (c - 1) * (sz + g), y - LABEL_H)
 			end
 		end
-		line:SetWidth(math.max(1, bankW - t:GetStringWidth() - 6))
+		if not thin then line:SetWidth(math.max(1, bankW - t:GetStringWidth() - 6)) end
 	end
 
 	-- Filas extra: bajo BANK A (izquierda) y bajo BANK B (derecha)
@@ -923,9 +994,10 @@ function Console:ApplyLayout()
 
 	-- Hueco del minimapa
 	local hole, zone = self.mapHole, self.mapZone
-	hole:SetShown(LY ~= nil)
-	zone:SetShown(LY ~= nil)
-	if LY then
+	local docked = LY ~= nil and not LY.thin
+	hole:SetShown(docked)
+	zone:SetShown(docked)
+	if docked then
 		hole:SetSize(LY.map, LY.map)
 		Place(hole, "TOPLEFT", panel, "TOPLEFT", mapX, -MAP_TOP)
 		zone:SetWidth(LY.map)
@@ -939,7 +1011,7 @@ function Console:ApplyLayout()
 	local ab = HUI.modules.ActionBars
 	if ab and ab.placed and ab.Layout then ab:Layout() end
 	local nv = HUI.modules.Minimap
-	if nv and nv.SetDocked and nv.built then nv:SetDocked(LY ~= nil) end
+	if nv and nv.SetDocked and nv.built then nv:SetDocked(docked) end
 	if HUI.RefreshPixels then HUI:RefreshPixels() end
 end
 
@@ -1048,6 +1120,7 @@ local HEARTH_TOYS = {
 	168907, 172179, 180290, 182773, 183716, 184353, 188952, 190196, 190237, 193588,
 	200630, 206195, 208704, 209035, 210455, 212337, 228940, 235016, 236687, 245970,
 	246565, 250411, 257736, 263489, 263933, 264430,
+	253629, -- Personal Key to the Arcantina (Midnight; lleva a Silvermoon/Arcantina, 15 min)
 }
 
 -- Piedras que NO son juguetes (Forever tiene las suyas): se cuentan en bolsas

@@ -37,6 +37,7 @@ MK.DEFAULTS = {
 	forces = true, forcesMode = "PCT", -- PCT · COUNT · BOTH · NEED (lo que falta)
 	bosses = true, bossTimes = true,
 	deaths = true, affixes = true,
+	hideBlizz = true,    -- en una llave, ocultar el seguimiento de objetivos de Blizzard
 }
 
 function MK:Cfg(key)
@@ -128,25 +129,32 @@ function MK:Build()
 	for i = 1, 3 do p.chests[i] = self:Text(p, 9, C.text) end
 
 	-- Fuerzas enemigas
-	local bar = CreateFrame("Frame", nil, p)
+	-- StatusBar con la TEXTURA DE BARRAS del estilo (ALEGRE: con brillo y
+	-- esquinas redondeadas; el resto: en relieve)
+	local bar = CreateFrame("StatusBar", nil, p)
+	bar:SetMinMaxValues(0, 100)
 	local track = bar:CreateTexture(nil, "BACKGROUND")
 	track:SetAllPoints()
 	track:SetTexture(M.white)
 	track:SetVertexColor(unpack(C.bgHi))
-	bar.fill = bar:CreateTexture(nil, "ARTWORK")
-	bar.fill:SetPoint("TOPLEFT")
-	bar.fill:SetPoint("BOTTOMLEFT")
-	bar.fill:SetTexture(M.white)
-	bar.label = self:Text(bar, 9, C.text)
+	HUI:UseBarTex(bar)
+	local tx = CreateFrame("Frame", nil, bar)
+	tx:SetAllPoints()
+	tx:SetFrameLevel(bar:GetFrameLevel() + 2)
+	bar.label = self:Text(tx, 9, C.text)
 	bar.label:SetPoint("LEFT", 4, 0)
 	bar.label:SetText(L["ENEMIGOS"])
-	bar.pct = self:Text(bar, 9, C.text)
+	bar.pct = self:Text(tx, 9, C.text)
 	bar.pct:SetPoint("RIGHT", -4, 0)
 	p.forces = bar
 
 	p.bosses = {}
 	p.foot = self:Text(p, 8, C.dim)
 	p.foot:SetJustifyH("LEFT")
+	-- Afijos en su propia línea y con salto de línea (antes se cortaban)
+	p.affix = self:Text(p, 8, C.dim)
+	p.affix:SetJustifyH("LEFT")
+	p.affix:SetWordWrap(true)
 	p:Hide()
 end
 
@@ -154,10 +162,14 @@ local function BossRow(p, i)
 	local r = p.bosses[i]
 	if r then return r end
 	r = CreateFrame("Frame", nil, p)
-	r.check = MK:Text(r, 9, C.led)
+	-- Jefe muerto = visto bueno de Blizzard; pendiente = punto redondo apagado
+	r.check = r:CreateTexture(nil, "ARTWORK")
 	r.check:SetPoint("LEFT", 0, 0)
+	r.dot = r:CreateTexture(nil, "ARTWORK")
+	r.dot:SetTexture(M.path .. [[Textures\pill.tga]])
+	r.dot:SetPoint("CENTER", r.check, "CENTER")
 	r.name = MK:Text(r, 9, C.text)
-	r.name:SetPoint("LEFT", 14, 0)
+	r.name:SetPoint("LEFT", r.check, "RIGHT", 5, 0)
 	r.name:SetJustifyH("LEFT")
 	r.time = MK:Text(r, 9, C.dim)
 	r.time:SetPoint("RIGHT", 0, 0)
@@ -262,13 +274,13 @@ function MK:Update()
 	local f = p.forces
 	f:SetShown(self:Cfg("forces"))
 	if self:Cfg("forces") then
-		local barH = math.floor(14 * k + 0.5)
+		local barH = math.floor((HUI.isAlegre and 16 or 14) * k + 0.5)
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", 8, y)
 		f:SetSize(W - 16, barH)
 		local pct = d.forces and d.forces.pct or 0
-		f.fill:SetWidth(math.max(0.01, (W - 16) * pct / 100))
-		f.fill:SetVertexColor(unpack((d.forces and (d.forces.done or pct >= 100)) and C.led or C.accent))
+		f:SetValue(math.min(100, pct))
+		f:SetStatusBarColor(unpack((d.forces and (d.forces.done or pct >= 100)) and C.led or C.accent))
 		f.pct:SetText(self:ForcesText(d.forces))
 		y = y - barH - 6
 	end
@@ -277,15 +289,26 @@ function MK:Update()
 	local n = 0
 	if self:Cfg("bosses") then
 		local times = self:Cfg("bossTimes")
+		local ic = math.floor(11 * k + 0.5)
 		for i, b in ipairs(d.bosses) do
 			local r = BossRow(p, i)
 			r:ClearAllPoints()
 			r:SetPoint("TOPLEFT", 8, y)
 			r:SetSize(W - 16, rowH)
-			r.name:SetWidth(W - 16 - 14 - 50 * k)
-			r.check:SetText(b.done and "✓" or "·")
-			r.check:SetTextColor(unpack(b.done and C.led or C.dim))
-			r.name:SetText(b.name)
+			r.check:SetSize(ic, ic)
+			r.dot:SetSize(math.floor(ic * 0.45 + 0.5), math.floor(ic * 0.45 + 0.5))
+			r.name:SetWidth(W - 16 - ic - 5 - 44 * k)
+			if b.done then
+				r.check:SetTexture([[Interface\RaidFrame\ReadyCheck-Ready]])
+				r.check:SetAlpha(1)
+				r.dot:Hide()
+			else
+				r.check:SetTexture(nil)
+				r.dot:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.9)
+				r.dot:Show()
+			end
+			-- "Kystia Manaheart defeated" -> "Kystia Manaheart" (enUS)
+			r.name:SetText((b.name:gsub("%s+[Dd]efeated$", "")))
 			r.name:SetTextColor(unpack(b.done and C.dim or C.text))
 			r.time:SetText((times and b.done and d.times[b.name]) and Clock(d.times[b.name]) or "")
 			r:Show()
@@ -299,24 +322,37 @@ function MK:Update()
 	if self.finished then
 		parts[#parts + 1] = self.onTime and L["|cff3ddb59EN TIEMPO|r"] or L["|cffff2a1aFUERA DE TIEMPO|r"]
 	end
-	if self:Cfg("deaths") then parts[#parts + 1] = string.format(L["MUERTES %d · -%ds"], d.deaths, d.lost) end
-	if self:Cfg("affixes") then
-		local names = {}
-		for _, id in ipairs(d.affixes or {}) do
-			local an = C_ChallengeMode.GetAffixInfo and C_ChallengeMode.GetAffixInfo(id)
-			if an then names[#names + 1] = an:upper() end
-		end
-		if #names > 0 then parts[#parts + 1] = table.concat(names, " · ") end
+	if self:Cfg("deaths") then
+		local dc = (d.deaths or 0) > 0 and "|cffff6b6b" or ""
+		parts[#parts + 1] = dc .. string.format(L["MUERTES %d · -%ds"], d.deaths, d.lost) .. (dc ~= "" and "|r" or "")
 	end
+	y = y - 3
 	if #parts > 0 then
 		p.foot:SetText(table.concat(parts, "   "))
 		p.foot:SetWidth(W - 16)
 		p.foot:ClearAllPoints()
-		p.foot:SetPoint("TOPLEFT", 8, y - 4)
+		p.foot:SetPoint("TOPLEFT", 8, y - 3)
 		p.foot:Show()
-		y = y - 4 - math.floor(8 * k + 0.5)
+		y = y - 3 - math.ceil(p.foot:GetStringHeight())
 	else
 		p.foot:Hide()
+	end
+	local names = {}
+	if self:Cfg("affixes") then
+		for _, id in ipairs(d.affixes or {}) do
+			local an = C_ChallengeMode.GetAffixInfo and C_ChallengeMode.GetAffixInfo(id)
+			if an then names[#names + 1] = an:upper() end
+		end
+	end
+	if #names > 0 then
+		p.affix:SetWidth(W - 16)
+		p.affix:SetText(table.concat(names, " · "))
+		p.affix:ClearAllPoints()
+		p.affix:SetPoint("TOPLEFT", 8, y - 3)
+		p.affix:Show()
+		y = y - 3 - math.ceil(p.affix:GetStringHeight())
+	else
+		p.affix:Hide()
 	end
 	p:SetHeight(-y + 10)
 	p:Show()
@@ -325,6 +361,8 @@ end
 -- Tras cambiar una opción en HUB-1
 function MK:Refresh()
 	if not self.panel then return end
+	if self:Active() or self.finished then self:HideBlizzard(true) end
+	if not self:Cfg("hideBlizz") then self:HideBlizzard(false) end
 	self:ApplyFonts()
 	self:Update()
 end
@@ -334,10 +372,52 @@ function MK:SetPreview(on)
 	self:Update()
 end
 
+-- En una llave el seguimiento de objetivos de Blizzard repite lo de MK-1
+-- (nivel, reloj, jefes, enemigos): lo dejamos invisible hasta salir.
+-- Solo alfa y Show/Hide del marco raíz fuera de combate: no tocamos tablas
+-- ni funciones de Blizzard (el tracker lleva botones seguros de misión).
+local blizzHidden, blizzHook, blizzPending, weHid
+local function ApplyBlizz()
+	local t = ObjectiveTrackerFrame
+	if not t then return end
+	if not blizzHook then
+		blizzHook = true
+		hooksecurefunc(t, "SetAlpha", function(f, a)
+			if blizzHidden and a ~= 0 then f:SetAlpha(0) end
+		end)
+		t:HookScript("OnShow", function(f)
+			if blizzHidden and not InCombatLockdown() then weHid = true f:Hide() end
+		end)
+	end
+	t:SetAlpha(blizzHidden and 0 or 1)
+	if InCombatLockdown() then
+		blizzPending = true
+		return
+	end
+	blizzPending = nil
+	if blizzHidden then
+		if t:IsShown() then weHid = true t:Hide() end
+	elseif weHid then
+		weHid = nil
+		if not t:IsShown() then t:Show() end
+	end
+end
+
+function MK:HideBlizzard(on)
+	on = on and self:Cfg("hideBlizz") and true or false
+	if on == (blizzHidden or false) and not blizzPending then return end
+	blizzHidden = on or nil
+	ApplyBlizz()
+end
+
+function MK:BlizzPending() return blizzPending end
+function MK:ApplyBlizz() ApplyBlizz() end
+
 function MK:Start()
 	self.finished, self.killTimes, self.preview = false, {}, nil
 	if self.ticker then self.ticker:Cancel() end
 	self.ticker = C_Timer.NewTicker(0.5, function() MK:Update() end)
+	self:HideBlizzard(true)
 	self:Update()
 end
 
@@ -354,9 +434,12 @@ function MK:Enable()
 	HUI:MakeMovable(self.panel, "mythic", { "TOPRIGHT", "TOPRIGHT", -20, -260 }, { label = "MK-1  ·  MYTHIC+" })
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET",
-		"PLAYER_ENTERING_WORLD", "SCENARIO_CRITERIA_UPDATE", "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "WORLD_STATE_TIMER_START")
+		"PLAYER_ENTERING_WORLD", "SCENARIO_CRITERIA_UPDATE", "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "WORLD_STATE_TIMER_START",
+		"PLAYER_REGEN_ENABLED")
 	ev:SetScript("OnEvent", function(_, event)
-		if event == "CHALLENGE_MODE_START" or event == "WORLD_STATE_TIMER_START" then
+		if event == "PLAYER_REGEN_ENABLED" then
+			if MK:BlizzPending() then MK:ApplyBlizz() end
+		elseif event == "CHALLENGE_MODE_START" or event == "WORLD_STATE_TIMER_START" then
 			if MK:Active() then MK:Start() end
 		elseif event == "CHALLENGE_MODE_COMPLETED" then
 			MK.finished = true
@@ -371,11 +454,13 @@ function MK:Enable()
 			MK:Update()
 		elseif event == "CHALLENGE_MODE_RESET" then
 			MK:Stop()
+			MK:HideBlizzard(false)
 			MK.finished, MK.lastMap = false, nil
 			MK:Update()
 		elseif event == "PLAYER_ENTERING_WORLD" then
 			if MK:Active() then MK:Start() else
 				MK:Stop()
+				MK:HideBlizzard(false)
 				MK.finished, MK.lastMap = false, nil
 				MK:Update()
 			end

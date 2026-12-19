@@ -113,7 +113,7 @@ function NV:Build()
 	self.built = true
 	-- Diseño A / B de CX-1: el minimapa va dentro de CX-1
 	local cx = HUI.modules.Console
-	self:SetDocked(cx and cx.layout ~= nil)
+	self:SetDocked(cx and cx.layout ~= nil and not cx.layout.thin)
 end
 
 -- Lo que comparten NV-1 y el minimapa dentro de CX-1

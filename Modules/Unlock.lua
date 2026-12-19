@@ -3,7 +3,7 @@
 --  ● UM-1 UNLOCK MODE
 --  [GRID] [SNAP] [MAGNET] [GRID 16] [UNDO] [RESET ALL]  [A][B][C]   [ LOCK ]
 --  SELECTED  UF-1 · UNIT FRAMES   SCALE [-] 1.00 [+]  OPACITY [-] 1.00 [+]  [HIDE] [RESET]
---  LAYOUT [CENTERED][HEALER][FOCUS]                      [CENTER H][CENTER V]
+--  LAYOUT [CENTERED][HEALER][FOCUS][COMPACT][WINGS]       [CENTER H][CENTER V]
 --  ARRASTRA · RUEDA = ESCALA · FLECHAS = MOVER (SHIFT = REJILLA) · CTRL+Z = DESHACER · ESC = TERMINAR
 --
 -- Imán (Core.lua: HUI:Magnet): al arrastrar se ven guías con el borde o el
@@ -96,7 +96,7 @@ end
 -- Panel de control
 ---------------------------------------------------------------------------
 function UM:BuildPanel()
-	local p = HUI:CreatePanel("HardwareUI_Unlock", UIParent, { code = "UM-1", title = "Unlock mode", width = 640, height = 124 })
+	local p = HUI:CreatePanel("HardwareUI_Unlock", UIParent, { code = "UM-1", title = "Unlock mode", width = 700, height = 124 })
 	p:SetFrameStrata("DIALOG")
 	p:SetPoint("TOP", UIParent, "TOP", 0, -70)
 	p:EnableMouse(true)
@@ -189,7 +189,7 @@ function UM:BuildPanel()
 	lay:SetText(L["DISTRIBUCIÓN"])
 	local px = lay
 	for _, def in ipairs(HUI.ARRANGE_PRESETS or {}) do
-		local b = Button(p, L[def.label], 76, function()
+		local b = Button(p, L[def.label], 66, function()
 			StaticPopup_Show("HARDWAREUI_ARRANGE", L[def.label], nil, def.id)
 		end)
 		b:SetPoint("LEFT", px, "RIGHT", 6, 0)

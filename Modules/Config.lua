@@ -4224,6 +4224,8 @@ function CF:BuildMythic(p)
 	Row(L["MINUTO DE CADA JEFE"], "bossTimes")
 	Row(L["MUERTES Y PENALIZACIÓN"], "deaths")
 	Row(L["AFIJOS"], "affixes")
+	Row(L["OCULTAR OBJETIVOS DE BLIZZARD"], "hideBlizz")
+	Note(L["En una llave solo queda MK-1: el seguimiento de objetivos de Blizzard (nivel, reloj, jefes y enemigos repetidos) se oculta y vuelve al salir de la mazmorra."])
 
 	local prev
 	prev = Button(p, L["VISTA PREVIA"], 130, 20, function()
@@ -4398,7 +4400,7 @@ function CF:BuildBars(p)
 	-- Diseño de CX-1: clásico o con el minimapa dentro (en vivo, fuera de combate)
 	Section(p, L["DISEÑO DE CX-1"], y) y = y - 22
 	HUI.db.console = HUI.db.console or {}
-	self.cxLayout = Choice(p, { { "CLASSIC", L["CLÁSICO"] }, { "A", L["A · COMPACTA"] }, { "B", L["B · GRANDE"] } }, 110,
+	self.cxLayout = Choice(p, { { "CLASSIC", L["CLÁSICO"] }, { "A", L["A · COMPACTA"] }, { "B", L["B · GRANDE"] }, { "WINGS", L["ALAS"] } }, 96,
 		function() return HUI:ConsoleLayout() end,
 		function(v)
 			if v == HUI:ConsoleLayout() then return end
@@ -4411,7 +4413,7 @@ function CF:BuildBars(p)
 			if cx and cx.ApplyLayout then cx:ApplyLayout() end
 		end)
 	self.cxLayout:SetPoint("TOPLEFT", p, "TOPLEFT", 0, y)
-	local ln = Label(p, L["A y B: BANK A · MAIN a la izquierda y BANK B a la derecha, en 2 filas de 6, con el minimapa al centro (NV-1 y su APPS pasan a CX-1). B: ranuras y mapa más grandes."], 8)
+	local ln = Label(p, L["A y B: BANK A · MAIN a la izquierda y BANK B a la derecha, en 2 filas de 6, con el minimapa al centro (NV-1 y su APPS pasan a CX-1). B: ranuras más grandes y teclas pegadas a los bancos. ALAS: CX-1 fina con solo las teclas; las barras 1 y 2 van a sus paneles y el minimapa a su sitio."], 8)
 	ln:SetPoint("TOPLEFT", 0, y - 28)
 	ln:SetWidth(CW)
 	ln:SetJustifyH("LEFT")
@@ -4692,7 +4694,7 @@ end
 function CF:RefreshBars()
 	if self.cxLayout then self.cxLayout:Refresh() end
 	for _, c in ipairs(self.cxExtras or {}) do c:Refresh() end
-	local ab = HUI:ConsoleLayout() ~= "CLASSIC"
+	local ab = HUI:ConsoleLayout() ~= "CLASSIC" and not HUI:ConsoleThin()
 	for _, o in ipairs(self.cxRowAB or {}) do o:SetShown(ab) end
 	for _, c in ipairs(self.freeCtrls or {}) do c:Refresh() end
 	-- UBICACIÓN solo existe para las barras 1 y 2

@@ -56,6 +56,47 @@ end
 
 local skinned = setmetatable({}, { __mode = "k" })
 
+-- Tecla corta para la esquina del botón (el texto de Blizzard viene largo)
+local KEY_SUBS = {
+	{ "Middle Mouse", "M3" }, { "Mouse Button (%d+)", "M%1" }, { "Mouse Wheel Up", "WU" },
+	{ "Mouse Wheel Down", "WD" }, { "Num Pad ", "N" }, { "Spacebar", "Spc" }, { "Page Up", "PU" },
+	{ "Page Down", "PD" }, { "Insert", "Ins" }, { "Delete", "Del" }, { "Home", "Hm" },
+	{ "Backspace", "BS" }, { "Capslock", "Caps" }, { "Up Arrow", "Up" }, { "Down Arrow", "Dn" },
+	{ "Left Arrow", "Lt" }, { "Right Arrow", "Rt" },
+}
+local function ShortKey(t)
+	if t == "" or t == RANGE_INDICATOR then return t end
+	-- modificadores al principio: Shift-/s- → S, Ctrl-/c- → C, Alt-/a- → A
+	local mods = ""
+	while true do
+		local m, rest = t:match("^(%a+)%-(.+)$")
+		if not m then break end
+		local l = m:lower()
+		local k = (l == "shift" or l == "s") and "S" or (l == "ctrl" or l == "c") and "C"
+			or (l == "alt" or l == "a") and "A" or (l == "meta" or l == "m") and "M" or nil
+		if not k then break end
+		mods, t = mods .. k, rest
+	end
+	for _, s in ipairs(KEY_SUBS) do t = t:gsub(s[1], s[2]) end
+	return mods .. t
+end
+AB.ShortKey = ShortKey
+
+-- Tecla y cargas proporcionales al tamaño real del botón (TAMAÑO DE BOTÓN
+-- en HUB-1 > BARS); antes iban fijas a 8 y 11 aunque el botón creciera
+local function ScaleTexts(btn, w)
+	if not w or w <= 0 then return end
+	local hk = Region(btn, "HotKey")
+	if hk then
+		hk:SetFont(M.fontBold, HUI:FS(math.max(8, math.min(18, math.floor(w * 0.31 + 0.5)))), "OUTLINE")
+		hk:SetWidth(w - 4)
+	end
+	local count = Region(btn, "Count")
+	if count then
+		count:SetFont(M.fontBold, HUI:FS(math.max(10, math.min(20, math.floor(w * 0.34 + 0.5)))), "OUTLINE")
+	end
+end
+
 local function SkinButton(btn, small)
 	if skinned[btn] then return end
 	skinned[btn] = true
@@ -131,6 +172,17 @@ local function SkinButton(btn, small)
 		hk:ClearAllPoints()
 		hk:SetPoint("TOPLEFT", ins, -ins)
 		hk:SetJustifyH("LEFT")
+		hk:SetWordWrap(false)
+		-- 2026-12-19: tecla abreviada (Mouse Button 4 → M4, Shift-1 → S1...)
+		-- para que no salga cortada con «...»
+		local busy
+		hooksecurefunc(hk, "SetText", function(fs, t)
+			if busy or type(t) ~= "string" then return end
+			local sh = ShortKey(t)
+			if sh ~= t then busy = true fs:SetText(sh) busy = false end
+		end)
+		local cur = hk:GetText()
+		if type(cur) == "string" then hk:SetText(cur) end
 	end
 	local count = Region(btn, "Count")
 	if count then
@@ -221,7 +273,8 @@ function AB:Layout()
 		end
 		-- Barras 1 y 2: en CX-1 o en su panel propio (UBICACIÓN)
 		if e.alt then
-			if cfg.where == "PANEL" then
+			-- CX-1 en ALAS (sin bancos): siempre en su panel
+			if cfg.where == "PANEL" or (HUI.ConsoleThin and HUI:ConsoleThin()) then
 				e.slot:Hide()
 				slot, parent = e.alt, e.altParent
 			else
@@ -236,6 +289,7 @@ function AB:Layout()
 			btn:ClearAllPoints()
 			btn:SetScale(1)
 			btn:SetSize(slot:GetWidth() - 2, slot:GetHeight() - 2)
+			ScaleTexts(btn, slot:GetWidth() - 2)
 			btn:SetPoint("CENTER", slot, "CENTER", 0, 0)
 			-- Siempre por encima de su ranura (la ranura es opaca)
 			btn:SetFrameLevel(slot:GetFrameLevel() + 2)
@@ -282,6 +336,20 @@ function AB:ApplyPanels()
 				RegisterStateDriver(panel, "visibility", "[petbattle] hide; show")
 			end
 		end
+	end
+end
+
+-- Barras de Blizzard vaciadas: siguen en el marco oculto y sus contenedores
+-- de botones (vacíos) sin ratón
+function AB:KeepBlizzHidden()
+	if InCombatLockdown() then self.pendingHide = true return end
+	self.pendingHide = false
+	for _, bar in ipairs({ StanceBar, PetActionBar }) do
+		if bar and bar:GetParent() ~= hidden then pcall(bar.SetParent, bar, hidden) end
+	end
+	for i = 1, 12 do
+		local c = _G["StanceBarButtonContainer" .. i]
+		if c and c.EnableMouse then pcall(c.EnableMouse, c, false) end
 	end
 end
 
@@ -618,7 +686,7 @@ function AB:UpdateFreeVisibility()
 	for _, panel in pairs(self.free or {}) do
 		local cfg = self:FreeCfg(panel.def.key)
 		local show = cfg.shown ~= false
-		if panel.def.console and cfg.where ~= "PANEL" then show = false end -- está en CX-1
+		if panel.def.console and cfg.where ~= "PANEL" and not (HUI.ConsoleThin and HUI:ConsoleThin()) then show = false end -- está en CX-1
 		local console = HUI.modules.Console
 		if console and console.IsExtra and console:IsExtra(panel.def.key) then show = false end -- fila extra de CX-1
 		-- Vacía y con "ocultar si está vacía": fuera (en modo edición, siempre)
@@ -757,6 +825,16 @@ function AB:Build()
 		MultiBarRight, MultiBarLeft, PetActionBar, MultiBar5, MultiBar6, MultiBar7 }) do
 		if bar then bar:SetParent(hidden) end
 	end
+	-- 2026-12-19: al activar otro layout del Edit Mode Blizzard volvía a sacar
+	-- la StanceBar (estrato MEDIUM) y sus StanceBarButtonContainerN, vacíos
+	-- pero con ratón, tapaban las teclas de CX-1 (solo respondían en un punto)
+	if StanceBar then
+		hooksecurefunc(StanceBar, "SetParent", function(_, p)
+			if p ~= hidden then C_Timer.After(0, function() AB:KeepBlizzHidden() end) end
+		end)
+		StanceBar:HookScript("OnShow", function() C_Timer.After(0, function() AB:KeepBlizzHidden() end) end)
+	end
+	self:KeepBlizzHidden()
 	-- Barras de experiencia/reputación de Blizzard (ya tenemos la nuestra)
 	-- El Edit Mode llama a métodos de su PADRE (contenedor → GetParent():
 	-- CheckForLayoutChange): se ocultan sin moverlas (invisibles y sin ratón)
@@ -783,17 +861,23 @@ function AB:Build()
 
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "PLAYER_REGEN_ENABLED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
-		"UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED")
+		"UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED")
 	ev:SetScript("OnEvent", function(_, event)
+		if event == "EDIT_MODE_LAYOUTS_UPDATED" then
+			C_Timer.After(0.2, function() AB:KeepBlizzHidden() end)
+			return
+		end
 		if event == "ACTIONBAR_SLOT_CHANGED" then
 			AB:UpdateFreeVisibility()
 			return
 		end
 		if event == "PLAYER_REGEN_ENABLED" then
 			if AB.pending then AB.pending = false AB:Layout() end
+			if AB.pendingHide then AB:KeepBlizzHidden() end
 			AB:UpdateFreeVisibility()
 		elseif event == "UPDATE_SHAPESHIFT_FORMS" or event == "PLAYER_ENTERING_WORLD" then
 			AB:Layout()
+			AB:KeepBlizzHidden()
 		end
 		AB:UpdatePage()
 	end)

@@ -851,6 +851,15 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["OCULTAR OBJETIVOS DE BLIZZARD"] = "HIDE BLIZZARD OBJECTIVES",
+	["En una llave solo queda MK-1: el seguimiento de objetivos de Blizzard (nivel, reloj, jefes y enemigos repetidos) se oculta y vuelve al salir de la mazmorra."] = "In a keystone only MK-1 stays: Blizzard's objective tracker (level, timer, bosses and enemy forces repeated) is hidden and comes back when you leave the dungeon.",
+	["ALAS: distribución guardada como plantilla."] = "WINGS: layout saved as the template.",
+	["ALAS: /hui alas (aplicar) · /hui alas guardar (tu distribución actual como plantilla)"] = "WINGS: /hui alas (apply) · /hui alas guardar (save your current layout as the template)",
+	["COMPACTO"] = "COMPACT",
+	["ALAS"] = "WINGS",
+	["Opción A: CX-1 en B · GRANDE sin hueco; tu lanzamiento y el Cooldown Manager encima, entre UF-1 y UF-2. Posturas, montura y mascota a la izquierda de CX-1."] = "Option A: CX-1 in B · LARGE without the gap; your cast bar and the Cooldown Manager above it, between UF-1 and UF-2. Stance, mount and pet to the left of CX-1.",
+	["Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /hui alas guardar la vuelve a capturar."] = "Option B · your template: slim CX-1 (keys only) and every panel where you left it, adapted to resolution and scale. /hui alas guardar captures it again.",
+	["A y B: BANK A · MAIN a la izquierda y BANK B a la derecha, en 2 filas de 6, con el minimapa al centro (NV-1 y su APPS pasan a CX-1). B: ranuras más grandes y teclas pegadas a los bancos. ALAS: CX-1 fina con solo las teclas; las barras 1 y 2 van a sus paneles y el minimapa a su sitio."] = "A and B: BANK A · MAIN on the left and BANK B on the right, in 2 rows of 6, with the minimap in the middle (NV-1 and its APPS move into CX-1). B: bigger slots and keys right under the banks. WINGS: slim CX-1 with keys only; bars 1 and 2 go to their own panels and the minimap back to its place.",
 	["TOOLTIP: CON TECLA"] = "TOOLTIP: WITH KEYBIND",
 	["TOOLTIP: SIN TECLA"] = "TOOLTIP: NO KEYBIND",
 	["(Tu clase aún no tiene ninguna.)"] = "(Your class has none yet.)",

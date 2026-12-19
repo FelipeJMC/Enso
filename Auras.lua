@@ -440,7 +440,8 @@ function BlockMixin:SetTimer(on)
 	self.timer = on and true or false
 	if self.c then
 		for _, b in ipairs(self.buttons) do
-			if b.huiTime then b.huiTime:SetAlpha(on and 1 or 0) end
+			-- los botones del contenedor de Blizzard pueden volverse prohibidos
+			if b.huiTime then pcall(b.huiTime.SetAlpha, b.huiTime, on and 1 or 0) end
 		end
 	else
 		-- fila propia: el tiempo va debajo de cada icono (como en la vista previa)

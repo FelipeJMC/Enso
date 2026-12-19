@@ -23,7 +23,11 @@ HUI.ARRANGE_PRESETS = {
 	{ id = "CENTER", label = "CENTRADO", tip = "Consola y barras abajo al centro, UF-1 y UF-2 encima, grupo y banda a la izquierda sobre el chat." },
 	{ id = "HEALER", label = "SANADOR",  tip = "Como CENTRADO, pero el grupo y la banda (hasta 20) van al centro, entre UF-1 y UF-2." },
 	{ id = "FOCUS",  label = "ENFOQUE",  tip = "Centro despejado: tu barra de lanzamiento al centro sobre las barras y UF-1/UF-2 más arriba." },
+	{ id = "COMPACT", label = "COMPACTO", tip = "Opción A: CX-1 en B · GRANDE sin hueco; tu lanzamiento y el Cooldown Manager encima, entre UF-1 y UF-2. Posturas, montura y mascota a la izquierda de CX-1." },
+	{ id = "WINGS",  label = "ALAS",     tip = "Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /hui alas guardar la vuelve a capturar." },
 }
+-- Diseño de CX-1 que pide cada distribución (se cambia antes de medir)
+local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS" }
 
 local EDGE = HUI.MAG_EDGE or 8 -- margen con el borde de la pantalla
 local GAP = 12                -- hueco entre paneles
@@ -242,10 +246,10 @@ local function BottomCenter()
 end
 
 -- Esquina inferior derecha, barras verticales a su izquierda, arriba y derecha
-local function Edges(o, vert)
+local function Edges(o, vert, lift)
 	local x = -EDGE
 	local cornerW = Size({ "menu", "queue", "meter", "tooltip" })
-	Stack({ "menu", "queue", "meter", "tooltip" }, "BOTTOMRIGHT", x, BOT, 1)
+	Stack({ "menu", "queue", "meter", "tooltip" }, "BOTTOMRIGHT", x, BOT + (lift or 0), 1)
 	if cornerW > 0 then x = x - cornerW - GAP end
 	Row(vert or {}, "BOTTOMRIGHT", x, BOT, -1)
 
@@ -327,6 +331,244 @@ function PRESETS.FOCUS(o)
 	Edges(o, vert)
 end
 
+---------------------------------------------------------------------------
+-- 2026-12-19 · maquetas del tablero «maquetas de distribución»
+--   COMPACTO (A) · CX-1 abajo; encima tu lanzamiento (ancho del CDM) y el
+--                  CDM entre UF-1 y UF-2 (se separan lo justo); posturas,
+--                  montura y mascota a la izquierda de CX-1, consumibles a
+--                  la derecha; lanzamiento del objetivo sobre UF-2.
+--   ALAS (B)     · CX-1 fina; a cada lado un ala: abajo posturas / montura
+--                  (izq.) o consumibles (der.), encima BANK A / BANK B (6×2)
+--                  y encima UF-1 / UF-2. En el centro tu lanzamiento sobre
+--                  CX-1 y el CDM encima (en el hueco de UF-1/UF-2).
+---------------------------------------------------------------------------
+local function CDMWidth()
+	local function Wd(f, d)
+		if not f then return d end
+		local w = (f:GetWidth() or 0) * HUI.RelScale(f)
+		return w > 4 and w or d
+	end
+	return math.max(Wd(_G.EssentialCooldownViewer, 340), Wd(_G.UtilityCooldownViewer, 280))
+end
+
+-- Separación UF-1 ↔ UF-2 para que entre `inner` (unidades de UIParent) en medio
+local function SetUFGap(inner, onlyGrow)
+	local UF = HUI.UF
+	local g = UF and UF.group
+	if not (g and UF.SetGap) then return end
+	local s = HUI.RelScale(g)
+	if not s or s <= 0 then return end
+	local want = inner / s
+	local cur = HUI.db.unitframes.gap or 380
+	if onlyGrow and cur >= want then return end
+	UF:SetGap(want)
+end
+
+-- Ala derecha de CX-1 (consumibles y a su lado campamento / munición / BR-1)
+local function RightOf(x, y)
+	local cnW = Place("consumables", "BOTTOMLEFT", x, y)
+	local x2 = x + (cnW and (cnW + GAP) or 0)
+	Stack({ "camp", "ammo", "raidcds", "markers" }, "BOTTOMLEFT", x2, y, 1)
+end
+
+local function SplitBars()
+	local wide, grid, vert = {}, {}, {}
+	for _, k in ipairs(FREE_KEYS) do
+		if k ~= "bar1" and k ~= "bar2" or not (HUI.ConsoleThin and HUI:ConsoleThin()) then
+			local shape = BarShape(k)
+			if shape == "H" then wide[#wide + 1] = k
+			elseif shape == "GRID" then grid[#grid + 1] = k
+			elseif shape == "V" then vert[#vert + 1] = k end
+		end
+	end
+	return wide, grid, vert
+end
+
+function PRESETS.COMPACT(o)
+	local cw, ch = Place("console", "BOTTOM", 0, BOT)
+	cw = cw or 600
+	local cl, cr = W / 2 - cw / 2, W / 2 + cw / 2
+	local y = BOT + (ch and (ch + GAP) or 0)
+	local wide, grid, vert = SplitBars()
+	y = Stack(wide, "BOTTOM", 0, y, 1)
+	-- Izquierda de CX-1, de abajo arriba: montura, profesiones, posturas
+	local lx = (cl - GAP) - W
+	local col = { "mountbar", "professions", "stance", "aspect" }
+	local colW = Size(col)
+	local ly = Stack(col, "BOTTOMRIGHT", lx, BOT, 1)
+	-- Mascota: a la izquierda de esa columna si cabe antes del chat; si no, encima
+	local _, pw = Get("pet")
+	if pw then
+		local px = cl - GAP - (colW > 0 and (colW + GAP) or 0)
+		if px - pw >= o.chatRight + GAP then Place("pet", "BOTTOMRIGHT", px - W, BOT)
+		else Place("pet", "BOTTOMRIGHT", lx, ly) end
+	end
+	-- Rejillas EX: más a la izquierda, sobre el chat no (suben si chocan)
+	Row(grid, "BOTTOMRIGHT", lx, math.max(ly, BOT), -1)
+	RightOf(cr + GAP, BOT)
+	-- Centro: tu lanzamiento del ancho del CDM, y encima CDM entre UF-1 / UF-2
+	local cdmW = CDMWidth()
+	local castF, castW, castH = Get("cast_player")
+	if castF then
+		Place("cast_player", "BOTTOM", 0, y)
+		y = y + castH + GAP
+	end
+	SetUFGap(math.max(cdmW, castW or 0) + 4 * GAP)
+	UnitFrames(y, true)
+	CenterExtras(y, y)
+	SideSlot({ "party", "raid20", "raid40" }, EDGE, o.chatTop + GAP)
+	Edges(o, vert)
+end
+
+---------------------------------------------------------------------------
+-- ALAS = PLANTILLA del usuario (2026-12-19). Lo acomodó a mano en ALAS
+-- (2560×1440, escala 0.64) y se guarda tal cual: posición de cada panel (en
+-- sus unidades, como db.positions), separación UF-1/UF-2 y barras 1 y 2.
+-- /hui alas guardar la vuelve a capturar (con el tamaño exacto de pantalla y
+-- el rectángulo de cada panel); si no hay captura vale la de abajo.
+-- Al aplicarla en otra resolución o escala (UIParent de otro tamaño), cada
+-- panel conserva su relación: cerca de un borde (12 % del ancho) sigue
+-- pegado a ese borde; si no, su distancia al CENTRO (comprimida si la
+-- pantalla es más estrecha). En vertical: la mitad de abajo se mide desde
+-- la base (sobre IP-1) y la de arriba desde el techo.
+---------------------------------------------------------------------------
+local WINGS_DEFAULT = {
+	W = 2133.33, H = 1200, bot = 44, gap = 444,
+	bars = { bar1 = { lines = 2, size = 50, gap = 1, buttons = 12 }, bar2 = { lines = 2, size = 50, gap = 1, buttons = 12 } },
+	frames = {
+		bar1 = { "BOTTOM", -487.78, 224.44 }, bar2 = { "BOTTOM", 487.78, 224.44 }, bar8 = { "BOTTOMLEFT", 1016.47, 1091.76 },
+		bosses = { "TOPRIGHT", -229.63, -256.37 }, buffs = { "TOPRIGHT", -251.67, -8.89 },
+		cast_focus = { "BOTTOMLEFT", 2240.37, 300.22 }, cast_player = { "BOTTOM", -391.11, 496.67 },
+		cast_target = { "BOTTOM", 391.11, 496.67 }, combat = { "TOP", 0, -8.89 },
+		combattext = { "BOTTOMLEFT", 1447.04, 548.67 }, console = { "BOTTOM", 0, 48.89 },
+		consumables = { "BOTTOMLEFT", 1810.37, 48.89 }, extra = { "BOTTOM", 0, 837.67 },
+		friendtoast = { "BOTTOMLEFT", 8.89, 593.67 }, loot = { "BOTTOM", 1042.22, 788.89 },
+		lootfeed = { "BOTTOMLEFT", 2169.81, 8.89 }, lootroll = { "BOTTOM", 444.44, 788.89 },
+		markers = { "BOTTOMLEFT", 2001.70, 126.22 }, menu = { "BOTTOM", 1344.44, 8.89 },
+		meter = { "BOTTOMRIGHT", -8.47, 102.12 }, mountbar = { "BOTTOMRIGHT", -1810.37, 48.89 },
+		mythic = { "TOPRIGHT", -237.55, -76.02 }, party = { "BOTTOMLEFT", 0, 310.53 }, pet = { "BOTTOM", 0, 322.22 },
+		petmenu = { "BOTTOMLEFT", 1345.54, 334.22 }, professions = { "BOTTOM", -520.00, 8.89 },
+		queue = { "BOTTOMRIGHT", -8.89, 48.89 }, raid20 = { "BOTTOMLEFT", 6.35, 299.44 },
+		raid40 = { "BOTTOMLEFT", 8.89, 419.22 }, raidcds = { "BOTTOMLEFT", 2001.70, 48.89 },
+		reminders = { "TOP", 0, -48.22 }, side = { "BOTTOMLEFT", 2428.24, 583.53 },
+		side2 = { "BOTTOMLEFT", 2315.29, 583.53 }, skyriding = { "BOTTOM", 0, 766.33 },
+		stance = { "BOTTOM", 0, 322.22 }, tooltip = { "BOTTOM", 1397.78, 188.89 },
+		unitfocus = { "BOTTOM", 793.33, 332.22 }, unitframes = { "BOTTOM", 0, 387.22 },
+		unitpet = { "BOTTOM", -577.78, 188.89 }, unittot = { "BOTTOMLEFT", 2074.43, 459.56 },
+	},
+}
+
+local function WingsTemplate() return HUI.db.wingsTemplate or WINGS_DEFAULT end
+
+-- Fracción horizontal / vertical del punto de anclaje (LEFT 0, centro 0.5, RIGHT 1)
+local function PointFrac(point)
+	local fx = point:find("LEFT") and 0 or point:find("RIGHT") and 1 or 0.5
+	local fy = point:find("BOTTOM") and 0 or point:find("TOP") and 1 or 0.5
+	return fx, fy
+end
+
+-- Captura la distribución actual como plantilla de ALAS
+function HUI:SaveWingsTemplate(quiet)
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	local t = { W = UIParent:GetWidth(), H = UIParent:GetHeight(), bot = EDGE + self:BottomInset(),
+		gap = self.db.unitframes.gap, bars = {}, frames = {} }
+	for key, f in pairs(self.movables) do
+		local pos = self.db.positions[key]
+		if not f.huiDock and type(pos) == "table" and pos[1] and pos[1] == pos[2] and pos[3] and pos[4] then
+			local e = { pos[1], pos[3], pos[4] }
+			local l, b, w, h = self:ScreenRect(f)
+			if l then e[4], e[5], e[6], e[7] = l, b, w, h end
+			t.frames[key] = e
+		end
+	end
+	local ab = self.modules.ActionBars
+	if ab and ab.FreeCfg then
+		for _, key in ipairs({ "bar1", "bar2" }) do
+			local c = ab:FreeCfg(key)
+			t.bars[key] = { lines = c.lines, size = c.size, gap = c.gap, buttons = c.buttons }
+		end
+	end
+	self.db.wingsTemplate = t
+	if not quiet then self:Print(L["ALAS: distribución guardada como plantilla."]) end
+end
+
+function PRESETS.WINGS()
+	local T = WingsTemplate()
+	local RW, RH = T.W or W, T.H or H
+	local same = math.abs(RW - W) < 2 and math.abs(RH - H) < 2
+	local fx, fy = math.min(1, W / RW), math.min(1, H / RH)
+	local rbot = T.bot or BOT
+	-- Separación UF-1 / UF-2 (la de la plantilla, comprimida si hace falta)
+	local UF = HUI.UF
+	if T.gap and UF and UF.SetGap then UF:SetGap(T.gap * (same and 1 or fx)) end
+	for key, e in pairs(T.frames or {}) do
+		local f, w, h = Get(key)
+		if f then
+			local s = HUI.RelScale(f)
+			local point, x, y = e[1], e[2] * s, e[3] * s
+			if same then
+				Place(key, point, x, y)
+			else
+				-- Rectángulo en la pantalla de la plantilla (capturado o calculado)
+				local px, py = PointFrac(point)
+				local l, b, w0, h0 = e[4], e[5], e[6], e[7]
+				if not l then
+					w0, h0 = w, h
+					l = RW * px + x - w0 * px
+					b = RH * py + y - h0 * py
+				end
+				-- Horizontal: pegado a un borde o relativo al centro
+				local np, nx
+				if l <= RW * 0.12 then np, nx = "LEFT", l
+				elseif l + w0 >= RW * 0.88 then np, nx = "RIGHT", (l + w0) - RW
+				else np, nx = "", ((l + w0 / 2) - RW / 2) * fx end
+				-- Vertical: mitad de abajo desde la base, de arriba desde el techo
+				local vp, ny
+				if b + h0 / 2 < RH / 2 then vp, ny = "BOTTOM", BOT + (b - rbot) * fy
+				else vp, ny = "TOP", ((b + h0) - RH) * fy end
+				Place(key, vp .. np, nx, ny)
+			end
+		end
+	end
+end
+
+-- ALAS: las barras 1 y 2 en sus paneles como en la plantilla (si no, 6 × 2
+-- con el tamaño de los bancos)
+function HUI:PrepWingsBars()
+	local cx, ab = self.modules.Console, self.modules.ActionBars
+	if not (ab and ab.FreeCfg and cx and cx.BankSize) then return end
+	local T = WingsTemplate()
+	for row, key in ipairs({ "bar2", "bar1" }) do
+		local sz, g = cx:BankSize(row)
+		local tb = T.bars and T.bars[key] or {}
+		local cfg = ab:FreeCfg(key)
+		cfg.lines, cfg.buttons = tb.lines or 2, tb.buttons or 12
+		cfg.size, cfg.gap = tb.size or sz, tb.gap or g
+	end
+end
+
+-- Primera vez con esta versión: si ya estás en ALAS, lo que tienes es tu
+-- plantilla (se captura sola, con el tamaño exacto de la pantalla)
+do
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+	ev:SetScript("OnEvent", function(f)
+		f:UnregisterAllEvents()
+		C_Timer.After(4, function()
+			if HUI.db and not HUI.db.wingsTemplate and HUI.ConsoleThin and HUI:ConsoleThin()
+				and not InCombatLockdown() and HUI.movables then
+				HUI:SaveWingsTemplate(true)
+			end
+		end)
+	end)
+end
+
+HUI:RegisterCommand("alas", L["ALAS: /hui alas (aplicar) · /hui alas guardar (tu distribución actual como plantilla)"], function(arg)
+	arg = (arg or ""):lower()
+	if arg == "guardar" or arg == "save" then return HUI:SaveWingsTemplate() end
+	HUI:Arrange("WINGS")
+end)
+
 -- quiet: desde el cambio de diseño de CX-1 (ese ya guardó el deshacer y avisa)
 function HUI:Arrange(id, quiet)
 	local fn = PRESETS[id]
@@ -341,6 +583,22 @@ function HUI:Arrange(id, quiet)
 		self:CaptureUndoBatch(all)
 		self.db.arrangePreset = id -- la que usa el cambio de diseño de CX-1
 	end
+	-- Opción A / B: primero el diseño de CX-1 que piden (y las barras 1 y 2
+	-- de ALAS en 6 × 2 con el tamaño de los bancos), luego se mide
+	local wantCX = not quiet and PRESET_CONSOLE[id]
+	if wantCX then
+		local cx = self.modules.Console
+		local ab = self.modules.ActionBars
+		if id == "WINGS" then self:PrepWingsBars() end
+		if self:ConsoleLayout() ~= wantCX then
+			self.db.console = self.db.console or {}
+			self.db.console.layout = wantCX
+		end
+		if cx and cx.ApplyLayout then cx:ApplyLayout() end
+		if ab and ab.ApplyFree then ab:ApplyFree() end
+		local cf = self.modules.Config
+		if cf and cf.RefreshBars then pcall(cf.RefreshBars, cf) end
+	end
 	moved, used = {}, {}
 	local ok, err = pcall(fn, Obstacles())
 	if not ok then geterrorhandler()(err) end
@@ -348,7 +606,8 @@ function HUI:Arrange(id, quiet)
 	-- botón extra suben por encima de él
 	if self:EditModeSyncOn() then
 		local ok2, top = pcall(self.EditModeTargets, self, true)
-		if ok2 and top and top.top then Stack({ "skyriding", "extra" }, "BOTTOM", 0, top.top + GAP, 1) end
+		-- (ALAS es tu plantilla: vigor y botón extra se quedan donde los pusiste)
+		if ok2 and top and top.top and id ~= "WINGS" then Stack({ "skyriding", "extra" }, "BOTTOM", 0, top.top + GAP, 1) end
 	end
 	for _, f in ipairs(moved) do self:ApplyLayout(f) end
 	if quiet then return end
@@ -512,7 +771,7 @@ local function ConsoleRect()
 end
 
 function HUI:SwitchConsoleLayout(v)
-	if v ~= "A" and v ~= "B" then v = "CLASSIC" end
+	if v ~= "A" and v ~= "B" and v ~= "WINGS" then v = "CLASSIC" end
 	local old = self:ConsoleLayout()
 	if v == old then return end
 	local cx = self.modules.Console
@@ -546,11 +805,19 @@ function HUI:SwitchConsoleLayout(v)
 		end
 	end
 
+	-- ALAS: barras 1 y 2 en 6 × 2 (antes de rehacer CX-1 y sus paneles)
+	if v == "WINGS" then self:PrepWingsBars() end
 	CXCfg().layout = (v ~= "CLASSIC") and v or nil
 	if cx and cx.ApplyLayout then cx:ApplyLayout() end
+	local abm = self.modules.ActionBars
+	if abm and abm.ApplyFree then abm:ApplyFree() end
 
 	local how
 	if mode == "REORDER" then
+		if v == "WINGS" and CXCfg().wingsV ~= 2 then
+			if self.layout and self.layout.byConsole then self.layout.byConsole.WINGS = nil end
+			CXCfg().wingsV = 2
+		end
 		local mem = self:ConsoleMemoryOn() and self:ConsoleMemory(v)
 		if mem then
 			-- db.positions es la misma tabla que la del perfil: se rellena, no se cambia
@@ -560,7 +827,10 @@ function HUI:SwitchConsoleLayout(v)
 			for _, f in pairs(self.movables) do self:RestorePosition(f) end
 			how = L["memoria del diseño"]
 		else
+			-- ALAS tiene su distribución propia; y ALAS no sirve sin CX-1 fina
 			local id = self.db.arrangePreset or "CENTER"
+			if v == "WINGS" then id = "WINGS"
+			elseif id == "WINGS" then id = "CENTER" end
 			self:Arrange(id, true)
 			for _, def in ipairs(self.ARRANGE_PRESETS) do
 				if def.id == id then how = L[def.label] end
@@ -593,7 +863,7 @@ function HUI:SwitchConsoleLayout(v)
 		self:NotifyUnlockUI()
 		self:Sound("toggle")
 	end
-	local name = (v == "CLASSIC") and L["CLÁSICO"] or (v == "A") and L["A · COMPACTA"] or L["B · GRANDE"]
+	local name = (v == "CLASSIC") and L["CLÁSICO"] or (v == "A") and L["A · COMPACTA"] or (v == "WINGS") and L["ALAS"] or L["B · GRANDE"]
 	self:Print(L["Diseño de CX-1: "] .. name .. (how and (" · " .. how) or "") .. (mode ~= "NONE" and L[" (Ctrl+Z deshace)"] or ""))
 	local cf = self.modules.Config
 	if cf and cf.RefreshBars then pcall(cf.RefreshBars, cf) end
@@ -601,7 +871,7 @@ end
 
 HUI:RegisterCommand("cx", L["diseño de CX-1: /hui cx clasico | a | b"], function(arg)
 	arg = (arg or ""):lower()
-	local v = (arg == "a" and "A") or (arg == "b" and "B") or ((arg == "clasico" or arg == "clásico" or arg == "classic" or arg == "c") and "CLASSIC")
+	local v = (arg == "a" and "A") or (arg == "b" and "B") or ((arg == "alas" or arg == "wings") and "WINGS") or ((arg == "clasico" or arg == "clásico" or arg == "classic" or arg == "c") and "CLASSIC")
 	if not v then return HUI:Print(L["diseño de CX-1: /hui cx clasico | a | b"]) end
 	HUI:SwitchConsoleLayout(v)
 end)
@@ -625,9 +895,9 @@ end)
 ---------------------------------------------------------------------------
 -- Un layout por diseño de CX-1; «HardwareUI» (versión anterior) pasa a ser el de A
 local EM_LEGACY = "HardwareUI"
-local EM_NAMES = { CLASSIC = "HardwareUI Clasico", A = "HardwareUI A", B = "HardwareUI B" }
+local EM_NAMES = { CLASSIC = "HardwareUI Clasico", A = "HardwareUI A", B = "HardwareUI B", WINGS = "HardwareUI Alas" }
 local function IsHUILayout(name)
-	return name == EM_LEGACY or name == EM_NAMES.CLASSIC or name == EM_NAMES.A or name == EM_NAMES.B
+	return name == EM_LEGACY or name == EM_NAMES.CLASSIC or name == EM_NAMES.A or name == EM_NAMES.B or name == EM_NAMES.WINGS
 end
 HUI.IsHUILayout = IsHUILayout
 
@@ -705,7 +975,23 @@ function HUI:EditModeTargets(ignoreExtras)
 		end
 	end
 	local y = top + G
-	if inGap then
+	-- ALAS: el CDM baja hasta justo encima de tu lanzamiento central (o de
+	-- CX-1): esencial abajo, utilidad encima
+	local thinBase
+	if self.ConsoleThin and self:ConsoleThin() then
+		local cf = mv.cast_player
+		local cl2, cb2, cw2, ch2
+		if cf and not (self.layout and self.layout.hidden.cast_player) then cl2, cb2, cw2, ch2 = self:ScreenRect(cf) end
+		-- solo con tu lanzamiento al centro; si no, el CDM va como siempre
+		-- (entre UF-1 y UF-2 si cabe)
+		if cl2 and math.abs(cl2 + cw2 / 2 - SW / 2) < 60 then thinBase = cb2 + ch2 + G end
+	end
+	if thinBase then
+		Add("EssentialCooldownViewer", "BOTTOM", cx - SW / 2, thinBase)
+		Add("UtilityCooldownViewer", "BOTTOM", cx - SW / 2, thinBase + eh + 8)
+		top = math.max(top, thinBase + eh + 8 + th)
+		y = top + G
+	elseif inGap then
 		Add("UtilityCooldownViewer", "BOTTOM", cx - SW / 2, ub)
 		Add("EssentialCooldownViewer", "BOTTOM", cx - SW / 2, ub + th + 8)
 		top = math.max(top, ub + th + 8 + eh)
