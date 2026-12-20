@@ -799,6 +799,15 @@ function PF.Skin(f, W, H, HP, PW)
 	-- Sanación entrante y absorciones
 	HUI:AttachPrediction(f.hp)
 	PartyPort(f, H)
+	-- MINIMAL: sin caja; barras sobre un fondo negro translúcido y el texto
+	-- blanco con borde negro (lo pone SetFont)
+	if HUI.isMinimal then
+		if f.huiBg then f.huiBg:SetAlpha(0) end
+		for _, t in ipairs(f.huiBorder or {}) do t:SetAlpha(0) end
+		for _, t in ipairs(f.huiTactile or {}) do t:SetAlpha(0) end
+		bg:SetVertexColor(0, 0, 0, 0.55)
+		HUI:SetFont(f.name, 12, true)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -829,7 +838,7 @@ function PF:UpdateInfo(f)
 	local u = f.unit
 	if not UnitExists(u) then return end
 	-- (ALEGRE: el nombre tal cual, como la captura; si no, en mayúsculas)
-	if f.alegre then f.name:SetText(UnitName(u)) else f.name:SetText(HUI:SafeUpper(UnitName(u))) end
+	if f.alegre or HUI.isMinimal then f.name:SetText(UnitName(u)) else f.name:SetText(HUI:SafeUpper(UnitName(u))) end
 	-- Nivel: gris si es el tuyo, amarillo si no (de un vistazo quién va atrás)
 	GD:PaintLevel(f.level, u, f.alegre)
 

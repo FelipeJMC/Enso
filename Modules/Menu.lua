@@ -300,7 +300,7 @@ function Menu:Layout()
 			if b.huiGlyphAcc then b.huiGlyphAcc:SetSize(18, 18) end
 			-- ESTELAR: la ranura ya trae el marco de las teclas; fuera el fondo
 			-- propio y el icono en blanco, como los glifos de las demás
-			if HUI.isEstelar then
+			if HUI.isEstelar or HUI.isMinimal then
 				if b.huiBg then b.huiBg:SetAlpha(0) end
 				if b.huiGlyph and b.huiGlyph.SetVertexColor then b.huiGlyph:SetVertexColor(0.91, 0.965, 1, 1) end
 				if b.huiGlyphAcc and b.huiGlyphAcc.SetVertexColor then b.huiGlyphAcc:SetVertexColor(0.91, 0.965, 1, 1) end

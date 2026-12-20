@@ -36,7 +36,7 @@ hidden:Hide()
 -- Ayudas seguras
 ---------------------------------------------------------------------------
 local function SafeUpper(s)
-	if HUI.isAlegre then return s end -- ALEGRE: nombres tal cual (Thralldor)
+	if HUI.isAlegre or HUI.isMinimal then return s end -- ALEGRE / MINIMAL: nombres tal cual (Thralldor)
 	local ok, r = pcall(string.upper, s)
 	return ok and r or s
 end
@@ -147,6 +147,7 @@ local LINE_Y               -- altura de la línea UF-1 ── UF-2
 -- ESTILO). db.unitframes.ufStyle; la clave antigua "shape" se fuerza a
 -- TACTICAL al cargar (Style.lua) y ya no decide nada.
 local function Shape()
+	if HUI.isMinimal then return "MINIMAL" end -- MINIMAL: nombre fuera, barras finas
 	if HUI.isAlegre or HUI.isEstelar then return "DIAMOND" end -- ALEGRE / ESTELAR: esta piel (retrato redondo)
 	local v = HUI.db.unitframes.ufStyle
 	return v == "TACTICAL" and "TACTICAL" or "DIAMOND"
@@ -193,8 +194,13 @@ local Dims -- tras Metrics
 -- DIAMOND: el rombo va fuera, a la izquierda de las barras (UF-2: derecha)
 local B_PORT, B_X = 66, 48
 local function FrameW(unit) return UnitW(unit) + (IsDiamond() and B_X or 0) end
+-- MINIMAL: el círculo central va en el hueco; nunca menos que su ancho
+-- (con los puntos del recurso) más aire, para que no tape vida ni nombres
+local MIN_CIRCLE_GAP = 170
 local function GroupW(gap)
-	return FrameW("player") + FrameW("target") + (gap or Opt("gap") or GROUP_GAP)
+	gap = gap or Opt("gap") or GROUP_GAP
+	if HUI.isMinimal then gap = math.max(gap, MIN_CIRCLE_GAP) end
+	return FrameW("player") + FrameW("target") + gap
 end
 UF.UnitDim = UnitDim
 
@@ -211,7 +217,23 @@ local function BMetrics()
 	return h, -(B_TOP + hpO / 2), W + B_X, pwTop, lvTop
 end
 
+-- MINIMAL (2026-12-19): nombre · nivel ········ vida · %   (fuera de la barra)
+--                       ██████████████████████████  vida fina
+--                       ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬  poder más fino
+--                       clase                 poder
+local M_NAME = 22
+local function MHp() return math.max(6, HP_H + 4) end
+local function MPw() return math.max(3, PW_H + 1) end
+local function MMetrics()
+	local hpTop = M_NAME + 4
+	local pwTop = hpTop + MHp() + 3
+	local txTop = pwTop + MPw() + 3
+	local h = txTop + 13 + CP_H + 6
+	return h, -(hpTop + MHp() / 2), W, hpTop, pwTop, txTop
+end
+
 local function Metrics()
+	if Shape() == "MINIMAL" then return MMetrics() end
 	if IsDiamond() then return BMetrics() end
 	local h = TacTop() + (HP_H + 3) + 3 + math.max(2, PW_H) + 3 + CP_H + 8
 	local lineY = -(TacTop() + (HP_H + 3) / 2)
@@ -319,6 +341,75 @@ local function BuildSkin(f)
 	end
 
 	HUI:AttachPrediction(sk.hp, flip) -- sanación entrante y absorciones
+	if flip then
+		sk.hp:SetReverseFill(true)
+		sk.power:SetReverseFill(true)
+	end
+	return sk
+end
+
+---------------------------------------------------------------------------
+-- Piel MINIMAL (2026-12-19): sin caja; nombre, nivel y números fuera de las
+-- barras, en blanco con borde negro; vida y poder finos con filo negro.
+-- UF-2 al revés (y su vida se vacía hacia fuera).
+---------------------------------------------------------------------------
+local function Outline(owner, bar)
+	local o = owner:CreateTexture(nil, "BACKGROUND")
+	o:SetTexture(M.white)
+	o:SetVertexColor(0, 0, 0, 0.9)
+	o:SetPoint("TOPLEFT", bar, "TOPLEFT", -1, 1)
+	o:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 1, -1)
+	if bar.bg then bar.bg:SetVertexColor(0, 0, 0, 0.5) end
+	return o
+end
+
+local function BuildSkinMin(f)
+	local sk = CreateFrame("Frame", nil, f)
+	sk:SetAllPoints(f)
+	local flip = f.mirror
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+	sk.side = side
+	local _, _, _, hpTop, pwTop, txTop = MMetrics()
+	sk.name = HUI:CreateText(sk, 15, C.text, true)
+	sk.name:SetPoint("BOTTOM" .. side, sk, "TOP" .. side, 0, -(M_NAME - 2))
+	sk.name:SetJustifyH(side)
+	HUI:AutoFit(sk.name, math.floor(W * 0.55), 9)
+	sk.level = HUI:CreateText(sk, 11, C.dim, true)
+	sk.level:SetPoint("BOTTOM" .. side, sk.name, "BOTTOM" .. other, 6 * dir, 1)
+	sk.combat = HUI:CreateIcon(sk, "swords", 11, C.warn, "OVERLAY")
+	sk.combat:SetPoint(side, sk.level, other, 5 * dir, 0)
+	sk.combat:Hide()
+	sk.hpText = HUI:CreateText(sk, 14, C.text, true)
+	sk.hpText:SetPoint("BOTTOM" .. other, sk, "TOP" .. other, 0, -(M_NAME - 2))
+	sk.pct = HUI:CreateText(sk, 11, C.dim, true)
+	sk.pct:SetPoint("BOTTOM" .. other, sk.hpText, "BOTTOM" .. side, -6 * dir, 1)
+	sk.hp = CreateBar(sk, MHp(), HEALTH)
+	sk.hp:SetPoint("TOPLEFT", sk, "TOPLEFT", 0, -hpTop)
+	sk.hp:SetPoint("TOPRIGHT", sk, "TOPRIGHT", 0, -hpTop)
+	sk.power = CreateBar(sk, MPw())
+	sk.power:SetPoint("TOPLEFT", sk, "TOPLEFT", 0, -pwTop)
+	sk.power:SetPoint("TOPRIGHT", sk, "TOPRIGHT", 0, -pwTop)
+	sk.hpOuter = Outline(sk, sk.hp)
+	sk.powerOuter = Outline(sk, sk.power)
+	sk.label = HUI:CreateText(sk, 10, C.dim)
+	sk.label:SetPoint("TOP" .. side, sk, "TOP" .. side, 0, -txTop)
+	sk.pwText = HUI:CreateText(sk, 10, C.dim, true)
+	sk.pwText:SetPoint("TOP" .. other, sk, "TOP" .. other, 0, -txTop)
+	-- piezas que esperan las demás pieles (aquí no se ven)
+	sk.led = HUI:CreateLED(sk)
+	sk.led:SetPoint("TOPLEFT")
+	sk.led:SetAlpha(0)
+	sk.code = HUI:CreateText(sk, 8, C.dim)
+	sk.code:SetPoint("TOPLEFT")
+	sk.code:SetText("")
+	sk.huiBorder = {}
+	sk.placeCP = function(cp)
+		local y = txTop + 14
+		cp:SetPoint("TOPLEFT", sk, "TOPLEFT", 0, -y)
+		cp:SetPoint("TOPRIGHT", sk, "TOPRIGHT", 0, -y)
+	end
+	HUI:AttachPrediction(sk.hp, flip)
 	if flip then
 		sk.hp:SetReverseFill(true)
 		sk.power:SetReverseFill(true)
@@ -1080,7 +1171,7 @@ function UF:ApplyShape(f)
 	local sk = f.skins[shape]
 	if not sk then
 		Dims(f.unit)
-		sk = (shape == "DIAMOND" and BuildSkinB or BuildSkin)(f)
+		sk = ((shape == "DIAMOND" and BuildSkinB) or (shape == "MINIMAL" and BuildSkinMin) or BuildSkin)(f)
 		f.skins[shape] = sk
 	end
 	for _, other in pairs(f.skins) do other:SetShown(other == sk) end
@@ -1315,6 +1406,18 @@ function UF:UpdateHealth(f)
 		SetHealthText(f.hpText, u)
 		f.hpText:SetTextColor(unpack(C.text))
 	end
+	-- MINIMAL: % junto al número
+	local sk = f.skins and f.skins[f.shape]
+	if sk and sk.pct then
+		local alive = SafeBool(UnitIsConnected, u) and not SafeBool(UnitIsDeadOrGhost, u)
+		if alive and UnitHealthPercent and PercentCurve() then
+			if not pcall(sk.pct.SetFormattedText, sk.pct, "%.0f%%", UnitHealthPercent(u, true, PercentCurve())) then
+				sk.pct:SetText("")
+			end
+		else
+			sk.pct:SetText("")
+		end
+	end
 end
 
 function UF:UpdatePower(f)
@@ -1330,6 +1433,11 @@ function UF:UpdatePower(f)
 		f.power:SetStatusBarColor(c.r, c.g, c.b)
 	end
 	if f.shape == "DIAMOND" then Gradient(f.power, f.mirror) end
+	-- MINIMAL: valor del poder bajo la barra
+	local sk = f.skins and f.skins[f.shape]
+	if sk and sk.pwText then
+		if not pcall(function() sk.pwText:SetText(AbbreviateNumbers(UnitPower(u, ptype))) end) then sk.pwText:SetText("") end
+	end
 end
 
 function UF:UpdateCombat(f)
@@ -1454,6 +1562,13 @@ function UF:ClassDragon(f, cl)
 	-- Esquina de fuera del retrato; mira hacia el marco (el arte mira a la
 	-- izquierda: en el lado izquierdo se da la vuelta)
 	local sk = f.skins and f.skins[f.shape]
+	if sk and f.shape == "MINIMAL" and sk.level then
+		h:ClearAllPoints()
+		h:SetSize(18 * size, 18 * size)
+		h:SetPoint("RIGHT", sk.level, "LEFT", -2 + dx, dy)
+		h:Show()
+		return
+	end
 	local pf = sk and sk.pf and sk.pf:IsShown() and sk.pf
 	local side = (sk and sk.side) or "RIGHT"
 	h:ClearAllPoints()
@@ -1477,6 +1592,10 @@ function UF:UpdateInfo(f)
 	local lvl = UnitLevel(u)
 	local ok, txt = pcall(function() return (lvl and lvl > 0) and ("LV " .. lvl) or "LV ??" end)
 	f.level:SetText(ok and txt or "")
+	if f.shape == "MINIMAL" then
+		local okM, t2 = pcall(function() return (lvl and lvl > 0) and tostring(lvl) or "??" end)
+		f.level:SetText(okM and t2 or "")
+	end
 
 	-- Rare / élite / jefe: etiqueta y borde del color
 	if f.classTag then self:ClassDeco(f, HUI:GetClassification(u)) end
@@ -1703,7 +1822,7 @@ end
 function UF:ApplyConnector()
 	local c = self.conn
 	if not c then return end
-	local style = Opt("line") or "SOLID"
+	local style = HUI.isMinimal and "OFF" or (Opt("line") or "SOLID")
 	local colors = { ACCENT = C.accent, WHITE = C.ink, DIM = C.dim }
 	local col = colors[Opt("lineColor") or "ACCENT"] or C.accent
 	local on = style ~= "OFF"
@@ -1815,6 +1934,30 @@ local function BuildMiniSkinB(t)
 	return sk
 end
 
+-- Piel pequeña MINIMAL (ToT, mascota, foco): nombre y vida en texto, barra fina
+local function BuildMiniSkinMin(t)
+	local sk = CreateFrame("Frame", nil, t)
+	sk:SetAllPoints(t)
+	local flip = t.unit == "targettarget"
+	local side, other = flip and "RIGHT" or "LEFT", flip and "LEFT" or "RIGHT"
+	local dir = flip and -1 or 1
+	sk.led = HUI:CreateLED(sk)
+	sk.led:SetPoint("TOPLEFT")
+	sk.led:SetAlpha(0)
+	sk.hpText = HUI:CreateText(sk, 11, C.dim, true)
+	sk.hpText:SetPoint("TOP" .. other, sk, "TOP" .. other, 0, -2)
+	sk.name = HUI:CreateText(sk, 11, C.text, true)
+	sk.name:SetJustifyH(side)
+	sk.name:SetPoint("TOP" .. side, sk, "TOP" .. side, 0, -2)
+	sk.name:SetPoint(other, sk.hpText, side, -4 * dir, 0)
+	sk.hp = CreateBar(sk, 4, HEALTH)
+	sk.hp:SetPoint("BOTTOMLEFT", sk, "BOTTOMLEFT", 0, 4)
+	sk.hp:SetPoint("BOTTOMRIGHT", sk, "BOTTOMRIGHT", 0, 4)
+	Outline(sk, sk.hp)
+	if flip then sk.hp:SetReverseFill(true) end
+	return sk
+end
+
 local MINI_FIELDS = { "led", "name", "hpText", "hp", "power" }
 UF.MINI_KIND = { targettarget = "tot", pet = "pet", focus = "focus" }
 
@@ -1831,7 +1974,7 @@ function UF:ApplyMiniShape(t)
 		sk, t.skins[shape] = nil, nil
 	end
 	if not sk then
-		sk = (shape == "DIAMOND" and BuildMiniSkinB or BuildMiniSkin)(t)
+		sk = ((shape == "DIAMOND" and BuildMiniSkinB) or (shape == "MINIMAL" and BuildMiniSkinMin) or BuildMiniSkin)(t)
 		t.skins[shape] = sk
 	end
 	for _, other in pairs(t.skins) do other:SetShown(other == sk) end
@@ -3025,6 +3168,22 @@ function UF:ApplySizes()
 end
 
 function UF:Build()
+	-- MINIMAL, la primera vez (su perfil es aparte): UF juntos y separados por
+	-- el círculo central, que hace de barra de lanzamiento y lleva el recurso
+	-- de clase; barras finas de 300 de ancho
+	local u = HUI.db.unitframes
+	-- MINIMAL: medidas de la maqueta al entrar (versión 2: también si ya
+	-- se había entrado antes); luego se ajustan a gusto en HUB-1
+	if HUI.isMinimal and u.minimalInit ~= 2 then
+		u.minimalInit = 2
+		u.gap = 170
+		u.cast_player = false
+		u.classPower = false
+		u.width_player, u.width_target = 340, 340
+		u.hpHeight_player, u.hpHeight_target, u.powerHeight_player, u.powerHeight_target = 6, 6, 3, 3
+		u.frameH_player, u.frameH_target = nil, nil
+		u.textOff = nil
+	end
 	-- Medidas (Configuración > Unit Frames > TAMAÑO; requieren recargar).
 	-- El retrato crece con las barras para que todo quede alineado.
 	Dims("target")
@@ -3045,6 +3204,7 @@ function UF:Build()
 	self.target.holder:SetPoint("TOPRIGHT", group, "TOPRIGHT", 0, 0)
 	RegisterUnitWatch(self.target)
 	self:CreateConnector()
+	if HUI.isMinimal then self:CreateCircle() end
 	if Opt("tot") ~= false then self:CreateToT() end
 	if Opt("pet") ~= false and not (HUI.ClassPanelPet and HUI:ClassPanelPet("pet")) then self:CreatePet() end
 	if Opt("focus") ~= false then self:CreateFocus() end
@@ -3163,10 +3323,489 @@ function UF:Build()
 	self:UpdateClassPower()
 end
 
+---------------------------------------------------------------------------
+-- MINIMAL · CÍRCULO CENTRAL (2026-12-19), entre UF-1 y UF-2. Hace de barra
+-- de lanzamiento del jugador y cambia según lo que pase (prioridad):
+--   interrumpido > lanzando / canalizando > objetivo lanzando > vida baja
+--   > montado > en combate > descansando > en reposo
+-- Arriba del aro, el recurso de clase en puntos (montado: el vigor).
+-- Los arcos son Cooldown con el aro como barrido: el juego los anima solo
+-- (también con tiempos secretos, vía objetos de duración).
+---------------------------------------------------------------------------
+local MRING = TEX .. [[Minimal\ring.tga]]
+local MDISC = TEX .. [[Minimal\disc.tga]]
+local ESG = TEX .. [[Estelar\g_]]
+local CIRC_S = 96
+local CAST_COL, CHAN_COL, KICK_COL = { 0.95, 0.76, 0.31 }, { 0.37, 0.83, 0.77 }, { 1.0, 0.60, 0.24 }
+local LOW_PCT = 35
+local IsSecretC = issecretvalue or function() return false end
+local SKYWARD = 372610
+
+local function AlphaIfC(region, cond, whenTrue, whenFalse)
+	if region.SetAlphaFromBoolean and pcall(region.SetAlphaFromBoolean, region, cond, whenTrue, whenFalse) then return end
+	if not IsSecretC(cond) then region:SetAlpha(cond and whenTrue or whenFalse) end
+end
+
+local lowCurve
+local function LowCurve()
+	if not lowCurve and C_CurveUtil and C_CurveUtil.CreateCurve then
+		lowCurve = C_CurveUtil.CreateCurve()
+		lowCurve:AddPoint(0, 1)
+		lowCurve:AddPoint(LOW_PCT / 100, 1)
+		lowCurve:AddPoint(LOW_PCT / 100 + 0.001, 0)
+		lowCurve:AddPoint(1, 0)
+	end
+	return lowCurve
+end
+
+local function SpecIcon()
+	local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+	local ok, idx = pcall(function() return GetSpec and GetSpec() end)
+	if ok and idx and idx > 0 and GetInfo then
+		local ok2, _, name, _, icon = pcall(GetInfo, idx)
+		if ok2 then return icon, name end
+	end
+end
+
+function UF:CreateCircle()
+	local g = self.group
+	local S = CIRC_S
+	local c = CreateFrame("Frame", "HardwareUI_Circle", g)
+	c:SetSize(S, S)
+	c:SetFrameLevel(g:GetFrameLevel() + 8)
+	c:SetPoint("CENTER", g, "TOP", 0, LINE_Y or -31)
+	self.circle = c
+	local function Tex(layer, sub, file, size, col, a)
+		local t = c:CreateTexture(nil, layer, nil, sub)
+		t:SetTexture(file)
+		t:SetSize(size, size)
+		t:SetPoint("CENTER")
+		t:SetVertexColor(col[1], col[2], col[3], a or 1)
+		return t
+	end
+	c.halo = Tex("BACKGROUND", 0, MRING, S + 12, { 1, 0.28, 0.28 }, 0)
+	c.track = Tex("BACKGROUND", 1, MRING, S, { 1, 1, 1 }, 0.16)
+	c.disc = Tex("BORDER", 0, MDISC, math.floor(S * 0.66), { 0.05, 0.055, 0.07 }, 0.82)
+	c.edge = Tex("BORDER", 1, MRING, math.floor(S * 0.66), { 1, 1, 1 }, 0.7)
+
+	local function Arc(size, level, col, a)
+		local cd = CreateFrame("Cooldown", nil, c, "CooldownFrameTemplate")
+		cd:SetSize(size, size)
+		cd:SetPoint("CENTER")
+		cd:SetFrameLevel(c:GetFrameLevel() + level)
+		cd:SetSwipeTexture(MRING)
+		cd:SetSwipeColor(col[1], col[2], col[3], a or 1)
+		cd:SetDrawEdge(false)
+		cd:SetDrawBling(false)
+		cd:SetHideCountdownNumbers(true)
+		if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
+		cd.noCooldownCount = true -- (OmniCC y similares: sin números)
+		cd:Hide()
+		return cd
+	end
+	c.gcd = Arc(S, 1, { 1, 1, 1 }, 0.55)
+	c.arc = Arc(S, 2, CAST_COL)
+	c.tarc = Arc(math.floor(S * 0.80), 3, KICK_COL)
+	c.tlock = Arc(math.floor(S * 0.80), 4, { 0.55, 0.55, 0.58 })
+
+	local top = CreateFrame("Frame", nil, c)
+	top:SetAllPoints()
+	top:SetFrameLevel(c:GetFrameLevel() + 8)
+	c.top = top
+	c.icon = top:CreateTexture(nil, "ARTWORK")
+	c.icon:SetSize(math.floor(S * 0.52), math.floor(S * 0.52))
+	c.icon:SetPoint("CENTER")
+	local mk = top:CreateMaskTexture()
+	mk:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mk:SetAllPoints(c.icon)
+	c.icon:AddMaskTexture(mk)
+	c.glyph = top:CreateTexture(nil, "ARTWORK", nil, 2)
+	c.glyph:SetSize(math.floor(S * 0.36), math.floor(S * 0.36))
+	c.glyph:SetPoint("CENTER")
+	c.mark = HUI:CreateIcon(top, "triangle_alert", math.floor(S * 0.30), { 1, 0.35, 0.35, 1 }, "OVERLAY")
+	c.mark:SetPoint("CENTER")
+	c.mark:Hide()
+	c.time = HUI:CreateText(top, 13, C.text, true)
+	c.time:SetPoint("CENTER", c, "BOTTOM", 0, 9)
+	c.label = HUI:CreateText(top, 12, C.text, true)
+	c.label:SetPoint("TOP", c, "BOTTOM", 0, -4)
+	c.kick = HUI:CreateText(top, 11, { KICK_COL[1], KICK_COL[2], KICK_COL[3], 1 }, true)
+	c.kick:SetPoint("BOTTOM", c, "TOP", 0, 12)
+	c.kick:SetText(L["¡CORTAR!"])
+	c.kick:Hide()
+	c.pips = {}
+	c.st = {}
+
+	local ev = CreateFrame("Frame")
+	for e in pairs(HUI.CAST_EVENTS) do
+		if not C_EventUtils or C_EventUtils.IsEventValid(e) then ev:RegisterUnitEvent(e, "player", "target") end
+	end
+	ev:RegisterUnitEvent("UNIT_HEALTH", "player")
+	ev:RegisterUnitEvent("UNIT_MAXHEALTH", "player")
+	for _, e in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do ev:RegisterUnitEvent(e, "player") end
+	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED",
+		"PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING", "PLAYER_MOUNT_DISPLAY_CHANGED", "SPELL_UPDATE_COOLDOWN",
+		"PLAYER_SPECIALIZATION_CHANGED", "RUNE_POWER_UPDATE", "UPDATE_SHAPESHIFT_FORM")
+	ev:SetScript("OnEvent", function(_, event, unit)
+		local what = HUI.CAST_EVENTS[event]
+		if what then
+			if unit == "player" then
+				if what == "refresh" then UF:CircleCast()
+				elseif what == "interrupted" then
+					c.st.casting = nil
+					c.st.failUntil = GetTime() + 0.6
+					c.arc:Hide()
+				elseif what == "done" or (what == "failed" and c.st.casting) then
+					c.st.casting = nil
+					c.arc:Hide()
+				end
+			elseif unit == "target" then
+				UF:CircleTargetCast()
+			end
+		elseif event == "PLAYER_TARGET_CHANGED" then
+			UF:CircleTargetCast()
+		elseif event == "PLAYER_REGEN_DISABLED" then
+			c.st.combatStart = GetTime()
+		elseif event == "SPELL_UPDATE_COOLDOWN" then
+			UF:CircleGCD()
+		elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED"
+			or event:find("POWER") or event == "RUNE_POWER_UPDATE" or event == "UPDATE_SHAPESHIFT_FORM" then
+			UF:CirclePips()
+			if event == "PLAYER_ENTERING_WORLD" then UF:CircleCast() UF:CircleTargetCast() end
+		end
+		UF:CircleUpdate()
+	end)
+	local acc = 0
+	c:SetScript("OnUpdate", function(_, el)
+		acc = acc + el
+		if acc < 0.05 then return end
+		acc = 0
+		UF:CircleTick()
+	end)
+	self:CirclePips()
+	self:CircleUpdate()
+end
+
+-- Lanzamiento del jugador (lanzar o canalizar)
+function UF:CircleCast()
+	local c = self.circle
+	if not c then return end
+	local st = c.st
+	local name, display, tex, startMs, endMs = UnitCastingInfo("player")
+	local channel = false
+	if not (IsSecretC(name) or name ~= nil) then
+		local empowered
+		name, display, tex, startMs, endMs, _, _, _, empowered = UnitChannelInfo("player")
+		channel = not empowered
+		if not (IsSecretC(name) or name ~= nil) then
+			st.casting = nil
+			c.arc:Hide()
+			return
+		end
+	end
+	st.casting, st.channel, st.failUntil = true, channel, nil
+	st.name = (IsSecretC(display) or display ~= nil) and display or name
+	st.tex, st.endMs = tex, endMs
+	local col = channel and CHAN_COL or CAST_COL
+	c.arc:SetSwipeColor(col[1], col[2], col[3], 1)
+	c.arc:SetReverse(not channel) -- lanzar: el aro se llena · canalizar: se vacía
+	st.dur = nil
+	local dur
+	if channel then dur = UnitChannelDuration and UnitChannelDuration("player")
+	else dur = UnitCastingDuration and UnitCastingDuration("player") end
+	if not dur and UnitEmpoweredChannelDuration then dur = UnitEmpoweredChannelDuration("player", true) end
+	if dur and c.arc.SetCooldownFromDurationObject and pcall(c.arc.SetCooldownFromDurationObject, c.arc, dur) then
+		st.dur = dur
+	elseif not IsSecretC(startMs) and startMs and endMs then
+		c.arc:SetCooldown(startMs / 1000, (endMs - startMs) / 1000)
+	end
+	c.arc:Show()
+end
+
+-- Lanzamiento del objetivo: aro interior (naranja = se puede cortar)
+function UF:CircleTargetCast()
+	local c = self.circle
+	if not c then return end
+	local st = c.st
+	local u = "target"
+	if not UnitExists(u) or SafeBool(UnitIsFriend, "player", u) then
+		st.tcast = nil
+		c.tarc:Hide() c.tlock:Hide()
+		return
+	end
+	local name, _, tex, startMs, endMs, _, _, notInt = UnitCastingInfo(u)
+	local channel = false
+	if not (IsSecretC(name) or name ~= nil) then
+		name, _, tex, startMs, endMs, _, notInt = UnitChannelInfo(u)
+		channel = true
+		if not (IsSecretC(name) or name ~= nil) then
+			st.tcast = nil
+			c.tarc:Hide() c.tlock:Hide()
+			return
+		end
+	end
+	st.tcast, st.ttex, st.tnotInt = true, tex, notInt
+	local dur
+	if channel then dur = UnitChannelDuration and UnitChannelDuration(u)
+	else dur = UnitCastingDuration and UnitCastingDuration(u) end
+	for _, cd in ipairs({ c.tarc, c.tlock }) do
+		cd:SetReverse(not channel)
+		if not (dur and cd.SetCooldownFromDurationObject and pcall(cd.SetCooldownFromDurationObject, cd, dur))
+			and not IsSecretC(startMs) and startMs and endMs then
+			cd:SetCooldown(startMs / 1000, (endMs - startMs) / 1000)
+		end
+		cd:Show()
+	end
+	-- gris encima si NO se puede cortar (el dato puede ser secreto)
+	AlphaIfC(c.tlock, notInt, 1, 0)
+end
+
+-- Barrido del GCD (en combate, sin lanzar)
+function UF:CircleGCD()
+	local c = self.circle
+	if not c then return end
+	local cd = c.gcd
+	if C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
+		local ok, d = pcall(C_Spell.GetSpellCooldownDuration, 61304)
+		if ok and d and pcall(cd.SetCooldownFromDurationObject, cd, d) then return end
+	end
+	if C_Spell and C_Spell.GetSpellCooldown then
+		local ok, info = pcall(C_Spell.GetSpellCooldown, 61304)
+		if ok and info and not IsSecretC(info.startTime) and info.startTime and info.duration then
+			cd:SetCooldown(info.startTime, info.duration)
+		end
+	end
+end
+
+-- Puntos del recurso de clase (y del vigor montado) arriba del aro
+local function Pip(c, i)
+	local p = c.pips[i]
+	if p then return p end
+	p = CreateFrame("StatusBar", nil, c.top)
+	p:SetSize(8, 8)
+	p:SetStatusBarTexture(MDISC)
+	local bg = p:CreateTexture(nil, "BACKGROUND")
+	bg:SetTexture(MDISC)
+	bg:SetPoint("TOPLEFT", -1, 1)
+	bg:SetPoint("BOTTOMRIGHT", 1, -1)
+	bg:SetVertexColor(0, 0, 0, 0.85)
+	p.bg = bg
+	c.pips[i] = p
+	return p
+end
+local function PaintPips(c, n, val, col, span)
+	n = math.min(n or 0, 10)
+	local R = CIRC_S / 2 + 8
+	span = span or math.min(150, 18 * math.max(n - 1, 1))
+	for i = 1, n do
+		local p = Pip(c, i)
+		local ang = math.rad(90 + span / 2 - (n > 1 and span * (i - 1) / (n - 1) or span / 2))
+		p:ClearAllPoints()
+		p:SetPoint("CENTER", c, "CENTER", R * math.cos(ang), R * math.sin(ang))
+		p:SetStatusBarColor(col[1], col[2], col[3], 1)
+		p:SetMinMaxValues(i - 1, i)
+		p:SetValue(val or 0)
+		p:Show()
+	end
+	for i = n + 1, #c.pips do c.pips[i]:Hide() end
+end
+
+function UF:CirclePips()
+	local c = self.circle
+	if not c then return end
+	if c.st.mode == "mount" then return end -- montado: el vigor (CircleTick)
+	local _, class = UnitClass("player")
+	if class == "DEATHKNIGHT" then
+		local ready = 0
+		for i = 1, 6 do
+			local ok, _, _, r = pcall(GetRuneCooldown, i)
+			if ok and r then ready = ready + 1 end
+		end
+		return PaintPips(c, 6, ready, { 0.85, 0.25, 0.25 })
+	end
+	local key = CLASS_POWER[class]
+	local ptype = key and Enum.PowerType[key]
+	local show = ptype ~= nil
+	if show and SPEC_ONLY[class] then
+		local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+		local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+		local idx = GetSpec and GetSpec()
+		show = idx and GetInfo and GetInfo(idx) == SPEC_ONLY[class]
+	end
+	if show and class == "DRUID" then show = UnitPowerType("player") == Enum.PowerType.Energy end
+	local okM, max = pcall(function() return show and (UnitPowerMax("player", ptype) + 0) or 0 end)
+	if not show or not okM or max < 1 then return PaintPips(c, 0) end
+	PaintPips(c, max, UnitPower("player", ptype), { 0.96, 0.77, 0.30 })
+end
+
+-- Estado que manda (ver la cabecera de la sección)
+function UF:CircleMode()
+	local c = self.circle
+	local st = c.st
+	if st.failUntil and GetTime() < st.failUntil then return "fail" end
+	if st.casting then return st.channel and "channel" or "cast" end
+	if st.tcast then return "target" end
+	if st.low then return "low" end
+	if IsMounted and IsMounted() then return "mount" end
+	if InCombatLockdown() or SafeBool(UnitAffectingCombat, "player") then return "combat" end
+	if IsResting and IsResting() then return "rest" end
+	return "idle"
+end
+
+local function Glyph(c, file, col)
+	c.icon:Hide()
+	c.glyph:SetTexture(file)
+	c.glyph:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
+	c.glyph:Show()
+end
+local function Icon(c, tex, desat)
+	c.glyph:Hide()
+	c.icon:SetTexture(tex)
+	c.icon:SetDesaturated(desat and true or false)
+	c.icon:SetAlpha(desat and 0.6 or 1)
+	c.icon:Show()
+end
+
+function UF:CircleUpdate()
+	local c = self.circle
+	if not c then return end
+	local st = c.st
+	local mode = self:CircleMode()
+	local was = st.mode
+	st.mode = mode
+	c.mark:Hide()
+	c.kick:Hide()
+	c.label:SetTextColor(unpack(C.text))
+	c.track:SetVertexColor(1, 1, 1, 0.16)
+	c.gcd:SetShown(mode == "combat")
+	if mode == "fail" then
+		Icon(c, st.tex, true)
+		c.mark:Show()
+		c.track:SetVertexColor(1, 0.27, 0.27, 0.9)
+		c.label:SetText(L["INTERRUMPIDO"])
+		c.label:SetTextColor(1, 0.35, 0.35, 1)
+		c.time:SetText("")
+	elseif mode == "cast" or mode == "channel" then
+		Icon(c, st.tex)
+		c.label:SetText(st.name or "")
+	elseif mode == "target" then
+		Icon(c, st.ttex)
+		c.label:SetText("")
+		c.kick:Show()
+		AlphaIfC(c.kick, st.tnotInt, 0, 1)
+		c.time:SetText("")
+	elseif mode == "low" then
+		Glyph(c, HUI:IconPath("heart_pulse"), { 1, 0.42, 0.42 })
+		c.label:SetText(L["VIDA BAJA"])
+		c.label:SetTextColor(1, 0.42, 0.42, 1)
+		c.track:SetVertexColor(1, 0.27, 0.27, 0.9)
+	elseif mode == "mount" then
+		Glyph(c, ESG .. "wing.tga", { 1, 1, 1 })
+		c.label:SetText("")
+	elseif mode == "combat" then
+		Glyph(c, HUI:IconPath("swords"), { 1, 1, 1 })
+		c.track:SetVertexColor(0.85, 0.36, 0.36, 0.45)
+		c.label:SetText("")
+		self:CircleGCD()
+	elseif mode == "rest" then
+		Glyph(c, HUI:IconPath("house"), { 1, 1, 1, 0.9 })
+		c.label:SetText(L["DESCANSANDO"])
+		c.label:SetTextColor(unpack(C.dim))
+		c.time:SetText("")
+	else
+		local icon, spec = SpecIcon()
+		if icon then Icon(c, icon) else Glyph(c, ESG .. "user.tga", { 1, 1, 1 }) end
+		c.label:SetText(spec or "")
+		c.label:SetTextColor(unpack(C.dim))
+		c.time:SetText("")
+	end
+	if was == "mount" and mode ~= "mount" then self:CirclePips() end
+end
+
+-- Cada 0,05 s: tiempo restante, reloj de combate, vida baja, vigor
+function UF:CircleTick()
+	local c = self.circle
+	local st = c.st
+	if st.failUntil and GetTime() >= st.failUntil then
+		st.failUntil = nil
+		self:CircleUpdate()
+	end
+	-- vida baja (si el valor es secreto, solo el halo sigue la curva)
+	local low = false
+	if UnitHealthPercent and LowCurve() then
+		local ok, v = pcall(UnitHealthPercent, "player", true, LowCurve())
+		if ok and v ~= nil then
+			if IsSecretC(v) then
+				pcall(c.halo.SetAlpha, c.halo, v)
+			else
+				low = v > 0.5 and not SafeBool(UnitIsDeadOrGhost, "player")
+			end
+		end
+	end
+	if low ~= (st.low or false) then
+		st.low = low or nil
+		self:CircleUpdate()
+	end
+	local mode = st.mode
+	if mode == "low" then
+		c.halo:SetAlpha(0.35 + 0.35 * math.sin(GetTime() * 6))
+		if UnitHealthPercent and PercentCurve() then
+			pcall(c.time.SetFormattedText, c.time, "%.0f%%", UnitHealthPercent("player", true, PercentCurve()))
+		end
+	elseif not IsSecretC(c.halo:GetAlpha()) then
+		c.halo:SetAlpha(0)
+	end
+	if mode == "cast" or mode == "channel" then
+		local d = st.dur
+		if d and d.GetRemainingDuration then
+			if not pcall(c.time.SetFormattedText, c.time, "%.1f", d:GetRemainingDuration()) then c.time:SetText("") end
+		elseif st.endMs and not IsSecretC(st.endMs) then
+			local left = (st.endMs - GetTime() * 1000) / 1000
+			c.time:SetFormattedText(left > 0 and "%.1f" or "", left)
+		else
+			c.time:SetText("")
+		end
+	elseif mode == "combat" then
+		local t = GetTime() - (st.combatStart or GetTime())
+		c.time:SetFormattedText("%d:%02d", math.floor(t / 60), math.floor(t % 60))
+	elseif mode == "mount" then
+		local speed = 0
+		local canGlide = false
+		if C_PlayerInfo and C_PlayerInfo.GetGlidingInfo then
+			local ok, _, cg, sp = pcall(C_PlayerInfo.GetGlidingInfo)
+			if ok then
+				canGlide = (not IsSecretC(cg)) and cg or false
+				speed = (not IsSecretC(sp)) and sp or 0
+			end
+		end
+		if speed == 0 then
+			local ok, sp = pcall(GetUnitSpeed, "player")
+			if ok and not IsSecretC(sp) then speed = sp or 0 end
+		end
+		c.time:SetText(speed > 0 and string.format("%d%%", math.floor(speed / 7 * 100 + 0.5)) or "")
+		local cur, max
+		if canGlide and C_Spell and C_Spell.GetSpellCharges then
+			local ok, info = pcall(C_Spell.GetSpellCharges, SKYWARD)
+			if ok and info and not IsSecretC(info.currentCharges) then cur, max = info.currentCharges, info.maxCharges end
+		end
+		if cur and max and max > 0 then
+			PaintPips(c, max, cur, C.accent)
+			c.label:SetText(string.format(L["VIGOR %d / %d"], cur, max))
+		else
+			PaintPips(c, 0)
+			c.label:SetText("")
+		end
+	end
+	-- montarse / bajarse o entrar en combate sin evento propio
+	local now = self:CircleMode()
+	if now ~= mode then self:CircleUpdate() end
+end
+
 -- Separación UF-1 ↔ UF-2 en vivo (Configuración > Unit Frames)
 UF.GAP_MIN, UF.GAP_MAX = 40, 1600
 function UF:SetGap(v)
-	v = math.floor(math.max(self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
+	v = math.floor(math.max(HUI.isMinimal and MIN_CIRCLE_GAP or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
 	HUI.db.unitframes.gap = v
 	if self.group and not InCombatLockdown() then self.group:SetWidth(GroupW(v)) end
 end
@@ -3436,7 +4075,8 @@ function UF:PaintPreview(f, unit)
 	if f.builtKey ~= key then
 		for _, old in pairs(f.skins) do old:Hide() end
 		wipe(f.skins)
-		f.skins[shape] = (shape == "DIAMOND" and BuildSkinB or BuildSkin)(f)
+		-- (MINIMAL: la misma piel que en pantalla)
+		f.skins[shape] = (shape == "DIAMOND" and BuildSkinB or shape == "MINIMAL" and BuildSkinMin or BuildSkin)(f)
 		f.builtKey = key
 	end
 	local sk = f.skins[shape]

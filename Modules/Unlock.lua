@@ -96,7 +96,7 @@ end
 -- Panel de control
 ---------------------------------------------------------------------------
 function UM:BuildPanel()
-	local p = HUI:CreatePanel("HardwareUI_Unlock", UIParent, { code = "UM-1", title = "Unlock mode", width = 700, height = 124 })
+	local p = HUI:CreatePanel("HardwareUI_Unlock", UIParent, { code = "UM-1", title = "Unlock mode", width = 790, height = 124 })
 	p:SetFrameStrata("DIALOG")
 	p:SetPoint("TOP", UIParent, "TOP", 0, -70)
 	p:EnableMouse(true)

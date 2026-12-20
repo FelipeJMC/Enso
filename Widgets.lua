@@ -43,8 +43,9 @@ end
 function HUI:SetFont(fs, size, bold)
 	-- Escala de fuente de Configuración > Fonts (se aplica al crear el texto)
 	size = math.floor(size * (self.fontScale or 1) + 0.5)
-	fs:SetFont(bold and M.fontBold or M.font, size, "")
-	fs:SetShadowColor(0, 0, 0, 0.8)
+	-- MINIMAL: letra blanca con borde negro (se lee sobre cualquier fondo)
+	fs:SetFont(bold and M.fontBold or M.font, size, self.isMinimal and "OUTLINE" or "")
+	fs:SetShadowColor(0, 0, 0, self.isMinimal and 0.6 or 0.8)
 	fs:SetShadowOffset(1, -1)
 end
 
@@ -224,6 +225,15 @@ end
 -- dónde hay un hueco vacío; el botón la cubre entera. No lleva el relieve de
 -- los botones: es una ranura hundida.
 function HUI:SlotBack(s)
+	-- MINIMAL: velo negro tenue, sin sombra interior
+	if self.isMinimal then
+		local bg = s:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetTexture(M.path .. [[Textures\round_s_fill.tga]]) -- esquinas redondeadas
+		bg:SetVertexColor(0, 0, 0, 0.35)
+		s.huiBg, s.huiBorder = bg, {}
+		return bg
+	end
 	-- ESTELAR (2026-12-10): ranura oscura con esquinas cortadas y filo cian tenue
 	if self.isEstelar then
 		local bg = s:CreateTexture(nil, "BACKGROUND")
@@ -370,6 +380,7 @@ HUI.Slice = function(_, tex, file, margin) Slice(tex, file, margin) end
 
 -- HUB-1 > STYLE > SOMBRA: AUTO / ON = sombra suave bajo los paneles · OFF = sin
 function HUI:HasShadow()
+	if self.isMinimal then return false end -- MINIMAL: plano
 	local m = self.db and self.db.style and self.db.style.shadowMode or "AUTO"
 	return m ~= "OFF"
 end
@@ -484,7 +495,7 @@ end
 
 -- Fuente condensada (Rajdhani): títulos, etiquetas y números grandes
 function HUI:TacFont(fs, size)
-	fs:SetFont(self.media.fontTac or self.media.fontBold, self:FS(size), "")
+	fs:SetFont(self.media.fontTac or self.media.fontBold, self:FS(size), self.isMinimal and "OUTLINE" or "")
 	fs.huiTac = true -- (la letra en vivo no la toca)
 	return fs
 end
@@ -576,7 +587,7 @@ function HUI:TactileSurface(frame, inset)
 	inset = inset or 2
 	-- ALEGRE: superficie lisa (la luz de arriba dejaba una franja detrás
 	-- de los nombres; 2026-12-09)
-	if self.isAlegre then return {} end
+	if self.isAlegre or self.isMinimal then return {} end
 	-- ESTELAR: sin grano; una luz cian muy tenue que baja desde arriba
 	if self.isEstelar then
 		local glow = frame:CreateTexture(nil, "BACKGROUND", nil, 2)
@@ -725,7 +736,27 @@ local function ReliefEstelar(f)
 	f.huiPress = function() end
 end
 
+-- MINIMAL: botón plano; al pasar el ratón un velo blanco, al pulsar se oscurece
+local function ReliefMinimal(f)
+	local isButton = f.IsObjectType and f:IsObjectType("Button")
+	if isButton and not f.huiNoPress then
+		local hl = f:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetTexture(M.white)
+		hl:SetVertexColor(1, 1, 1, 0.10)
+		if f.SetPushedTexture then
+			local pushed = f:CreateTexture(nil, "OVERLAY", nil, 7)
+			pushed:SetAllPoints()
+			pushed:SetTexture(M.white)
+			pushed:SetVertexColor(0, 0, 0, 0.30)
+			pcall(f.SetPushedTexture, f, pushed)
+		end
+	end
+	f.huiPress = function() end
+end
+
 local function Relief(f)
+	if HUI.isMinimal then return ReliefMinimal(f) end
 	if HUI.isAlegre then return ReliefAlegre(f) end
 	if HUI.isEstelar then return ReliefEstelar(f) end
 	local up = f:CreateTexture(nil, "BACKGROUND", nil, 3)
@@ -884,7 +915,7 @@ function HUI:CreateLED(parent, size)
 	local led = parent:CreateTexture(nil, "ARTWORK")
 	led:SetTexture(M.white)
 	-- ALEGRE: LED redondo
-	if HUI.isAlegre then led:SetTexture(M.path .. [[Textures\port_circle.tga]]) size = size + 1 end
+	if HUI.isAlegre or HUI.isMinimal then led:SetTexture(M.path .. [[Textures\port_circle.tga]]) size = size + 1 end
 	led:SetSize(size, size)
 
 	-- LED cuadrado (TACTICAL)
@@ -966,7 +997,7 @@ end
 function HUI:ShowCode(code)
 	if not self.noCodes then return code end
 	local name = self:PanelInfo(code)
-	return self.isEstelar and name:upper() or name -- ESTELAR: en mayúsculas
+	return (self.isEstelar or self.isMinimal) and name:upper() or name -- ESTELAR / MINIMAL: en mayúsculas
 end
 -- "CX-1  ·  CONSOLE" (etiquetas de MOVE UI y similares) → "Console"
 function HUI:ShowLabel(s)
@@ -1060,8 +1091,52 @@ function HUI:EstelarTag(parent, code, title, align)
 	tag.text, tag.bg, tag.glyph, tag.top = fs, bg, g, top
 	return tag, fs
 end
--- La etiqueta del estilo: ALEGRE (cápsula de color) o ESTELAR (pestaña)
+---------------------------------------------------------------------------
+-- MINIMAL (2026-12-19): la cabecera es solo el nombre en pequeño, blanco
+-- tenue con borde negro, con el glifo de trazo delante. Sin fondo.
+---------------------------------------------------------------------------
+function HUI:MinimalTag(parent, code, title, align)
+	local name, _, icon = self:PanelInfo(code, title)
+	local tag = CreateFrame("Frame", nil, parent)
+	tag:SetFrameLevel(parent:GetFrameLevel() + 6)
+	tag:SetHeight(14)
+	if align == "RIGHT" then tag:SetPoint("TOPRIGHT", -6, -3) else tag:SetPoint("TOPLEFT", 6, -3) end
+	local g = self:EstelarGlyph(tag, icon, 11, "ARTWORK")
+	g:SetPoint("LEFT", 0, 0)
+	g:SetVertexColor(1, 1, 1, 0.85)
+	local fs = self:CreateText(tag, 10, { 1, 1, 1, 0.92 }, true) -- blanco: se lee sin fondo
+	fs:SetPoint("LEFT", g, "RIGHT", 4, 0)
+	local function Fit() tag:SetWidth(math.ceil(11 + 4 + fs:GetStringWidth() + 2)) end
+	hooksecurefunc(fs, "SetText", Fit)
+	tag:SetScript("OnShow", Fit)
+	fs:SetText(name:upper())
+	tag.text, tag.glyph = fs, g
+	return tag, fs
+end
+
+-- MINIMAL: los paneles del HUD (los que se mueven con MOVE) van sin fondo
+-- ni borde; su etiqueta solo se ve en MOVE. Los avisos y ventanas de botín
+-- llevan un velo oscuro para leerse.
+local MIN_KEEP = { loot = true, meter = true, meter2 = true, lootroll = true, friendtoast = true, levelup = true, reminders = true,
+	queue = true, camp = true }
+function HUI:MinimalBare(f)
+	if not self.isMinimal or not f then return end
+	local keep = f.huiKey and MIN_KEEP[f.huiKey]
+	if not f.huiMinDone then
+		f.huiMinDone = true
+		if f.huiBg then
+			if keep then f.huiBg:SetVertexColor(0, 0, 0, 0.55) else f.huiBg:SetAlpha(0) end
+		end
+		for _, t in ipairs(f.huiBorder or {}) do t:SetAlpha(0) end
+		for _, t in ipairs(f.huiTactile or {}) do t:SetAlpha(0) end
+	end
+	local tag = f.header and f.header.tag
+	if tag and not keep and not f.huiMinKeepTag then tag:SetShown(not self.db.locked) end
+end
+
+-- La etiqueta del estilo: ALEGRE (cápsula de color), ESTELAR (pestaña) o MINIMAL (texto)
 function HUI:StyleTag(parent, code, title, align)
+	if self.isMinimal then return self:MinimalTag(parent, code, title, align) end
 	if self.isEstelar then return self:EstelarTag(parent, code, title, align) end
 	return self:AlegreTag(parent, code, title, align)
 end

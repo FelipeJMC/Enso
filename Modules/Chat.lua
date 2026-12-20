@@ -97,6 +97,10 @@ local function SkinIconButton(btn, iconName, iconSize)
 	holder:SetFrameLevel(btn:GetFrameLevel() + 1)
 	HUI:CreateBackground(holder, C.bgHi)
 	HUI:CreateBorder(holder)
+	if HUI.isMinimal then -- MINIMAL: solo el icono
+		if holder.huiBg then holder.huiBg:SetAlpha(0) end
+		for _, t in ipairs(holder.huiBorder or {}) do t:SetAlpha(0) end
+	end
 
 	local icon = HUI:CreateIcon(holder, iconName, iconSize or 12, C.dim, "OVERLAY")
 	icon:SetPoint("CENTER")
@@ -1056,6 +1060,16 @@ function Chat:Enable()
 	ph:SetPoint("LEFT", slot.led, "RIGHT", 7, 0)
 	ph:SetText("PRESS ENTER TO CHAT")
 	self.placeholder = ph
+	-- MINIMAL: sin fondo ni marco; solo un velo negro bajo la línea de escribir
+	if HUI.isMinimal then
+		HUI:MinimalBare(panel)
+		if panel.header and panel.header.tag then panel.header.tag:Hide() end
+		if slot.huiBg then slot.huiBg:SetVertexColor(0, 0, 0, 0.35) end
+		for _, t in ipairs(slot.huiBorder or {}) do t:SetAlpha(0) end
+		slot.led:Hide()
+		ph:ClearAllPoints()
+		ph:SetPoint("LEFT", slot, "LEFT", 8, 0)
+	end
 
 	self:LayoutPanel()
 	self:CreateMover()

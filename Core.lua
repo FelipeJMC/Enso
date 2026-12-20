@@ -142,7 +142,41 @@ function HUI:ApplyLayout(frame)
 	-- Escala del panel × escala global de HardwareUI (Configuración > General)
 	local global = (self.db.style and self.db.style.uiScale) or 1
 	if not InCombatLockdown() then
-		frame:SetScale((l.scales[key] or 1) * global)
+		local new, old = (l.scales[key] or 1) * global, frame:GetScale()
+		-- Al cambiar la escala el panel crece o encoge desde su CENTRO y no se
+		-- desplaza (las distancias guardadas van en unidades del propio panel).
+		-- Al restaurar una posición NO: esa ya viene en la escala nueva.
+		local cx, cy
+		if not self.restoringPos and frame.huiScaleApplied and math.abs(new - old) > 0.0001
+			and not frame.huiDock and frame:GetNumPoints() == 1 then
+			local _, rel = frame:GetPoint(1)
+			if rel == nil or rel == UIParent then
+				local rl, rb, rw, rh = self:ScreenRect(frame)
+				if rl then cx, cy = rl + rw / 2, rb + rh / 2 end
+			end
+		end
+		frame:SetScale(new)
+		if cx then
+			local point, _, relPoint = frame:GetPoint(1)
+			local fw, fh = frame:GetSize()
+			local s = HUI.RelScale(frame)
+			local w, h = fw * s, fh * s
+			local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+			local function F(pt)
+				pt = pt or "CENTER"
+				local fx = pt:find("LEFT") and 0 or (pt:find("RIGHT") and 1 or 0.5)
+				local fy = pt:find("BOTTOM") and 0 or (pt:find("TOP") and 1 or 0.5)
+				return fx, fy
+			end
+			local ax, ay = F(point)
+			local bx, by = F(relPoint)
+			local x = ((cx - w / 2 + w * ax) - sw * bx) / s
+			local y = ((cy - h / 2 + h * ay) - sh * by) / s
+			frame:ClearAllPoints()
+			frame:SetPoint(point, UIParent, relPoint, x, y)
+			if key and self.db.positions then self.db.positions[key] = { point, relPoint, x, y } end
+		end
+		frame.huiScaleApplied = true
 		if self.RefreshPixels then self:RefreshPixels() end -- líneas de 1 px con la escala nueva
 	end
 	local alpha = l.alphas[key] or 1
@@ -158,6 +192,13 @@ function HUI:RestorePosition(frame)
 		self:ApplyLayout(frame)
 		return
 	end
+	self.restoringPos = true
+	local okR, err = pcall(self.RestorePositionRaw, self, frame)
+	self.restoringPos = nil
+	if not okR then error(err, 0) end
+end
+
+function HUI:RestorePositionRaw(frame)
 	local pos = self.db.positions[frame.huiKey]
 	if not ValidPos(pos) then
 		self.db.positions[frame.huiKey] = nil
@@ -362,6 +403,14 @@ function HUI:AdjustScale(frame, delta)
 	local l, key = self.layout, frame.huiKey
 	l.scales[key] = Clamp(math.floor(((l.scales[key] or 1) + delta) * 100 + 0.5) / 100, 0.5, 2)
 	self:ApplyLayout(frame)
+	-- DM-1 y DM-2 (daño y sanación) van siempre del mismo tamaño
+	local twin = (key == "meter" and "meter2") or (key == "meter2" and "meter") or nil
+	local tf = twin and self.movables[twin]
+	if tf then
+		self:CaptureUndo(tf)
+		l.scales[twin] = l.scales[key]
+		self:ApplyLayout(tf)
+	end
 	self:NotifyUnlockUI()
 end
 
@@ -520,6 +569,7 @@ function HUI:MakeMovable(frame, key, default, opts)
 
 	ovf:SetShown(not self.db.locked)
 	frame.huiOverlay, frame.huiOverlayTex = ovf, ov
+	if self.isMinimal then self:MinimalBare(frame) end
 
 	self:RestorePosition(frame)
 end
@@ -533,6 +583,7 @@ function HUI:SetLocked(locked)
 		f.huiOverlay:SetShown(not locked)
 		if f.huiMouseOnlyUnlocked then f:EnableMouse(not locked) end
 		self:ApplyLayout(f) -- los paneles ocultos se ven tenues mientras editas
+		if self.isMinimal then self:MinimalBare(f) end
 	end
 	-- Avisar a los módulos (p. ej. para mostrar paneles que normalmente
 	-- están ocultos, como el de grupo o el de mascota, y poder moverlos)

@@ -20,10 +20,10 @@ local AL_COL = {
 	time = { 0.56, 0.45, 0.96 }, perf = { 0.30, 0.78, 0.47 }, friends = { 0.94, 0.45, 0.74 },
 	guild = { 0.40, 0.82, 0.62 }, gold = { 0.96, 0.72, 0.20 }, crests = { 0.97, 0.56, 0.24 },
 	ilvl = { 0.66, 0.52, 1.00 }, dur = { 0.97, 0.56, 0.24 }, vol = { 0.30, 0.64, 0.95 },
-	spec = { 0.95, 0.42, 0.36 }, pos = { 0.30, 0.64, 0.95 },
+	spec = { 0.95, 0.42, 0.36 }, pos = { 0.30, 0.64, 0.95 }, xp = { 0.64, 0.55, 1.00 },
 }
 local AL_LABEL = {
-	time = "Time", perf = "", friends = "Friends", guild = "Guild", gold = "Gold", crests = "Crests",
+	time = "Time", perf = "", friends = "Friends", guild = "Guild", gold = "Gold", crests = "Crests", xp = "XP",
 	ilvl = "iLvl", dur = "Dur", vol = "Vol", spec = "Spec", pos = "Pos",
 }
 local AL_STATE = { alert = { 0.95, 0.42, 0.36, 1 }, warn = { 0.96, 0.72, 0.20, 1 } }
@@ -33,7 +33,7 @@ local ES_COL = {
 	time = { 0.235, 0.784, 1.00 }, perf = { 0.17, 0.82, 0.36 }, friends = { 1.00, 0.48, 0.72 },
 	guild = { 0.17, 0.82, 0.36 }, gold = { 1.00, 0.71, 0.24 }, crests = { 1.00, 0.54, 0.24 },
 	ilvl = { 0.70, 0.42, 1.00 }, dur = { 1.00, 0.54, 0.24 }, vol = { 0.24, 0.55, 1.00 },
-	spec = { 1.00, 0.35, 0.29 }, pos = { 0.235, 0.784, 1.00 },
+	spec = { 1.00, 0.35, 0.29 }, pos = { 0.235, 0.784, 1.00 }, xp = { 0.235, 0.784, 1.00 },
 }
 local ES_LABEL = {
 	time = L["HORA"], perf = "", friends = L["AMIGOS"], guild = L["HERMANDAD"], gold = L["ORO"],
@@ -398,6 +398,23 @@ local CELLS = {
 		secureMacro = '/run ToggleCharacter("TokenFrame")',
 		tooltip = CrestTooltip },
 
+	-- 2026-12-19: la experiencia (antes en CX-1): nivel y %; al pasar el
+	-- ratón, XP, descanso, XP/h, tiempo para subir, en este nivel, sesión y
+	-- muertes para subir. Solo mientras subes de nivel.
+	{ key = "xp", label = "XP", icon = "chevron_up", width = 182, barW = 46, levelingOnly = true,
+		update = function()
+			local lvl = UnitLevel("player")
+			local cur, max = UnitXP("player"), UnitXPMax("player")
+			if not max or max <= 0 then return format("%d  MAX", lvl), "off" end
+			local rest = GetXPExhaustion() or 0
+			return format("%d · %.1f%%", lvl, cur / max * 100), rest > 0 and "on" or "off"
+		end,
+		tooltip = function()
+			if not (HUI.AddXPTooltip and HUI:AddXPTooltip(GameTooltip)) then
+				GameTooltip:AddLine(L["Nivel máximo alcanzado"], 1, 1, 1)
+			end
+		end },
+
 	{ key = "ilvl", label = "ILVL", icon = "gem", width = 106,
 		update = function()
 			local _, equipped = GetAverageItemLevel()
@@ -459,6 +476,9 @@ local EVENT_MAP = {
 	PLAYER_AVG_ITEM_LEVEL_UPDATE   = "ilvl",
 	CURRENCY_DISPLAY_UPDATE        = "crests",
 	GUILD_ROSTER_UPDATE            = "guild",
+	PLAYER_XP_UPDATE               = "xp",
+	PLAYER_LEVEL_UP                = "xp",
+	UPDATE_EXHAUSTION              = "xp",
 	PLAYER_GUILD_UPDATE            = "guild",
 }
 
@@ -472,6 +492,7 @@ local function UpdateCell(cell)
 	local text, state = cell.def.update()
 	cell.value:SetText(text)
 	cell.led:SetState(state)
+	if cell.huiXP then cell.huiXP() end
 	if HUI.isAlegre then
 		cell.value:SetTextColor(unpack(AL_STATE[state] or (state == "off" and C.dim) or { 1, 1, 1, 1 }))
 		return
@@ -493,6 +514,7 @@ function DataBar.FitCell(cell, w)
 	HUI:FitText(cell.label, w * (HUI.noCodes and 0.5 or 0.4))
 	-- ESTELAR: sin icono (franja de 4 px)
 	local used = 10 + 6 + 6 + ((cell.def.icon and not HUI.isEstelar) and 16 or 0) + cell.label:GetStringWidth()
+		+ (cell.def.key == "xp" and ((cell.def.barW or 46) + 6) or 0) -- la barrita de XP
 	HUI:AutoFit(cell.value, math.max(10, w - used - 16))
 end
 
@@ -526,6 +548,20 @@ local function CreateCell(bar, def, prev)
 	cell.value = HUI:CreateText(cell, (AL or ES) and (def.key == "gold" and 15 or 14) or 12, C.text, true)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
+
+	-- MINIMAL: sin LED ni separadores; icono de línea blanco, rótulo tenue
+	-- y valor blanco con borde negro
+	if HUI.isMinimal then
+		cell.led:Hide()
+		cell.led:SetWidth(0.1)
+		sep:Hide()
+		if cell.icon then
+			cell.icon:SetSize(14, 14)
+			cell.icon:SetVertexColor(1, 1, 1, 0.9)
+		end
+		HUI:SetFont(cell.label, 11, true)
+		HUI:SetFont(cell.value, 14, true)
+	end
 
 	if AL then
 		local col = AL_COL[def.key] or AL_COL.time
@@ -595,6 +631,39 @@ local function CreateCell(bar, def, prev)
 			GameTooltip:Show()
 		end)
 		cell:SetScript("OnLeave", GameTooltip_Hide)
+	end
+
+	-- XP: barrita de progreso a la derecha del %, con el descanso detrás
+	if def.key == "xp" then
+		local BW = def.barW or 46
+		local track = cell:CreateTexture(nil, "ARTWORK")
+		track:SetTexture(M.white)
+		track:SetVertexColor(0, 0, 0, 0.55)
+		track:SetSize(BW, 5)
+		track:SetPoint("RIGHT", -10, 0)
+		local rest = CreateFrame("StatusBar", nil, cell)
+		rest:SetStatusBarTexture(M.white)
+		rest:SetStatusBarColor(0.30, 0.55, 1.00, 0.45)
+		rest:SetMinMaxValues(0, 1)
+		rest:SetPoint("TOPLEFT", track, "TOPLEFT", 1, -1)
+		rest:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", -1, 1)
+		local fill = CreateFrame("StatusBar", nil, cell)
+		fill:SetStatusBarTexture(M.white)
+		local col = (HUI.isAlegre and AL_COL.xp) or (HUI.isEstelar and ES_COL.xp) or C.accent
+		fill:SetStatusBarColor(col[1], col[2], col[3], 1)
+		fill:SetMinMaxValues(0, 1)
+		fill:SetAllPoints(rest)
+		fill:SetFrameLevel(rest:GetFrameLevel() + 1)
+		cell.value:ClearAllPoints()
+		cell.value:SetPoint("RIGHT", track, "LEFT", -6, 0)
+		cell.huiXP = function()
+			local cur, max = UnitXP("player"), UnitXPMax("player")
+			local on = max and max > 0
+			track:SetShown(on) rest:SetShown(on) fill:SetShown(on)
+			if not on then return end
+			fill:SetValue(cur / max)
+			rest:SetValue(math.min(1, (cur + (GetXPExhaustion() or 0)) / max))
+		end
 	end
 
 	HUI:ForwardDrag(cell, bar)
@@ -1217,6 +1286,10 @@ function DataBar:Enable()
 	local prev, width = codeCell, codeCell:GetWidth()
 	for _, def in ipairs(CELLS) do
 		if def.retailOnly and HUI.IS_FOREVER then def = nil end
+		-- XP: no sale si ya estás al nivel máximo (o con la XP desactivada)
+		if def and def.levelingOnly and (UnitXPMax("player") == 0
+			or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel())
+			or (IsXPUserDisabled and IsXPUserDisabled())) then def = nil end
 		if def then
 		local cell = CreateCell(bar, def, prev)
 		self.cells[def.key] = cell

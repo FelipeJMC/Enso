@@ -3145,6 +3145,21 @@ function CF:BuildClassPanel(p)
 	fsl:SetPoint("TOPLEFT", half + 40, y - 14)
 	S.rows[#S.rows + 1] = fsl
 	y = y - 48
+	-- Tamaño de todo el panel = su escala en MOVE UI (la misma que la rueda)
+	local zl = Label(p, L["TAMAÑO"])
+	zl:SetPoint("TOPLEFT", 0, y)
+	local zsl = Slider(p, half, 0.5, 2, 0.05,
+		function() local l = HUI.layout return (l and l.scales and l.scales.classpanel) or 1 end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			local l, f = HUI.layout, CLm.frame
+			if not (l and f) then return end
+			l.scales.classpanel = math.floor(v * 100 + 0.5) / 100
+			HUI:ApplyLayout(f)
+		end, "%.2f")
+	zsl:SetPoint("TOPLEFT", 0, y - 14)
+	S.rows[#S.rows + 1] = zsl
+	y = y - 48
 	local sl = Label(p, L["PANEL CL-1"])
 	sl:SetPoint("TOPLEFT", 0, y - 4)
 	local show = Choice(p, { { true, L["MOSTRAR"] }, { false, L["OCULTAR"] } }, 110,
@@ -4545,7 +4560,10 @@ function CF:BuildBars(p)
 	end
 	-- Barras 1 y 2 dentro de CX-1: TAMAÑO DE BOTÓN y ESPACIO son los de su
 	-- banco en CX-1 (cxSize / cxGap: el panel se reajusta)
+	-- (con CX-1 fina —ALAS / MINIMAL— las barras 1 y 2 siempre van en su
+	-- panel: el tamaño es el del panel, no el del banco de CX-1)
 	local function InConsole()
+		if HUI.ConsoleThin and HUI:ConsoleThin() then return false end
 		return (CF.selBar == "bar1" or CF.selBar == "bar2") and cfg().where ~= "PANEL"
 	end
 	local CX_KEY = { size = "cxSize", gap = "cxGap" }
@@ -5718,6 +5736,9 @@ function CF:BuildUtilities(p)
 			if not (l and f) then return end
 			l.scales.meter = math.floor(v * 100 + 0.5) / 100
 			HUI:ApplyLayout(f)
+			-- DM-2 (sanación) con la misma escala
+			local f2 = _G.HardwareUI_Meter2
+			if f2 then l.scales.meter2 = l.scales.meter HUI:ApplyLayout(f2) end
 		end), Button(p, L["VER PRUEBA"], 110, 22, function()
 			local m = DMM()
 			if m and m.TogglePreview then m:TogglePreview() end
@@ -5747,6 +5768,13 @@ function CF:BuildUtilities(p)
 	Row(L["ICONOS"], Choice(p, { { true, L["CON ICONO"] }, { false, L["SIN ICONO"] } }, 110,
 		function() return MT().icons ~= false end,
 		function(v) MT().icons = v Relook() end))
+	Row(L["SANACIÓN AL LADO"], Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return MT().second ~= false end,
+		function(v)
+			MT().second = v
+			local m = DMM()
+			if m and m.ApplySecond then m:ApplySecond() end
+		end))
 	local rs = Button(p, L["VALORES DE FÁBRICA"], 150, 22, function()
 		local m = MT()
 		m.width, m.rowH, m.rows, m.font, m.fontSize, m.barTex, m.icons = nil, nil, nil, nil, nil, nil, nil
@@ -5755,7 +5783,7 @@ function CF:BuildUtilities(p)
 	end)
 	rs:SetPoint("TOPLEFT", 120, y)
 	y = y - 30
-	Note(L["Solo el medidor propio (HUB-1 > MÓDULOS > DM-1 MEDIDOR PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."])
+	Note(L["Solo el medidor propio (HUB-1 > MÓDULOS > DM-1 MEDIDOR PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."] .. " " .. L["SANACIÓN AL LADO: una segunda ventana (DM-2) que empieza en sanación; cada una cambia de tipo por su cuenta."])
 	self.utilChoices = list
 end
 
@@ -6592,6 +6620,55 @@ local function PreviewEstelar(box)
 	tag:SetText(HUI:ShowLabel("UF-2") .. "  ·  ÉLITE")
 end
 
+-- Vista MINIMAL: UF juntos separados por el círculo central, barras finas,
+-- texto blanco con borde negro y sin cajas
+local function PreviewMinimal(box)
+	local BAR = M.path .. [[Fonts\BarlowCondensed-SemiBold.ttf]]
+	local ring = PTex(box, "ARTWORK", TEXP .. [[Minimal\ring.tga]], { 1, 1, 1, 0.22 }, 64)
+	ring:SetPoint("CENTER", box, "CENTER", 0, -4)
+	local arc = PTex(box, "ARTWORK", TEXP .. [[Minimal\ring.tga]], { 0.95, 0.76, 0.31, 1 }, 64)
+	arc:SetDrawLayer("ARTWORK", 1)
+	arc:SetPoint("CENTER", ring)
+	arc:SetTexCoord(0, 0.5, 0, 1)
+	arc:SetSize(32, 64)
+	arc:ClearAllPoints()
+	arc:SetPoint("RIGHT", ring, "CENTER", 0, 0)
+	local disc = PTex(box, "ARTWORK", TEXP .. "port_circle.tga", { 0.05, 0.055, 0.07, 0.9 }, 42)
+	disc:SetDrawLayer("ARTWORK", 2)
+	disc:SetPoint("CENTER", ring)
+	local ico = PTex(box, "OVERLAY", HUI:IconPath("swords"), { 1, 1, 1 }, 22)
+	ico:SetPoint("CENTER", ring)
+	for i = 1, 5 do
+		local a = math.rad(90 + 36 - (i - 1) * 18)
+		local p = PTex(box, "OVERLAY", TEXP .. "port_circle.tga", i <= 3 and { 0.96, 0.77, 0.30 } or { 0, 0, 0, 0.8 }, 7)
+		p:SetPoint("CENTER", ring, "CENTER", 40 * math.cos(a), 40 * math.sin(a))
+	end
+	local function Side(dir, name, hp, col, frac)
+		local x = dir * 40
+		local bar = PTex(box, "ARTWORK", nil, { 0, 0, 0, 0.6 }, 92, 6)
+		bar:SetPoint(dir < 0 and "RIGHT" or "LEFT", ring, "CENTER", x, 0)
+		local fill = PTex(box, "ARTWORK", nil, col, 92 * frac, 6)
+		fill:SetDrawLayer("ARTWORK", 1)
+		fill:SetPoint(dir < 0 and "LEFT" or "RIGHT", bar)
+		local pw = PTex(box, "ARTWORK", nil, { 0.29, 0.55, 1 }, 92, 2)
+		pw:SetPoint("TOP", bar, "BOTTOM", 0, -3)
+		local n = box:CreateFontString(nil, "OVERLAY")
+		n:SetFont(BAR, 13, "OUTLINE")
+		n:SetPoint(dir < 0 and "BOTTOMLEFT" or "BOTTOMRIGHT", bar, dir < 0 and "TOPLEFT" or "TOPRIGHT", 0, 4)
+		n:SetText(name)
+		local v = box:CreateFontString(nil, "OVERLAY")
+		v:SetFont(BAR, 12, "OUTLINE")
+		v:SetPoint(dir < 0 and "BOTTOMRIGHT" or "BOTTOMLEFT", bar, dir < 0 and "TOPRIGHT" or "TOPLEFT", 0, 4)
+		v:SetText(hp)
+	end
+	Side(-1, "Hardware  80", "692K", { 0.96, 0.55, 0.73 }, 0.93)
+	Side(1, "Dummy  80", "4.5M", { 0.85, 0.36, 0.36 }, 0.64)
+	local cast = box:CreateFontString(nil, "OVERLAY")
+	cast:SetFont(BAR, 12, "OUTLINE")
+	cast:SetPoint("TOP", ring, "BOTTOM", 0, -4)
+	cast:SetText("DIVINE TOLL")
+end
+
 local LOOKS = {
 	{ key = "TACTICAL", title = "TÁCTICO", preview = PreviewTactical,
 	  desc = "Paneles de hardware: esquinas rectas, LEDs cuadrados, retratos en rombo y letra técnica. Sobrio y compacto." },
@@ -6599,6 +6676,8 @@ local LOOKS = {
 	  desc = "Colores vivos: barras en cápsula con brillo, retratos redondos con anillo de clase, esquinas suaves y letra Nunito." },
 	{ key = "ESTELAR", title = "ESTELAR", preview = PreviewEstelar,
 	  desc = "Holográfico: azul marino con contornos cian, esquinas cortadas, títulos ámbar, retratos redondos con aro de oro o plata para élites y raros." },
+	{ key = "MINIMAL", title = "MINIMAL", preview = PreviewMinimal,
+	  desc = "Moderno y limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y un círculo central entre tu marco y el del objetivo que muestra lo que lanzas." },
 }
 
 function CF:BuildLookPicker()
@@ -6624,6 +6703,9 @@ function CF:BuildLookPicker()
 
 	ov.cards = {}
 	local CWD, CHT, GAP = 400, 400, 28
+	-- cuatro estilos: las tarjetas se ajustan al ancho de la ventana
+	local fw = f:GetWidth() or 0
+	if fw > 0 then CWD = math.max(300, math.min(400, math.floor((fw - 60 - GAP * (#LOOKS - 1)) / #LOOKS))) end
 	for i, lk in ipairs(LOOKS) do
 		local c = CreateFrame("Button", nil, ov)
 		c:SetSize(CWD, CHT)
@@ -6636,7 +6718,15 @@ function CF:BuildLookPicker()
 		box:SetPoint("TOPRIGHT", -18, -18)
 		box:SetHeight(180)
 		BG(box, HB.input)
-		lk.preview(box)
+		-- la vista previa se dibuja a su tamaño de diseño (tarjeta de 400) y
+		-- se encoge para caber; lo que sobre se recorta en el recuadro
+		box:SetClipsChildren(true)
+		local stage = CreateFrame("Frame", nil, box)
+		stage:SetSize(364, 180)
+		local sc = math.min(1, (CWD - 36) / 364)
+		stage:SetScale(sc)
+		stage:SetPoint("CENTER", box, "CENTER", 0, 0)
+		lk.preview(stage)
 		c.title = HUI:CreateText(c, 18, C.text, true)
 		c.title:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 4, -20)
 		c.title:SetText(L[lk.title])

@@ -58,7 +58,7 @@ end
 -- ALEGRE (2026-12-10): colores de las teclas y relleno más vivo
 local AL_VIOLET = { 0.56, 0.45, 0.96 }
 local AL_BLUE = { 0.30, 0.64, 0.95 }
-local function BarAlpha() return HUI.isAlegre and 0.95 or 0.6 end
+local function BarAlpha() return (HUI.isAlegre and 0.95) or (HUI.isMinimal and 0.85) or 0.6 end
 local KEEP = { DPS = true, HPS = true }
 local function Cap(t)
 	if not HUI.isAlegre or not t or KEEP[t] then return t end
@@ -171,32 +171,49 @@ function DMM:LayoutRow(r, i)
 	local F = Cfg().font and HUI:FontByKey(Cfg().font)
 	local size = HUI:FS(Dim("fontSize"))
 	for _, fs in ipairs({ r.rank, r.name, r.value }) do
-		fs:SetFont(F and F.bold or M.fontBold, size, HUI.isAlegre and "OUTLINE" or "")
+		fs:SetFont(F and F.bold or M.fontBold, size, (HUI.isAlegre or HUI.isMinimal) and "OUTLINE" or "")
 		fs.huiTac = F and true or nil
 	end
 	r.name:SetWidth(math.max(40, w - 12 - (icons and rh or 0) - 10 - math.floor(size * 9) - math.floor(size * 1.6)))
 end
 
+-- DOS VENTANAS (2026-12-19): DM-1 (daño) y DM-2 (sanación, al lado). Cada
+-- una recuerda su tipo y su sesión; medidas, letra y textura son comunes.
+-- db.meter (ventana 1: typeIndex, overall) · db.meter.w2 (ventana 2) ·
+-- db.meter.second = false apaga la segunda.
+DMM.wins = {}
+local function Wins() return DMM.wins end
+local function TypeIndexOf(key)
+	for i, t in ipairs(TYPES) do if t[1] == key then return i end end
+	return 1
+end
+
 function DMM:ApplyLook()
-	local f = self.frame
-	if not f then return end
+	for _, w in ipairs(Wins()) do self:ApplyLookWin(w) end
+end
+function DMM:ApplyLookWin(w)
+	local f = w.frame
 	f:SetWidth(Dim("width"))
 	local n = math.max(3, math.min(MAX_ROWS, Dim("rows")))
-	for i = #self.rows + 1, n do self.rows[i] = CreateRow(f, i) end
-	for i, r in ipairs(self.rows) do
+	for i = #w.rows + 1, n do w.rows[i] = CreateRow(f, i) end
+	for i, r in ipairs(w.rows) do
 		self:LayoutRow(r, i)
 		if i > n then r:Hide() end
 	end
-	if self.previewOn then self:PaintPreview() else self:Refresh() end
+	if self.previewOn then self:PaintPreview(w) else self:RefreshWin(w) end
 end
 
 -- Muestra con datos de ejemplo para ajustar el tamaño (HUB-1: VER PRUEBA)
 local FAKE = { { "WARRIOR", "Masakari", 9.8e6, 41.2e3 }, { "MAGE", "Johnny", 8.1e6, 35.0e3 },
 	{ "HUNTER", "Drywall", 7.4e6, 31.9e3 }, { "PRIEST", "Thrax", 5.2e6, 22.4e3 }, { "ROGUE", "Vamph", 4.6e6, 19.8e3 },
 	{ "PALADIN", "Midas", 3.9e6, 16.7e3 }, { "DRUID", "Cassius", 2.7e6, 11.6e3 }, { "SHAMAN", "Ze", 1.9e6, 8.2e3 } }
-function DMM:PaintPreview()
+function DMM:PaintPreview(w)
+	if not w then
+		for _, x in ipairs(Wins()) do self:PaintPreview(x) end
+		return
+	end
 	local n = math.max(3, math.min(MAX_ROWS, Dim("rows")))
-	for i, r in ipairs(self.rows) do
+	for i, r in ipairs(w.rows) do
 		local d = FAKE[(i - 1) % #FAKE + 1]
 		if i <= n then
 			pcall(r.icon.SetAtlas, r.icon, "classicon-" .. d[1]:lower())
@@ -212,13 +229,20 @@ function DMM:PaintPreview()
 			r:Hide()
 		end
 	end
-	self.empty:Hide()
-	self.frame:SetHeight(HEAD + n * Dim("rowH") + 8)
+	w.empty:Hide()
+	w.frame:SetHeight(HEAD + n * Dim("rowH") + 8)
 end
 function DMM:TogglePreview()
 	if not self.frame then return end
 	self.previewOn = not self.previewOn
-	if self.previewOn then self.frame:Show() self:PaintPreview() else self:Refresh() end
+	for _, w in ipairs(Wins()) do
+		if self.previewOn then
+			if w.on then w.frame:Show() end
+			self:PaintPreview(w)
+		else
+			self:RefreshWin(w)
+		end
+	end
 	return self.previewOn
 end
 
@@ -226,12 +250,16 @@ end
 -- Datos
 ---------------------------------------------------------------------------
 function DMM:Refresh()
-	if self.previewOn or not self.frame:IsVisible() then return end
-	local db = HUI.db.meter
-	local typeKey = TYPES[db.typeIndex or 1][1]
+	for _, w in ipairs(Wins()) do self:RefreshWin(w) end
+end
+
+function DMM:RefreshWin(w)
+	if self.previewOn or not w.frame:IsVisible() then return end
+	local st = w.state
+	local typeKey = TYPES[st.typeIndex or 1][1]
 	local meterType = Enum.DamageMeterType and Enum.DamageMeterType[typeKey]
 	local sessionType = Enum.DamageMeterSessionType and
-		(db.overall and Enum.DamageMeterSessionType.Overall or Enum.DamageMeterSessionType.Current)
+		(st.overall and Enum.DamageMeterSessionType.Overall or Enum.DamageMeterSessionType.Current)
 
 	local session
 	if meterType and sessionType then
@@ -242,7 +270,7 @@ function DMM:Refresh()
 	local max = session and session.maxAmount
 	local shown = 0
 	local limit = math.max(3, math.min(MAX_ROWS, Dim("rows")))
-	for i, r in ipairs(self.rows) do
+	for i, r in ipairs(w.rows) do
 		local src = i <= limit and sources[i]
 		if src then
 			shown = shown + 1
@@ -270,14 +298,160 @@ function DMM:Refresh()
 			r:Hide()
 		end
 	end
-	self.empty:SetShown(shown == 0)
-	self.frame:SetHeight(HEAD + math.max(1, shown) * Dim("rowH") + 8)
+	w.empty:SetShown(shown == 0)
+	w.frame:SetHeight(HEAD + math.max(1, shown) * Dim("rowH") + 8)
 end
 
-function DMM:UpdateHeader()
-	local db = HUI.db.meter
-	self.typeKey.text:SetText(Cap(TYPES[db.typeIndex or 1][2]))
-	self.sessionKey.text:SetText(Cap(db.overall and "OVERALL" or "CURRENT"))
+function DMM:UpdateHeader(w)
+	if not w then
+		for _, x in ipairs(Wins()) do self:UpdateHeader(x) end
+		return
+	end
+	local st = w.state
+	w.typeKey.text:SetText(Cap(TYPES[st.typeIndex or 1][2]))
+	w.sessionKey.text:SetText(Cap(st.overall and "OVERALL" or "CURRENT"))
+end
+
+---------------------------------------------------------------------------
+-- Construcción de una ventana
+---------------------------------------------------------------------------
+function DMM:BuildWindow(idx, state)
+	local gname = idx == 1 and "HardwareUI_Meter" or ("HardwareUI_Meter" .. idx)
+	local codeKey = idx == 1 and "DM-1" or "DM-2"
+	local f = HUI:CreatePanel(gname, UIParent, { width = Dim("width"), height = HEAD + Dim("rowH") + 8 })
+	f:SetFrameStrata("LOW")
+	local w = { frame = f, state = state, idx = idx, on = true }
+
+	local code
+	if HUI.noCodes then
+		-- ALEGRE: etiqueta de color «[⚡ Meter]» dentro de la cabecera
+		-- (ESTELAR: su pestaña, también dentro: a su lado va el selector)
+		code = HUI:StyleTag(f, codeKey, idx == 1 and "Damage" or "Healing")
+		code:ClearAllPoints()
+		if HUI.isEstelar then
+			code:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 14, -1)
+		else
+			code:SetPoint("TOPLEFT", 6, -4)
+		end
+	else
+		local led = HUI:CreateLED(f)
+		led:SetPoint("TOPLEFT", 8, -11)
+		code = HUI:CreateText(f, 10, C.text, true)
+		code:SetPoint("LEFT", led, "RIGHT", 5, 0)
+		code:SetText(HUI:ShowCode(codeKey))
+	end
+
+	w.typeKey = Key(f, 110, "", "chevron_down")
+	w.typeKey:SetPoint("LEFT", code, "RIGHT", 8, 0)
+	AlegreKey(w.typeKey, AL_VIOLET)
+	w.typeKey:SetScript("OnClick", function(_, button)
+		local n = #TYPES
+		state.typeIndex = ((state.typeIndex or 1) - 1 + (button == "RightButton" and -1 or 1)) % n + 1
+		HUI:Sound("click")
+		DMM:UpdateHeader(w)
+		DMM:RefreshWin(w)
+	end)
+	w.sessionKey = Key(f, 76)
+	w.sessionKey:SetPoint("LEFT", w.typeKey, "RIGHT", 4, 0)
+	AlegreKey(w.sessionKey, AL_BLUE)
+	w.sessionKey:SetScript("OnClick", function()
+		state.overall = not state.overall
+		HUI:Sound("click")
+		DMM:UpdateHeader(w)
+		DMM:RefreshWin(w)
+	end)
+	local reset = Key(f, 20, nil, "rotate_ccw")
+	reset:SetPoint("TOPRIGHT", -6, -7)
+	if HUI.isAlegre then
+		for _, l in ipairs(reset.huiBorder or {}) do l:SetAlpha(0) end
+		reset:SetSize(20, 20)
+		reset:ClearAllPoints()
+		reset:SetPoint("TOPRIGHT", -6, -5)
+	end
+	if HUI.noCodes then
+		if HUI.isEstelar then
+			w.typeKey:ClearAllPoints()
+			w.typeKey:SetPoint("TOPLEFT", 8, -6)
+		end
+		local function FitKeys(width)
+			local start = HUI.isEstelar and 8 or (6 + math.ceil(code:GetWidth()) + 8)
+			local avail = math.max(80, (width or f:GetWidth()) - start - 4 - 8 - 20 - 6)
+			w.typeKey:SetWidth(math.floor(avail * 0.56))
+			w.sessionKey:SetWidth(math.floor(avail * 0.44))
+		end
+		f:HookScript("OnSizeChanged", function(_, width) FitKeys(width) end)
+		if code.HookScript then code:HookScript("OnSizeChanged", function() FitKeys() end) end
+		FitKeys()
+	end
+	reset:SetScript("OnClick", function()
+		if IsShiftKeyDown() then
+			pcall(C_DamageMeter.ResetAllCombatSessions)
+			HUI:Print(L["Medidor reiniciado."])
+		else
+			HUI:Print(L["Mayús + clic para reiniciar el medidor."])
+		end
+	end)
+
+	w.rows = {}
+	for i = 1, math.max(3, math.min(MAX_ROWS, Dim("rows"))) do w.rows[i] = CreateRow(f, i) end
+	w.empty = HUI:CreateText(f, 8, C.dim)
+	w.empty:SetPoint("TOPLEFT", 10, -(HEAD + 4))
+	local ok, available, reason = pcall(C_DamageMeter.IsDamageMeterAvailable)
+	w.empty:SetText((ok and available == false) and (L["NO DISPONIBLE: "] .. tostring(reason or "")):upper()
+		or L["SIN DATOS TODAVÍA"])
+
+	f.huiMinKeepTag = true -- MINIMAL: el título (Damage / Healing) siempre a la vista
+	if idx == 1 then
+		HUI:MakeMovable(f, "meter", { "BOTTOMRIGHT", "BOTTOMRIGHT", -8, 180 }, { label = "DM-1  ·  DAMAGE METER" })
+	else
+		local first = not (HUI.db.positions and HUI.db.positions.meter2)
+		-- del mismo tamaño que DM-1 (la escala de MOVE UI va enlazada)
+		local lay = HUI.layout
+		if lay and lay.scales then lay.scales.meter2 = lay.scales.meter end
+		HUI:MakeMovable(f, "meter2", { "BOTTOMRIGHT", "BOTTOMRIGHT", -8 - Dim("width") - 8, 180 },
+			{ label = "DM-2  ·  HEALING METER" })
+		-- La primera vez: a la izquierda de DM-1, a su altura
+		if first and self.frame then
+			C_Timer.After(0, function()
+				if InCombatLockdown() then return end
+				local l, b = HUI:ScreenRect(self.frame)
+				local _, _, w2 = HUI:ScreenRect(f)
+				if l and w2 then HUI:PlaceFrame(f, "BOTTOMLEFT", l - w2 - 8, b) end
+			end)
+		end
+	end
+	RegisterStateDriver(f, "visibility", "[petbattle] hide; show")
+	self:UpdateHeader(w)
+	return w
+end
+
+-- Segunda ventana encendida o apagada (HUB-1 > UTILITIES > DM-1)
+function DMM:SecondOn() return Cfg().second ~= false end
+function DMM:ApplySecond()
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	local on = self:SecondOn()
+	local w = self.wins[2]
+	if on and not w then
+		local db = HUI.db.meter
+		db.w2 = db.w2 or { typeIndex = TypeIndexOf("HealingDone"), overall = false }
+		if (db.w2.typeIndex or 1) > #TYPES then db.w2.typeIndex = 1 end
+		w = self:BuildWindow(2, db.w2)
+		self.wins[2] = w
+		self:ApplyLookWin(w)
+	end
+	if w then
+		w.on = on
+		if on then
+			RegisterStateDriver(w.frame, "visibility", "[petbattle] hide; show")
+			HUI.movables.meter2 = w.frame
+			self:RefreshWin(w)
+		else
+			UnregisterStateDriver(w.frame, "visibility")
+			w.frame:Hide()
+			HUI.movables.meter2 = nil
+			if w.frame.huiOverlay then w.frame.huiOverlay:Hide() end
+		end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -295,95 +469,10 @@ function DMM:Enable()
 	end
 	if (db.typeIndex or 1) > #TYPES then db.typeIndex = 1 end
 
-	local f = HUI:CreatePanel("HardwareUI_Meter", UIParent, { width = Dim("width"), height = HEAD + Dim("rowH") + 8 })
-	f:SetFrameStrata("LOW")
-	self.frame = f
-
-	local code
-	if HUI.noCodes then
-		-- ALEGRE: etiqueta de color «[⚡ Meter]» dentro de la cabecera
-		-- (ESTELAR: su pestaña, también dentro: a su lado va el selector)
-		code = HUI:StyleTag(f, "DM-1", "Damage")
-		code:ClearAllPoints()
-		if HUI.isEstelar then
-			-- ESTELAR: la pestaña entera sobre el borde (como una carpeta) y la
-			-- fila de la cabecera queda para los selectores y el reinicio
-			code:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 14, -1)
-		else
-			code:SetPoint("TOPLEFT", 6, -4)
-		end
-	else
-		local led = HUI:CreateLED(f)
-		led:SetPoint("TOPLEFT", 8, -11)
-		code = HUI:CreateText(f, 10, C.text, true)
-		code:SetPoint("LEFT", led, "RIGHT", 5, 0)
-		code:SetText(HUI:ShowCode("DM-1"))
-	end
-
-	self.typeKey = Key(f, 110, "", "chevron_down")
-	self.typeKey:SetPoint("LEFT", code, "RIGHT", 8, 0)
-	AlegreKey(self.typeKey, AL_VIOLET)
-	self.typeKey:SetScript("OnClick", function(_, button)
-		local n = #TYPES
-		db.typeIndex = ((db.typeIndex or 1) - 1 + (button == "RightButton" and -1 or 1)) % n + 1
-		HUI:Sound("click")
-		DMM:UpdateHeader()
-		DMM:Refresh()
-	end)
-	self.sessionKey = Key(f, 76)
-	self.sessionKey:SetPoint("LEFT", self.typeKey, "RIGHT", 4, 0)
-	AlegreKey(self.sessionKey, AL_BLUE)
-	self.sessionKey:SetScript("OnClick", function()
-		db.overall = not db.overall
-		HUI:Sound("click")
-		DMM:UpdateHeader()
-		DMM:Refresh()
-	end)
-	local reset = Key(f, 20, nil, "rotate_ccw")
-	reset:SetPoint("TOPRIGHT", -6, -7)
-	if HUI.isAlegre then
-		for _, l in ipairs(reset.huiBorder or {}) do l:SetAlpha(0) end
-		reset:SetSize(20, 20)
-		reset:ClearAllPoints()
-		reset:SetPoint("TOPRIGHT", -6, -5)
-	end
-	if HUI.noCodes then
-		-- selectores: se reparten el ancho que deja el reinicio (antes CURRENT
-		-- llegaba hasta el borde y quedaba debajo). ESTELAR: desde la izquierda
-		-- (la pestaña va sobre el borde) · ALEGRE: tras su etiqueta
-		if HUI.isEstelar then
-			self.typeKey:ClearAllPoints()
-			self.typeKey:SetPoint("TOPLEFT", 8, -6)
-		end
-		local function FitKeys(w)
-			local start = HUI.isEstelar and 8 or (6 + math.ceil(code:GetWidth()) + 8)
-			local avail = math.max(80, (w or f:GetWidth()) - start - 4 - 8 - 20 - 6)
-			self.typeKey:SetWidth(math.floor(avail * 0.56))
-			self.sessionKey:SetWidth(math.floor(avail * 0.44))
-		end
-		f:HookScript("OnSizeChanged", function(_, w) FitKeys(w) end)
-		if code.HookScript then code:HookScript("OnSizeChanged", function() FitKeys() end) end
-		FitKeys()
-	end
-	reset:SetScript("OnClick", function()
-		if IsShiftKeyDown() then
-			pcall(C_DamageMeter.ResetAllCombatSessions)
-			HUI:Print(L["Medidor reiniciado."])
-		else
-			HUI:Print(L["Mayús + clic para reiniciar el medidor."])
-		end
-	end)
-
-	self.rows = {}
-	for i = 1, math.max(3, math.min(MAX_ROWS, Dim("rows"))) do self.rows[i] = CreateRow(f, i) end
-	self.empty = HUI:CreateText(f, 8, C.dim)
-	self.empty:SetPoint("TOPLEFT", 10, -(HEAD + 4))
-	local ok, available, reason = pcall(C_DamageMeter.IsDamageMeterAvailable)
-	self.empty:SetText((ok and available == false) and (L["NO DISPONIBLE: "] .. tostring(reason or "")):upper()
-		or L["SIN DATOS TODAVÍA"])
-
-	HUI:MakeMovable(f, "meter", { "BOTTOMRIGHT", "BOTTOMRIGHT", -8, 180 }, { label = "DM-1  ·  DAMAGE METER" })
-	RegisterStateDriver(f, "visibility", "[petbattle] hide; show")
+	local w1 = self:BuildWindow(1, db)
+	self.wins[1] = w1
+	self.frame = w1.frame
+	self:ApplySecond()
 
 	-- Nuestra ventana sustituye a la de Blizzard (los datos siguen registrándose)
 	-- (si el medidor de Blizzard aún no ha cargado, se oculta al cargar)
@@ -410,6 +499,5 @@ function DMM:Enable()
 	end)
 	C_Timer.NewTicker(1, function() if InCombatLockdown() then DMM:Refresh() end end)
 
-	self:UpdateHeader()
 	self:Refresh()
 end

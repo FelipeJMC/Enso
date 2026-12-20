@@ -220,6 +220,41 @@ local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 		b:SetScript("OnLeave", function() Paint() GameTooltip_Hide() end)
 		return b
 	end
+	-- MINIMAL (2026-12-19): solo el glifo de trazo fino en blanco, sin tecla
+	-- ni fondo; encima se tiñe del acento y al pulsar se hunde
+	if HUI.isMinimal then
+		local k = icon:gsub("^tac_", "")
+		local g = b:CreateTexture(nil, "OVERLAY")
+		g:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\Estelar\k_]] .. k .. ".tga")
+		g:SetSize(KEY_ICON + 4, KEY_ICON + 4)
+		g:SetPoint("CENTER")
+		local t = HUI:CreateText(parent, 9, C.text, true)
+		t:SetPoint("TOP", b, "BOTTOM", 0, -1)
+		t:SetText(label == "HUB-1" and "HUB" or label:upper())
+		HUI:FitText(t, KEY + KGAP - 2)
+		b.huiIcon, b.huiLabel = g, t
+		local function Paint(state)
+			if not active then g:SetVertexColor(0.45, 0.47, 0.50, 0.8) t:SetTextColor(0.45, 0.47, 0.50, 1) return end
+			local c = state and C.accent or C.text
+			g:SetVertexColor(c[1], c[2], c[3], 1)
+			t:SetTextColor(c[1], c[2], c[3], state and 1 or 0.85)
+		end
+		Paint()
+		if onClick then b:SetScript("OnClick", onClick) end
+		if active then
+			b:HookScript("OnMouseDown", function() g:SetPoint("CENTER", 0, -1) HUI:Sound("click") end)
+			b:HookScript("OnMouseUp", function() g:SetPoint("CENTER", 0, 0) end)
+		end
+		b:SetScript("OnEnter", function(self)
+			if active then Paint("over") end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			if type(tooltip) == "function" then tooltip(self) else GameTooltip:AddLine(tooltip or label, 1, 1, 1) end
+			if not active then GameTooltip:AddLine(L["Próximamente"], 0.6, 0.6, 0.6) end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() Paint() GameTooltip_Hide() end)
+		return b
+	end
 	HUI:SlotBack(b) -- sin marco, como las ranuras de BANK A/B
 
 	-- Iconos tácticos (Media\Icons\tac_*.tga): parte gris + detalle en acento
@@ -479,6 +514,7 @@ function Console:Build()
 	local ul = HUI:CreateLine(panel, { C.ink[1], C.ink[2], C.ink[3], 0.5 })
 	ul:SetPoint("TOPLEFT", self.lvText, "BOTTOMLEFT", -8, -2)
 	ul:SetPoint("TOPRIGHT", self.lvText, "BOTTOMRIGHT", 0, -2)
+	self.lvLine = ul
 
 	local pageNum = HUI:CreateText(panel, 10, C.text, true)
 	pageNum:SetPoint("RIGHT", self.lvText, "LEFT", -24, 0)
@@ -695,6 +731,10 @@ function Console:Build()
 		total = total + need[i].w
 	end
 	self.strip = { frame = strip, cells = need, dots = {} }
+	-- 2026-12-19: la experiencia (nivel, % y la tira XP/H, AL NIVEL, ESTE
+	-- NIVEL, SESIÓN, DESCANSO, MUERTES) pasó a la celda XP de IP-1 con todo
+	-- en su tooltip; aquí se sigue calculando (HUI:AddXPTooltip) sin mostrarse
+	strip:Hide()
 	for i = 2, #defs do
 		local dot = strip:CreateTexture(nil, "ARTWORK")
 		dot:SetTexture(M.white)
@@ -874,7 +914,7 @@ function Console:ApplyLayout()
 		-- ALAS: una fila de teclas grandes centrada y la tira de XP
 		width = math.max(600, PAD * 2 + thinKeysW)
 		keyY = HEAD_H + 8
-		height = keyY + TK + 18 + 8 + 32
+		height = keyY + TK + 18 + 8 + 8 -- (sin la tira de XP: pasó a IP-1)
 	elseif LY then
 		local wA, wB = BW(sA, gA, 6), BW(sB, gB, 6)
 		local bankBottom = BANKS_TOP + LABEL_H + math.max(rowsA * sA + (rowsA - 1) * gA, rowsB * sB + (rowsB - 1) * gB)
@@ -883,11 +923,11 @@ function Console:ApplyLayout()
 		keyY = LY.keysUnder and (bankBottom + 8) or (bottom - (KEY + 9))
 		mapX = PAD + wA + MAP_GAP
 		width = mapX + LY.map + MAP_GAP + wB + PAD
-		height = bottom + 8 + 32
+		height = bottom + 8 + 8
 	else
 		local bw = math.max(BW(sB, gB, 12), BW(sA, gA, 12))
 		width = PAD + KEYS_W + GAP + bw + GAP + KEYS_W + PAD
-		height = BANKS_TOP + (LABEL_H + sB) + 4 + (LABEL_H + sA) + 8 + 22 + 2
+		height = BANKS_TOP + (LABEL_H + sB) + 4 + (LABEL_H + sA) + 8 + 2
 	end
 	panel:SetSize(width, height)
 
@@ -1028,24 +1068,26 @@ local function IsMaxLevel()
 end
 
 function Console:UpdateXP()
-	local lvl = UnitLevel("player")
+	-- (LV y % ya no van en la cabecera: están en la celda XP de IP-1)
+	self.lvText:SetText("")
+	self.lvText:Hide()
+	if self.lvLine then self.lvLine:Hide() end
 	if IsMaxLevel() then
 		for _, v in pairs(self.stat) do v:SetText("--") end
-		self.lvText:SetText("LV " .. lvl .. "  MAX")
 		return self:FitHeaderRule()
 	end
-	local cur, max = UnitXP("player"), UnitXPMax("player")
-	if max == 0 then max = 1 end
-	self.lvText:SetFormattedText("LV %d  %.1f%%", lvl, cur / max * 100)
 	self:FitHeaderRule()
 	self:UpdateStats()
+	local db = HUI.modules.DataBar
+	if db and db.cells then db:Refresh("xp") end
 end
+HUI.IsMaxLevel = IsMaxLevel
 
 -- La regla de la cabecera termina antes de LV / % (y de su subrayado)
 function Console:FitHeaderRule()
 	local panel, t = self.panel, self.lvText
 	if not (panel and t) then return end
-	panel.huiRuleReserve = PAD + math.ceil(t:GetStringWidth()) + 8 + 10
+	panel.huiRuleReserve = PAD + (t:IsShown() and (math.ceil(t:GetStringWidth()) + 8) or 0) + 10
 	if panel.huiRuleFit then panel.huiRuleFit() end
 end
 

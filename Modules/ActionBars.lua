@@ -35,13 +35,23 @@ local function Region(btn, key)
 	return btn[key] or (btn.TextOverlayContainer and btn.TextOverlayContainer[key]) or _G[name .. key]
 end
 
+-- MINIMAL: cuadrado de esquinas redondeadas (icono, filo, brillo, pulsado)
+local MIN_ROUND = [[Interface\AddOns\HardwareUI\Media\Textures\round_s_fill.tga]]
+
 -- Blizzard vuelve a poner su arte en UpdateButtonArt: lo reaplicamos después
 local function Restyle(btn)
 	if btn.NormalTexture then HUI:KillTexture(btn.NormalTexture) end
 	if btn.SlotArt then HUI:KillTexture(btn.SlotArt) end
 	if btn.SlotBackground then HUI:KillTexture(btn.SlotBackground) end
 	local pushed = btn:GetPushedTexture()
-	if pushed and HUI.isEstelar then
+	if pushed and HUI.isMinimal then
+		-- MINIMAL: al pulsar se oscurece, con las esquinas redondeadas del icono
+		pushed:SetTexture(MIN_ROUND)
+		pushed:SetVertexColor(0, 0, 0, 0.40)
+		pushed:ClearAllPoints()
+		pushed:SetPoint("TOPLEFT", 1, -1)
+		pushed:SetPoint("BOTTOMRIGHT", -1, 1)
+	elseif pushed and HUI.isEstelar then
 		-- ESTELAR: al pulsar, relleno ámbar con esquinas cortadas
 		HUI:Slice(pushed, "cham_s_fill.tga", 8)
 		pushed:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.40)
@@ -193,6 +203,58 @@ local function SkinButton(btn, small)
 	local macro = Region(btn, "Name")
 	if macro then macro:SetAlpha(0) end
 
+	-- MINIMAL (2026-12-19): botón propio. Icono de esquinas redondeadas sobre
+	-- un filo negro, sin relieve; encima un velo blanco suave, al pulsar se
+	-- oscurece, activo con filo del acento; la tecla arriba a la derecha y la
+	-- reutilización también redondeada
+	if HUI.isMinimal then
+		if btn.huiKeyLip then btn.huiKeyLip:Hide() end
+		if btn.huiKeyLow then btn.huiKeyLow:Hide() end
+		-- (el icono de Blizzard también va en BACKGROUND: el filo, al fondo de todo)
+		local back = btn:CreateTexture(nil, "BACKGROUND", nil, -8)
+		back:SetTexture(MIN_ROUND)
+		back:SetVertexColor(0, 0, 0, 0.9)
+		back:SetAllPoints(btn)
+		btn.huiMinBack = back
+		if icon then
+			icon:ClearAllPoints()
+			icon:SetPoint("TOPLEFT", 1, -1)
+			icon:SetPoint("BOTTOMRIGHT", -1, 1)
+			local layer, sub = icon:GetDrawLayer()
+			if layer == "BACKGROUND" and (sub or 0) <= -8 then icon:SetDrawLayer("BACKGROUND", 0) end
+			local mk = btn:CreateMaskTexture()
+			mk:SetTexture(MIN_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mk:SetAllPoints(icon)
+			icon:AddMaskTexture(mk)
+		end
+		if hl then
+			hl:SetTexture(MIN_ROUND)
+			hl:SetVertexColor(1, 1, 1, 0.14)
+			hl:ClearAllPoints()
+			hl:SetPoint("TOPLEFT", 1, -1)
+			hl:SetPoint("BOTTOMRIGHT", -1, 1)
+		end
+		if checked then
+			checked:SetTexture(MIN_ROUND)
+			checked:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.35)
+			checked:SetAllPoints(btn)
+		end
+		local cd = btn.cooldown or _G[(btn:GetName() or "") .. "Cooldown"]
+		if cd and cd.SetSwipeTexture then
+			pcall(cd.SetSwipeTexture, cd, MIN_ROUND)
+			pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.75)
+		end
+		if hk then
+			hk:ClearAllPoints()
+			hk:SetPoint("TOPRIGHT", -3, -3)
+			hk:SetJustifyH("RIGHT")
+		end
+		if count then
+			count:ClearAllPoints()
+			count:SetPoint("BOTTOMRIGHT", -3, 3)
+		end
+		Restyle(btn)
+	end
 	-- ESTELAR (2026-12-10): icono con esquinas cortadas, filo cian, brillo cian
 	-- al pasar el ratón, ámbar si está activo y la tecla en cian claro
 	if HUI.isEstelar then
@@ -617,6 +679,11 @@ function AB:BuildFreeBar(def)
 	end)
 
 	HUI:MakeMovable(panel, def.layout, def.default, { mouseOnlyUnlocked = true, label = code .. "  ·  " .. title })
+	-- MINIMAL: solo los botones, sin fondo ni cabecera (el nombre lo pone MOVE UI)
+	if HUI.isMinimal then
+		chrome:SetAlpha(0)
+		head:SetAlpha(0)
+	end
 	-- Al reaparecer (p. ej. tras "ocultar si está vacía"), revisar sus botones
 	panel:HookScript("OnShow", function() if not InCombatLockdown() then AB:QueueLayout() end end)
 	self.free[def.key] = panel
@@ -632,7 +699,7 @@ function AB:LayoutFreeBar(panel)
 	local size, gap = cfg.size or 36, cfg.gap or 3
 	local vertical = cfg.orient == "V"
 	local cols, rows = vertical and lines or per, vertical and per or lines
-	local top = cfg.header and HEAD or PAD
+	local top = (cfg.header and not HUI.isMinimal) and HEAD or PAD
 	local gridW = PAD * 2 + cols * (size + gap) - gap
 	-- La cabecera se adapta: completa (● EX-1 // EXTRA) si el panel puede
 	-- ensancharse un poco para ella; si la barra es muy angosta, solo el código.

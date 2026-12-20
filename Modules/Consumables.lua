@@ -115,6 +115,10 @@ local function CreateButton(parent, i)
 	b:SetAttribute("useOnKeyDown", false)
 	HUI:CreateBackground(b, C.bgHi)
 	HUI:CreateBorder(b)
+	if HUI.isMinimal then -- MINIMAL: ranura oscura sin marco, como las barras
+		if b.huiBg then b.huiBg:SetVertexColor(0, 0, 0, 0.35) end
+		for _, t in ipairs(b.huiBorder or {}) do t:SetAlpha(0) end
+	end
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetPoint("TOPLEFT", 1, -1)
 	b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -326,6 +330,8 @@ function CN:Enable()
 	end
 
 	HUI:MakeMovable(p, "consumables", { "BOTTOMLEFT", "BOTTOMLEFT", 20, 330 }, { label = "CN-1  ·  CONSUMABLES" })
+	-- MINIMAL: sin fondo; la etiqueta (glifo + nombre) sí queda a la vista
+	if HUI.isMinimal then chrome:SetAlpha(0) end
 
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN",

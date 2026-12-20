@@ -96,6 +96,12 @@ HUI.THEMES = {
 		bg = { 0.024, 0.055, 0.102, 0.92 }, bgHi = { 0.043, 0.090, 0.155, 1 }, border = { 0.235, 0.784, 1.000, 1 },
 		text = { 0.910, 0.965, 1.000, 1 }, dim = { 0.560, 0.700, 0.800, 1 }, ledOff = { 0.16, 0.30, 0.42, 1 },
 		ink = { 1, 1, 1, 1 }, screen = { 0.020, 0.040, 0.075, 0.94 } } },
+	-- MINIMAL (2026-12-19): pizarra casi negra para las ventanas; los paneles
+	-- del HUD van sin fondo (texto blanco con borde negro, barras finas)
+	{ key = "SLATE", name = "SLATE", colors = {
+		bg = { 0.050, 0.055, 0.065, 0.88 }, bgHi = { 0.090, 0.098, 0.112, 0.92 }, border = { 0, 0, 0, 1 },
+		text = { 1, 1, 1, 1 }, dim = { 0.760, 0.780, 0.820, 1 }, ledOff = { 0.32, 0.34, 0.38, 1 },
+		ink = { 1, 1, 1, 1 }, screen = { 0, 0, 0, 0 } } },
 }
 
 -- Colores de acento (los "puntos" de color del video)
@@ -112,6 +118,8 @@ HUI.ACCENTS = {
 	{ key = "VIOLET", color = { 0.56, 0.46, 1.000, 1 } },
 	-- ÁMBAR: títulos y selección del estilo ESTELAR
 	{ key = "AMBER", color = { 0.94, 0.65, 0.23, 1 } },
+	-- CIAN: el acento del estilo MINIMAL
+	{ key = "CYAN", color = { 0.50, 0.82, 1.00, 1 } },
 }
 
 -- Colores del MARCO (adornos de los temas de forma). ACCENT = color de acento.
@@ -133,7 +141,7 @@ function HUI:FrameColor(code)
 	if key == "OFF" then return nil end
 	-- ALEGRE: nunca pestañas ni escuadras de TACTICAL (ni con color elegido:
 	-- en cápsulas y esquinas redondas quedan sueltas; 2026-12-09)
-	if self.isAlegre or self.isEstelar then return nil end
+	if self.isAlegre or self.isEstelar or self.isMinimal then return nil end
 	if key == "ACCENT" then return self.colors.accent end
 	if key == "AUTO" then
 		local d = self.theme and self.theme.frameColor
@@ -157,6 +165,9 @@ HUI.SHAPE_THEMES = {
 	-- ESTELAR (2026-12-10): holográfico: esquinas cortadas en diagonal, borde
 	-- cian, títulos ámbar, retrato redondo; LED cuadrados y letra técnica
 	ESTELAR = { frame = "NONE", squareLED = true, codeTag = false, tacFont = true },
+	-- MINIMAL (2026-12-19): sin fondos en el HUD, texto blanco con borde negro,
+	-- barras finas, iconos de trazo; las ventanas, pizarra plana sin adornos
+	MINIMAL = { frame = "NONE", squareLED = false, codeTag = false, tacFont = false },
 	TACTICAL = { frame = "TABS", squareLED = true, codeTag = true, tacFont = true,
 		frameColor = function(h) return h.FRAME_COLORS.COPPER end,
 		colors = {
@@ -238,8 +249,9 @@ function HUI:ApplyStyle(live)
 		self.look = self:LookKey(st.look)
 		self.isAlegre = self.look == "ALEGRE"
 		self.isEstelar = self.look == "ESTELAR"
-		-- ALEGRE y ESTELAR: sin códigos (CX-1, IP-1...); se ve el nombre del panel
-		self.noCodes = self.isAlegre or self.isEstelar
+		self.isMinimal = self.look == "MINIMAL"
+		-- ALEGRE, ESTELAR y MINIMAL: sin códigos (CX-1, IP-1...); se ve el nombre del panel
+		self.noCodes = self.isAlegre or self.isEstelar or self.isMinimal
 		self.uiTheme = "TACTICAL"
 		self.baseTheme = self.uiTheme
 		self.theme = self.SHAPE_THEMES[self.look] or self.SHAPE_THEMES.TACTICAL
@@ -256,8 +268,10 @@ function HUI:ApplyStyle(live)
 	self.media.font, self.media.fontBold = font.regular, font.bold
 	self.media.fontTac = FONT_PATH .. "Rajdhani-Bold.ttf" -- títulos y números de TACTICAL (OFL)
 	if self.isAlegre then self.media.fontTac = FONT_PATH .. "Nunito-ExtraBold.ttf" end
+	if self.isMinimal then self.media.fontTac = font.bold end -- MINIMAL: una sola letra
 	-- (ESTELAR: Rajdhani también, como TÁCTICO)
-	self.fontFit = font.fit or 1
+	-- MINIMAL: sin fondos el texto necesita más cuerpo (un 15 % más grande)
+	self.fontFit = (font.fit or 1) * (self.isMinimal and 1.15 or 1)
 	self.fontScale = (st.fontScale or 1) * self.fontFit
 
 	-- Objetos de fuente creados antes de aplicar el estilo
@@ -277,8 +291,9 @@ local LOOK_KEYS = { "theme", "accent", "font", "barTex", "health" }
 HUI.LOOK_PRESETS = {
 	ALEGRE = { theme = "INDIGO", accent = "VIOLET", font = "NUNITO", barTex = "GLOSS", health = "CLASS" },
 	ESTELAR = { theme = "NAVY", accent = "AMBER", font = "RAJDHANI", barTex = "SOFT", health = "RED" },
+	MINIMAL = { theme = "SLATE", accent = "CYAN", font = "BARLOW", barTex = "FLAT", health = "CLASS" },
 }
-local LOOKS = { TACTICAL = true, ALEGRE = true, ESTELAR = true }
+local LOOKS = { TACTICAL = true, ALEGRE = true, ESTELAR = true, MINIMAL = true }
 function HUI:LookKey(v) return LOOKS[v or ""] and v or "TACTICAL" end
 -- PERFILES POR ESTILO (2026-12-10): cada estilo guarda su propia copia de
 -- la configuración visual y de colocación (marcos y sus diseñadores,
@@ -317,7 +332,7 @@ end
 -- todo el perfil (estilo incluido) con el nombre «Personaje - Clase - Spec -
 -- Estilo - fecha». Se guardan en la cuenta (sirven para cualquier personaje);
 -- se eligen en la lista y CARGAR los aplica (recarga la interfaz).
-local LOOK_NAME = { TACTICAL = "TÁCTICO", ALEGRE = "ALEGRE", ESTELAR = "ESTELAR" }
+local LOOK_NAME = { TACTICAL = "TÁCTICO", ALEGRE = "ALEGRE", ESTELAR = "ESTELAR", MINIMAL = "MINIMAL" }
 -- Nombre de la spec. Retail: la de la API. Forever: la API da una sola spec
 -- con el nombre de la clase y los talentos clásicos son grupos de un árbol
 -- de rasgos (C_Traits): la spec es el grupo con más puntos (sin puntos: nil)
@@ -619,7 +634,7 @@ function HUI:SetFontLive(key)
 	map[NormPath(old.bold)] = new.bold -- (si eran el mismo archivo, gana la negrita)
 	self.activeFont = new
 	self.media.font, self.media.fontBold = new.regular, new.bold
-	self.fontFit = new.fit or 1
+	self.fontFit = (new.fit or 1) * (self.isMinimal and 1.15 or 1)
 	self.fontScale = (self.db.style.fontScale or 1) * self.fontFit
 	local function Fix(obj)
 		-- Letra propia de su marco (APARIENCIA del diseñador): solo cambia la

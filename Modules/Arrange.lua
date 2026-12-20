@@ -25,9 +25,10 @@ HUI.ARRANGE_PRESETS = {
 	{ id = "FOCUS",  label = "ENFOQUE",  tip = "Centro despejado: tu barra de lanzamiento al centro sobre las barras y UF-1/UF-2 más arriba." },
 	{ id = "COMPACT", label = "COMPACTO", tip = "Opción A: CX-1 en B · GRANDE sin hueco; tu lanzamiento y el Cooldown Manager encima, entre UF-1 y UF-2. Posturas, montura y mascota a la izquierda de CX-1." },
 	{ id = "WINGS",  label = "ALAS",     tip = "Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /hui alas guardar la vuelve a capturar." },
+	{ id = "MINIMAL", label = "MINIMAL", tip = "Como la maqueta del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo y el Cooldown Manager sobre ellos; grupo a la izquierda y medidores abajo a la derecha." },
 }
 -- Diseño de CX-1 que pide cada distribución (se cambia antes de medir)
-local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS" }
+local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS", MINIMAL = "WINGS" }
 
 local EDGE = HUI.MAG_EDGE or 8 -- margen con el borde de la pantalla
 local GAP = 12                -- hueco entre paneles
@@ -532,6 +533,111 @@ function PRESETS.WINGS()
 	end
 end
 
+---------------------------------------------------------------------------
+-- MINIMAL (2026-12-19) · la maqueta del estilo (tablero C). Medidas de la
+-- maqueta (1600 × 900) pasadas a UIParent:
+--   abajo   · CX-1 fina centrada (sobre IP-1, que va abajo a todo el ancho)
+--   encima  · barras 1 y 2 en 6 × 2 a cada lado del centro, posturas y
+--             mascota en el hueco; montura / profesiones a la izquierda,
+--             consumibles a la derecha
+--   encima  · UF-1 · círculo · UF-2 (el CDM lo pone el Edit Mode encima)
+--   izq.    · grupo / banda a un tercio de la altura
+--   der.    · DM-1 en la esquina y DM-2 a su lado; MK-1 bajo el minimapa
+---------------------------------------------------------------------------
+local MIN_MID = 190 -- hueco central entre las barras 1 y 2
+
+function PRESETS.MINIMAL(o)
+	local _, ch = Place("console", "BOTTOM", 0, BOT)
+	local y = BOT + (ch and (ch + GAP) or 0)
+	-- Barras 1 y 2 a cada lado; en medio posturas (arriba) y mascota (abajo)
+	local _, sw, sh = Get("stance")
+	local _, pw, ph = Get("pet")
+	local mid = math.max(MIN_MID, (sw or 0) + 2 * GAP, (pw or 0) + 2 * GAP)
+	local w1, h1 = Place("bar1", "BOTTOMRIGHT", -W / 2 - mid / 2, y)
+	local w2, h2 = Place("bar2", "BOTTOMLEFT", W / 2 + mid / 2, y)
+	local bh = math.max(h1 or 0, h2 or 0, (sh or 0) + (ph and (ph + GAP) or 0))
+	if sh then Place("stance", "BOTTOM", 0, y + bh - sh) end
+	if ph then Place("pet", "BOTTOM", 0, y) end
+	local l1 = W / 2 - mid / 2 - (w1 or 0) -- borde izquierdo de la barra 1
+	local r2 = W / 2 + mid / 2 + (w2 or 0) -- borde derecho de la barra 2
+	-- Otras barras: rejillas a la izquierda de la barra 1, anchas encima
+	local wide, grid, vert = {}, {}, {}
+	for _, k in ipairs(FREE_KEYS) do
+		if k ~= "bar1" and k ~= "bar2" then
+			local shape = BarShape(k)
+			if shape == "H" then wide[#wide + 1] = k
+			elseif shape == "GRID" then grid[#grid + 1] = k
+			elseif shape == "V" then vert[#vert + 1] = k end
+		end
+	end
+	local lx = (l1 - GAP) - W
+	local ly = Stack({ "mountbar", "professions", "aspect" }, "BOTTOMRIGHT", lx, BOT, 1)
+	Row(grid, "BOTTOMRIGHT", lx - (Size({ "mountbar", "professions", "aspect" }) + GAP), BOT, -1)
+	RightOf(r2 + GAP, BOT)
+	y = y + bh + GAP
+	y = Stack(wide, "BOTTOM", 0, y, 1)
+	-- UF-1 · círculo · UF-2 con aire encima de las barras (como la maqueta)
+	y = y + 3 * GAP
+	local uw, uh = Place("unitframes", "BOTTOM", 0, y)
+	if uw then
+		local ul, ur = W / 2 - uw / 2, W / 2 + uw / 2
+		Place("cast_target", "BOTTOMRIGHT", ur - W, y + uh + GAP)
+		Place("unittot", "BOTTOMLEFT", ur + GAP, y)
+		Stack({ "unitfocus", "unitpet" }, "BOTTOMRIGHT", (ul - GAP) - W, y, 1)
+		CenterExtras(y + uh + GAP, y + uh + GAP)
+	end
+	-- Grupo y banda: a la izquierda, a un tercio de la altura (sobre el chat si choca)
+	local gw, gh = Size({ "party", "raid20", "raid40" })
+	if gw > 0 then
+		local gy = math.max(o.chatTop + GAP, H * 0.62 - gh)
+		for _, k in ipairs({ "party", "raid20", "raid40" }) do Place(k, "BOTTOMLEFT", EDGE + 8, gy) end
+	end
+	-- Abajo a la derecha: DM-1 en la esquina, DM-2 a su izquierda; encima
+	-- cola, tooltip y menú
+	local mw, mh = Place("meter", "BOTTOMRIGHT", -EDGE, BOT)
+	local m2w, m2h = Place("meter2", "BOTTOMRIGHT", -EDGE - (mw and (mw + GAP) or 0), BOT)
+	local top = BOT + math.max(mh or 0, m2h or 0)
+	if top > BOT then top = top + GAP end
+	Stack({ "menu", "queue", "tooltip" }, "BOTTOMRIGHT", -EDGE, top, 1)
+	Row(vert, "BOTTOMRIGHT", -EDGE - math.max(mw or 0, 0) - (m2w and (m2w + GAP) or 0) - GAP, BOT, -1)
+	-- Arriba: combate y avisos al centro; auras junto al minimapa; MK-1 bajo el
+	-- minimapa y jefes / amenaza / botín a la izquierda de los objetivos
+	Stack({ "combat", "reminders" }, "TOP", 0, -EDGE, -1)
+	Place("buffs", "TOPRIGHT", (o.mmLeft - GAP) - W, -EDGE)
+	Place("mythic", "TOPRIGHT", -EDGE, (o.mmBottom - GAP) - H)
+	Stack({ "bosses", "threat", "loot" }, "TOPRIGHT", (o.objLeft - GAP) - W, -EDGE - 80, -1)
+end
+
+-- MINIMAL: barras 1 y 2 en 6 × 2, botones como en la maqueta
+function HUI:PrepMinimalBars()
+	local ab = self.modules.ActionBars
+	if not (ab and ab.FreeCfg) then return end
+	for _, key in ipairs({ "bar1", "bar2" }) do
+		local cfg = ab:FreeCfg(key)
+		cfg.lines, cfg.buttons, cfg.size, cfg.gap = 2, 12, 48, 4
+	end
+end
+
+-- Al entrar por primera vez en MINIMAL (o tras esta versión) se coloca todo
+-- como en la maqueta; luego cada uno lo ajusta (Ctrl+Z lo deshace)
+do
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+	ev:SetScript("OnEvent", function(f)
+		f:UnregisterAllEvents()
+		C_Timer.After(4, function()
+			if not (HUI.isMinimal and HUI.db and HUI.movables) then return end
+			if HUI.db.minimalArranged == 2 then return end
+			local function Go()
+				if InCombatLockdown() then return C_Timer.After(5, Go) end
+				HUI.db.minimalArranged = 2
+				HUI:Arrange("MINIMAL")
+			end
+			Go()
+		end)
+	end)
+end
+
 -- ALAS: las barras 1 y 2 en sus paneles como en la plantilla (si no, 6 × 2
 -- con el tamaño de los bancos)
 function HUI:PrepWingsBars()
@@ -590,6 +696,7 @@ function HUI:Arrange(id, quiet)
 		local cx = self.modules.Console
 		local ab = self.modules.ActionBars
 		if id == "WINGS" then self:PrepWingsBars() end
+		if id == "MINIMAL" then self:PrepMinimalBars() end
 		if self:ConsoleLayout() ~= wantCX then
 			self.db.console = self.db.console or {}
 			self.db.console.layout = wantCX
