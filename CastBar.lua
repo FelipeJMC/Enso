@@ -394,6 +394,22 @@ function HUI:CreateCastBar(parent, width, height, fontSize)
 	cb.text:SetPoint("RIGHT", cb.shield, "LEFT", -4, 0)
 	cb.text:SetJustifyH("LEFT")
 
+	-- MINIMAL: sin caja; icono con filo negro y barra fina con filo negro
+	if self.isMinimal then
+		if cb.huiBg then cb.huiBg:SetAlpha(0) end
+		for _, t in ipairs(cb.huiBorder or {}) do t:SetAlpha(0) end
+		for _, t in ipairs(cb.huiTactile or {}) do t:SetAlpha(0) end
+		if ih.huiBg then ih.huiBg:SetVertexColor(0, 0, 0, 0.9) end
+		for _, t in ipairs(ih.huiBorder or {}) do t:SetAlpha(0) end
+		local o = cb:CreateTexture(nil, "BACKGROUND", nil, 2)
+		o:SetTexture(M.white)
+		o:SetVertexColor(0, 0, 0, 0.9)
+		o:SetPoint("TOPLEFT", cb.bar, "TOPLEFT", -1, 1)
+		o:SetPoint("BOTTOMRIGHT", cb.bar, "BOTTOMRIGHT", 1, -1)
+		cb.barBG:SetVertexColor(0, 0, 0, 0.5)
+		cb.minOutline = o
+	end
+
 	Mixin(cb, CastBarMixin)
 	cb:SetScript("OnUpdate", cb.OnUpdate)
 	cb.iconHolder = ih

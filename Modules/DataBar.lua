@@ -493,6 +493,7 @@ local function UpdateCell(cell)
 	cell.value:SetText(text)
 	cell.led:SetState(state)
 	if cell.huiXP then cell.huiXP() end
+	if cell.minUsed then DataBar.GrowCell(cell) end
 	if HUI.isAlegre then
 		cell.value:SetTextColor(unpack(AL_STATE[state] or (state == "off" and C.dim) or { 1, 1, 1, 1 }))
 		return
@@ -511,11 +512,37 @@ end
 function DataBar.FitCell(cell, w)
 	cell.w = w
 	cell:SetWidth(w)
-	HUI:FitText(cell.label, w * (HUI.noCodes and 0.5 or 0.4))
+	if not HUI.isMinimal then HUI:FitText(cell.label, w * (HUI.noCodes and 0.5 or 0.4)) end
 	-- ESTELAR: sin icono (franja de 4 px)
 	local used = 10 + 6 + 6 + ((cell.def.icon and not HUI.isEstelar) and 16 or 0) + cell.label:GetStringWidth()
 		+ (cell.def.key == "xp" and ((cell.def.barW or 46) + 6) or 0) -- la barrita de XP
+	if HUI.isMinimal then
+		-- MINIMAL: toda la letra pareja (sin achicar): la celda crece si el
+		-- valor no cabe (DataBar.GrowCell)
+		cell.minUsed = used + 16
+		DataBar.GrowCell(cell)
+		return
+	end
 	HUI:AutoFit(cell.value, math.max(10, w - used - 16))
+end
+
+-- MINIMAL: ensancha la celda hasta que quepa su valor (solo crece, así no
+-- baila con cada segundo); recoloca la barra fuera de combate
+function DataBar.GrowCell(cell)
+	if not cell.minUsed then return end
+	local vw = cell.value:GetStringWidth() or 0
+	if issecretvalue and issecretvalue(vw) then return end
+	local need = math.ceil(cell.minUsed + vw)
+	if need > (cell:GetWidth() or 0) + 0.5 then
+		cell:SetWidth(need)
+		if DataBar.bar and not DataBar.growPending then
+			DataBar.growPending = true
+			C_Timer.After(0.2, function()
+				DataBar.growPending = nil
+				if not InCombatLockdown() and DataBar.ApplyDock then DataBar:ApplyDock() end
+			end)
+		end
+	end
 end
 
 local function CreateCell(bar, def, prev)
@@ -559,8 +586,9 @@ local function CreateCell(bar, def, prev)
 			cell.icon:SetSize(14, 14)
 			cell.icon:SetVertexColor(1, 1, 1, 0.9)
 		end
-		HUI:SetFont(cell.label, 11, true)
-		HUI:SetFont(cell.value, 14, true)
+		-- (rótulo y valor al mismo tamaño: se lee parejo)
+		HUI:SetFont(cell.label, 13, true)
+		HUI:SetFont(cell.value, 13, true)
 	end
 
 	if AL then
@@ -725,10 +753,10 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.icon:SetPoint("LEFT", 10, 0)
 	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	local AL = HUI.isAlegre or HUI.isEstelar -- ESTELAR: la misma disposición
-	b.name = HUI:CreateText(b, AL and 13 or 9, C.text, true)
+	b.name = HUI:CreateText(b, (AL or HUI.isMinimal) and 13 or 9, C.text, true)
 	b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, 1)
 	b.name:SetJustifyH("LEFT")
-	b.lvl = HUI:CreateText(b, AL and 12 or 9, C.dim, true)
+	b.lvl = HUI:CreateText(b, AL and 12 or HUI.isMinimal and 13 or 9, C.dim, true)
 	b.lvl:SetPoint("TOPRIGHT", b, "TOPRIGHT", -10, -(h - PROF_ICON) / 2 - 1)
 	b.lvl:SetJustifyH("RIGHT")
 	b.trackW = w - 10 - PROF_ICON - 7 - 10

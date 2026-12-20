@@ -173,6 +173,24 @@ local function SkinButton(btn, small)
 		Sync()
 	end
 	if btn.NewActionTexture then HUI:KillTexture(btn.NewActionTexture) end
+	-- Parpadeo rojo de Blizzard (ataque automático / disparo automático en
+	-- combate): su textura venía a su tamaño y quedaba como un rectángulo
+	-- suelto dentro del icono. Ahora cubre el botón con la forma del estilo.
+	local flash = Region(btn, "Flash")
+	if flash and flash.SetTexture then
+		flash:ClearAllPoints()
+		flash:SetPoint("TOPLEFT", 1, -1)
+		flash:SetPoint("BOTTOMRIGHT", -1, 1)
+		flash:SetTexCoord(0, 1, 0, 1)
+		if HUI.isMinimal then
+			flash:SetTexture(MIN_ROUND)
+		elseif HUI.isEstelar then
+			HUI:Slice(flash, "cham_s_fill.tga", 8)
+		else
+			flash:SetTexture(M.white)
+		end
+		flash:SetVertexColor(1, 0.25, 0.2, 0.35)
+	end
 
 	-- Tecla asignada arriba a la izquierda, como en el video
 	local ins = 2

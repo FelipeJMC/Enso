@@ -25,7 +25,7 @@ HUI.ARRANGE_PRESETS = {
 	{ id = "FOCUS",  label = "ENFOQUE",  tip = "Centro despejado: tu barra de lanzamiento al centro sobre las barras y UF-1/UF-2 más arriba." },
 	{ id = "COMPACT", label = "COMPACTO", tip = "Opción A: CX-1 en B · GRANDE sin hueco; tu lanzamiento y el Cooldown Manager encima, entre UF-1 y UF-2. Posturas, montura y mascota a la izquierda de CX-1." },
 	{ id = "WINGS",  label = "ALAS",     tip = "Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /hui alas guardar la vuelve a capturar." },
-	{ id = "MINIMAL", label = "MINIMAL", tip = "Como la maqueta del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo y el Cooldown Manager sobre ellos; grupo a la izquierda y medidores abajo a la derecha." },
+	{ id = "MINIMAL", label = "MINIMAL", tip = "El estándar del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo; grupo a la izquierda, consumibles y medidores a la derecha. Se adapta a tu resolución." },
 }
 -- Diseño de CX-1 que pide cada distribución (se cambia antes de medir)
 local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS", MINIMAL = "WINGS" }
@@ -493,8 +493,11 @@ function HUI:SaveWingsTemplate(quiet)
 	if not quiet then self:Print(L["ALAS: distribución guardada como plantilla."]) end
 end
 
-function PRESETS.WINGS()
-	local T = WingsTemplate()
+-- Aplica una plantilla { W, H, bot, gap, frames = { clave = { punto, x, y [, l, b, w, h] } } }.
+-- ui = true: x / y ya van en unidades de UIParent (si no, en las del panel,
+-- como db.positions). Misma pantalla: cada panel exacto; otra resolución o
+-- escala: cerca de un borde sigue pegado a ese borde, si no relativo al centro.
+local function ApplyTemplate(T, ui)
 	local RW, RH = T.W or W, T.H or H
 	local same = math.abs(RW - W) < 2 and math.abs(RH - H) < 2
 	local fx, fy = math.min(1, W / RW), math.min(1, H / RH)
@@ -505,7 +508,7 @@ function PRESETS.WINGS()
 	for key, e in pairs(T.frames or {}) do
 		local f, w, h = Get(key)
 		if f then
-			local s = HUI.RelScale(f)
+			local s = ui and 1 or HUI.RelScale(f)
 			local point, x, y = e[1], e[2] * s, e[3] * s
 			if same then
 				Place(key, point, x, y)
@@ -527,10 +530,14 @@ function PRESETS.WINGS()
 				local vp, ny
 				if b + h0 / 2 < RH / 2 then vp, ny = "BOTTOM", BOT + (b - rbot) * fy
 				else vp, ny = "TOP", ((b + h0) - RH) * fy end
-				Place(key, vp .. np, nx, ny)
+				Place(key, (vp .. np ~= "") and (vp .. np) or "CENTER", nx, ny)
 			end
 		end
 	end
+end
+
+function PRESETS.WINGS()
+	ApplyTemplate(WingsTemplate())
 end
 
 ---------------------------------------------------------------------------
@@ -544,77 +551,129 @@ end
 --   izq.    · grupo / banda a un tercio de la altura
 --   der.    · DM-1 en la esquina y DM-2 a su lado; MK-1 bajo el minimapa
 ---------------------------------------------------------------------------
-local MIN_MID = 190 -- hueco central entre las barras 1 y 2
+-- ESTÁNDAR DE MINIMAL (2026-12-19): la interfaz del usuario tal como la dejó
+-- en Forever (2560×1440, UIParent 2730×1536 con escala de juego 0.5 y
+-- HardwareUI al 0.95). Posiciones en unidades de UIParent; en otra
+-- resolución o escala se adapta como ALAS (bordes / centro).
+local MINIMAL_STD = {
+	W = 2730.67, H = 1536, bot = 40.3, gap = 218,
+	frames = {
+		ammo = { "BOTTOMLEFT", 1731.5, 196.6 },
+		aspect = { "BOTTOMLEFT", 1260.8, 560.0 },
+		bar1 = { "BOTTOM", -177.0, 178.0 },
+		bar2 = { "BOTTOM", 177.0, 178.0 },
+		bar5 = { "BOTTOM", 179.0, 209.0 },
+		bar7 = { "BOTTOMRIGHT", -162.0, 122.3 },
+		bar8 = { "BOTTOMRIGHT", -122.5, 116.2 },
+		bosses = { "TOPRIGHT", -328.0, -88.0 },
+		buffs = { "TOPRIGHT", -264.0, -8.0 },
+		camp = { "BOTTOMLEFT", 1922.8, 40.3 },
+		cast_focus = { "BOTTOM", 786.0, 296.0 },
+		cast_player = { "BOTTOMLEFT", 1176.9, 509.2 },
+		cast_target = { "BOTTOMLEFT", 1422.3, 436.3 },
+		classpanel = { "BOTTOMLEFT", 635.3, 90.0 },
+		combat = { "BOTTOMLEFT", 1368.0, 1553.8 },
+		combattext = { "BOTTOM", 0.0, 626.0 },
+		console = { "BOTTOM", 0.0, 40.3 },
+		consumables = { "BOTTOMLEFT", 1731.5, 40.3 },
+		extra = { "BOTTOM", 0.0, 640.8 },
+		friendtoast = { "BOTTOMLEFT", 2227.3, 1425.5 },
+		levelup = { "BOTTOMLEFT", 1194.3, 1306.1 },
+		loot = { "BOTTOMLEFT", 2155.7, 992.0 },
+		lootfeed = { "BOTTOMLEFT", 2181.2, 40.3 },
+		lootroll = { "BOTTOM", 591.0, 834.0 },
+		markers = { "BOTTOM", -867.0, 358.0 },
+		menu = { "BOTTOMRIGHT", -8.0, 32.7 },
+		meter = { "BOTTOMLEFT", 2364.5, 159.0 },
+		meter2 = { "BOTTOMLEFT", 2364.5, 267.7 },
+		mirrortimer = { "BOTTOM", 0.0, 1131.0 },
+		mountbar = { "BOTTOMLEFT", 708.4, 92.3 },
+		party = { "BOTTOM", -582.0, 422.0 },
+		pet = { "BOTTOM", 0.0, 181.5 },
+		petmenu = { "BOTTOMLEFT", 681.1, 758.2 },
+		professions = { "BOTTOMRIGHT", -1765.4, 170.1 },
+		raid20 = { "BOTTOMLEFT", 16.0, 714.8 },
+		raid40 = { "BOTTOMLEFT", 16.0, 714.8 },
+		reminders = { "TOP", 0.0, -8.0 },
+		side = { "BOTTOM", -471.0, 40.0 },
+		side2 = { "RIGHT", -425.7, -69.5 },
+		stance = { "BOTTOM", 0.0, 255.0 },
+		swing = { "BOTTOMLEFT", 905.3, 505.1 },
+		threat = { "BOTTOM", 582.0, 422.0 },
+		tooltip = { "BOTTOM", 1253.0, 358.0 },
+		unitfocus = { "BOTTOM", -451.0, 365.0 },
+		unitframes = { "BOTTOM", 0.0, 358.0 },
+		unitpet = { "BOTTOMLEFT", 720.0, 904.2 },
+		unittot = { "BOTTOM", 451.0, 365.0 },
+	},
+}
 
-function PRESETS.MINIMAL(o)
-	local _, ch = Place("console", "BOTTOM", 0, BOT)
-	local y = BOT + (ch and (ch + GAP) or 0)
-	-- Barras 1 y 2 a cada lado; en medio posturas (arriba) y mascota (abajo)
-	local _, sw, sh = Get("stance")
-	local _, pw, ph = Get("pet")
-	local mid = math.max(MIN_MID, (sw or 0) + 2 * GAP, (pw or 0) + 2 * GAP)
-	local w1, h1 = Place("bar1", "BOTTOMRIGHT", -W / 2 - mid / 2, y)
-	local w2, h2 = Place("bar2", "BOTTOMLEFT", W / 2 + mid / 2, y)
-	local bh = math.max(h1 or 0, h2 or 0, (sh or 0) + (ph and (ph + GAP) or 0))
-	if sh then Place("stance", "BOTTOM", 0, y + bh - sh) end
-	if ph then Place("pet", "BOTTOM", 0, y) end
-	local l1 = W / 2 - mid / 2 - (w1 or 0) -- borde izquierdo de la barra 1
-	local r2 = W / 2 + mid / 2 + (w2 or 0) -- borde derecho de la barra 2
-	-- Otras barras: rejillas a la izquierda de la barra 1, anchas encima
-	local wide, grid, vert = {}, {}, {}
-	for _, k in ipairs(FREE_KEYS) do
-		if k ~= "bar1" and k ~= "bar2" then
-			local shape = BarShape(k)
-			if shape == "H" then wide[#wide + 1] = k
-			elseif shape == "GRID" then grid[#grid + 1] = k
-			elseif shape == "V" then vert[#vert + 1] = k end
-		end
-	end
-	local lx = (l1 - GAP) - W
-	local ly = Stack({ "mountbar", "professions", "aspect" }, "BOTTOMRIGHT", lx, BOT, 1)
-	Row(grid, "BOTTOMRIGHT", lx - (Size({ "mountbar", "professions", "aspect" }) + GAP), BOT, -1)
-	RightOf(r2 + GAP, BOT)
-	y = y + bh + GAP
-	y = Stack(wide, "BOTTOM", 0, y, 1)
-	-- UF-1 · círculo · UF-2 con aire encima de las barras (como la maqueta)
-	y = y + 3 * GAP
-	local uw, uh = Place("unitframes", "BOTTOM", 0, y)
-	if uw then
-		local ul, ur = W / 2 - uw / 2, W / 2 + uw / 2
-		Place("cast_target", "BOTTOMRIGHT", ur - W, y + uh + GAP)
-		Place("unittot", "BOTTOMLEFT", ur + GAP, y)
-		Stack({ "unitfocus", "unitpet" }, "BOTTOMRIGHT", (ul - GAP) - W, y, 1)
-		CenterExtras(y + uh + GAP, y + uh + GAP)
-	end
-	-- Grupo y banda: a la izquierda, a un tercio de la altura (sobre el chat si choca)
-	local gw, gh = Size({ "party", "raid20", "raid40" })
-	if gw > 0 then
-		local gy = math.max(o.chatTop + GAP, H * 0.62 - gh)
-		for _, k in ipairs({ "party", "raid20", "raid40" }) do Place(k, "BOTTOMLEFT", EDGE + 8, gy) end
-	end
-	-- Abajo a la derecha: DM-1 en la esquina, DM-2 a su izquierda; encima
-	-- cola, tooltip y menú
-	local mw, mh = Place("meter", "BOTTOMRIGHT", -EDGE, BOT)
-	local m2w, m2h = Place("meter2", "BOTTOMRIGHT", -EDGE - (mw and (mw + GAP) or 0), BOT)
-	local top = BOT + math.max(mh or 0, m2h or 0)
-	if top > BOT then top = top + GAP end
-	Stack({ "menu", "queue", "tooltip" }, "BOTTOMRIGHT", -EDGE, top, 1)
-	Row(vert, "BOTTOMRIGHT", -EDGE - math.max(mw or 0, 0) - (m2w and (m2w + GAP) or 0) - GAP, BOT, -1)
-	-- Arriba: combate y avisos al centro; auras junto al minimapa; MK-1 bajo el
-	-- minimapa y jefes / amenaza / botín a la izquierda de los objetivos
-	Stack({ "combat", "reminders" }, "TOP", 0, -EDGE, -1)
-	Place("buffs", "TOPRIGHT", (o.mmLeft - GAP) - W, -EDGE)
-	Place("mythic", "TOPRIGHT", -EDGE, (o.mmBottom - GAP) - H)
-	Stack({ "bosses", "threat", "loot" }, "TOPRIGHT", (o.objLeft - GAP) - W, -EDGE - 80, -1)
+function PRESETS.MINIMAL()
+	ApplyTemplate(MINIMAL_STD, true)
 end
 
--- MINIMAL: barras 1 y 2 en 6 × 2, botones como en la maqueta
+-- Ajustes del estándar (tamaños de paneles, marcos y barras): se escriben al
+-- cargar, ANTES de crear los módulos, la primera vez que se entra en
+-- MINIMAL (o con esta versión del estándar). Luego cada uno los cambia.
+local MINIMAL_STD_VERSION = 1
+local MINIMAL_SETTINGS = {
+	unitframes = {
+		width_player = 220, width_target = 220, gap = 218, scalePlayer = 1.25, scaleTarget = 1.25,
+		hpHeight_player = 6, hpHeight_target = 6, powerHeight_player = 3, powerHeight_target = 3,
+		cast_player = false, classPower = false, totW = 192, petW = 176, petH = 41,
+		textOff = { player = { hpText = { -3, 0 } }, target = { hpText = { 3, 0 } } },
+		gd_uf1 = { buffs = { anchor = "TOP", dx = 8, dy = 31, perLine = 8, rows = 3, show = true },
+			debuffs = { dx = 5, dy = -8, show = true } },
+		gd_uf2 = { buffs = { anchor = "TOP", dx = 9, dy = 35, growV = "IN" },
+			debuffs = { anchor = "TOP", dx = 8, dy = -5, growV = "IN" } },
+		gd_tot = { portrait = { show = false } },
+		minimalInit = 2,
+	},
+	party = {
+		width = 152, height = 40, gap = 0, pwHeight = 4, pwWidth = 35,
+		design = { dispel = { dx = 53, dy = -8 }, hp = { dx = 44, dy = 4 }, name = { dx = 32 },
+			port = { dx = 51, dy = -2, size = 0.75 }, power = { dx = 49, dy = 9 }, role = { dx = 37 } },
+	},
+	meter = { width = 290, rowH = 25 },
+	consumables = { buttons = 24, lines = 4, orient = "V", size = 30, gap = 4 },
+	console = { layout = "WINGS" },
+	bars = { bar1 = { size = 38, gap = 4, lines = 2, buttons = 12 }, bar2 = { size = 38, gap = 4, lines = 2, buttons = 12 } },
+	scales = { cast_player = 1.05, classpanel = 0.8, lootroll = 1.5, meter = 1.3, meter2 = 1.3, party = 1.25 },
+}
+local function Copy(v)
+	if type(v) ~= "table" then return v end
+	local t = {}
+	for k, x in pairs(v) do t[k] = Copy(x) end
+	return t
+end
+function HUI:ApplyMinimalStd()
+	local db = self.db
+	if not (self.isMinimal and db) or db.minimalStd == MINIMAL_STD_VERSION then return end
+	db.minimalStd = MINIMAL_STD_VERSION
+	local S = MINIMAL_SETTINGS
+	for _, sec in ipairs({ "unitframes", "party", "meter", "consumables", "console" }) do
+		db[sec] = db[sec] or {}
+		for k, v in pairs(S[sec]) do db[sec][k] = Copy(v) end
+	end
+	db.actionbars = db.actionbars or {}
+	db.actionbars.bars = db.actionbars.bars or {}
+	for key, c in pairs(S.bars) do
+		local b = db.actionbars.bars[key] or {}
+		for k, v in pairs(c) do b[k] = v end
+		db.actionbars.bars[key] = b
+	end
+	local l = self.layout
+	if l and l.scales then for k, v in pairs(S.scales) do l.scales[k] = v end end
+	db.minimalArranged = nil -- y al entrar, las posiciones del estándar
+end
+
+-- MINIMAL: barras 1 y 2 en 6 × 2, botones del estándar (38, espacio 4)
 function HUI:PrepMinimalBars()
 	local ab = self.modules.ActionBars
 	if not (ab and ab.FreeCfg) then return end
 	for _, key in ipairs({ "bar1", "bar2" }) do
 		local cfg = ab:FreeCfg(key)
-		cfg.lines, cfg.buttons, cfg.size, cfg.gap = 2, 12, 48, 4
+		cfg.lines, cfg.buttons, cfg.size, cfg.gap = 2, 12, 38, 4
 	end
 end
 
@@ -627,10 +686,10 @@ do
 		f:UnregisterAllEvents()
 		C_Timer.After(4, function()
 			if not (HUI.isMinimal and HUI.db and HUI.movables) then return end
-			if HUI.db.minimalArranged == 2 then return end
+			if HUI.db.minimalArranged == 3 then return end
 			local function Go()
 				if InCombatLockdown() then return C_Timer.After(5, Go) end
-				HUI.db.minimalArranged = 2
+				HUI.db.minimalArranged = 3
 				HUI:Arrange("MINIMAL")
 			end
 			Go()

@@ -654,6 +654,8 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		end
 		self.db.style = self.db.style or {}
 		if self.ApplyStyle then self:ApplyStyle() end -- Style.lua: tema, acento, fuente
+		-- MINIMAL: ajustes del estándar antes de crear los módulos (Arrange.lua)
+		if self.isMinimal and self.ApplyMinimalStd then self:ApplyMinimalStd() end
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
 		for _, name in ipairs(self.moduleOrder) do

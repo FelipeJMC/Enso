@@ -852,7 +852,7 @@ local EN = {
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
 	["Nivel máximo alcanzado"] = "Max level reached",
-	["Como la maqueta del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo y el Cooldown Manager sobre ellos; grupo a la izquierda y medidores abajo a la derecha."] = "Like the MINIMAL style mockup: thin CX-1 at the bottom, bars 1 and 2 in 6 × 2 on each side with stances in between, UF-1 and UF-2 above with the circle and the Cooldown Manager over them; group on the left and meters at the bottom right.",
+	["El estándar del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo; grupo a la izquierda, consumibles y medidores a la derecha. Se adapta a tu resolución."] = "The MINIMAL style standard: thin CX-1 at the bottom, bars 1 and 2 in 6 × 2 on each side with stances in between, UF-1 and UF-2 above with the circle; group on the left, consumables and meters on the right. Adapts to your resolution.",
 	["MINIMAL"] = "MINIMAL",
 	["Moderno y limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y un círculo central entre tu marco y el del objetivo que muestra lo que lanzas."] = "Modern and clean: no boxes on the HUD, white text with a black outline, thin bars and a central circle between your frame and your target's that shows what you cast.",
 	["¡CORTAR!"] = "KICK!",

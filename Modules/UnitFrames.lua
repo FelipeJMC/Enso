@@ -2870,7 +2870,43 @@ function UF.SkinBoss(f, i)
 	-- Barra de lanzamiento propia, pegada debajo (se oculta con el jefe)
 	f.cast = HUI:CreateCastBar(f, BOSS_W, BOSS_CAST_H, 8)
 	f.cast:SetPoint("TOP", f, "BOTTOM", 0, -2)
-	if HUI.isAlegre then UF.AlegreBoss(f, i) end
+	if HUI.isAlegre then UF.AlegreBoss(f, i)
+	elseif HUI.isEstelar then UF.EstelarBoss(f, i)
+	elseif HUI.isMinimal then UF.MinimalBoss(f, i) end
+end
+
+-- ESTELAR: sin LED ni código (como el resto del estilo); nombre en cian
+-- claro y porcentaje en ámbar
+function UF.EstelarBoss(f, i)
+	f.led:Hide()
+	f.code:Hide()
+	f.name:ClearAllPoints()
+	f.name:SetPoint("TOPLEFT", 9, -5)
+	f.name:SetWidth(BOSS_W - 60)
+	f.name:SetTextColor(0.62, 0.85, 0.97, 1)
+	f.pct:SetTextColor(C.accent[1], C.accent[2], C.accent[3], 1)
+end
+
+-- MINIMAL: sin caja; nombre (tal cual) y porcentaje en blanco con borde
+-- encima de una barra fina con filo negro, y el lanzamiento debajo
+function UF.MinimalBoss(f, i)
+	if f.huiBg then f.huiBg:SetAlpha(0) end
+	for _, t in ipairs(f.huiBorder or {}) do t:SetAlpha(0) end
+	for _, t in ipairs(f.huiTactile or {}) do t:SetAlpha(0) end
+	f.led:Hide()
+	f.code:Hide()
+	HUI:SetFont(f.name, 13, true)
+	f.name:ClearAllPoints()
+	f.name:SetPoint("TOPLEFT", 0, -2)
+	f.name:SetWidth(BOSS_W - 50)
+	HUI:SetFont(f.pct, 13, true)
+	f.pct:ClearAllPoints()
+	f.pct:SetPoint("TOPRIGHT", 0, -2)
+	f.hp:ClearAllPoints()
+	f.hp:SetPoint("BOTTOMLEFT", 1, 4)
+	f.hp:SetPoint("BOTTOMRIGHT", -1, 4)
+	f.hp:SetHeight(6)
+	Outline(f, f.hp)
 end
 
 -- ALEGRE: como UF-1/UF-2 — retrato redondo con aro (color de reacción)
@@ -3176,10 +3212,10 @@ function UF:Build()
 	-- se había entrado antes); luego se ajustan a gusto en HUB-1
 	if HUI.isMinimal and u.minimalInit ~= 2 then
 		u.minimalInit = 2
-		u.gap = 170
+		u.gap = 218
 		u.cast_player = false
 		u.classPower = false
-		u.width_player, u.width_target = 340, 340
+		u.width_player, u.width_target = 220, 220
 		u.hpHeight_player, u.hpHeight_target, u.powerHeight_player, u.powerHeight_target = 6, 6, 3, 3
 		u.frameH_player, u.frameH_target = nil, nil
 		u.textOff = nil
