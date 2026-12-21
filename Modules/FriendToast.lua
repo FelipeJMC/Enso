@@ -155,6 +155,7 @@ end
 -- Icono de clase (o el glifo de amigos si no hay clase)
 local CLASS_TEX = [[Interface\TargetingFrame\UI-Classes-Circles]]
 local function SetClassIcon(tex, token, glyph)
+	if token and HUI:CustomClassIcon(tex, token) then return true end
 	local tc = token and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[token]
 	if tc then
 		tex:SetTexture(CLASS_TEX)

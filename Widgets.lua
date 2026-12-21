@@ -1397,3 +1397,122 @@ function HUI:CreateLogo(parent, size, layer)
 	return f
 end
 
+
+---------------------------------------------------------------------------
+-- ICONOS DE CLASE: registro central (HUB-1 > STYLE > ICONOS DE CLASE)
+-- Un paquete = { name, credit, kind = "class"|"spec", Get(class, unit, preview)
+-- → archivo, coordenadas (4 u 8 números) [, esAtlas] }. "BLIZZARD" = cada
+-- panel con su icono de siempre. Los paquetes de otros addons se leen en vivo
+-- del addon instalado (su arte no se copia ni se incluye en HardwareUI).
+-- Para añadir más: HUI:RegisterIconPack(id, def) desde cualquier módulo.
+---------------------------------------------------------------------------
+local ICON_PACKS, ICON_ORDER, iconHooks = {}, {}, {}
+local LL = ns.L or setmetatable({}, { __index = function(_, k) return k end })
+
+function HUI:RegisterIconPack(id, def)
+	if not ICON_PACKS[id] then ICON_ORDER[#ICON_ORDER + 1] = id end
+	def.id = id
+	ICON_PACKS[id] = def
+end
+
+local function BlizzTC(class) return CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class] end
+HUI:RegisterIconPack("BLIZZARD", { name = LL["De cada panel"], credit = "Blizzard Entertainment", kind = "class",
+	Get = function(class) local tc = BlizzTC(class) if tc then return [[Interface\WorldStateFrame\Icons-Classes]], tc end end })
+HUI:RegisterIconPack("B_SQUARE", { name = LL["Blizzard · cuadrados"], credit = "Blizzard Entertainment", kind = "class",
+	Get = function(class) local tc = BlizzTC(class) if tc then return [[Interface\WorldStateFrame\Icons-Classes]], tc end end })
+HUI:RegisterIconPack("B_CIRCLE", { name = LL["Blizzard · círculos"], credit = "Blizzard Entertainment", kind = "class",
+	Get = function(class) local tc = BlizzTC(class) if tc then return [[Interface\TargetingFrame\UI-Classes-Circles]], tc end end })
+HUI:RegisterIconPack("B_SPELL", { name = LL["Blizzard · hechizos"], credit = "Blizzard Entertainment", kind = "class",
+	Get = function(class) return [[Interface\Icons\ClassIcon_]] .. class, { 0.08, 0.92, 0.08, 0.92 } end })
+HUI:RegisterIconPack("B_CREST", { name = LL["Blizzard · emblemas"], credit = "Blizzard Entertainment", kind = "class",
+	Avail = function() return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("classicon-warrior") and true end,
+	Get = function(class) return "classicon-" .. class:lower(), nil, true end })
+
+-- JiberishIcons (si está instalado): sus estilos de clase y de especialización
+local jiDone
+local function JiberishPacks()
+	if jiDone then return end
+	local eng = rawget(_G, "JiberishIcons")
+	local JI = type(eng) == "table" and eng[1]
+	if not (type(JI) == "table" and JI.GetIdentityIcon) then return end
+	local merged = JI.mergedStylePacks
+	local packs = (merged and merged.class and merged) or JI.defaultStylePacks
+	if not packs then return end
+	jiDone = true
+	local function FirstSpec(class)
+		local sp = JI.dataHelper and JI.dataHelper.spec and JI.dataHelper.spec[class]
+		local best
+		for id in pairs(sp and sp.specIDs or {}) do if not best or id < best then best = id end end
+		return best
+	end
+	for _, kind in ipairs({ "class", "spec" }) do
+		local g = packs[kind]
+		local styles = g and g.styles or {}
+		local ids = {}
+		for id in pairs(styles) do ids[#ids + 1] = id end
+		table.sort(ids, function(a, b) return (styles[a].name or a) < (styles[b].name or b) end)
+		for _, style in ipairs(ids) do
+			local s = styles[style]
+			HUI:RegisterIconPack("JI:" .. style, {
+				name = s.name or style, kind = kind, group = "JiberishIcons",
+				credit = (s.artist and (s.artist .. " · ") or "") .. "JiberishIcons",
+				site = s.site, desc = s.description,
+				Get = function(class, unit, preview)
+					local ok, icon, path = pcall(function()
+						if kind == "spec" then
+							if unit then return JI:GetUnitIcon(unit, style, class) end
+							if preview then return JI:GetIdentityIcon(class, nil, style, FirstSpec(class)) end
+							return
+						end
+						return JI:GetIdentityIcon(class, nil, style)
+					end)
+					if ok and type(icon) == "table" and icon.texCoords and path then return path, icon.texCoords end
+				end })
+		end
+	end
+end
+
+-- Paquetes disponibles, en orden (los de otros addons, al primer uso)
+function HUI:IconPacks()
+	JiberishPacks()
+	local t = {}
+	for _, id in ipairs(ICON_ORDER) do
+		local p = ICON_PACKS[id]
+		if not p.Avail or p.Avail() then t[#t + 1] = p end
+	end
+	return t
+end
+
+function HUI:IconPack()
+	JiberishPacks()
+	local id = self.db and self.db.classIcons
+	return ICON_PACKS[id or "BLIZZARD"] or ICON_PACKS.BLIZZARD
+end
+
+-- Pone en tex el icono de clase del paquete pedido (o del elegido). Devuelve
+-- false con "De cada panel" o si el paquete no lo tiene: el panel usa el suyo.
+function HUI:CustomClassIcon(tex, class, unit, preview, pack)
+	if not (tex and type(class) == "string") or (issecretvalue and issecretvalue(class)) then return false end
+	pack = pack or self:IconPack()
+	if pack.id == "BLIZZARD" and not preview then return false end
+	local ok, file, tc, atlas = pcall(pack.Get, class, unit, preview)
+	if not ok or not file then return false end
+	if atlas then
+		if not pcall(tex.SetAtlas, tex, file) then return false end
+	else
+		tex:SetTexture(file)
+		if tc and #tc == 8 then tex:SetTexCoord(unpack(tc))
+		elseif tc then tex:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+		else tex:SetTexCoord(0, 1, 0, 1) end
+	end
+	tex:SetVertexColor(1, 1, 1, 1)
+	return true
+end
+
+function HUI:SetIconPack(id)
+	self.db.classIcons = (id ~= "BLIZZARD") and id or nil
+	for _, fn in ipairs(iconHooks) do pcall(fn) end
+end
+
+-- Los módulos que pintan iconos de clase se vuelven a pintar al cambiar
+function HUI:OnIconPack(fn) iconHooks[#iconHooks + 1] = fn end

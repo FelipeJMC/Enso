@@ -187,11 +187,14 @@ local function Toggle(parent, get, set)
 		EdgeColor(b, on and C.accent or HB.edge)
 		knob:ClearAllPoints()
 		knob:SetPoint(on and "RIGHT" or "LEFT", on and -3 or 3, 0)
-		knob:SetVertexColor(unpack(on and HB.input or C.dim))
+		-- MINIMAL: el texto lleva borde negro; oscuro sobre el acento era una
+		-- mancha negra → perilla y ON en blanco
+		local onCol = HUI.isMinimal and { 1, 1, 1, 1 } or HB.input
+		knob:SetVertexColor(unpack(on and onCol or C.dim))
 		b.label:ClearAllPoints()
 		b.label:SetPoint(on and "LEFT" or "RIGHT", on and 6 or -5, 0)
 		b.label:SetText(on and "ON" or "OFF")
-		if on then b.label:SetTextColor(unpack(HB.input)) else b.label:SetTextColor(unpack(C.dim)) end
+		if on then b.label:SetTextColor(unpack(onCol)) else b.label:SetTextColor(unpack(C.dim)) end
 		if b.esBox then
 			-- ESTELAR: casilla con esquinas cortadas; encendida, rellena de ámbar
 			b.esFill:SetShown(on)
@@ -1835,7 +1838,101 @@ function CF:BuildStyle(p)
 	lg:SetWordWrap(true)
 	lg:SetJustifyH("LEFT")
 
-	self:BuildFrameColors(p, -368)
+	self:BuildFrameColors(p, self:BuildClassIcons(p, -368))
+end
+
+---------------------------------------------------------------------------
+-- ICONOS DE CLASE (STYLE): un solo paquete para todo HardwareUI (UF, grupo,
+-- placas, avisos de amigos, medidor). Registro en Widgets.lua; los de otros
+-- addons (JiberishIcons...) se leen en vivo si están instalados.
+---------------------------------------------------------------------------
+local ICON_SAMPLE = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "MAGE", "DRUID" }
+local ICON_COLS, ICON_CW, ICON_CH, ICON_GAP = 3, 208, 62, 8
+function CF:BuildClassIcons(p, y)
+	Section(p, L["ICONOS DE CLASE"], y) y = y - 20
+	local n = Label(p, L["Un solo estilo para todos los iconos de clase de HardwareUI. En vivo. DE CADA PANEL = el icono de siempre de cada sitio."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(CW)
+	n:SetJustifyH("LEFT")
+	n:SetWordWrap(true)
+	y = y - 24
+	self.iconCards = {}
+	local packs, lastGroup, col = HUI:IconPacks(), false, 0
+	local function NewRow() if col > 0 then y = y - ICON_CH - ICON_GAP col = 0 end end
+	for _, pk in ipairs(packs) do
+		local group = pk.group or false
+		if group ~= lastGroup then
+			NewRow()
+			local g = Label(p, group .. "  ·  " .. L["arte de sus autores, se lee del addon instalado (no viene en HardwareUI)"], 8)
+			g:SetPoint("TOPLEFT", 0, y - 2)
+			y = y - 18
+			lastGroup = group
+		end
+		local b = CreateFrame("Button", nil, p)
+		b:SetSize(ICON_CW, ICON_CH)
+		b:SetPoint("TOPLEFT", col * (ICON_CW + ICON_GAP), y)
+		b.bg = BG(b, HB.ctl)
+		BD(b, HB.edge)
+		b.pack = pk
+		b.name = HUI:CreateText(b, 9, C.text, true)
+		b.name:SetPoint("TOPLEFT", 8, -6)
+		b.name:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+		b.name:SetJustifyH("LEFT")
+		b.name:SetWordWrap(false)
+		b.name:SetText(pk.name .. (pk.kind == "spec" and ("  |cff8c8c99" .. L["especialización"] .. "|r") or ""))
+		AddWords(p, pk.name)
+		b.credit = HUI:CreateText(b, 7, C.dim, false)
+		b.credit:SetPoint("TOPLEFT", 8, -19)
+		b.credit:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+		b.credit:SetJustifyH("LEFT")
+		b.credit:SetWordWrap(false)
+		b.credit:SetText(pk.credit or "")
+		for i, cls in ipairs(ICON_SAMPLE) do
+			local t = b:CreateTexture(nil, "ARTWORK")
+			t:SetSize(22, 22)
+			t:SetPoint("BOTTOMLEFT", 8 + (i - 1) * 27, 7)
+			if not HUI:CustomClassIcon(t, cls, nil, true, pk) then t:SetColorTexture(1, 1, 1, 0.06) end
+		end
+		b:SetScript("OnClick", function()
+			HUI:Sound("click")
+			HUI:SetIconPack(pk.id)
+			CF:RefreshClassIcons()
+		end)
+		b:SetScript("OnEnter", function(self)
+			if HUI:IconPack() ~= pk then self.bg:SetVertexColor(unpack(HB.hover)) end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(pk.name, 1, 1, 1)
+			if pk.credit then GameTooltip:AddLine(pk.credit, 0.75, 0.75, 0.75) end
+			if pk.desc then GameTooltip:AddLine(pk.desc, 0.75, 0.75, 0.75, true) end
+			if pk.site then GameTooltip:AddLine(pk.site, C.accent[1], C.accent[2], C.accent[3]) end
+			if pk.kind == "spec" then
+				GameTooltip:AddLine(L["Por especialización: donde no se sabe la especialización se usa el icono de siempre."], 0.75, 0.75, 0.75, true)
+			end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() CF:RefreshClassIcons() end)
+		self.iconCards[#self.iconCards + 1] = b
+		col = col + 1
+		if col >= ICON_COLS then NewRow() end
+	end
+	NewRow()
+	if not lastGroup then
+		local h = Label(p, L["Instala JiberishIcons (u otro paquete compatible) para ver más estilos aquí."], 8)
+		h:SetPoint("TOPLEFT", 0, y - 2)
+		y = y - 18
+	end
+	self:RefreshClassIcons()
+	return y - 18
+end
+
+function CF:RefreshClassIcons()
+	local cur = HUI:IconPack()
+	for _, b in ipairs(self.iconCards or {}) do
+		local sel = b.pack == cur
+		b.bg:SetVertexColor(unpack(sel and SEL or HB.ctl))
+		EdgeColor(b, sel and C.accent or HB.edge)
+		if sel then b.name:SetTextColor(unpack(SelText())) else b.name:SetTextColor(unpack(C.text)) end
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -1956,6 +2053,7 @@ end
 
 function CF:RefreshStyle()
 	self:RefreshFrameColors()
+	self:RefreshClassIcons()
 	self.themeChoice:Refresh()
 	self.shadowChoice:Refresh()
 	self.globalFontChoice:Refresh()
@@ -2577,6 +2675,233 @@ function CF:BuildUFDesigner(d)
 end
 
 ---------------------------------------------------------------------------
+-- CÍRCULO (MINIMAL, 2026-12-20): diseñador del círculo central. Fichas
+-- por zona (clic = elegirla; su LED dice si está encendida), un momento de
+-- combate de muestra para la vista previa y los ajustes del círculo:
+-- tamaño, aviso de amenaza, sonido, tanque y TH-1.
+---------------------------------------------------------------------------
+local CIRCLE_ZONES = {
+	{ "pips", L["PUNTOS DE RECURSO"], L["Poder Sagrado, combo o runas arriba del aro. Montado: el vigor."] },
+	{ "gcd", L["TIEMPO GLOBAL"], L["Barrido blanco tenue en el aro exterior mientras corre el tiempo global (GCD)."] },
+	{ "threat", L["ARO DE AMENAZA"], L["Tu amenaza sobre el objetivo; lleno, le quitas el aggro. Celeste seguro, amarillo sobre 70%, naranja desde el aviso, rojo con el aggro; si tanqueas, verde. Apagado, se apaga todo lo de amenaza."] },
+	{ "pet", L["LÍNEA DE LA MASCOTA"], L["Amenaza de tu mascota, en lila, justo por dentro del aro de amenaza. Llena: la mascota tiene el aggro."] },
+	{ "tcast", L["LANZAMIENTO DEL OBJETIVO"], L["Aro interior: naranja se puede cortar, gris no. Arriba sale ¡CORTAR!."] },
+	{ "center", L["AMENAZA AL CENTRO"], L["Tu % de amenaza en grande en combate. Mientras lanzas, el icono del hechizo."] },
+	{ "targetHP", L["VIDA DEL OBJETIVO"], L["Arriba del centro, en combate y al lanzar."] },
+	{ "enemies", L["ENEMIGOS SOBRE TI"], L["A la izquierda: cuántos enemigos te están pegando (según sus placas de nombre)."] },
+	{ "petHP", L["VIDA DE LA MASCOTA"], L["A la derecha, con su nombre. Sin mascota no aparece."] },
+	{ "below", L["QUIÉN TIENE EL AGGRO"], L["Debajo del aro: quién tanquea y tu margen; si tanqueas, quién viene segundo."] },
+	{ "halo", L["HALO DE AVISO"], L["Naranja cuando estás por quitar el aggro y rojo cuando lo tienes. La vida baja se avisa siempre."] },
+}
+local CIRCLE_SAMPLE = { { "idle", L["REPOSO"] }, { "safe", L["SEGURO"] }, { "warn", L["CASI AGGRO"] }, { "aggro", L["AGGRO"] },
+	{ "tank", L["TANQUE"] }, { "pet", L["MASCOTA"] }, { "cast", L["LANZANDO"] } }
+
+local function CircleApply()
+	local UFm = HUI.UF
+	if UFm and UFm.CircleApply then UFm:CircleApply() end
+	CF:RefreshCircleDesigner()
+end
+
+function CF:BuildCircleDesigner(d)
+	local UFm = HUI.UF
+	if not (UFm and UFm.CirclePreview) then
+		local n = Label(d, L["Unit Frames está desactivado (HUB-1 > MODULES)."], 9)
+		n:SetPoint("TOPLEFT", 0, -4)
+		return
+	end
+	local cfg = HUI:CircleCfg()
+	self.cdSel = self.cdSel or "threat"
+	self.cdSample = self.cdSample or "warn"
+	self.cdRows, self.cdSliders, self.cdChips = {}, {}, {}
+
+	local left = ColCard(d, L["CÍRCULO CENTRAL"], 0, 0, COL_L, 10)
+	local y = -24
+	if not HUI.isMinimal then
+		local n = Label(d, L["El círculo central es del estilo MINIMAL: estos ajustes se ven al usarlo."], 8, C.accent)
+		n:SetPoint("TOPLEFT", 0, y)
+		n:SetWidth(COL_L)
+		n:SetJustifyH("LEFT")
+		y = y - 18
+	end
+	local PER = 4
+	for i, z in ipairs(CIRCLE_ZONES) do
+		local col, row = (i - 1) % PER, math.floor((i - 1) / PER)
+		local b = Button(d, z[2], 190, 22, function() CF.cdSel = z[1] CF:RefreshCircleDesigner() end)
+		b:SetPoint("TOPLEFT", col * 196, y - row * 26)
+		HUI:FitText(b.text, 168, 6)
+		b.text:ClearAllPoints()
+		b.text:SetPoint("CENTER", 4, 0)
+		b.led = HUI:CreateLED(b, 5)
+		b.led:SetPoint("LEFT", 6, 0)
+		b.key = z[1]
+		self.cdChips[i] = b
+	end
+	y = y - 26 * math.ceil(#CIRCLE_ZONES / PER) - 6
+	local ml = Label(d, L["MOMENTO"])
+	ml:SetPoint("TOPLEFT", 0, y - 4)
+	local smp = Choice(d, CIRCLE_SAMPLE, 94, function() return CF.cdSample end,
+		function(v) CF.cdSample = v CF:RefreshCircleDesigner() end)
+	smp:SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
+	self.cdRows[#self.cdRows + 1] = smp
+	y = y - 32
+	local BOX_H = 400
+	local box = PreviewBox(d, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	self.cdFace = UFm:CirclePreview(box)
+	self.cdBox = box
+	box:HookScript("OnShow", function() C_Timer.After(0, function() CF:RefreshCircleDesigner() end) end)
+	-- (sin Cooldown:Pause los arcos fijos avanzan: se repintan cada 2 s)
+	local acc = 0
+	box:HookScript("OnUpdate", function(_, el)
+		acc = acc + el
+		if acc > 2 then acc = 0 CF:PaintCirclePreview() end
+	end)
+	y = y - BOX_H - 10
+	local n = Label(d, L["Datos de ejemplo. En combate el círculo usa la amenaza real: Forever la lee exacta; en Retail, lo que el juego deje leer (como mínimo el estado). Solo y sin mascota no hay amenaza que mostrar."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(COL_L)
+	n:SetJustifyH("LEFT")
+	n:SetWordWrap(true)
+	y = y - 30
+	left:SetHeight(10 - y)
+
+	-- Columna derecha: la zona elegida
+	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 10)
+	local ry = -24
+	self.cdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.cdTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	self.cdTitle:SetWidth(COL_RW)
+	self.cdTitle:SetJustifyH("LEFT")
+	ry = ry - 20
+	self.cdDesc = Label(d, "", 8)
+	self.cdDesc:SetPoint("TOPLEFT", COL_RX, ry)
+	self.cdDesc:SetWidth(COL_RW)
+	self.cdDesc:SetJustifyH("LEFT")
+	self.cdDesc:SetWordWrap(true)
+	ry = ry - 70
+	local sl = Label(d, L["MOSTRAR"])
+	sl:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return HUI:CircleCfg()[CF.cdSel] ~= false end,
+		function(v) HUI:CircleCfg()[CF.cdSel] = v CircleApply() end)
+	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+	self.cdRows[#self.cdRows + 1] = show
+	ry = ry - 30
+	right:SetHeight(10 - ry + 2)
+
+	-- Ajustes del círculo
+	ry = ry - 22
+	local cardY = ry
+	local card = ColCard(d, L["AJUSTES DEL CÍRCULO"], COL_RX, ry, COL_RW, 10)
+	ry = ry - 24
+	local function SliderRow(text, minV, maxV, step, key, fmt)
+		local l = Label(d, text)
+		l:SetPoint("TOPLEFT", COL_RX, ry)
+		local s = Slider(d, COL_RW, minV, maxV, step, function() return HUI:CircleCfg()[key] end,
+			function(v) HUI:CircleCfg()[key] = v CircleApply() end, fmt)
+		s:SetPoint("TOPLEFT", COL_RX, ry - 14)
+		self.cdSliders[#self.cdSliders + 1] = s
+		ry = ry - 42
+	end
+	SliderRow(L["TAMAÑO DEL ARO"], 100, 200, 2, "size", "%d")
+	SliderRow(L["AVISO DE AMENAZA (%)"], 70, 100, 1, "warnAt", "%d")
+	local function ToggleRow(text, key)
+		local l = Label(d, text)
+		l:SetPoint("TOPLEFT", COL_RX, ry - 4)
+		local t = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+			function() return HUI:CircleCfg()[key] and true or false end,
+			function(v) HUI:CircleCfg()[key] = v CircleApply() end)
+		t:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
+		self.cdRows[#self.cdRows + 1] = t
+		ry = ry - 28
+	end
+	ToggleRow(L["SONIDO DEL AVISO"], "sound")
+	local tl = Label(d, L["SOY TANQUE"])
+	tl:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local tk = Choice(d, { { "AUTO", L["AUTO"] }, { "YES", L["SÍ"] }, { "NO", "NO" } }, 54,
+		function() return HUI:CircleCfg().tank end,
+		function(v) HUI:CircleCfg().tank = v CircleApply() end)
+	tk:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 170, ry)
+	self.cdRows[#self.cdRows + 1] = tk
+	ry = ry - 28
+	-- Icono en reposo: clase (con su estilo propio o el de STYLE) o spec
+	local il = Label(d, L["ICONO EN REPOSO"])
+	il:SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local ic = Choice(d, { { "CLASS", L["CLASE"] }, { "SPEC", "SPEC" } }, 60,
+		function() return HUI:CircleCfg().idleIcon end,
+		function(v) HUI:CircleCfg().idleIcon = v CF.cdSample = "idle" CircleApply() end)
+	ic:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 128, ry)
+	self.cdRows[#self.cdRows + 1] = ic
+	ry = ry - 28
+	local el = Label(d, L["ESTILO DEL ICONO"])
+	el:SetPoint("TOPLEFT", COL_RX, ry)
+	local packItems = { { "STYLE", L["COMO STYLE"] } }
+	for _, pk in ipairs(HUI:IconPacks()) do
+		if pk.id ~= "BLIZZARD" then
+			packItems[#packItems + 1] = { pk.id, pk.name .. (pk.kind == "spec" and (" (" .. L["especialización"] .. ")") or "") }
+		end
+	end
+	local cyc = Cycler(d, COL_RW, packItems,
+		function() return HUI:CircleCfg().iconPack or "STYLE" end,
+		function(v) HUI:CircleCfg().iconPack = v CF.cdSample = "idle" CircleApply() end)
+	cyc:SetPoint("TOPLEFT", COL_RX, ry - 14)
+	self.cdRows[#self.cdRows + 1] = cyc
+	ry = ry - 40
+	local inote = Label(d, L["Solo para el círculo. COMO STYLE = el de HUB-1 > STYLE > ICONOS DE CLASE. Rueda del ratón para recorrerlos."], 8)
+	inote:SetPoint("TOPLEFT", COL_RX, ry)
+	inote:SetWidth(COL_RW)
+	inote:SetJustifyH("LEFT")
+	inote:SetWordWrap(true)
+	ry = ry - 30
+	if HUI.IS_FOREVER then
+		ToggleRow(L["MANTENER TH-1"], "keepTH")
+		local nt = Label(d, L["En MINIMAL la amenaza va en el círculo y TH-1 queda oculto; enciéndelo para ver también la lista del grupo."], 8)
+		nt:SetPoint("TOPLEFT", COL_RX, ry)
+		nt:SetWidth(COL_RW)
+		nt:SetJustifyH("LEFT")
+		nt:SetWordWrap(true)
+		ry = ry - 36
+	end
+	local rs = Button(d, L["RESTABLECER EL CÍRCULO"], COL_RW, 20, function()
+		HUI.db.circle = nil
+		CircleApply()
+	end)
+	rs:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 28
+	card:SetHeight(10 - (ry - cardY) + 2)
+end
+
+function CF:PaintCirclePreview()
+	local UFm, face = HUI.UF, self.cdFace
+	if not (UFm and face and face:IsVisible()) then return end
+	face:SetScale(math.min(1.4, 250 / UFm.CircleS()))
+	UFm:CirclePaintSample(face, self.cdSample or "warn")
+end
+
+function CF:RefreshCircleDesigner()
+	if not self.cdChips then return end
+	local cfg = HUI:CircleCfg()
+	local sel = self.cdSel
+	for _, b in ipairs(self.cdChips) do
+		local shown = cfg[b.key] ~= false
+		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
+		local on = b.key == sel
+		b:SetColor(on and SEL or nil)
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+		b.text:SetTextColor(unpack(on and C.accent or (shown and C.text or C.dim)))
+	end
+	for _, z in ipairs(CIRCLE_ZONES) do
+		if z[1] == sel then
+			self.cdTitle:SetText(z[2])
+			self.cdDesc:SetText(z[3])
+		end
+	end
+	for _, row in ipairs(self.cdRows) do row:Refresh() end
+	for _, s in ipairs(self.cdSliders) do s:Refresh() end
+	self:PaintCirclePreview()
+end
+
+---------------------------------------------------------------------------
 -- APARIENCIA (en los diseñadores): forma del retrato del marco elegido,
 -- textura de barras (al momento) y letra (al recargar)
 ---------------------------------------------------------------------------
@@ -2678,6 +3003,7 @@ function CF:RefreshDesigners()
 	if self.ufdChips then self:RefreshUFDesigner() end
 	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
 	if self.npChips then self:RefreshDesigner() end
+	if self.cdChips then self:RefreshCircleDesigner() end
 end
 
 ---------------------------------------------------------------------------
@@ -3027,22 +3353,23 @@ end
 -- DISEÑADOR de CL-1 (página CLASS PANEL, solo Forever): las secciones del
 -- panel de tu clase en una vista previa (botones de mentira, mismos
 -- ajustes). Pulsa una sección: a la derecha se muestra / oculta, su rótulo,
--- tamaño, por fila, alto, orden (SUBIR / BAJAR) y qué botones salen. La
--- ficha de la mascota es como un UF: retrato, alto de la vida y del recurso
--- y la felicidad. Debajo de la vista previa: ancho y letra de todo el panel.
+-- tamaño, por fila, alto, orden (SUBIR / BAJAR) y qué botones salen.
+-- Debajo de la vista previa: ancho y letra de todo el panel.
 ---------------------------------------------------------------------------
 local CL_FALLBACK = { size = 30, h1 = 16, h2 = 11, cols = 0 }
 local CL_DESC = {
 	spells = "Botones de hechizos: salen los que conoces. Pulsa un icono de abajo para ocultarlo o volver a mostrarlo.",
 	stance = "Las habilidades de la actitud activa (cambian solas, también en combate).",
-	petbar = "Órdenes y habilidades de la mascota (clic derecho: autolanzado). Tamaño 0 = llenar el ancho.",
-	pet = "Ficha de la mascota, como un marco de unidad: retrato (0 = sin retrato), vida y recurso.",
 	forms = "Teclas grandes de las formas o actitudes, con su atajo.",
 	power = "Barra de tu recurso.",
 	combo = "Puntos de combo en el objetivo.",
 	shards = "Fragmentos de alma: número grande y una marca por fragmento.",
 	chips = "Fichas con lo que tienes puesto y lo que falta (en rojo si avisa).",
 	stock = "Piedras o comida conjurada: clic para usar, clic derecho para crear.",
+	mark = "Marca del cazador en tu objetivo (con su tiempo) y la barra del disparo automático.",
+	dots = "Tus daños en el tiempo sobre el objetivo: botón para lanzarlo y barra con lo que le queda (FALTA en rojo). Pulsa un icono de abajo para ocultarlo.",
+	action = "Botón con su ficha: Drenar alma se ilumina con el objetivo bajo el 25 %; la piedra de alma dice en quién está o avisa si no está puesta.",
+	mana = "Barra de maná con Transfusión de vida al lado (se ilumina con poco maná y vida de sobra).",
 }
 local CL_HIDE_N, CL_HIDE_PER = 24, 8
 
@@ -3192,12 +3519,8 @@ function CF:BuildClassPanel(p)
 		S.rows[#S.rows + 1] = c
 		return { label = l, choice = c }
 	end
-	-- (ficha / barra de mascota ocultas: vuelven PT-1 y el UF de mascota)
-	S.rShow = Row(L["SECCIÓN"], function() return SecTab().show ~= false end,
-		function(v) SecTab().show = v CLm:ApplyPetOwners() end)
+	S.rShow = Row(L["SECCIÓN"], function() return SecTab().show ~= false end, function(v) SecTab().show = v end)
 	S.rLabel = Row(L["RÓTULO"], function() return SecTab().label ~= false end, function(v) SecTab().label = v end)
-	S.rHappy = Row(L["FELICIDAD"], function() return CLValue(CLm, S.sel or "?", "happy") and true or false end,
-		function(v) SecTab().happy = v end)
 	-- Deslizadores (rango y rótulo según el tipo de sección)
 	for _, field in ipairs({ "size", "h1", "h2", "cols" }) do
 		local l = Label(p, "")
@@ -3376,7 +3699,6 @@ function CF:RefreshClassPanel()
 	end
 	PlaceRow(S.rShow, true)
 	PlaceRow(S.rLabel, info.label and true or false)
-	PlaceRow(S.rHappy, info.kind == "pet" and CLm.class == "HUNTER")
 	local LBL = { size = L["TAMAÑO"], h1 = L["ALTO"], h2 = L["ALTO"], cols = L["POR FILA (0 = AUTO)"] }
 	for _, g in ipairs(S.geom) do
 		local r = kd[g.field]
@@ -6178,11 +6500,22 @@ local BUILDERS = {
 	GENERAL = "BuildGeneral", STYLE = "BuildStyle", ["UNIT FRAMES"] = "BuildUnits",
 	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
-	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel",
+	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel", CIRCLE = "BuildCircle",
 }
+function CF:BuildCircle(p) self:BuildCircleDesigner(p) end
 
 function CF:Build()
 	Palette()
+	-- MINIMAL: el diseñador del círculo central, en su propia página tras UNIT FRAMES
+	if HUI.isMinimal and not CF.circleSection then
+		CF.circleSection = true
+		for i, sdef in ipairs(SECTIONS) do
+			if sdef[1] == "UNIT FRAMES" then table.insert(SECTIONS, i + 1, { "CIRCLE", "circle_dot" }) break end
+		end
+		for i, key in ipairs(NAV_GROUPS[2][2]) do
+			if key == "UNIT FRAMES" then table.insert(NAV_GROUPS[2][2], i + 1, "CIRCLE") break end
+		end
+	end
 	-- Placas propias apagadas (se usan las de MF Nameplates): sin su página
 	if HUI.db.nameplates and HUI.db.nameplates.enabled == false then
 		for i = #SECTIONS, 1, -1 do if SECTIONS[i][1] == "NAMEPLATES" then table.remove(SECTIONS, i) end end
@@ -6860,6 +7193,7 @@ function CF:Select(name)
 	elseif name == "UNIT FRAMES" then self:RefreshUnits()
 	elseif name == "BARS" then self:RefreshBars()
 	elseif name == "CLASS PANEL" then self:RefreshClassPanel()
+	elseif name == "CIRCLE" then self:RefreshCircleDesigner()
 	elseif name == "CHAT" then self:RefreshChat()
 	elseif name == "CONSUMABLES" then self:RefreshConsumables()
 	elseif name == "MOUNTS" then self:RefreshMounts()

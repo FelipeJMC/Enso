@@ -92,6 +92,15 @@ local function ShortKey(t)
 end
 AB.ShortKey = ShortKey
 
+-- ● de alcance (botón sin tecla, con objetivo): las letras del addon no lo
+-- tienen y sale como un rectángulo. Se vuelve invisible sin cambiar el
+-- texto, así la lógica de alcance de Blizzard sigue igual. (huiKeyOff =
+-- teclas apagadas en la barra)
+local function KeyAlpha(hk)
+	local t = hk:GetText()
+	hk:SetAlpha((hk.huiKeyOff or t == RANGE_INDICATOR) and 0 or 1)
+end
+
 -- Tecla y cargas proporcionales al tamaño real del botón (TAMAÑO DE BOTÓN
 -- en HUB-1 > BARS); antes iban fijas a 8 y 11 aunque el botón creciera
 local function ScaleTexts(btn, w)
@@ -206,6 +215,7 @@ local function SkinButton(btn, small)
 		local busy
 		hooksecurefunc(hk, "SetText", function(fs, t)
 			if busy or type(t) ~= "string" then return end
+			KeyAlpha(fs)
 			local sh = ShortKey(t)
 			if sh ~= t then busy = true fs:SetText(sh) busy = false end
 		end)
@@ -322,11 +332,9 @@ end
 ---------------------------------------------------------------------------
 -- Configuración de cada barra: { shown = bool, count = nº de botones o filas }
 -- grupos: bankA, bankB, side, side2, stance, pet
--- PT-1 oculta: apagada en BARS o porque CL-1 (Forever, cazador/brujo) ya
--- trae la barra de la mascota
+-- PT-1 oculta: apagada en BARS
 function AB:PetHidden()
-	if self:BarCfg("pet").shown == false then return true end
-	return HUI.ClassPanelPet and HUI:ClassPanelPet("petbar") or false
+	return self:BarCfg("pet").shown == false
 end
 
 function AB:BarCfg(group)
@@ -748,7 +756,10 @@ function AB:LayoutFreeBar(panel)
 	-- Textos de los botones: tecla y nombre de macro
 	for _, b in pairs(panel.buttons) do
 		local hk, macro = Region(b, "HotKey"), Region(b, "Name")
-		if hk then hk:SetAlpha(cfg.keybind and 1 or 0) end
+		if hk then
+			hk.huiKeyOff = not cfg.keybind
+			KeyAlpha(hk)
+		end
 		if macro then macro:SetAlpha(cfg.macro and 1 or 0) end
 	end
 end

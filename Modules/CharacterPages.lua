@@ -37,6 +37,15 @@ local function NewPage(parent, y, h)
 		p:ClearAllPoints()
 		p:SetPoint("TOPLEFT", A3.PAD / sc, -top / sc)
 	end
+	-- MINIMAL (2026-12-20): CP-1 de 1200 de ancho → la página se agranda
+	-- hasta llenar el hueco entre la cabecera y los accesos
+	if HUI.isMinimal and not y and parent == CP.frame then
+		local top, pad = 72, 16
+		local sc = math.min((parent:GetWidth() - 2 * pad) / PAGE_W, (parent:GetHeight() - top - 74) / (h or PAGE_H)) -- 74: deja libre la fila de accesos
+		p:SetScale(sc)
+		p:ClearAllPoints()
+		p:SetPoint("TOPLEFT", pad / sc, -top / sc)
+	end
 	return p
 end
 

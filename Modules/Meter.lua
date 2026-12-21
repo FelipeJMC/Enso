@@ -216,7 +216,7 @@ function DMM:PaintPreview(w)
 	for i, r in ipairs(w.rows) do
 		local d = FAKE[(i - 1) % #FAKE + 1]
 		if i <= n then
-			pcall(r.icon.SetAtlas, r.icon, "classicon-" .. d[1]:lower())
+			if not HUI:CustomClassIcon(r.icon, d[1]) then pcall(r.icon.SetAtlas, r.icon, "classicon-" .. d[1]:lower()) end
 			r.bar:SetMinMaxValues(0, FAKE[1][3])
 			r.bar:SetValue(d[3] * (1 - math.floor((i - 1) / #FAKE) * 0.5))
 			local c = RAID_CLASS_COLORS[d[1]]
@@ -274,8 +274,13 @@ function DMM:RefreshWin(w)
 		local src = i <= limit and sources[i]
 		if src then
 			shown = shown + 1
-			-- Forever no tiene especializaciones: icono de clase como respaldo
-			if IsSecret(src.specIconID) or (src.specIconID and src.specIconID ~= 0) then
+			-- Forever no tiene especializaciones: icono de clase como respaldo.
+			-- Con un paquete de clase elegido en HUB-1 > STYLE, manda ese.
+			local pk = HUI:IconPack()
+			if pk.kind == "class" and pk.id ~= "BLIZZARD" and not IsSecret(src.classFilename)
+				and HUI:CustomClassIcon(r.icon, src.classFilename) then
+				-- icono del paquete
+			elseif IsSecret(src.specIconID) or (src.specIconID and src.specIconID ~= 0) then
 				r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 				r.icon:SetTexture(src.specIconID)
 			elseif not pcall(function() r.icon:SetAtlas("classicon-" .. src.classFilename:lower()) end) then
@@ -501,3 +506,9 @@ function DMM:Enable()
 
 	self:Refresh()
 end
+
+-- HUB-1 > STYLE > ICONOS DE CLASE: repintar al cambiar de paquete
+HUI:OnIconPack(function()
+	if not DMM.wins then return end
+	if DMM.previewOn then DMM:PaintPreview() else DMM:Refresh() end
+end)

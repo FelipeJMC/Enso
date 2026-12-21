@@ -195,11 +195,12 @@ end
 ---------------------------------------------------------------------------
 -- HardwareUI · CL-1 Panel de clase (solo WoW Forever) · 2026-12-12
 --
---  Un panel para cada clase con lo que usa todo el rato, en los 3 estilos
---  (TÁCTICO, ALEGRE, ESTELAR). Maqueta: canvas «HUB-1 moderno · propuestas»,
+--  Un panel para cada clase con lo que usa todo el rato, en los 4 estilos
+--  (TÁCTICO, ALEGRE, ESTELAR, MINIMAL). Maqueta: canvas «HUB-1 moderno · propuestas»,
 --  tableros CL-1 · Cazador / Brujo / Guerrero.
---   · Cazador: mascota (ficha + órdenes), cuidarla, aspectos, rastreos
---   · Brujo: fragmentos, demonio, invocar, piedras, armadura
+--   · Cazador: cuidar la mascota, aspectos, rastreos
+--   · Brujo: fragmentos, invocar, piedras, avisos, utilidad
+--     (la mascota va en su UF y en PT-1 de siempre; 2026-12-21)
 --   · Guerrero: actitudes grandes, ira que conservas, habilidades de la
 --     actitud (cambian solas), gritos y objetivo
 --   · Paladín: auras, sellos + Juicio, bendiciones, utilidad
@@ -211,9 +212,8 @@ end
 --
 --  Cada clase es una lista de SECCIONES. HUB-1 > CLASS PANEL (diseñador):
 --  mostrar / rótulo / tamaño / por fila / orden de cada sección, botones
---  sueltos ocultos, ancho y letra del panel, y la ficha de la mascota (como
---  un UF: retrato, alto de vida y de recurso, felicidad). Ajustes en
---  db.classpanel (comunes a los 3 estilos).
+--  sueltos ocultos, ancho y letra del panel. Ajustes en db.classpanel
+--  (comunes a los estilos).
 --
 --  Combate: los botones (seguros) funcionan siempre; lo que cambia de sitio
 --  (hechizos nuevos, formas, ajustes) se rehace al salir de combate. Las
@@ -224,32 +224,8 @@ end
 --  no deja marcos sueltos.
 ---------------------------------------------------------------------------
 local CL = HUI:NewModule("ClassPanel")
-local K = { PAD = 10, castMemo = {}, groupOf = {}, portraitGen = 1 }
+local K = { PAD = 10, castMemo = {}, groupOf = {} }
 CL.K = K
-
--- CL-1 lleva la mascota (Forever, cazador o brujo, panel encendido): la
--- barra PT-1 y el marco de mascota de UF quedan ocultos; al apagar CL-1
--- vuelven. part = "petbar" (barra) o "pet" (ficha): si esa sección está
--- oculta en el diseñador, vuelve la pieza de siempre
-function HUI:ClassPanelPet(part)
-	if not self.IS_FOREVER then return false end
-	local cfg = self.db and self.db.classpanel
-	if cfg and cfg.enabled == false then return false end
-	local _, c = UnitClass("player")
-	if c ~= "HUNTER" and c ~= "WARLOCK" then return false end
-	if part and cfg and type(cfg.sec) == "table" then
-		local t = cfg.sec[c]
-		if type(t) == "table" and type(t[part]) == "table" and t[part].show == false then return false end
-	end
-	return true
-end
-function CL:ApplyPetOwners()
-	if InCombatLockdown() then return end
-	local ab = HUI.modules.ActionBars
-	if ab and ab.pet and ab.ApplyPanels then ab:ApplyPanels() end
-	local uf = HUI.UF or HUI.modules.UnitFrames
-	if uf and uf.ApplyParts then pcall(uf.ApplyParts, uf) end
-end
 
 ---------------------------------------------------------------------------
 -- Ajustes
@@ -367,7 +343,17 @@ end
 -- Lectura: bufos, formas, rastreo, enfriamientos
 ---------------------------------------------------------------------------
 -- Bufos del jugador por nombre. En combate (secretos) se queda lo último
+-- Auras secretas (combate en Forever): ni se intentan leer (aunque sea con
+-- pcall, el juego anota un error de contaminación)
+function K.AurasSecret()
+	if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+		local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+		if ok and v then return true end
+	end
+	return false
+end
 function K.ScanBuffs()
+	if K.AurasSecret() then K.buffsLive = false return K.buffs or {} end
 	local ok, set = pcall(function()
 		local s = {}
 		for i = 1, 40 do
@@ -384,6 +370,7 @@ end
 -- Aura en otra unidad (objetivo): nil si es secreta
 function K.UnitAura(unit, name, filter)
 	if not UnitExists(unit) then return false end
+	if K.AurasSecret() then return nil end
 	local ok, r = pcall(function()
 		for i = 1, 40 do
 			local a = C_UnitAuras.GetAuraDataByIndex(unit, i, filter)
@@ -485,11 +472,34 @@ function K.CircleMask(owner, tex)
 	tex:AddMaskTexture(m)
 end
 
+-- MINIMAL: esquinas redondeadas (las de los botones de las barras)
+local MIN_ROUND = TEX .. "round_s_fill.tga"
+function K.RoundMask(owner, tex)
+	local m = owner:CreateMaskTexture()
+	m:SetTexture(MIN_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	m:SetAllPoints(tex)
+	tex:AddMaskTexture(m)
+end
+-- MINIMAL: velo negro redondeado de fondo (sin borde)
+function K.MinVeil(f, a)
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	HUI:Slice(bg, "round_s_fill.tga", 8)
+	bg:SetVertexColor(0, 0, 0, a or 0.35)
+	f.huiBg, f.huiBorder = bg, {}
+	return bg
+end
+-- Icono: ALEGRE redondo, MINIMAL esquinas redondeadas, el resto recortado
+function K.IconShape(owner, ic)
+	if HUI.isAlegre then K.CircleMask(owner, ic) return end
+	ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	if HUI.isMinimal then K.RoundMask(owner, ic) end
+end
+
 local function Tip(self)
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
 	local ok = false
-	if self.tipPet then ok = pcall(GameTooltip.SetPetAction, GameTooltip, self.tipPet)
-	elseif self.tipItem then ok = pcall(GameTooltip.SetItemByID, GameTooltip, self.tipItem)
+	if self.tipItem then ok = pcall(GameTooltip.SetItemByID, GameTooltip, self.tipItem)
 	elseif self.tipSpell then ok = pcall(GameTooltip.SetSpellByID, GameTooltip, self.tipSpell) end
 	if not ok and self.tipText then GameTooltip:AddLine(self.tipText, 1, 1, 1) end
 	if self.tipHint then GameTooltip:AddLine(self.tipHint, 0.6, 0.6, 0.6) end
@@ -498,7 +508,7 @@ end
 
 local ATTRS = { "type", "type1", "type2", "spell", "spell1", "spell2", "item", "item1", "action", "macrotext2" }
 local function ResetButton(b)
-	b.tipSpell, b.tipPet, b.tipItem, b.tipText, b.tipHint = nil, nil, nil, nil, nil
+	b.tipSpell, b.tipItem, b.tipText, b.tipHint = nil, nil, nil, nil
 	for _, a in ipairs(ATTRS) do b:SetAttribute(a, nil) end
 	b.cd:Clear()
 end
@@ -518,6 +528,12 @@ function K.Slot(parent, secure)
 		disc:SetAllPoints()
 		b.ring = disc
 		inset = 3
+	elseif HUI.isMinimal then
+		-- MINIMAL: filo negro redondeado que se tiñe con el estado
+		local back = b:CreateTexture(nil, "BACKGROUND")
+		back:SetTexture(MIN_ROUND)
+		back:SetAllPoints()
+		b.ring = back
 	else
 		HUI:CreateBackground(b, C.bgHi)
 		HUI:CreateBorder(b)
@@ -526,18 +542,21 @@ function K.Slot(parent, secure)
 	local ic = b:CreateTexture(nil, "ARTWORK")
 	ic:SetPoint("TOPLEFT", inset, -inset)
 	ic:SetPoint("BOTTOMRIGHT", -inset, inset)
-	if HUI.isAlegre then K.CircleMask(b, ic) else ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+	K.IconShape(b, ic)
 	b.icon = ic
 	local hl = b:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints(ic)
 	hl:SetColorTexture(1, 1, 1, 0.14)
-	if HUI.isAlegre then K.CircleMask(b, hl) end
+	if HUI.isAlegre then K.CircleMask(b, hl) elseif HUI.isMinimal then K.RoundMask(b, hl) end
 	local cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
 	cd:SetAllPoints(ic)
 	cd:SetDrawEdge(false)
 	if HUI.isAlegre and cd.SetSwipeTexture then
 		cd:SetSwipeTexture(M.circleMask)
 		if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
+	elseif HUI.isMinimal and cd.SetSwipeTexture then
+		pcall(cd.SetSwipeTexture, cd, MIN_ROUND)
+		pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.75)
 	end
 	b.cd = cd
 	local top = TopLayer(b, 4)
@@ -567,45 +586,8 @@ function K.Slot(parent, secure)
 		self.icon:SetTexture(nil)
 		self.state = nil
 		self:SetState("off")
-		if self.ac then K.AutoCast(self, false, false) end
 	end
 	return b
-end
-
--- Brillo de autolanzado de Blizzard (el de su barra de mascota), con las
--- plantillas del propio juego: AutoCastOverlayTemplate (motor nuevo:
--- esquinas = se puede autolanzar, brillo que gira = activo) o
--- AutoCastShineTemplate (motor clásico). Sin ninguna: texto AUTO.
-function K.AutoCast(b, allowed, on)
-	if b.acKind == nil then
-		b.acKind = false
-		local ok, f = pcall(CreateFrame, "Frame", nil, b, "AutoCastOverlayTemplate")
-		if ok and f and f.ShowAutoCastEnabled then
-			b.acKind = "overlay"
-		else
-			if ok and f then f:Hide() end
-			ok, f = pcall(CreateFrame, "Frame", nil, b, "AutoCastShineTemplate")
-			if ok and f and AutoCastShine_AutoCastStart then b.acKind = "shine" elseif ok and f then f:Hide() end
-		end
-		if b.acKind then
-			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", b.icon, "TOPLEFT", -1, 1)
-			f:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT", 1, -1)
-			f:SetFrameLevel(b:GetFrameLevel() + 3)
-			b.ac = f
-		end
-	end
-	if b.acKind == "overlay" then
-		if b.acAllowed ~= allowed then b.acAllowed = allowed b.ac:SetShown(allowed) end
-		if b.acOn ~= on then b.acOn = on pcall(b.ac.ShowAutoCastEnabled, b.ac, on) end
-	elseif b.acKind == "shine" then
-		if b.acOn ~= on then
-			b.acOn = on
-			if on then AutoCastShine_AutoCastStart(b.ac) else AutoCastShine_AutoCastStop(b.ac) end
-		end
-	else
-		b.badge:SetText(on and "AUTO" or "")
-	end
 end
 
 function K.PaintSlot(b, state)
@@ -615,6 +597,9 @@ function K.PaintSlot(b, state)
 	if HUI.isAlegre then
 		col = (state == "on" and GOLD) or (state == "lit" and GOLD_LIT) or (state == "warn" and RED) or { 0.07, 0.06, 0.09, 1 }
 		b.ring:SetVertexColor(col[1], col[2], col[3], 1)
+	elseif HUI.isMinimal then
+		col = (state == "on" and C.accent) or (state == "lit" and GOLD_LIT) or (state == "warn" and RED) or { 0, 0, 0, 0.9 }
+		b.ring:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
 	else
 		if HUI.isEstelar then
 			col = (state == "on" and C.accent) or (state == "lit" and LIT_CYAN) or (state == "warn" and RED) or C.border
@@ -640,11 +625,13 @@ function K.BigKey(parent, secure)
 	local b = CreateFrame("Button", nil, parent, secure and "SecureActionButtonTemplate" or nil)
 	b:RegisterForClicks("AnyUp")
 	b:SetAttribute("useOnKeyDown", false)
-	HUI:CreateBackground(b, C.bgHi)
-	HUI:CreateBorder(b)
+	if HUI.isMinimal then K.MinVeil(b) else
+		HUI:CreateBackground(b, C.bgHi)
+		HUI:CreateBorder(b)
+	end
 	local ic = b:CreateTexture(nil, "ARTWORK")
 	ic:SetPoint("TOP", 0, -8)
-	if HUI.isAlegre then K.CircleMask(b, ic) else ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+	K.IconShape(b, ic)
 	b.icon = ic
 	local cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
 	cd:SetAllPoints(ic)
@@ -681,6 +668,11 @@ function K.BigKey(parent, secure)
 			bg = on and GOLD or { 0.27, 0.25, 0.38, 1 }
 			edge = on and { 1, 1, 1, 1 } or { 0.07, 0.06, 0.09, 1 }
 			txt = on and { 0.23, 0.14, 0, 1 } or { 1, 1, 1, 1 }
+		elseif HUI.isMinimal then
+			-- MINIMAL: velo negro; la activa, velo del acento
+			bg = on and { C.accent[1], C.accent[2], C.accent[3], 0.55 } or { 0, 0, 0, 0.35 }
+			edge = C.border
+			txt = { 1, 1, 1, 1 }
 		elseif HUI.isEstelar then
 			bg = on and { C.accent[1] * 0.45, C.accent[2] * 0.45, C.accent[3] * 0.45, 1 } or { 0.024, 0.063, 0.11, 1 }
 			edge = on and C.accent or C.border
@@ -690,7 +682,7 @@ function K.BigKey(parent, secure)
 			edge = on and C.accent or C.border
 			txt = on and { 0.08, 0.04, 0.01, 1 } or C.text
 		end
-		self.huiBg:SetVertexColor(bg[1], bg[2], bg[3], 1)
+		self.huiBg:SetVertexColor(bg[1], bg[2], bg[3], bg[4] or 1)
 		for _, t in ipairs(self.huiBorder or {}) do t:SetVertexColor(edge[1], edge[2], edge[3], 1) end
 		self.name:SetTextColor(txt[1], txt[2], txt[3], 1)
 		self.key:SetTextColor(txt[1], txt[2], txt[3], 0.75)
@@ -704,7 +696,17 @@ function K.Bar(parent)
 	holder:SetSize(100, 12)
 	local bar = HUI:CreatePowerBar(holder)
 	bar:SetAllPoints()
-	if HUI.isAlegre then HUI:RoundPill(bar) else HUI:CreateBorder(holder) end
+	if HUI.isAlegre then HUI:RoundPill(bar)
+	elseif HUI.isMinimal then
+		-- MINIMAL: fina, fondo negro y filo negro (como MR-1)
+		bar.bg:SetVertexColor(0, 0, 0, 0.5)
+		if bar.huiInset then bar.huiInset:Hide() end
+		local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+		edge:SetPoint("TOPLEFT", -1, 1)
+		edge:SetPoint("BOTTOMRIGHT", 1, -1)
+		edge:SetTexture(M.white)
+		edge:SetVertexColor(0, 0, 0, 0.9)
+	else HUI:CreateBorder(holder) end
 	local top = TopLayer(holder, 6)
 	holder.bar = bar
 	holder.left = HUI:CreateText(top, 10, C.text, true)
@@ -720,6 +722,8 @@ function K.Bar(parent)
 		self.right:SetShown(h >= 9)
 		self.left:SetText("")
 		self.right:SetText("")
+		self.right:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+		self:SetScript("OnUpdate", nil)
 	end
 	return holder
 end
@@ -727,11 +731,13 @@ end
 -- Ficha pequeña: icono, título y dato (tiempo / falta / acumulaciones)
 function K.Chip(parent)
 	local f = CreateFrame("Frame", nil, parent)
-	HUI:CreateBackground(f, C.bgHi)
-	HUI:CreateBorder(f)
+	if HUI.isMinimal then K.MinVeil(f) else
+		HUI:CreateBackground(f, C.bgHi)
+		HUI:CreateBorder(f)
+	end
 	local ic = f:CreateTexture(nil, "ARTWORK")
 	ic:SetPoint("LEFT", HUI.isEstelar and 7 or 4, 0)
-	if HUI.isAlegre then K.CircleMask(f, ic) else ic:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+	K.IconShape(f, ic)
 	f.icon = ic
 	if HUI.isEstelar then
 		local s = f:CreateTexture(nil, "ARTWORK")
@@ -754,7 +760,7 @@ function K.Chip(parent)
 		self.warn = on
 		local c = on and RED or C.border
 		for _, t in ipairs(self.huiBorder or {}) do t:SetVertexColor(c[1], c[2], c[3], 1) end
-		self.title:SetTextColor(unpack(on and { 1, 0.55, 0.5, 1 } or C.text))
+		self.title:SetTextColor(unpack(on and { 1, 0.55, 0.5, 1 } or (HUI.isMinimal and { 1, 1, 1, 1 }) or C.text))
 	end
 	function f:Setup(w, h)
 		self:SetSize(w, h)
@@ -785,6 +791,10 @@ function K.Label(parent)
 		r:SetVertexColor(C.border[1], C.border[2], C.border[3], 0.3)
 	elseif HUI.isAlegre then
 		t:SetPoint("LEFT")
+	elseif HUI.isMinimal then
+		-- MINIMAL: solo el texto, blanco con borde
+		t:SetPoint("LEFT")
+		t:SetTextColor(1, 1, 1, 0.9)
 	else
 		local sq = f:CreateTexture(nil, "ARTWORK")
 		sq:SetTexture(M.white)
@@ -794,7 +804,7 @@ function K.Label(parent)
 		t:SetPoint("LEFT", 8, 0)
 	end
 	f.text = t
-	f.right = HUI:CreateText(f, 11, C.accent, true)
+	f.right = HUI:CreateText(f, 11, HUI.isMinimal and { 1, 1, 1, 0.75 } or C.accent, true)
 	f.right:SetPoint("RIGHT")
 	function f:Setup(text)
 		local h = K.FS(14)
@@ -817,7 +827,7 @@ function K.Pips(parent, n)
 	f.pips = {}
 	for i = 1, n do
 		local t = f:CreateTexture(nil, "ARTWORK")
-		if HUI.isAlegre then t:SetTexture(TEX .. "port_circle.tga")
+		if HUI.isAlegre or HUI.isMinimal then t:SetTexture(TEX .. "port_circle.tga")
 		elseif HUI.isEstelar then t:SetTexture(TEX .. "diamond.tga")
 		else t:SetTexture(M.white) end
 		f.pips[i] = t
@@ -838,79 +848,9 @@ function K.Pips(parent, n)
 	function f:SetCount(c, col)
 		for i, t in ipairs(self.pips) do
 			if i <= c then t:SetVertexColor(col[1], col[2], col[3], 1)
+			elseif HUI.isMinimal then t:SetVertexColor(0, 0, 0, 0.55)
 			else t:SetVertexColor(1, 1, 1, 0.12) end
 		end
-	end
-	return f
-end
-
--- Ficha de la mascota / demonio (como un UF pequeño)
-function K.PetCard(parent)
-	local f = CreateFrame("Frame", nil, parent)
-	local pt = CreateFrame("Frame", nil, f)
-	pt:SetPoint("TOPLEFT")
-	local inset = 2
-	if HUI.isAlegre or HUI.isEstelar then
-		local ring = pt:CreateTexture(nil, "BACKGROUND")
-		ring:SetTexture(TEX .. "port_circle.tga")
-		ring:SetAllPoints()
-		pt.ring = ring
-		local inner = pt:CreateTexture(nil, "BORDER")
-		inner:SetTexture(TEX .. "port_circle.tga")
-		inner:SetPoint("TOPLEFT", 3, -3)
-		inner:SetPoint("BOTTOMRIGHT", -3, 3)
-		inner:SetVertexColor(0.03, 0.05, 0.09, 1)
-		inset = 4
-	else
-		HUI:CreateBackground(pt, C.bgHi)
-		HUI:CreateBorder(pt)
-	end
-	local t = pt:CreateTexture(nil, "ARTWORK")
-	t:SetPoint("TOPLEFT", inset, -inset)
-	t:SetPoint("BOTTOMRIGHT", -inset, inset)
-	if inset == 4 then K.CircleMask(pt, t) end
-	pt.tex = t
-	f.portrait = pt
-	local box = CreateFrame("Frame", nil, f)
-	f.box = box
-	f.name = HUI:CreateText(box, 13, C.text, true)
-	f.name:SetPoint("TOPLEFT", 0, 0)
-	f.info = HUI:CreateText(box, 10, C.dim)
-	f.info:SetPoint("LEFT", f.name, "RIGHT", 6, 0)
-	f.mood = HUI:CreateText(box, 10, C.led, true)
-	f.mood:SetPoint("TOPRIGHT", 0, -1)
-	f.hp = K.Bar(box)
-	f.pw = K.Bar(box)
-	-- cw = ancho, ps = retrato (0 = sin retrato), hh / ph = alto de vida / recurso
-	function f:Setup(cw, ps, hh, ph)
-		local c = K.ClassCol()
-		if self.portrait.ring then
-			local rc = HUI.isEstelar and C.border or c
-			self.portrait.ring:SetVertexColor(rc[1], rc[2], rc[3], 1)
-		end
-		self.portrait:SetShown(ps > 0)
-		self.portrait:SetSize(math.max(ps, 1), math.max(ps, 1))
-		local bx = ps > 0 and ps + 8 or 0
-		local nameH = K.FS(16)
-		local bh = nameH + 3 + hh + (ph > 0 and (4 + ph) or 0)
-		local h = math.max(ps, bh)
-		self:SetSize(cw, h)
-		box:ClearAllPoints()
-		box:SetPoint("TOPLEFT", bx, -math.max(0, math.floor((h - bh) / 2)))
-		box:SetSize(cw - bx, bh)
-		K.Font(self.name, HUI.isAlegre and 13 or 15, true, true)
-		K.Font(self.info, 10)
-		K.Font(self.mood, 10, true)
-		self.hp:Setup(cw - bx, hh)
-		self.hp:ClearAllPoints()
-		self.hp:SetPoint("TOPLEFT", 0, -(nameH + 3))
-		self.hp.bar:SetStatusBarColor(0.17, 0.82, 0.36)
-		self.pw:Setup(cw - bx, math.max(ph, 1))
-		self.pw:SetShown(ph > 0)
-		self.pw:ClearAllPoints()
-		self.pw:SetPoint("TOPLEFT", self.hp, "BOTTOMLEFT", 0, -4)
-		self.gen = nil
-		return h
 	end
 	return f
 end
@@ -926,7 +866,6 @@ local CTORS = {
 	label = function(o) return K.Label(o.frame) end,
 	pips5 = function(o) return K.Pips(o.frame, 5) end,
 	pips20 = function(o) return K.Pips(o.frame, 20) end,
-	pet = function(o) return K.PetCard(o.frame) end,
 	row = function(o) return CreateFrame("Frame", nil, o.frame) end,
 }
 function CL:Get(kind, parent)
@@ -1041,6 +980,7 @@ function CL:AddSpells(ids, opts)
 			if m == "form" then on = ctx.form == e.name
 			elseif m == "buff" then on = K.HasBuff(e.name) ~= nil
 			elseif m == "aura" then on = ctx.form == e.name or K.HasBuff(e.name) ~= nil
+			elseif m == "debuff" then on = K.HasTarget() and K.TargetLeft(e.name) ~= nil
 			elseif m == "track" then
 				on = ctx.track[e.name] or ctx.track["#" .. tostring(K.Icon(e.id))] or false
 			elseif m == "totem" then
@@ -1058,132 +998,6 @@ function CL:AddSpells(ids, opts)
 		end)
 	end
 	self.y = baseY - rows * (size + gap) - 2
-end
-
--- Ficha de la mascota / demonio. Sección: size = retrato (0 = sin él),
--- h1 = alto de la vida, h2 = alto del recurso, happy = felicidad
-function CL:AddPetCard()
-	local card = self:Get("pet")
-	local ps, hh, ph = self:Opt("size", 56), self:Opt("h1", 16), self:Opt("h2", 11)
-	local x, y, cw = K.PAD, self.y, K.CW()
-	local h = card:Setup(cw, ps, hh, ph)
-	card:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, y)
-	self.y = y - h - 8
-	local happy = self:Opt("happy", false)
-	local MOOD = { [3] = { L["Feliz"], C.led }, [2] = { L["Contenta"], C.warn }, [1] = { L["Infeliz"], RED } }
-	local GetHappy = (C_PetInfo and C_PetInfo.GetPetHappiness) or GetPetHappiness
-	local hp, pw, pt = card.hp, card.pw, card.portrait
-	self:Updater(function()
-		if not UnitExists("pet") then
-			pt.tex:SetTexture(nil)
-			card.gen = nil
-			card.name:SetText(L["Sin mascota"])
-			card.name:SetTextColor(C.dim[1], C.dim[2], C.dim[3], 1)
-			card.info:SetText("")
-			card.mood:SetText("")
-			hp.bar:SetMinMaxValues(0, 1) hp.bar:SetValue(0) hp.left:SetText("") hp.right:SetText("")
-			pw.bar:SetMinMaxValues(0, 1) pw.bar:SetValue(0) pw.left:SetText("")
-			return
-		end
-		-- el retrato es un dibujo 3D: solo cuando cambia
-		if ps > 0 and card.gen ~= K.portraitGen then
-			card.gen = K.portraitGen
-			SetPortraitTexture(pt.tex, "pet")
-		end
-		local okN, n = pcall(UnitName, "pet")
-		card.name:SetText(okN and n or "")
-		card.name:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
-		local fam = UnitCreatureFamily and UnitCreatureFamily("pet")
-		local lvl = UnitLevel("pet")
-		card.info:SetText((L["Nv "] .. (K.Secret(lvl) and "" or tostring(lvl or ""))) .. ((not K.Secret(fam)) and fam and (" · " .. fam) or ""))
-		local h0, hm = UnitHealth("pet"), UnitHealthMax("pet")
-		hp.bar:SetMinMaxValues(0, hm)
-		hp.bar:SetValue(h0)
-		if K.Secret(h0) or K.Secret(hm) then
-			if not pcall(function() hp.left:SetText(AbbreviateNumbers(h0)) end) then hp.left:SetText("") end
-			local curve = HUI.PercentCurve and HUI.PercentCurve()
-			if not (UnitHealthPercent and curve and pcall(function()
-				hp.right:SetFormattedText("%.0f%%", UnitHealthPercent("pet", true, curve)) end)) then
-				hp.right:SetText("")
-			end
-		else
-			hp.left:SetText(h0 .. " / " .. hm)
-			hp.right:SetText(hm > 0 and math.floor(h0 / hm * 100 + 0.5) .. "%" or "")
-		end
-		if ph > 0 then HUI:UpdatePowerBar(pw.bar, "pet") end
-		local okH, hap = pcall(function() return GetHappy and GetHappy() end)
-		local mm = okH and MOOD[hap]
-		if mm and happy then
-			card.mood:SetText(mm[1])
-			card.mood:SetTextColor(mm[2][1], mm[2][2], mm[2][3], 1)
-		else card.mood:SetText("") end
-	end)
-end
-
--- Barra de la mascota: órdenes y habilidades (seguro: tipo «pet»; clic
--- derecho = autolanzado). Las 10 casillas no cambian: con otra mascota
--- solo cambian los iconos, así vale aunque la invoques en combate.
--- Sección: size (0 = llenar el ancho)
-function CL:AddPetBar()
-	local n = NUM_PET_ACTION_SLOTS or 10
-	local cw = K.CW()
-	local gap = 3
-	local fit = math.floor((cw - (n - 1) * gap) / n)
-	local size = self:Opt("size", 0)
-	size = (size and size > 0) and math.min(size, fit) or fit
-	local x, y = self:Put(size)
-	local slots = {}
-	for i = 1, n do
-		local b = self:Get("slot")
-		b:Setup(size)
-		b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x + (i - 1) * (size + gap), y)
-		b:SetAttribute("type", "pet")
-		b:SetAttribute("action", i)
-		b.tipPet = i
-		b.tipHint = L["Clic derecho: autolanzado"]
-		K.AutoCast(b, false, false) -- (el brillo se crea aquí, fuera de combate)
-		slots[i] = b
-	end
-	self.petSlots = slots
-	self:Updater(function()
-		local has = UnitExists("pet")
-		for i, b in ipairs(slots) do
-			local ok, _, tex, isToken, isActive, autoAllowed, autoOn = pcall(GetPetActionInfo, i)
-			if has and ok and tex then
-				if isToken then tex = _G[tex] or tex end
-				b.icon:SetTexture(tex)
-				b:SetState(isActive and "on" or "off")
-				-- (secreto en combate: se queda como estaba)
-				if not (K.Secret(autoAllowed) or K.Secret(autoOn)) then
-					K.AutoCast(b, autoAllowed and true or false, autoOn and true or false)
-				end
-				local okC, s, d = pcall(GetPetActionCooldown, i)
-				if okC and not K.Secret(s) then K.SetCD(b.cd, s, d) else b.cd:Clear() end
-			else
-				b.icon:SetTexture(nil)
-				b:SetState("dis")
-				K.AutoCast(b, false, false)
-				b.cd:Clear()
-			end
-		end
-	end)
-	self.y = y - size - 4
-end
-
--- Clic derecho de la barra de mascota: /petautocasttoggle con su nombre
--- (se pone fuera de combate)
-function CL:RefreshPetAutocast()
-	if not self.petSlots or self.preview or InCombatLockdown() then return end
-	for i, b in ipairs(self.petSlots) do
-		local ok, name, _, isToken, _, autoAllowed = pcall(GetPetActionInfo, i)
-		if ok and name and autoAllowed and not isToken and not K.Secret(name) then
-			b:SetAttribute("type2", "macro")
-			b:SetAttribute("macrotext2", "/petautocasttoggle " .. name)
-		else
-			b:SetAttribute("type2", nil)
-			b:SetAttribute("macrotext2", nil)
-		end
-	end
 end
 
 function K.KeyText(b)
@@ -1508,6 +1322,351 @@ function CL:AddStanceRows(map, lit)
 end
 
 ---------------------------------------------------------------------------
+-- Secciones nuevas (2026-12-21, maqueta «CL-1 · nuevas secciones»):
+-- cazador = marca y disparo, trampas, munición · brujo = maldiciones,
+-- tus daños en el objetivo, Drenar alma, piedra de alma, maná + Transfusión
+---------------------------------------------------------------------------
+-- Duración de serie (para contar en combate, con las auras secretas)
+local DUR_OF = { [172] = 18, [348] = 15, [980] = 24, [18265] = 30, [702] = 120, [704] = 120, [1714] = 30,
+	[1490] = 300, [17862] = 300, [18223] = 12, [603] = 60, [1130] = 120 }
+local CURSE_IDS = { 702, 980, 704, 1714, 1490, 17862, 18223, 603 }
+local SS_BUFF = { [20707] = true, [20762] = true, [20763] = true, [20764] = true, [20765] = true }
+K.tcast, K.tdeb = {}, {}
+function K.DurOf(name)
+	if not K.durByName then
+		K.durByName, K.curseByName = {}, {}
+		for id, d in pairs(DUR_OF) do local n = K.Name(id) if n then K.durByName[n] = d end end
+		for _, id in ipairs(CURSE_IDS) do local n = K.Name(id) if n then K.curseByName[n] = true end end
+	end
+	return K.durByName[name]
+end
+function K.TargetGUID()
+	local ok, g = pcall(UnitGUID, "target")
+	if ok and g and not K.Secret(g) then return g end
+end
+-- Tus debuffs en el objetivo (por nombre). Con auras secretas no se leen
+function K.ScanTarget()
+	if not UnitExists("target") then K.tdeb, K.tdebLive = {}, true return end
+	if K.AurasSecret() then K.tdebLive = false return end
+	local ok, set = pcall(function()
+		local s = {}
+		for i = 1, 40 do
+			local a = C_UnitAuras.GetAuraDataByIndex("target", i, "HARMFUL|PLAYER")
+			if not a then break end
+			if K.Secret(a.name) then error("secret") end
+			s[a.name] = { exp = a.expirationTime, dur = a.duration }
+		end
+		return s
+	end)
+	if ok and set then K.tdeb, K.tdebLive = set, true else K.tdebLive = false end
+end
+-- Lo que le queda a tu debuff en el objetivo: segundos (0 = sin tiempo) y
+-- duración; nil = no está. Secreto: lo último visto o lo que le lanzaste
+function K.TargetLeft(name)
+	local now = GetTime()
+	if K.tdebLive then
+		local a = K.tdeb[name]
+		if not a then return nil end
+		if a.exp and a.exp > 0 then return math.max(0, a.exp - now), a.dur end
+		return 0
+	end
+	local c = K.tcast[name]
+	local g = K.TargetGUID()
+	if c and (not g or not c.guid or c.guid == g) and c.t + c.dur > now then return c.t + c.dur - now, c.dur end
+	local a = K.tdeb[name]
+	if a and a.exp and a.exp > now then return a.exp - now, a.dur end
+	return nil
+end
+-- Al lanzar: apuntar lo que pusiste en el objetivo (una maldición quita la otra)
+function K.OnCast(name, spellID)
+	local d = K.DurOf(name)
+	if d then
+		if K.curseByName[name] then for n in pairs(K.curseByName) do K.tcast[n] = nil end end
+		K.tcast[name] = { t = GetTime(), dur = d, guid = K.TargetGUID() }
+	end
+	local okS, ss = pcall(function() return SS_BUFF[spellID] end)
+	if okS and ss then
+		local who = K.ssWho
+		if not who or who == "" then who = UnitName("player") end
+		K.DB().soulstone = { at = time(), who = who }
+	end
+end
+function K.HasTarget()
+	return UnitExists("target") and not UnitIsDead("target") and UnitCanAttack("player", "target")
+end
+
+-- Fila de acción: un botón (seguro) sobre una ficha con título y dato
+function CL:ActionRow(id, h)
+	local x, y, cw = self:Put(h)
+	local f = self:Get("chip")
+	f:Setup(cw, h)
+	f:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, y)
+	f.icon:SetTexture(nil)
+	local b = self:Get("slot")
+	b:Setup(h - 8)
+	b:SetPoint("CENTER", f.icon, "CENTER")
+	b:SetFrameLevel(f:GetFrameLevel() + 3)
+	if id then b.icon:SetTexture(K.Icon(id) or 134400) b.tipSpell = id end
+	return f, b
+end
+
+-- Cazador: Marca del cazador en el objetivo + barra del disparo automático
+-- (PLAYER_SWING del tipo a distancia). Sección: h1 = alto
+function CL:AddMarkShot()
+	local mark = K.Best({ 1130, 14323, 14324, 14325 })
+	self:AddLabel(L["Marca y disparo"])
+	local h = self:Opt("h1", 32)
+	local x, y, cw = self:Put(h)
+	local w = mark and math.floor((cw - 8) / 2) or 0
+	if mark then
+		local name = K.Name(mark)
+		local f = self:Get("chip")
+		f:Setup(w, h)
+		f:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, y)
+		f.icon:SetTexture(K.Icon(mark) or 134400)
+		f.title:SetText(name or "")
+		self:Updater(function()
+			if not K.HasTarget() then f.sub:SetText(L["sin objetivo"]) f:SetWarn(false) return end
+			local left = K.TargetLeft(name)
+			if left then
+				f.sub:SetText(L["objetivo"] .. " · " .. (left > 0 and K.Time(left) or L["activo"]))
+				f:SetWarn(false)
+			else
+				f.sub:SetText(L["objetivo"] .. " · " .. L["falta"])
+				f:SetWarn(true)
+			end
+		end)
+	end
+	local off = mark and (w + 8) or 0
+	local b = self:Get("bar")
+	b:Setup(cw - off, math.min(h, 14))
+	b:SetPoint("LEFT", self.frame, "TOPLEFT", x + off, y - h / 2)
+	b.bar:SetStatusBarColor(0.91, 0.76, 0.35)
+	b.bar:SetMinMaxValues(0, 1)
+	b.left:SetText(L["DISPARO"])
+	-- fluida: se pinta en cada fotograma (no con el tic de 0,25 s)
+	b:SetScript("OnUpdate", function()
+		local s, now = K.shot, GetTime()
+		if s and now - s.t < s.dur + 0.3 then
+			b.bar:SetValue(math.min(1, (now - s.t) / s.dur))
+			b.right:SetFormattedText("%.1f s", math.max(0, s.t + s.dur - now))
+		else
+			b.bar:SetValue(0)
+			b.right:SetText("")
+		end
+	end)
+end
+
+-- Cazador: munición (lo mismo que AM-1). Sección: h1 = alto de la barra
+function CL:AddAmmo()
+	local am = HUI.modules.Ammo
+	if not (am and am.Read) then return end
+	self:AddLabel(L["Munición"], function() return K.ammoTxt end)
+	local h = self:Opt("h1", 6)
+	local x, y, cw = self:Put(h)
+	local b = self:Get("bar")
+	b:Setup(cw, h)
+	b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, y)
+	self:Updater(function()
+		local ok, kind, n = pcall(am.Read, am)
+		if not ok or not kind or kind == "durable" then
+			K.ammoTxt = "—"
+			b.bar:SetMinMaxValues(0, 1) b.bar:SetValue(0)
+			return
+		end
+		n = n or 0
+		K.ammoMax = math.max(K.ammoMax or 0, n, 200)
+		b.bar:SetMinMaxValues(0, K.ammoMax)
+		b.bar:SetValue(n)
+		local warn = (HUI.db.ammo and HUI.db.ammo.warn) or 200
+		local c = n < warn and RED or { 0.81, 0.84, 0.86 }
+		b.bar:SetStatusBarColor(c[1], c[2], c[3])
+		local num = BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
+		K.ammoTxt = num .. " " .. HUI:SafeUpper(kind == "thrown" and L["arrojadizas"] or L["flechas / balas"])
+	end)
+end
+
+-- Trampas: lo que dice el rótulo (comparten reutilización)
+function K.TrapRight()
+	local now = GetTime()
+	for _, id in ipairs({ 1499, 13809, 13795, 13813 }) do
+		local n = K.RawKnown(id) and K.Name(id)
+		if n then
+			local s, d = K.SpellCD(n)
+			if s and d and d > 1.6 then return HUI:SafeUpper(L["reutilización"]) .. " " .. K.Time(s + d - now) end
+		end
+	end
+end
+
+-- Brujo: tus daños en el tiempo sobre el objetivo, uno por fila: botón
+-- para lanzarlo y barra con lo que le queda (FALTA en rojo).
+-- Sección: size = botones, h1 = alto de la barra
+function CL:AddDots(ids, label)
+	local list, all = {}, {}
+	local hide = K.Hidden()
+	for _, id in ipairs(ids) do
+		local n = K.Known(id) and K.Name(id)
+		if n then
+			all[#all + 1] = id
+			if not hide[id] then list[#list + 1] = { id = id, name = n } end
+		end
+	end
+	if self.sec then
+		local t = self.secSpells[self.sec.key] or {}
+		for _, id in ipairs(all) do t[#t + 1] = id end
+		self.secSpells[self.sec.key] = t
+	end
+	if #list == 0 then return end
+	self:AddLabel(label)
+	local size = self:Opt("size", 24)
+	local bh = math.min(size, self:Opt("h1", 14))
+	for _, e in ipairs(list) do
+		local x, y, cw = self:Put(size)
+		local b = self:Get("slot")
+		b:Setup(size)
+		b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x, y)
+		b:SetAttribute("type", "spell")
+		b:SetAttribute("spell", e.name)
+		b.icon:SetTexture(K.Icon(e.id) or 134400)
+		b.tipSpell = e.id
+		local bar = self:Get("bar")
+		bar:Setup(cw - size - 6, bh)
+		bar:SetPoint("LEFT", b, "RIGHT", 6, 0)
+		bar.bar:SetStatusBarColor(0.6, 0.42, 0.88)
+		bar.left:SetText(e.name)
+		self:Updater(function()
+			local s, d = K.SpellCD(e.name)
+			K.SetCD(b.cd, s, d)
+			local usable = K.Usable(e.name)
+			if not K.HasTarget() then
+				bar.bar:SetMinMaxValues(0, 1) bar.bar:SetValue(0)
+				bar.right:SetText("")
+				b:SetState(usable and "off" or "dis")
+				return
+			end
+			local left, dur = K.TargetLeft(e.name)
+			if left then
+				bar.bar:SetMinMaxValues(0, (dur and dur > 0) and dur or math.max(left, 1))
+				bar.bar:SetValue(left)
+				bar.right:SetText(left > 0 and K.Time(left) or "")
+				bar.right:SetTextColor(1, 1, 1, 1)
+				b:SetState("on")
+			else
+				bar.bar:SetMinMaxValues(0, 1) bar.bar:SetValue(0)
+				bar.right:SetText(HUI:SafeUpper(L["falta"]))
+				bar.right:SetTextColor(RED[1], RED[2], RED[3], 1)
+				b:SetState(usable and "off" or "dis")
+			end
+		end)
+	end
+	self.y = self.y + 2
+end
+
+-- Brujo: Drenar alma, se ilumina con el objetivo por debajo del 25 %
+-- (con la vida secreta se queda como estaba). Sección: h1 = alto
+function CL:AddDrainSoul()
+	local id = K.Best({ 1120, 8288, 8289, 11675 })
+	if not id then return end
+	local name = K.Name(id)
+	local f, b = self:ActionRow(id, self:Opt("h1", 40))
+	b:SetAttribute("type", "spell")
+	b:SetAttribute("spell", name)
+	f.title:SetText(name or "")
+	local lit = false
+	self:Updater(function()
+		local s, d = K.SpellCD(name)
+		K.SetCD(b.cd, s, d)
+		if not K.HasTarget() then
+			lit = false
+			f.sub:SetText(L["sin objetivo"])
+		else
+			local h0, hm = UnitHealth("target"), UnitHealthMax("target")
+			if not (K.Secret(h0) or K.Secret(hm)) and hm and hm > 0 then
+				local pct = h0 / hm * 100
+				lit = pct <= 25
+				f.sub:SetText(L["objetivo"] .. " " .. math.floor(pct + 0.5) .. "%")
+			end
+		end
+		f.title:SetText(lit and L["¡AHORA!"] or (name or ""))
+		b:SetState(lit and "lit" or "off")
+	end)
+end
+
+-- Brujo: piedra de alma puesta (en quién y cuánto le queda; 30 min) o
+-- aviso si no. Clic = usar la piedra · clic derecho = crearla
+function CL:AddSoulstone()
+	local cr = K.Best({ 693, 20752, 20755, 20756, 20757 })
+	if not cr then return end
+	local f, b = self:ActionRow(cr, self:Opt("h1", 40))
+	local e = { s = { items = { 5232, 16892, 16893, 16895, 16896 } }, create = cr, cname = K.Name(cr), button = b }
+	b.tipText = L["Piedra de alma"]
+	b.tipHint = L["Clic: usar · Clic derecho: crear"]
+	b:SetAttribute("type2", "spell")
+	b:SetAttribute("spell2", e.cname)
+	self.stocks[#self.stocks + 1] = e
+	local buff = K.Name(20707)
+	f.title:SetText(L["Piedra de alma"])
+	self:Updater(function()
+		local best
+		for _, id in ipairs(e.s.items) do if K.Count(id) > 0 then best = id end end
+		b.icon:SetTexture((best and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(best)) or K.Icon(cr) or 134400)
+		b.tipItem = best
+		if best then K.SetCD(b.cd, K.ItemCD(best)) else b.cd:Clear() end
+		local ss = K.DB().soulstone
+		local left = (type(ss) == "table" and ss.at) and (ss.at + 1800 - time()) or 0
+		local mine = buff and K.HasBuff(buff)
+		if mine then
+			f.sub:SetText(L["en ti"] .. ((mine.exp and mine.exp > 0) and (" · " .. K.Time(mine.exp - GetTime())) or ""))
+			f:SetWarn(false) b:SetState("on")
+		elseif left > 0 then
+			f.sub:SetText(tostring(ss.who or "?") .. " · " .. K.Time(left))
+			f:SetWarn(false) b:SetState("on")
+		else
+			f.sub:SetText(HUI:SafeUpper(L["sin poner"]))
+			f:SetWarn(true) b:SetState(best and "off" or "warn")
+		end
+	end)
+end
+
+-- Brujo: maná con Transfusión de vida al lado (se ilumina con poco maná y
+-- vida de sobra). Sección: size = botón, h1 = alto de la barra
+function CL:AddManaTap()
+	local tap = K.Best({ 1454, 1455, 1456, 11687, 11688, 11689 })
+	local h = self:Opt("h1", 16)
+	local size = tap and math.max(h, self:Opt("size", 28)) or h
+	local x, y, cw = self:Put(size)
+	local bw = cw - (tap and (size + 6) or 0)
+	local b = self:Get("bar")
+	b:Setup(bw, h)
+	b:SetPoint("LEFT", self.frame, "TOPLEFT", x, y - size / 2)
+	b.bar:SetStatusBarColor(0.31, 0.56, 0.94)
+	local s
+	if tap then
+		local name = K.Name(tap)
+		s = self:Get("slot")
+		s:Setup(size)
+		s:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x + bw + 6, y)
+		s:SetAttribute("type", "spell")
+		s:SetAttribute("spell", name)
+		s.icon:SetTexture(K.Icon(tap) or 134400)
+		s.tipSpell = tap
+	end
+	self:Updater(function()
+		local v, m = UnitPower("player", 0), UnitPowerMax("player", 0)
+		b.bar:SetMinMaxValues(0, m)
+		b.bar:SetValue(v)
+		b.left:SetText(L["MANÁ"])
+		if K.Secret(v) or K.Secret(m) then b.right:SetText("") return end
+		b.right:SetText(v .. " / " .. m)
+		if s then
+			local h0, hm = UnitHealth("player"), UnitHealthMax("player")
+			local lit = m > 0 and v / m < 0.35 and not (K.Secret(h0) or K.Secret(hm)) and hm > 0 and h0 / hm > 0.6
+			s:SetState(lit and "lit" or "off")
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
 -- Clases: listas de secciones
 --   key, name (diseñador), kind (qué se puede ajustar), def (por defecto),
 --   label = tiene rótulo, fn = cómo se arma
@@ -1518,14 +1677,16 @@ local REACT = { [7384] = true, [6572] = true, [5308] = true, [14251] = true, [19
 CL.KINDS = {
 	spells = { size = { 18, 64, "TAMAÑO DE LOS BOTONES" }, cols = { 0, 12 }, spells = true },
 	stance = { size = { 18, 64, "TAMAÑO DE LOS BOTONES" }, cols = { 0, 12 }, spells = true },
-	petbar = { size = { 0, 48, "TAMAÑO DE LOS BOTONES" } },
-	pet = { size = { 0, 96, "RETRATO" }, h1 = { 6, 32, "ALTO DE LA VIDA" }, h2 = { 0, 24, "ALTO DEL RECURSO" } },
 	forms = { h1 = { 36, 120, "ALTO DE LAS TECLAS" } },
 	power = { h1 = { 6, 32, "ALTO DE LA BARRA" } },
 	combo = { size = { 8, 40, "TAMAÑO DE LAS MARCAS" } },
 	shards = { size = { 6, 22, "TAMAÑO DE LAS MARCAS" } },
 	chips = { h1 = { 20, 48, "ALTO DE LAS FICHAS" }, cols = { 1, 3 } },
 	stock = { size = { 20, 64, "TAMAÑO DE LOS BOTONES" } },
+	mark = { h1 = { 20, 48, "ALTO DE LAS FICHAS" } },
+	dots = { size = { 16, 40, "TAMAÑO DE LOS BOTONES" }, h1 = { 4, 24, "ALTO DE LA BARRA" }, spells = true },
+	action = { h1 = { 28, 56, "ALTO DE LA FICHA" } },
+	mana = { size = { 16, 40, "TAMAÑO DEL BOTÓN" }, h1 = { 6, 32, "ALTO DE LA BARRA" } },
 }
 local function Sec(key, name, kind, def, fn, label)
 	return { key = key, name = name, kind = kind, def = def or {}, fn = fn, label = label }
@@ -1533,9 +1694,6 @@ end
 K.Classes = {}
 
 K.Classes.HUNTER = {
-	Sec("pet", L["Ficha de la mascota"], "pet", { size = 56, h1 = 16, h2 = 11, happy = true },
-		function(s) s:AddLabel(L["Mascota"]) s:AddPetCard() end, true),
-	Sec("petbar", L["Barra de la mascota"], "petbar", { size = 0 }, function(s) s:AddPetBar() end),
 	Sec("care", L["Cuidar la mascota"], "spells", { size = 32 },
 		function(s) s:AddSpells({ 883, 2641, 982, 136, 6991, 5149, 1515, 1002, 1462 }) end),
 	Sec("aspects", L["Aspectos"], "spells", { size = 40 }, function(s)
@@ -1548,16 +1706,33 @@ K.Classes.HUNTER = {
 				end
 			end })
 	end, true),
+	Sec("mark", L["Marca y disparo"], "mark", { h1 = 32 }, function(s) s:AddMarkShot() end, true),
+	Sec("traps", L["Trampas"], "spells", { size = 40 }, function(s)
+		s:AddSpells({ 1499, 13809, 13795, 13813 }, { label = L["Trampas"], right = K.TrapRight })
+	end, true),
 	Sec("track", L["Rastrear"], "spells", { size = 36 }, function(s)
 		s:AddSpells({ 1494, 19883, 19884, 19885, 19880, 19878, 19882, 19879 }, { mode = "track", label = L["Rastrear"] })
 	end, true),
+	Sec("ammo", L["Munición"], "power", { h1 = 6 }, function(s) s:AddAmmo() end, true),
 }
 
 K.Classes.WARLOCK = {
 	Sec("shards", L["Fragmentos"], "shards", { size = 12 }, function(s) s:AddShards() end),
-	Sec("pet", L["Ficha del demonio"], "pet", { size = 56, h1 = 16, h2 = 11 },
-		function(s) s:AddLabel(L["Demonio"]) s:AddPetCard() end, true),
-	Sec("petbar", L["Barra del demonio"], "petbar", { size = 0 }, function(s) s:AddPetBar() end),
+	Sec("curses", L["Maldiciones"], "spells", { size = 38 }, function(s)
+		s:AddSpells(CURSE_IDS, { mode = "debuff", label = L["Maldiciones"], right = function()
+			if not K.HasTarget() then return end
+			for _, id in ipairs(CURSE_IDS) do
+				local n = K.RawKnown(id) and K.Name(id)
+				if n and K.TargetLeft(n) then return HUI:SafeUpper(n) end
+			end
+		end })
+	end, true),
+	Sec("dots", L["Tus daños en el objetivo"], "dots", { size = 24, h1 = 14 }, function(s)
+		s:AddDots({ 172, 348, 980, 18265 }, L["Tus daños en el objetivo"])
+	end, true),
+	Sec("drain", L["Drenar alma"], "action", { h1 = 40 }, function(s) s:AddDrainSoul() end),
+	Sec("soulstone", L["Piedra de alma"], "action", { h1 = 40 }, function(s) s:AddSoulstone() end),
+	Sec("mana", L["Maná y Transfusión de vida"], "mana", { size = 28, h1 = 16 }, function(s) s:AddManaTap() end),
 	Sec("summon", L["Invocar"], "spells", { size = 36 }, function(s)
 		s:AddSpells({ 688, 697, 712, 691, 126, 1098, 1122, 698 }, { label = L["Invocar"] })
 	end, true),
@@ -1761,14 +1936,14 @@ function CL:MakePanel(name, parent)
 	f:SetFrameStrata(parent and parent:GetFrameStrata() or "MEDIUM")
 	if f.header and f.header.tag and f.header.tag.glyph then
 		local g = CLASS_GLYPH[self.class] or "star"
-		f.header.tag.glyph:SetTexture(TEX .. (HUI.isEstelar and "Estelar\\g_" or "Alegre\\g_") .. g .. ".tga")
+		f.header.tag.glyph:SetTexture(TEX .. ((HUI.isEstelar or HUI.isMinimal) and "Estelar\\g_" or "Alegre\\g_") .. g .. ".tga")
 	end
 	if f.header and f.header.tag and f.header.tag.bg and HUI.isAlegre then
 		local c = K.ClassCol()
 		f.header.tag.bg:SetVertexColor(c[1], c[2], c[3], 1)
 	end
-	-- franja del color de la clase arriba (TÁCTICO y ESTELAR)
-	if not HUI.isAlegre then
+	-- franja del color de la clase arriba (TÁCTICO y ESTELAR; MINIMAL sin caja)
+	if not (HUI.isAlegre or HUI.isMinimal) then
 		local s = f:CreateTexture(nil, "ARTWORK")
 		s:SetTexture(M.white)
 		s:SetHeight(2)
@@ -1817,9 +1992,9 @@ function CL:Rebuild(force)
 	end
 	for _, d in ipairs(self.drivers or {}) do UnregisterStateDriver(d, "visibility") end
 	self:ReleaseAll()
-	self.updaters, self.drivers, self.stocks, self.petSlots, self.bigKeys = {}, {}, {}, nil, {}
+	self.updaters, self.drivers, self.stocks, self.bigKeys = {}, {}, {}, {}
 	self.ranges, self.secSpells, self.updErr = {}, {}, false
-	self.y = HUI.isAlegre and -24 or (HUI.isEstelar and -20 or -26)
+	self.y = HUI.isAlegre and -24 or ((HUI.isEstelar or HUI.isMinimal) and -20 or -26)
 	if not self.preview then K.rec, K.recording, K.groupOf = {}, true, {} end
 	for _, sec in ipairs(self:Sections()) do
 		local sc = K.Sec(sec.key)
@@ -1841,7 +2016,6 @@ function CL:Rebuild(force)
 	end
 	self.frame:SetWidth(math.max(K.Width(), HUI:HeaderWidth(self.frame)))
 	self.frame:SetHeight(math.max(60, -self.y + K.PAD - 4))
-	self:RefreshPetAutocast()
 	self:RefreshStock()
 	self:Update(true)
 	if self.onRebuilt then pcall(self.onRebuilt) end
@@ -1857,6 +2031,7 @@ function CL:Update(force)
 	ctx.track = K.ActiveTracking()
 	K.ScanBuffs()
 	if K.buffsLive then wipe(K.castMemo) end
+	K.ScanTarget()
 	for _, fn in ipairs(self.updaters or {}) do
 		local ok, err = pcall(fn, ctx)
 		if not ok and not self.updErr then
@@ -1898,28 +2073,31 @@ function CL:Enable()
 	self:Build()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "UPDATE_SHAPESHIFT_FORMS",
-		"PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_DELAYED", "UNIT_PET",
-		"PET_BAR_UPDATE", "UPDATE_BINDINGS")
+		"PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_DELAYED",
+		"UPDATE_BINDINGS", "PLAYER_SWING", "PLAYER_TARGET_CHANGED")
 	ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-	pcall(ev.RegisterUnitEvent, ev, "UNIT_PORTRAIT_UPDATE", "pet")
-	pcall(ev.RegisterUnitEvent, ev, "UNIT_MODEL_CHANGED", "pet")
+	pcall(ev.RegisterUnitEvent, ev, "UNIT_SPELLCAST_SENT", "player")
 	ev:SetScript("OnEvent", function(_, event, a1, a2, a3)
 		if event == "PLAYER_REGEN_ENABLED" then
 			if CL.pending then CL:Rebuild() end
 			if CL.stockDirty then CL:RefreshStock() end
-			CL:RefreshPetAutocast()
 		elseif event == "BAG_UPDATE_DELAYED" then
 			CL:RefreshStock()
-		elseif event == "UNIT_PET" or event == "PET_BAR_UPDATE" then
-			if event == "UNIT_PET" then K.portraitGen = K.portraitGen + 1 end
-			CL:RefreshPetAutocast()
-		elseif event == "UNIT_PORTRAIT_UPDATE" or event == "UNIT_MODEL_CHANGED" then
-			K.portraitGen = K.portraitGen + 1
+		elseif event == "PLAYER_SWING" then
+			-- disparo automático (tipo a distancia = 2, como SW-1)
+			if a2 == 2 and type(a1) == "number" and not K.Secret(a1) and a1 > 0 then K.shot = { t = GetTime(), dur = a1 } end
+		elseif event == "PLAYER_TARGET_CHANGED" then
+			K.tdeb, K.tdebLive = {}, false
+			CL:Update()
+		elseif event == "UNIT_SPELLCAST_SENT" then
+			-- (a quién va la piedra de alma)
+			if not K.Secret(a2) then K.ssWho = a2 end
 		elseif event == "UPDATE_BINDINGS" then
 			for _, b in ipairs(CL.bigKeys or {}) do K.KeyText(b) end
 		elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
 			-- en combate los bufos son secretos: lo que lanzas cuenta como puesto
 			local n = a3 and K.Name(a3)
+			if n then pcall(K.OnCast, n, a3) end
 			if n then
 				-- Juicio gasta el sello: quita los sellos pero no queda «puesto»
 				if n ~= K.Name(20271) then K.castMemo[n] = true end
@@ -1956,7 +2134,6 @@ function CL:SetLive(on)
 		self.off = true
 		if self.frame then self.frame:Hide() end
 	end
-	self:ApplyPetOwners()
 end
 
 -- Volver a los valores de serie: una sección o todo el panel
@@ -1975,7 +2152,6 @@ function CL:ResetSection(key)
 	local hide = K.Hidden()
 	for _, id in ipairs(CL:KnownOf(key)) do hide[id] = nil end
 	CL:Changed()
-	CL:ApplyPetOwners()
 end
 function CL:ResetAll()
 	local d = K.DB()
@@ -1984,5 +2160,4 @@ function CL:ResetAll()
 	d.hide[CL.class or "?"] = nil
 	d.width, d.font = nil, nil
 	CL:Changed()
-	CL:ApplyPetOwners()
 end

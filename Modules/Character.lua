@@ -419,6 +419,7 @@ end
 
 function CP:RowLeave(r)
 	GameTooltip:Hide()
+	if r.minHl then r.minHl:Hide() end
 	if r.bub and r.hoverIcon then
 		r.icon:SetAlpha(0)
 		r.bub.glyph:SetAlpha(1)
@@ -700,6 +701,306 @@ function CP:EstelarRow(r, ib, hl, sep)
 	r.estelar = true
 end
 
+---------------------------------------------------------------------------
+-- MINIMAL (2026-12-20): CP-1 de la propuesta «CP-1 en MINIMAL». Un solo
+-- velo negro, sin marcos ni separadores; filas sin caja con el icono
+-- redondeado (filo del color de calidad), espejadas hacia el modelo; nivel
+-- de objeto y conjunto sobre el modelo; avisos juntos en una píldora
+-- naranja; estadísticas y prioridad bajo el equipo; pie con mítica+, JcJ,
+-- durabilidad y los accesos en botones redondos.
+---------------------------------------------------------------------------
+local MIN_CYAN = { 0.25, 0.82, 0.90, 1 }
+local MIN_DIM = { 0.72, 0.76, 0.80, 1 }
+local MIN_ORANGE = { 1.00, 0.54, 0.24, 1 }
+local MIN_GREEN = { 0.49, 0.88, 0.63, 1 }
+local MIN_DISC = AL_TEX .. "Minimal\\disc.tga"
+local MIN_ROUND = AL_TEX .. "round_s_fill.tga"
+local MIN_HUB_W, MIN_HUB_GAP = 52, 2
+
+local function MinimalLayout()
+	if not HUI.isMinimal then return end
+	W = 1200
+	HEAD_H = 64
+	TOP_Y = -72
+	ROW_W, ROW_H = 340, 58
+	LEFT_X, MODEL_X, RIGHT_X = 16, 372, 844
+	MODEL_W = 456
+	NAME_W = ROW_W - 16 - 44 - 12 - 54
+	STRIP_Y, STRIP_H = TOP_Y - 9 * ROW_H - 6, 54
+	FOOT_Y, FOOT_H = STRIP_Y - STRIP_H - 12, 50
+	HUB_Y, HUB_H = FOOT_Y, FOOT_H
+	H = -FOOT_Y + FOOT_H + 14
+end
+
+-- Letra blanca con borde (MINIMAL); bold = false → la normal
+local function MinFont(fs, n, bold)
+	fs:SetFont(bold == false and M.font or M.fontBold, HUI:FS(n), "OUTLINE")
+	fs:SetShadowColor(0, 0, 0, 0.6)
+	fs:SetShadowOffset(1, -1)
+	fs.huiFitBase = nil
+end
+
+-- «RING 2» → «Ring 2» (también las mayúsculas con tilde: «CÁMARA» → «Cámara»)
+local function MinCase(s)
+	s = tostring(s or "")
+	if s ~= s:upper() then return s end
+	s = s:lower():gsub("\195([\128-\158])", function(c) return "\195" .. string.char(c:byte() + 32) end)
+	s = s:gsub("^%l", string.upper):gsub("^\195([\160-\190])", function(c) return "\195" .. string.char(c:byte() - 32) end)
+	return s
+end
+
+-- Relleno redondeado
+local function MinFill(parent, layer, sub, col, a)
+	local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
+	HUI:Slice(t, "round_s_fill.tga", 8)
+	t:SetVertexColor(col[1], col[2], col[3], a or col[4] or 1)
+	return t
+end
+
+-- Quita fondo, borde y resalte de un marco nuestro
+local function MinBare(f)
+	if f.huiBg then f.huiBg:SetAlpha(0) end
+	for _, l in ipairs(f.huiBorder or {}) do l:SetAlpha(0) end
+	for _, t in ipairs({ f:GetRegions() }) do
+		if t:IsObjectType("Texture") and t:GetDrawLayer() == "HIGHLIGHT" then t:SetAlpha(0) end
+	end
+end
+
+-- Botón redondo: disco tenue con un icono (o un signo) dentro
+local function MinRound(parent, size, icon, label, onClick, tip, rot)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(size, size)
+	b.disc = b:CreateTexture(nil, "BACKGROUND")
+	b.disc:SetTexture(MIN_DISC)
+	b.disc:SetSize(size, size)
+	b.disc:SetPoint("TOP")
+	b.disc:SetVertexColor(1, 1, 1, 0.07)
+	if icon then
+		b.icon = HUI:CreateIcon(b, icon, math.floor(size * 0.5), { 1, 1, 1, 1 })
+		b.icon:SetPoint("CENTER", b.disc)
+		if rot then b.icon:SetRotation(rot) end
+	end
+	if label then
+		b.text = HUI:CreateText(b, 15, C.text, true)
+		MinFont(b.text, 15)
+		b.text:SetPoint("CENTER", b.disc, 0, 1)
+		b.text:SetText(label)
+	end
+	b:RegisterForClicks("LeftButtonUp")
+	b:SetScript("OnClick", function(self, button) HUI:Sound("click") if onClick then onClick(self, button) end end)
+	b:SetScript("OnEnter", function(self)
+		self.disc:SetVertexColor(1, 1, 1, 0.16)
+		if tip then
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(tip, 1, 1, 1, true)
+			GameTooltip:Show()
+		end
+	end)
+	b:SetScript("OnLeave", function(self)
+		self.disc:SetVertexColor(1, 1, 1, 0.07)
+		GameTooltip_Hide()
+	end)
+	return b
+end
+
+-- Pestaña de texto: blanco y raya cian debajo si está elegida
+local function MinTabify(b, size, onCol)
+	MinBare(b)
+	MinFont(b.text, size or 14)
+	b.line = b:CreateTexture(nil, "ARTWORK")
+	b.line:SetTexture(M.white)
+	b.line:SetHeight(2)
+	b.line:SetPoint("BOTTOMLEFT", 4, 0)
+	b.line:SetPoint("BOTTOMRIGHT", -4, 0)
+	function b:SetActive(on)
+		self.active = on
+		self.text:SetTextColor(unpack(on and (onCol or { 1, 1, 1, 1 }) or MIN_DIM))
+		self.line:SetVertexColor(MIN_CYAN[1], MIN_CYAN[2], MIN_CYAN[3], on and 1 or 0)
+	end
+	b:SetActive(b.active or false)
+end
+
+-- Fila MINIMAL: sin caja; icono de 44 redondeado con el filo de su calidad;
+-- nombre blanco · pista con segmentos y gemas · encantamiento o aviso; nivel
+-- grande del lado del modelo con BIS / CONJUNTO encima
+function CP:MinimalRow(r, ib, hl, sep)
+	local R = r.side == "R"
+	r:SetHeight(ROW_H - 6)
+	r.edge:SetAlpha(0)
+	sep:Hide()
+	hl:SetAlpha(0)
+	r.minHl = MinFill(r, "BACKGROUND", 1, { 1, 1, 1 }, 0.06)
+	r.minHl:SetAllPoints()
+	r.minHl:Hide()
+	r.minFlash = MinFill(r, "BACKGROUND", 2, MIN_ORANGE, 0.22)
+	r.minFlash:SetAllPoints()
+	r.minFlash:Hide()
+
+	MinBare(ib)
+	ib:SetSize(44, 44)
+	ib:ClearAllPoints()
+	if R then ib:SetPoint("RIGHT", -8, 0) else ib:SetPoint("LEFT", 8, 0) end
+	local tint = MinFill(ib, "BACKGROUND", 1, C.border, 0.22)
+	tint:SetAllPoints()
+	r.minTint = tint
+	local ring = ib:CreateTexture(nil, "OVERLAY", nil, 1)
+	ring:SetAllPoints()
+	HUI:Slice(ring, "round_s_edge.tga", 8)
+	ib.huiBorder = { ring } -- SetBorderColor (calidad) tiñe el filo
+	r.minRing = ring
+	r.icon:ClearAllPoints()
+	r.icon:SetPoint("TOPLEFT", 3, -3)
+	r.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+	local mk = ib:CreateMaskTexture()
+	mk:SetTexture(MIN_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mk:SetAllPoints(r.icon)
+	r.icon:AddMaskTexture(mk)
+	hooksecurefunc(r.edge, "SetVertexColor", function(_, cr, cg, cb) tint:SetVertexColor(cr, cg, cb, 0.22) end)
+
+	MinFont(r.name, 13)
+	MinFont(r.track, 11, false)
+	MinFont(r.extra, 11)
+	r.name:ClearAllPoints()
+	r.track:ClearAllPoints()
+	r.extra:ClearAllPoints()
+	r.name:SetWidth(NAME_W)
+	r.extra:SetWidth(NAME_W)
+	if R then
+		r.name:SetPoint("TOPRIGHT", ib, "TOPLEFT", -12, 1)
+		r.name:SetJustifyH("RIGHT")
+		r.track:SetPoint("TOPRIGHT", r.name, "BOTTOMRIGHT", 0, -2)
+		r.extra:SetPoint("TOPRIGHT", r.track, "BOTTOMRIGHT", 0, -2)
+		r.extra:SetJustifyH("RIGHT")
+	else
+		r.name:SetPoint("TOPLEFT", ib, "TOPRIGHT", 12, 1)
+		r.track:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
+		r.extra:SetPoint("TOPLEFT", r.track, "BOTTOMLEFT", 0, -2)
+	end
+	for i, pip in ipairs(r.pips) do
+		pip:SetSize(9, 3)
+		pip:ClearAllPoints()
+		if R then
+			if i == 1 then pip:SetPoint("RIGHT", r.track, "LEFT", -6, 0) else pip:SetPoint("RIGHT", r.pips[i - 1], "LEFT", -2, 0) end
+		else
+			if i == 1 then pip:SetPoint("LEFT", r.track, "RIGHT", 6, 0) else pip:SetPoint("LEFT", r.pips[i - 1], "RIGHT", 2, 0) end
+		end
+	end
+	for _, g in ipairs(r.gems) do
+		g:SetSize(10, 10)
+		local gm = r:CreateMaskTexture()
+		gm:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		gm:SetAllPoints(g)
+		g:AddMaskTexture(gm)
+	end
+
+	MinFont(r.ilvl, 20)
+	r.ilvl:ClearAllPoints()
+	r.minTag = HUI:CreateText(r, 9, MIN_CYAN, true)
+	MinFont(r.minTag, 9)
+	r.minTag:SetTextColor(unpack(MIN_CYAN))
+	if R then
+		r.ilvl:SetPoint("LEFT", 10, -5)
+		r.minTag:SetPoint("BOTTOMLEFT", r.ilvl, "TOPLEFT", 0, 0)
+	else
+		r.ilvl:SetPoint("RIGHT", -10, -5)
+		r.minTag:SetPoint("BOTTOMRIGHT", r.ilvl, "TOPRIGHT", 0, 0)
+	end
+	r.minimal = true
+end
+
+-- Retoques de la fila tras UpdateRowBase
+function CP:MinimalPaint(r, d)
+	r.bis:Hide()
+	r.minTag:SetText("")
+	if d.empty then
+		r.name:SetTextColor(0.56, 0.60, 0.65, 1)
+		r.track:SetTextColor(unpack(MIN_DIM))
+		r.minTint:SetVertexColor(1, 1, 1, 0.03)
+		r.minRing:SetVertexColor(1, 1, 1, 0.14)
+		return
+	end
+	local R = r.side == "R"
+	r.name:SetTextColor(1, 1, 1, 1)
+	r.ilvl:SetTextColor(1, 1, 1, 1)
+	r.track:SetTextColor(unpack(MIN_DIM))
+	if d.rank and d.maxRank then
+		r.track:SetText(string.format("%s %d/%d", MinCase(d.track or "Upgrade"), d.rank, d.maxRank))
+		for i = 1, math.min(#r.pips, d.maxRank) do
+			if i <= d.rank then r.pips[i]:SetVertexColor(MIN_CYAN[1], MIN_CYAN[2], MIN_CYAN[3], 1)
+			else r.pips[i]:SetVertexColor(1, 1, 1, 0.16) end
+		end
+	else
+		r.track:SetText(MinCase(SLOT_LABEL[r.slot]))
+	end
+	-- Tercera línea: aviso en naranja o el encantamiento en gris
+	local warn = {}
+	if d.missingEnchant then warn[#warn + 1] = L["Sin encantar"] end
+	if (d.emptySockets or 0) > 0 then warn[#warn + 1] = L["Hueco vacío"] end
+	if #warn > 0 then
+		r.extra:SetText(table.concat(warn, " · "))
+		r.extra:SetTextColor(unpack(MIN_ORANGE))
+	elseif d.enchant then
+		r.extra:SetText(d.enchant == "ENCHANTED" and L["Encantado"] or d.enchant)
+		r.extra:SetTextColor(unpack(MIN_DIM))
+	else
+		r.extra:SetText("")
+	end
+	HUI:FitText(r.extra, NAME_W, 8)
+	-- Gemas: puntos tras los segmentos; hueco vacío = aro naranja
+	local anchor = r.track
+	for i = #r.pips, 1, -1 do
+		if r.pips[i]:IsShown() then anchor = r.pips[i] break end
+	end
+	local filled = #(d.gems or {})
+	local prev = anchor
+	for i, g in ipairs(r.gems) do
+		if g:IsShown() then
+			if i > filled then
+				g:SetTexture(AL_TEX .. "port_circle.tga")
+				g:SetTexCoord(0, 1, 0, 1)
+				g:SetVertexColor(MIN_ORANGE[1], MIN_ORANGE[2], MIN_ORANGE[3], 1)
+			else
+				g:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+				g:SetVertexColor(1, 1, 1, 1)
+			end
+			g:ClearAllPoints()
+			local off = prev == anchor and 6 or 3
+			if R then g:SetPoint("RIGHT", prev, "LEFT", -off, 0) else g:SetPoint("LEFT", prev, "RIGHT", off, 0) end
+			prev = g
+		end
+	end
+	local bis = r.view.mode == "player" and self.bisItems and d.itemID and self.bisItems[d.itemID]
+	r.minTag:SetText(bis and "BIS" or (d.setName and L["CONJUNTO"]) or "")
+end
+
+-- Píldora de avisos sobre el modelo: «2 avisos · Ring 2 sin encantar · ...»
+function CP:MinimalWarn(view)
+	local p = view.minWarn
+	if not p then return end
+	local list = view.attention or {}
+	if #list == 0 then p:Hide() return end
+	local parts = { #list == 1 and L["1 aviso"] or string.format(L["%d avisos"], #list) }
+	for i = 1, math.min(2, #list) do
+		local a = list[i]
+		parts[#parts + 1] = MinCase(SLOT_LABEL[a.slot]) .. " " .. tostring(a.why or ""):lower()
+	end
+	p.text:SetText(table.concat(parts, "  ·  "))
+	HUI:FitText(p.text, MODEL_W - 70, 8)
+	p:SetWidth(math.min(MODEL_W - 20, math.ceil(p.text:GetStringWidth()) + 42))
+	p:Show()
+end
+
+-- Clic en la píldora: las piezas con aviso se encienden un momento
+function CP:MinimalFlash(view)
+	for _, a in ipairs(view.attention or {}) do
+		local r = view.rows[a.slot]
+		if r and r.minFlash then
+			r.minFlash:Show()
+			C_Timer.After(2.5, function() r.minFlash:Hide() end)
+		end
+	end
+end
+
 local function NewRow(view, parent, slot, side)
 	local r = CreateFrame("Button", nil, parent)
 	r:SetSize(ROW_W, ROW_H - 4)
@@ -807,6 +1108,7 @@ local function NewRow(view, parent, slot, side)
 
 	if HUI.isAlegre then CP:AlegreRow(r, ib, hl, sep) end
 	if HUI.isEstelar then CP:EstelarRow(r, ib, hl, sep) end
+	if HUI.isMinimal then CP:MinimalRow(r, ib, hl, sep) end
 
 	r:SetScript("OnEnter", function(self) CP:RowEnter(self) end)
 	r:SetScript("OnLeave", function(self) CP:RowLeave(self) end)
@@ -883,6 +1185,7 @@ function CP:UpdateRowBase(r, d)
 		r.extra:SetText("")
 		r.dur:SetText("")
 		if r.ilvlLbl then r.ilvlLbl:Hide() end
+		if r.minimal then self:MinimalPaint(r, d) end
 		return
 	end
 	r.icon:SetTexture(d.icon)
@@ -971,9 +1274,11 @@ function CP:UpdateRowBase(r, d)
 		r.dur:SetText("")
 	end
 	if r.view.mode == "player" and self.bisItems and d.itemID and self.bisItems[d.itemID] then r.bis:Show() end
+	if r.minimal then self:MinimalPaint(r, d) end
 end
 
 function CP:RowEnter(r)
+	if r.minHl then r.minHl:Show() end
 	GameTooltip:SetOwner(r, r.tipAnchor or (r.side == "L" and "ANCHOR_RIGHT" or "ANCHOR_LEFT"))
 	local d = r.data
 	if r.bub and r.hoverIcon then
@@ -1246,6 +1551,8 @@ local function BuildModel(view, parent, x, y, w, h)
 	local bg = HUI:CreateBackground(box, C.bgHi)
 	HUI:CreateBorder(box)
 	if HUI.isAlegre then for _, l in ipairs(box.huiBorder or {}) do l:SetAlpha(0) end end -- ALEGRE: escenario sin contorno
+	local minimal = HUI.isMinimal
+	if minimal then MinBare(box) end -- MINIMAL: el modelo sobre el velo, sin caja
 	if HUI.isEstelar then
 		-- ESTELAR: escenario con retícula cian (casillas de 22) y halo detrás
 		local b = C.border
@@ -1320,7 +1627,7 @@ local function BuildModel(view, parent, x, y, w, h)
 		hint:SetText(Cap(L["ARRASTRAR: GIRAR  ·  RUEDA: ZOOM"]))
 	end
 	-- Teclas del visor:  [<] [RESET] [>]  [-] [+]
-	local keys = view.al3 and {} or {
+	local keys = (view.al3 or minimal) and {} or {
 		{ 26, "<", function() Turn(m.facing - 0.5) end, L["Girar a la izquierda"] },
 		{ 52, "RESET", function() Turn(0) Zoom(0) end, L["Vista inicial"] },
 		{ 26, ">", function() Turn(m.facing + 0.5) end, L["Girar a la derecha"] },
@@ -1336,10 +1643,61 @@ local function BuildModel(view, parent, x, y, w, h)
 		b:SetFrameLevel(m:GetFrameLevel() + 2)
 		x = x + k[1] + 4
 	end
-	if not view.al3 then
+	if not view.al3 and not minimal then
 		local hint = HUI:CreateText(box, 7, C.dim)
 		hint:SetPoint("BOTTOM", 0, 32)
 		hint:SetText(L["ARRASTRAR: GIRAR  ·  RUEDA: ZOOM"])
+	end
+	-- MINIMAL: cámara en botones redondos, capa encima del modelo (nivel de
+	-- objeto, conjunto) y la píldora de avisos
+	if minimal then
+		local defs = {
+			{ "chevron_up", nil, function() Turn(m.facing - 0.5) end, L["Girar a la izquierda"], math.pi / 2 },
+			{ "rotate_ccw", nil, function() Turn(0) Zoom(0) end, L["Vista inicial"] },
+			{ "chevron_up", nil, function() Turn(m.facing + 0.5) end, L["Girar a la derecha"], -math.pi / 2 },
+			{ nil, "-", function() Zoom(m.zoom - 0.1) end, L["Alejar"] },
+			{ nil, "+", function() Zoom(m.zoom + 0.1) end, L["Acercar"] },
+		}
+		local sz, gap = 34, 6
+		local x = -(#defs * sz + (#defs - 1) * gap) / 2
+		for _, k in ipairs(defs) do
+			local b = MinRound(box, sz, k[1], k[2], k[3], k[4], k[5])
+			b:SetPoint("BOTTOMLEFT", box, "BOTTOM", x, 2)
+			b:SetFrameLevel(m:GetFrameLevel() + 3)
+			x = x + sz + gap
+		end
+		local ov = CreateFrame("Frame", nil, box)
+		ov:SetAllPoints()
+		ov:SetFrameLevel(m:GetFrameLevel() + 2)
+		ov:EnableMouse(false)
+		view.minOver = ov
+		local pill = CreateFrame("Button", nil, box)
+		pill:SetHeight(30)
+		pill:SetPoint("BOTTOM", 0, 46)
+		pill:SetFrameLevel(m:GetFrameLevel() + 3)
+		local pf = MinFill(pill, "BACKGROUND", 0, MIN_ORANGE, 0.16)
+		pf:SetAllPoints()
+		local dot = pill:CreateTexture(nil, "ARTWORK")
+		dot:SetTexture(MIN_DISC)
+		dot:SetSize(8, 8)
+		dot:SetPoint("LEFT", 14, 0)
+		dot:SetVertexColor(unpack(MIN_ORANGE))
+		pill.text = HUI:CreateText(pill, 12, C.text, true)
+		MinFont(pill.text, 12)
+		pill.text:SetTextColor(1, 0.70, 0.48, 1)
+		pill.text:SetPoint("LEFT", dot, "RIGHT", 8, 0)
+		pill:SetScript("OnClick", function() HUI:Sound("click") CP:MinimalFlash(view) end)
+		pill:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			for _, a in ipairs(view.attention or {}) do
+				GameTooltip:AddDoubleLine(a.name or MinCase(SLOT_LABEL[a.slot]), a.why or "", 1, 1, 1, MIN_ORANGE[1], MIN_ORANGE[2], MIN_ORANGE[3])
+			end
+			GameTooltip:AddLine(L["Clic: resaltar las piezas"], 0.6, 0.6, 0.6)
+			GameTooltip:Show()
+		end)
+		pill:SetScript("OnLeave", GameTooltip_Hide)
+		pill:Hide()
+		view.minWarn = pill
 	end
 	-- Fondo del visor (FONDO: ESTRELLAS · CLASE · RAZA · PROPIO · NADA)
 	view.bgTex = {}
@@ -1355,6 +1713,7 @@ local function BuildModel(view, parent, x, y, w, h)
 	view.bgKey = Key(box, 104, "", function() CP:CycleBackdrop() end, L["Cambiar el fondo del visor"])
 	view.bgKey:SetPoint("TOPRIGHT", -6, -6)
 	view.bgKey:SetFrameLevel(m:GetFrameLevel() + 2)
+	if minimal then view.bgKey:Hide() end
 	view.model, view.modelBox = m, box
 	return m
 end
@@ -1381,6 +1740,11 @@ local BG_PATH = [[Interface\AddOns\HardwareUI\Media\Backgrounds\]]
 
 function CP:PaintBackdrop(view, unit)
 	if not view.bgTex then return end
+	if view.minOver then -- MINIMAL: sin fondo detrás del modelo
+		for _, t in ipairs(view.bgTex) do t:Hide() end
+		view.bgShade:Hide()
+		return
+	end
 	local mode = Opt("backdrop", "SPACE")
 	view.bgKey.text:SetText(L["FONDO"] .. ": " .. (BACKDROP_LABEL[mode] or mode))
 	local box, tex = view.modelBox, view.bgTex
@@ -1525,10 +1889,14 @@ function CP:CreateGearView(parent, mode)
 		-- A distancia: debajo del modelo
 		modelH = modelH - ROW_H
 		local r = NewRow(view, parent, 18, "L")
-		r:SetPoint("TOPLEFT", MODEL_X + 2, TOP_Y - (#LEFT_SLOTS - 1) * ROW_H)
+		r:SetPoint("TOPLEFT", MODEL_X + (HUI.isMinimal and math.floor((MODEL_W - ROW_W) / 2) or 2), TOP_Y - (#LEFT_SLOTS - 1) * ROW_H)
 		view.rows[18] = r
 	end
 	BuildModel(view, parent, MODEL_X, TOP_Y, MODEL_W, modelH)
+	if HUI.isMinimal then
+		self:MinimalFoot(view, parent, mode)
+		return view
+	end
 
 	-- Pie: EQUIPO (encantamientos, gemas, durabilidad, set) · MÍTICA+ · PVP
 	local fullW = W - 20
@@ -1611,10 +1979,16 @@ function CP:UpdateFooter(view, unit)
 		cw = math.min(40, math.floor((mp:GetWidth() - 16 - gap * (#maps - 1)) / math.max(1, #maps)))
 		x0 = math.floor((mp:GetWidth() - (#maps * cw + gap * (#maps - 1))) / 2)
 	end
+	if mp.minimal then
+		-- MINIMAL: chapitas redondeadas a la derecha de la puntuación
+		gap, cy, x0 = 3, -17, 104
+		cw = math.min(38, math.floor((mp:GetWidth() - x0 - gap * (#maps - 1)) / math.max(1, #maps)))
+	end
 	for i, id in ipairs(maps) do
 		local c = mp.cells[i] or Cell(mp, 50)
 		mp.cells[i] = c
 		if HUI.isEstelar and not c.esBox then CP:EstelarKeyCell(c) end
+		if mp.minimal and not c.minChip then CP:MinimalKeyCell(c) end
 		c:SetWidth(cw)
 		c:ClearAllPoints()
 		c:SetPoint("TOPLEFT", x0 + (i - 1) * (cw + gap), cy)
@@ -1656,6 +2030,118 @@ function CP:UpdateFooter(view, unit)
 		local v = ratings[i]
 		c.value:SetText(type(v) == "number" and v > 0 and v or "—")
 	end
+end
+
+-- MINIMAL: celda del pie con el rótulo arriba y el valor grande debajo
+local function MinCell(parent, w, label)
+	local c = Cell(parent, w)
+	c:SetHeight(FOOT_H)
+	c.label:ClearAllPoints()
+	c.label:SetPoint("TOPLEFT", 0, -3)
+	c.label:SetJustifyH("LEFT")
+	MinFont(c.label, 11, false)
+	c.label:SetTextColor(unpack(MIN_DIM))
+	c.label:SetText(label or "")
+	HUI:FitText(c.label, w - 4, 7)
+	c.value:ClearAllPoints()
+	c.value:SetPoint("TOPLEFT", c.label, "BOTTOMLEFT", 0, -3)
+	MinFont(c.value, 20)
+	c.sub:ClearAllPoints()
+	c.sub:SetPoint("BOTTOMLEFT", c.value, "BOTTOMRIGHT", 4, 2)
+	return c
+end
+
+-- Pie MINIMAL (sin cajas): Retail = puntuación M+ y llaves · JcJ ·
+-- durabilidad; Forever = encantamientos · gemas · durabilidad · munición ·
+-- puntos de talento · honor. En CP-1 los accesos van a la derecha.
+function CP:MinimalFoot(view, parent, mode)
+	local hubW = mode == "player" and self:MinimalHubWidth() or 0
+	local fw = W - 2 * LEFT_X - (hubW > 0 and hubW + 16 or 0)
+	local foot = CreateFrame("Frame", nil, parent)
+	foot:SetPoint("TOPLEFT", LEFT_X, FOOT_Y)
+	foot:SetSize(fw, FOOT_H)
+	view.foot = foot
+	local list, x0 = {}, 0
+	if not FOREVER then
+		local mp = CreateFrame("Frame", nil, foot)
+		mp:SetPoint("TOPLEFT", 0, 0)
+		mp:SetSize(math.max(220, fw - 4 * 70), FOOT_H)
+		mp.label = HUI:CreateText(mp, 11, MIN_DIM)
+		MinFont(mp.label, 11, false)
+		mp.label:SetTextColor(unpack(MIN_DIM))
+		mp.label:SetPoint("TOPLEFT", 0, -3)
+		mp.label:SetText(L["Puntuación M+"])
+		mp.score = HUI:CreateText(mp, 20, C.text, true)
+		MinFont(mp.score, 20)
+		mp.score:SetPoint("TOPLEFT", mp.label, "BOTTOMLEFT", 0, -3)
+		mp.best = HUI:CreateText(mp, 9, MIN_DIM)
+		mp.best:Hide()
+		mp.cells = {}
+		mp.minimal = true
+		view.mplus = mp
+		x0 = mp:GetWidth() + 12
+		view.pvp = { cells = {} }
+		for i, lab in ipairs({ "2v2", "3v3", "Solo" }) do
+			local c = MinCell(foot, 66, string.format(L["JcJ %s"], lab))
+			view.pvp.cells[i] = c
+			list[#list + 1] = c
+		end
+	end
+	view.gearCells = {}
+	local show = FOREVER and { true, true, true, false } or { false, false, true, false }
+	for i, lab in ipairs({ L["Encantamientos"], L["Gemas"], L["Durabilidad"], "SET" }) do
+		local c = MinCell(foot, 84, lab)
+		view.gearCells[i] = c
+		if show[i] then list[#list + 1] = c else c:Hide() end
+	end
+	if FOREVER and mode == "player" then
+		view.minExtra = {}
+		for i, lab in ipairs({ L["Munición"], L["Puntos de talento"], L["Honor"] }) do
+			local c = MinCell(foot, 84, lab)
+			view.minExtra[i] = c
+			list[#list + 1] = c
+		end
+	end
+	local step = math.min(110, math.floor((fw - x0) / math.max(1, #list)))
+	for i, c in ipairs(list) do
+		c:SetWidth(step - 4)
+		HUI:FitText(c.label, step - 8, 7)
+		c:SetPoint("TOPLEFT", x0 + (i - 1) * step, 0)
+	end
+end
+
+-- Llave de mítica+ en chapita: «+12» y la abreviatura debajo
+function CP:MinimalKeyCell(c)
+	c.minChip = MinFill(c, "BACKGROUND", 0, { 1, 1, 1 }, 0.07)
+	c.minChip:SetPoint("TOPLEFT", 0, 0)
+	c.minChip:SetPoint("TOPRIGHT", 0, 0)
+	c.minChip:SetHeight(20)
+	c.value:ClearAllPoints()
+	c.value:SetPoint("CENTER", c.minChip, 0, 0)
+	MinFont(c.value, 12)
+	c.label:ClearAllPoints()
+	c.label:SetPoint("TOP", c.minChip, "BOTTOM", 0, -2)
+	MinFont(c.label, 8, false)
+	c.label:SetTextColor(unpack(MIN_DIM))
+	c.sub:Hide()
+end
+
+-- Forever: munición, puntos de talento sin gastar y honor
+function CP:MinimalExtras(view)
+	local e = view.minExtra
+	local slot = Safe(GetInventorySlotInfo, "AmmoSlot")
+	local ammo = slot and Safe(GetInventoryItemCount, "player", slot)
+	e[1].value:SetText(type(ammo) == "number" and ammo > 0 and BreakUpLargeNumbers(ammo) or "—")
+	local tp = UnitCharacterPoints and Safe(UnitCharacterPoints, "player")
+	e[2].value:SetText(type(tp) == "number" and tostring(tp) or "—")
+	e[2].value:SetTextColor(unpack(type(tp) == "number" and tp > 0 and MIN_GREEN or C.text))
+	local honor
+	if C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo then
+		local ci = Safe(C_CurrencyInfo.GetCurrencyInfo, 1901)
+		honor = type(ci) == "table" and ci.quantity or nil
+	end
+	if not honor and GetHonorCurrency then honor = Safe(GetHonorCurrency) end
+	e[3].value:SetText(type(honor) == "number" and BreakUpLargeNumbers(honor) or "—")
 end
 
 -- links: { [slot] = enlace } para inspección; nil = equipo del jugador
@@ -1704,6 +2190,7 @@ function CP:UpdateGearView(view, unit, links)
 	view.attention = attention
 	view.summary = { ench = ench, enchMax = enchMax, gems = gems, gemsMax = gemsMax, dur = dur, durMax = durMax,
 		upgradeable = upg, sockets = sockets }
+	if view.minWarn then self:MinimalWarn(view) end
 	local gc = view.gearCells
 	if view.al3 then self:UpdateAl3Info(view) end
 	if not gc then
@@ -1722,6 +2209,7 @@ function CP:UpdateGearView(view, unit, links)
 	end
 	if view.tier then Put(gc[4], view.tier.have .. "/" .. view.tier.total, C.text) else Put(gc[4], "—", C.dim) end
 	self:UpdateFooter(view, unit)
+	if view.minExtra then self:MinimalExtras(view) end
 	SetModelUnit(view, unit)
 	self:PaintBackdrop(view, unit)
 end
@@ -1930,11 +2418,16 @@ local function Divider(parent, x)
 	local d = HUI:CreateLine(parent, nil, true)
 	d:SetPoint("TOPLEFT", x, -8)
 	d:SetPoint("BOTTOMLEFT", x, 8)
+	if HUI.isMinimal then d:SetAlpha(0) end -- MINIMAL: sin separadores
 	return d
 end
 
 function CP:BuildStrip(parent)
 	local s = Block(parent, LEFT_X, STRIP_Y, W - 20, STRIP_H)
+	if HUI.isMinimal then
+		s:SetWidth(W - 2 * LEFT_X)
+		MinBare(s)
+	end
 	local l = HUI:CreateText(s, 8, C.dim, true)
 	l:SetPoint("TOPLEFT", 10, -7)
 	l:SetText("ITEM LEVEL")
@@ -1993,6 +2486,21 @@ end
 -- Puntos del set (have/total; el tier de Retail se cuenta sobre 5)
 function CP:PaintTier(s, tier)
 	local have, total = tier and tier.have or 0, tier and tier.total or 5
+	if s.minimal then
+		-- MINIMAL: «Conjunto 4 / 5» y una píldora por pieza, arriba a la derecha del modelo
+		s.tier:SetText(tier and string.format(L["Conjunto %d / %d"], have, total) or "")
+		for i, pip in ipairs(s.tierPips) do
+			local on = tier ~= nil and i <= total
+			pip:SetShown(on)
+			if on then
+				pip:ClearAllPoints()
+				pip:SetPoint("TOPRIGHT", s.tier, "BOTTOMRIGHT", -(total - i) * 20, -6)
+				if i <= have then pip:SetVertexColor(MIN_CYAN[1], MIN_CYAN[2], MIN_CYAN[3], 1)
+				else pip:SetVertexColor(1, 1, 1, 0.18) end
+			end
+		end
+		return
+	end
 	s.tier:SetText(tier and (have .. "/" .. total) or "—")
 	local acc = HUI.isAlegre and AL_VIOLET or C.accent
 	s.tier:SetTextColor(unpack(tier and (HUI.isAlegre or have >= math.min(4, total)) and acc or C.text))
@@ -2051,6 +2559,7 @@ function CP:BuildStats(parent)
 	pb.div = Divider(s, 520)
 	if HUI.isAlegre then pb.div:SetAlpha(0) end
 	s.cells = {}
+	if HUI.isMinimal then self:MinimalStrip(s, pl) end
 	-- Pasar el ratón por las stats: la lista completa
 	s:EnableMouse(true)
 	s:SetScript("OnEnter", function(self)
@@ -2067,6 +2576,67 @@ function CP:BuildStats(parent)
 		GameTooltip:Show()
 	end)
 	s:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+-- MINIMAL: la franja va bajo el equipo, sin caja; el nivel de objeto y el
+-- conjunto pasan a la capa del modelo (arriba a la izq. / der.) y la
+-- prioridad queda a la derecha con sus contextos como pestañas de texto
+function CP:MinimalStrip(s, pl)
+	local ov = self.view and self.view.minOver
+	if not ov then return end
+	for _, r in ipairs({ s:GetRegions() }) do r:Hide() end
+	s.ilvl = HUI:CreateText(ov, 46, MIN_CYAN, true)
+	MinFont(s.ilvl, 46)
+	s.ilvl:SetPoint("TOPLEFT", 8, -2)
+	local lbl = HUI:CreateText(ov, 12, MIN_DIM)
+	MinFont(lbl, 12, false)
+	lbl:SetTextColor(unpack(MIN_DIM))
+	lbl:SetPoint("TOPLEFT", s.ilvl, "BOTTOMLEFT", 2, 0)
+	lbl:SetText(L["nivel de objeto"])
+	s.ilvlMax = HUI:CreateText(ov, 12, MIN_GREEN, true)
+	MinFont(s.ilvlMax, 12)
+	s.ilvlMax:SetTextColor(unpack(MIN_GREEN))
+	s.ilvlMax:SetPoint("TOPLEFT", lbl, "BOTTOMLEFT", 0, -2)
+	s.tier = HUI:CreateText(ov, 12, MIN_DIM)
+	MinFont(s.tier, 12, false)
+	s.tier:SetTextColor(unpack(MIN_DIM))
+	s.tier:SetPoint("TOPRIGHT", -8, -8)
+	s.tierPips = {}
+	for i = 1, 8 do
+		local pip = ov:CreateTexture(nil, "ARTWORK")
+		pip:SetTexture(M.white)
+		pip:SetSize(16, 5)
+		pip:Hide()
+		s.tierPips[i] = pip
+	end
+	local pb = s.prio
+	pb:ClearAllPoints()
+	pb:SetPoint("TOPRIGHT", s, "TOPRIGHT", 0, 0)
+	pb:SetSize(440, STRIP_H)
+	MinFont(pl, 11, false)
+	pl:SetTextColor(unpack(MIN_DIM))
+	pl:ClearAllPoints()
+	pl:SetPoint("TOPLEFT", 8, -5)
+	pl:SetText(L["Prioridad"])
+	local prev
+	for _, def in ipairs({ { "auto", "Auto" }, { "mplus", "M+" }, { "raid", L["Bandas"] }, { "pvp", L["JcJ"] } }) do
+		local b = pb.keys[def[1]]
+		if b then
+			MinTabify(b, 11, MIN_CYAN)
+			b.text:SetText(def[2])
+			b:SetSize(math.ceil(b.text:GetStringWidth()) + 12, 17)
+			b:ClearAllPoints()
+			if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", pl, "RIGHT", 8, 0) end
+			prev = b
+		end
+	end
+	MinFont(pb.text, 14)
+	pb.text:ClearAllPoints()
+	pb.text:SetPoint("TOPLEFT", 8, -24)
+	pb.text:SetWidth(424)
+	MinFont(pb.src, 9, false)
+	pb.src:SetTextColor(unpack(MIN_DIM))
+	s.minimal = true
 end
 
 -- Celda de stat: rótulo (con su puesto en la prioridad), valor y barra
@@ -2094,6 +2664,25 @@ local function StatCell(parent)
 		c.bar:SetAlpha(0)
 		c.barBg:SetAlpha(0)
 	end
+	if HUI.isMinimal then
+		-- MINIMAL: rótulo gris, número grande y barra fina de 3 px
+		MinFont(c.label, 11, false)
+		c.label:SetTextColor(unpack(MIN_DIM))
+		c.label:ClearAllPoints()
+		c.label:SetPoint("TOPLEFT", 0, -5)
+		MinFont(c.value, 22)
+		c.value:ClearAllPoints()
+		c.value:SetPoint("TOPLEFT", c.label, "BOTTOMLEFT", 0, -3)
+		c.bar:SetHeight(3)
+		c.bar:ClearAllPoints()
+		c.bar:SetPoint("BOTTOMLEFT", 0, 4)
+		c.barBg:SetHeight(3)
+		c.barBg:ClearAllPoints()
+		c.barBg:SetPoint("BOTTOMLEFT", 0, 4)
+		c.barBg:SetPoint("BOTTOMRIGHT", -16, 4)
+		c.barBg:SetVertexColor(1, 1, 1, 0.12)
+		c.minimal = true
+	end
 	return c
 end
 
@@ -2117,6 +2706,10 @@ function CP:UpdateStats()
 		local r, g, b = Safe(GetItemLevelColor)
 		if HUI.isAlegre then s.ilvl:SetTextColor(unpack(AL_GOLD))
 		elseif r then s.ilvl:SetTextColor(r, g, b) else s.ilvl:SetTextColor(unpack(C.text)) end
+		if s.minimal then
+			s.ilvl:SetTextColor(unpack(MIN_CYAN))
+			s.ilvlMax:SetText(overall and overall - equipped >= 0.05 and string.format(L["%.1f con tus bolsas"], overall) or "")
+		end
 	else
 		s.ilvl:SetText("--")
 		s.ilvlMax:SetText("")
@@ -2139,7 +2732,7 @@ function CP:UpdateStats()
 			parts[#parts + 1] = table.concat(names, " = ")
 		end
 		pb.text:SetText(table.concat(parts, "  >  "))
-		HUI:FitText(pb.text, 230, 8)
+		HUI:FitText(pb.text, s.minimal and 424 or 230, 8)
 		local ctx, auto = self:CodexContext()
 		local _, src = self:CodexData()
 		pb.src:SetText((auto and "AUTO · " or "") .. (self.CTX_LABEL[ctx] or ctx):upper() .. "  ·  CLASSCODEX " .. tostring(src or ""):upper())
@@ -2163,12 +2756,14 @@ function CP:UpdateStats()
 	end
 	local x0 = tiers and 520 or 270
 	local n = math.min(#list, tiers and 5 or 7)
+	local availW = W - 20 - x0
+	if s.minimal then x0, availW = 0, W - 2 * LEFT_X - (tiers and 460 or 0) end
 	if s.statCard then
 		s.statCard:ClearAllPoints()
 		s.statCard:SetPoint("TOPLEFT", x0, 0)
 		s.statCard:SetSize(W - 20 - x0, STRIP_H)
 	end
-	local cw = math.floor((W - 20 - x0) / math.max(1, n))
+	local cw = math.floor(availW / math.max(1, n))
 	for i = 1, n do
 		local st = list[i]
 		local c = s.cells[i] or StatCell(s)
@@ -2183,11 +2778,15 @@ function CP:UpdateStats()
 			c.label:SetText(Cap(st.label))
 			c.value:SetTextColor(unpack(AL_STAT[(i - 1) % #AL_STAT + 1]))
 		end
+		if c.minimal then
+			c.label:SetText((st.key and ("|cff40d1e6" .. st.key .. "|r  ") or "") .. MinCase(st.label))
+			c.value:SetTextColor(unpack(st.key == 1 and MIN_CYAN or C.text))
+		end
 		c.extra:SetText(st.extra or "")
 		HUI:FitText(c.value, cw - 16, 10)
 		if st.bar then
 			c.bar:SetWidth(math.max(1, (cw - 16) * st.bar))
-			local col = (st.key == 1) and C.accent or C.text
+			local col = (st.key == 1) and (c.minimal and MIN_CYAN or C.accent) or C.text
 			c.bar:SetVertexColor(col[1], col[2], col[3], 0.8)
 			c.bar:Show()
 			c.barBg:Show()
@@ -3251,6 +3850,27 @@ local function MakeWindow(name, code, title, noHub, al3)
 	local line = HUI:CreateLine(f)
 	line:SetPoint("TOPLEFT", 8, -(HEAD_H - 2))
 	line:SetPoint("TOPRIGHT", -8, -(HEAD_H - 2))
+	if HUI.isMinimal then
+		-- MINIMAL: un velo negro sin borde; nombre grande en blanco y la x suelta
+		if f.huiBg then f.huiBg:SetVertexColor(0.024, 0.031, 0.043, 0.82) end
+		for _, t in ipairs(f.huiBorder or {}) do t:SetAlpha(0) end
+		for _, t in ipairs(f.huiTactile or {}) do t:SetAlpha(0) end
+		if f.header and f.header.tag then f.header.tag:Hide() end
+		line:Hide()
+		MinFont(f.name, 28)
+		f.name:ClearAllPoints()
+		f.name:SetPoint("TOPLEFT", 20, -12)
+		MinFont(f.sub, 12, false)
+		f.sub:SetTextColor(unpack(MIN_DIM))
+		f.sub:ClearAllPoints()
+		f.sub:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 1, -3)
+		MinBare(close)
+		close:SetSize(30, 30)
+		close:ClearAllPoints()
+		close:SetPoint("TOPRIGHT", -10, -12)
+		MinFont(close.text, 16)
+		close.text:SetTextColor(unpack(MIN_DIM))
+	end
 	if est then
 		line:Hide()
 		f.name:Hide()
@@ -3363,6 +3983,16 @@ local function HubAction(e)
 	end
 end
 
+-- MINIMAL: ancho de la fila de accesos (el pie de CP-1 deja ese hueco)
+function CP:MinimalHubWidth()
+	local n = 0
+	for _, e in ipairs(HUB) do
+		if HubAction(e) then n = n + 1 end
+	end
+	if n == 0 then return 0 end
+	return n * MIN_HUB_W + (n - 1) * MIN_HUB_GAP
+end
+
 function CP:BuildHub(f)
 	local list = {}
 	for _, e in ipairs(HUB) do
@@ -3370,6 +4000,27 @@ function CP:BuildHub(f)
 		if action then list[#list + 1] = { e = e, action = action } end
 	end
 	if #list == 0 then return end
+	if HUI.isMinimal then
+		-- MINIMAL: botones redondos con su nombre debajo, a la derecha del pie
+		local x = W - LEFT_X - self:MinimalHubWidth()
+		for i, it in ipairs(list) do
+			local b = MinRound(f, 34, it.e[2], nil, nil, it.e[1])
+			b:SetSize(MIN_HUB_W, HUB_H)
+			b:SetPoint("TOPLEFT", x + (i - 1) * (MIN_HUB_W + MIN_HUB_GAP), HUB_Y)
+			b.cap = HUI:CreateText(b, 10, MIN_DIM)
+			MinFont(b.cap, 10, false)
+			b.cap:SetTextColor(unpack(MIN_DIM))
+			b.cap:SetPoint("TOP", b.disc, "BOTTOM", 0, -3)
+			b.cap:SetText(MinCase(it.e[1]))
+			HUI:FitText(b.cap, MIN_HUB_W - 2, 7)
+			if it.action.tab then
+				self:NativeButton(b, it.action.tab)
+			else
+				HUI:SecureOverlay(b, it.action.macro, nil, function() if CP.frame then CP.frame:Hide() end end)
+			end
+		end
+		return
+	end
 	local gap = 4
 	local kw = math.floor((W - 20 - gap * (#list - 1)) / #list)
 	for i, it in ipairs(list) do
@@ -3392,6 +4043,7 @@ end
 
 function CP:Build()
 	EstelarLayout()
+	MinimalLayout()
 	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character", HUI.isAlegre, HUI.isAlegre)
 	self.frame = f
 	f:SetMovable(true)
@@ -3467,11 +4119,15 @@ function CP:AddPage(key, label, builder, refresh, cond, onClick)
 	return page
 end
 
+-- MINIMAL: nombres de las pestañas
+local MIN_TAB = { GEAR = L["Equipo"], SETS = L["Conjuntos"], TITLES = L["Títulos"], CURRENCY = L["Monedas"],
+	REP = L["Reputación"], ALTS = "Alts", CODEX = "Codex", ITEMS = L["Objetos"], BLIZZ = "Blizzard" }
+
 function CP:LayoutTabs()
 	local f = self.frame
 	if f.al3 then return self:LayoutAl3Tabs() end
-	local x = HUI.isEstelar and -30 or -6
-	local ty = HUI.isEstelar and -5 or -34
+	local x = HUI.isEstelar and -30 or HUI.isMinimal and -46 or -6
+	local ty = HUI.isEstelar and -5 or HUI.isMinimal and -12 or -34
 	local first, last
 	for i = #self.pageOrder, 1, -1 do
 		local key = self.pageOrder[i]
@@ -3484,6 +4140,12 @@ function CP:LayoutTabs()
 			end)
 			self.tabs[key] = tab
 			tab.isTab = true
+			if HUI.isMinimal then
+				-- MINIMAL: pestañas de texto con raya cian bajo la elegida
+				MinTabify(tab, 14)
+				tab.text:SetText(MIN_TAB[key] or MinCase(page.label))
+				tab:SetSize(math.ceil(tab.text:GetStringWidth()) + 22, 30)
+			end
 			tab:SetActive(tab.active or false)
 		end
 		local ok = not page.cond or page.cond()
@@ -3532,6 +4194,18 @@ function CP:UpdateHeader()
 	if f.al3 then return self:UpdateAl3Header() end
 	if f.avatar then return AlegreHeader(f, "player", name, c) end
 	if self.band then return end
+	if HUI.isMinimal then
+		-- MINIMAL: «Raikenshi» en blanco y «80 · Paladin · Retribution · <hermandad>»
+		f.name:SetText(name or "")
+		f.name:SetTextColor(1, 1, 1, 1)
+		local _, specName = self:SpecInfo()
+		local parts = { tostring(UnitLevel("player") or "?"), UnitClass("player") or "" }
+		if specName then parts[#parts + 1] = specName end
+		local guild = GetGuildInfo("player")
+		if guild then parts[#parts + 1] = "<" .. guild .. ">" end
+		f.sub:SetText(table.concat(parts, " · "))
+		return
+	end
 	f.name:SetText((name or ""):upper())
 	if c then f.name:SetTextColor(c.r, c.g, c.b) end
 	local parts = { "LV " .. (UnitLevel("player") or "?") }
@@ -3750,6 +4424,7 @@ end
 ---------------------------------------------------------------------------
 function CP:BuildInspect()
 	EstelarLayout()
+	MinimalLayout()
 	local f = MakeWindow("HardwareUI_Inspect", "CP-2", "Inspect")
 	self.inspectFrame = f
 	self.iview = self:CreateGearView(f, "inspect")

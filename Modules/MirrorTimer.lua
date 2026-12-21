@@ -9,6 +9,9 @@
 --  ALEGRE    (◉)( Respiración ██████░░░░ 0:42 )   burbuja redonda + cápsula
 --  ESTELAR   [ic] RESPIRACIÓN ·········· 0:42     ámbar / cian, carril con
 --            ▕██████████│░░░│░░░│░░░░░░░░░░▏     filete y marcas
+--  MINIMAL   (ic) Respiración            0:42     sin caja, letra blanca con
+--                 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬       borde; barra fina con filo
+--                                                 negro (cian / ámbar / gris)
 --
 -- Con poco tiempo la barra pasa a ámbar (25 %) y a rojo (10 %).
 -- En modo desbloqueado (o VER PRUEBA en UTILIDADES) se ve una barra de
@@ -29,10 +32,12 @@ local DIMS = {
 	TACTICAL = { w = 260, h = 34, gap = 4 },
 	ALEGRE   = { w = 250, h = 34, gap = 6 },
 	ESTELAR  = { w = 260, h = 32, gap = 6 },
+	MINIMAL  = { w = 240, h = 30, gap = 6 },
 }
 local D = DIMS.TACTICAL
 
 local function Look()
+	if HUI.isMinimal then return "MINIMAL" end
 	if HUI.isAlegre then return "ALEGRE" end
 	if HUI.isEstelar then return "ESTELAR" end
 	return "TACTICAL"
@@ -49,6 +54,11 @@ local COLORS = {
 		BREATH     = function() return { 0.30, 0.64, 0.95 } end,
 		EXHAUSTION = function() return { 0.96, 0.72, 0.20 } end,
 		FEIGNDEATH = function() return { 0.56, 0.45, 0.96 } end,
+	},
+	MINIMAL = {
+		BREATH     = function() return { 0.25, 0.82, 0.90 } end,
+		EXHAUSTION = function() return { 0.96, 0.77, 0.30 } end,
+		FEIGNDEATH = function() return { 0.72, 0.76, 0.80 } end,
 	},
 	ESTELAR = {
 		BREATH     = function() return C.border end,
@@ -241,6 +251,56 @@ function Builders.ESTELAR(parent)
 	b.time:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, 3)
 	b.text:SetPoint("RIGHT", b.time, "LEFT", -6, 0)
 	b.upper, b.timeCol = true, C.border
+	return b
+end
+
+-- MINIMAL: sin caja. Icono de esquinas redondeadas sobre un filo negro,
+-- nombre tal cual y tiempo en blanco con borde, barra fina con filo negro
+local MIN_ROUND = M.path .. [[Textures\round_s_fill.tga]]
+function Builders.MINIMAL(parent)
+	local b = CreateFrame("Frame", nil, parent)
+	b:SetSize(D.w, D.h)
+	local ih = CreateFrame("Frame", nil, b)
+	ih:SetSize(D.h - 4, D.h - 4)
+	ih:SetPoint("LEFT", 0, 0)
+	local back = ih:CreateTexture(nil, "BACKGROUND")
+	back:SetTexture(MIN_ROUND)
+	back:SetVertexColor(0, 0, 0, 0.9)
+	back:SetAllPoints()
+	local icon = ih:CreateTexture(nil, "ARTWORK")
+	icon:SetPoint("TOPLEFT", 1, -1)
+	icon:SetPoint("BOTTOMRIGHT", -1, 1)
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	local mk = ih:CreateMaskTexture()
+	mk:SetTexture(MIN_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mk:SetAllPoints(icon)
+	icon:AddMaskTexture(mk)
+	b.icon = icon
+
+	local bar = CreateFrame("StatusBar", nil, b)
+	bar:SetPoint("BOTTOMLEFT", ih, "BOTTOMRIGHT", 8, 2)
+	bar:SetPoint("BOTTOMRIGHT", -1, 3)
+	bar:SetHeight(4)
+	bar:SetMinMaxValues(0, 1)
+	HUI:UseBarTex(bar)
+	local bg = bar:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(0, 0, 0, 0.5)
+	local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+	edge:SetPoint("TOPLEFT", -1, 1)
+	edge:SetPoint("BOTTOMRIGHT", 1, -1)
+	edge:SetTexture(M.white)
+	edge:SetVertexColor(0, 0, 0, 0.9)
+	b.bar = bar
+
+	b.text = HUI:CreateText(b, 12, { 1, 1, 1, 1 }, true)
+	b.text:SetPoint("BOTTOMLEFT", bar, "TOPLEFT", 0, 4)
+	b.text:SetJustifyH("LEFT")
+	b.time = HUI:CreateText(b, 12, { 1, 1, 1, 1 }, true)
+	b.time:SetPoint("BOTTOMRIGHT", bar, "TOPRIGHT", 0, 4)
+	b.text:SetPoint("RIGHT", b.time, "LEFT", -6, 0)
+	b.timeCol = { 1, 1, 1, 1 }
 	return b
 end
 

@@ -196,10 +196,14 @@ local B_PORT, B_X = 66, 48
 local function FrameW(unit) return UnitW(unit) + (IsDiamond() and B_X or 0) end
 -- MINIMAL: el círculo central va en el hueco; nunca menos que su ancho
 -- (con los puntos del recurso) más aire, para que no tape vida ni nombres
-local MIN_CIRCLE_GAP = 170
+-- (con el tamaño del círculo de HUB-1 > CIRCLE: 140 → 240)
+local function MinCircleGap()
+	local s = HUI.db and HUI.db.circle and HUI.db.circle.size or 140
+	return math.floor(math.max(100, math.min(200, s)) + 100)
+end
 local function GroupW(gap)
 	gap = gap or Opt("gap") or GROUP_GAP
-	if HUI.isMinimal then gap = math.max(gap, MIN_CIRCLE_GAP) end
+	if HUI.isMinimal then gap = math.max(gap, MinCircleGap()) end
 	return FrameW("player") + FrameW("target") + gap
 end
 UF.UnitDim = UnitDim
@@ -969,7 +973,10 @@ local function PaintPortrait(sk, u)
 		sk.portRing:SetVertexColor(r, g, b, 1)
 	end
 	local coords = isPlayer and class and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
-	if UF:PortMode() == "ICON" and isPlayer and coords then
+	-- Paquete de iconos elegido en HUB-1 > STYLE (Widgets.lua: CustomClassIcon)
+	if UF:PortMode() == "ICON" and isPlayer and class and HUI:CustomClassIcon(pic, class, u) then
+		pic:SetSize(size * 0.86, size * 0.86)
+	elseif UF:PortMode() == "ICON" and isPlayer and coords then
 		pic:SetTexture(CLASS_ICONS)
 		pic:SetTexCoord(unpack(coords))
 		pic:SetSize(size * 0.86, size * 0.86)
@@ -1262,8 +1269,6 @@ function UF:ApplyParts()
 	-- ToT y mascota
 	for key, create in pairs({ tot = "CreateToT", pet = "CreatePet" }) do
 		local on = Opt(key) ~= false
-		-- Forever: con CL-1 (cazador / brujo) la mascota va en el panel de clase
-		if key == "pet" and HUI.ClassPanelPet and HUI:ClassPanelPet("pet") then on = false end
 		local f = self[key]
 		if on and not f then
 			self[create](self)
@@ -3212,7 +3217,7 @@ function UF:Build()
 	-- se había entrado antes); luego se ajustan a gusto en HUB-1
 	if HUI.isMinimal and u.minimalInit ~= 2 then
 		u.minimalInit = 2
-		u.gap = 218
+		u.gap = 240
 		u.cast_player = false
 		u.classPower = false
 		u.width_player, u.width_target = 220, 220
@@ -3242,7 +3247,7 @@ function UF:Build()
 	self:CreateConnector()
 	if HUI.isMinimal then self:CreateCircle() end
 	if Opt("tot") ~= false then self:CreateToT() end
-	if Opt("pet") ~= false and not (HUI.ClassPanelPet and HUI:ClassPanelPet("pet")) then self:CreatePet() end
+	if Opt("pet") ~= false then self:CreatePet() end
 	if Opt("focus") ~= false then self:CreateFocus() end
 	self:CreateBosses()
 	self:MigrateAuraParts()
@@ -3360,22 +3365,49 @@ function UF:Build()
 end
 
 ---------------------------------------------------------------------------
--- MINIMAL · CÍRCULO CENTRAL (2026-12-19), entre UF-1 y UF-2. Hace de barra
--- de lanzamiento del jugador y cambia según lo que pase (prioridad):
+-- MINIMAL · CÍRCULO CENTRAL v2 (2026-12-20), entre UF-1 y UF-2. Hace de
+-- barra de lanzamiento del jugador y cambia según lo que pase (prioridad):
 --   interrumpido > lanzando / canalizando > objetivo lanzando > vida baja
 --   > montado > en combate > descansando > en reposo
--- Arriba del aro, el recurso de clase en puntos (montado: el vigor).
--- Los arcos son Cooldown con el aro como barrido: el juego los anima solo
--- (también con tiempos secretos, vía objetos de duración).
+-- Cada dato tiene su sitio (HUB-1 > CIRCLE los enciende):
+--   arriba, fuera ........ recurso de clase en puntos (montado: el vigor) y avisos
+--   aro exterior ......... tu lanzamiento / GCD
+--   aro de amenaza ....... tu amenaza sobre el objetivo (lleno = le quitas el aggro)
+--   línea lila ........... amenaza de la mascota
+--   aro interior ......... lanzamiento del objetivo (naranja = se puede cortar)
+--   centro ............... % de amenaza en combate (o icono / símbolo del estado)
+--   arriba / abajo ....... vida del objetivo · reloj o tiempo de lanzamiento
+--   izquierda / derecha .. enemigos sobre ti · vida de la mascota
+--   debajo ............... quién tiene el aggro y tu margen
+--   halo ................. rojo con vida baja, naranja cerca del aggro
+-- Los arcos son Cooldown con el aro como barrido: el juego anima los de
+-- tiempo (también secretos, vía objetos de duración); los fijos (amenaza)
+-- se pausan en su fracción. La vista previa de HUB-1 usa la misma cara.
 ---------------------------------------------------------------------------
 local MRING = TEX .. [[Minimal\ring.tga]]
 local MDISC = TEX .. [[Minimal\disc.tga]]
 local ESG = TEX .. [[Estelar\g_]]
-local CIRC_S = 96
 local CAST_COL, CHAN_COL, KICK_COL = { 0.95, 0.76, 0.31 }, { 0.37, 0.83, 0.77 }, { 1.0, 0.60, 0.24 }
+local TH_SAFE, TH_HIGH, TH_CRIT = { 0.50, 0.84, 0.91 }, { 0.95, 0.79, 0.30 }, { 1.0, 0.54, 0.24 }
+local TH_AGGRO, TH_TANK, PET_COL = { 1.0, 0.30, 0.30 }, { 0.30, 0.85, 0.48 }, { 0.72, 0.64, 1.0 }
 local LOW_PCT = 35
 local IsSecretC = issecretvalue or function() return false end
+local function Readable(v) return v ~= nil and not IsSecretC(v) end
 local SKYWARD = 372610
+
+local CIRCLE_DEF = { size = 140, pips = true, gcd = true, threat = true, pet = true, tcast = true, center = true,
+	targetHP = true, enemies = true, petHP = true, below = true, halo = true, warnAt = 90, sound = true,
+	tank = "AUTO", keepTH = false, idleIcon = "CLASS", iconPack = "STYLE" }
+UF.CIRCLE_DEF = CIRCLE_DEF
+function HUI:CircleCfg()
+	self.db.circle = self.db.circle or {}
+	local t = self.db.circle
+	for k, v in pairs(CIRCLE_DEF) do if t[k] == nil then t[k] = v end end
+	return t
+end
+local function CC() return HUI:CircleCfg() end
+local function CircleS() return math.floor(math.max(100, math.min(200, CC().size or 140))) end
+UF.CircleS = CircleS
 
 local function AlphaIfC(region, cond, whenTrue, whenFalse)
 	if region.SetAlphaFromBoolean and pcall(region.SetAlphaFromBoolean, region, cond, whenTrue, whenFalse) then return end
@@ -3404,74 +3436,564 @@ local function SpecIcon()
 	end
 end
 
-function UF:CreateCircle()
-	local g = self.group
-	local S = CIRC_S
-	local c = CreateFrame("Frame", "HardwareUI_Circle", g)
-	c:SetSize(S, S)
-	c:SetFrameLevel(g:GetFrameLevel() + 8)
-	c:SetPoint("CENTER", g, "TOP", 0, LINE_Y or -31)
-	self.circle = c
-	local function Tex(layer, sub, file, size, col, a)
-		local t = c:CreateTexture(nil, layer, nil, sub)
-		t:SetTexture(file)
-		t:SetSize(size, size)
-		t:SetPoint("CENTER")
-		t:SetVertexColor(col[1], col[2], col[3], a or 1)
-		return t
+-- Vida en % de una unidad en un texto (con secretos: el juego lo formatea)
+local function SetPct(fs, fmt, unit)
+	if UnitHealthPercent and PercentCurve() then
+		local ok, v = pcall(UnitHealthPercent, unit, true, PercentCurve())
+		if ok and v ~= nil and pcall(fs.SetFormattedText, fs, fmt, v) then return true end
 	end
-	c.halo = Tex("BACKGROUND", 0, MRING, S + 12, { 1, 0.28, 0.28 }, 0)
-	c.track = Tex("BACKGROUND", 1, MRING, S, { 1, 1, 1 }, 0.16)
-	c.disc = Tex("BORDER", 0, MDISC, math.floor(S * 0.66), { 0.05, 0.055, 0.07 }, 0.82)
-	c.edge = Tex("BORDER", 1, MRING, math.floor(S * 0.66), { 1, 1, 1 }, 0.7)
-
-	local function Arc(size, level, col, a)
-		local cd = CreateFrame("Cooldown", nil, c, "CooldownFrameTemplate")
-		cd:SetSize(size, size)
-		cd:SetPoint("CENTER")
-		cd:SetFrameLevel(c:GetFrameLevel() + level)
-		cd:SetSwipeTexture(MRING)
-		cd:SetSwipeColor(col[1], col[2], col[3], a or 1)
-		cd:SetDrawEdge(false)
-		cd:SetDrawBling(false)
-		cd:SetHideCountdownNumbers(true)
-		if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
-		cd.noCooldownCount = true -- (OmniCC y similares: sin números)
-		cd:Hide()
-		return cd
+	local ok, h, m = pcall(function() return UnitHealth(unit), UnitHealthMax(unit) end)
+	if ok and Readable(h) and Readable(m) and m > 0 then
+		fs:SetFormattedText(fmt, h / m * 100)
+		return true
 	end
-	c.gcd = Arc(S, 1, { 1, 1, 1 }, 0.55)
-	c.arc = Arc(S, 2, CAST_COL)
-	c.tarc = Arc(math.floor(S * 0.80), 3, KICK_COL)
-	c.tlock = Arc(math.floor(S * 0.80), 4, { 0.55, 0.55, 0.58 })
+	fs:SetText("")
+	return false
+end
 
+-- Arcos (2026-12-20): la misma textura del aro guía, recortada en cuñas.
+-- Cada cuña (hasta 90°) es una textura con sus esquinas movidas
+-- (SetVertexOffset) a centro · borde inicial · punta · borde final, y las
+-- coordenadas de textura que corresponden a esos puntos: el aro sale
+-- exacto y liso, sin trocitos. Hasta 4 cuñas por capa; dos capas = arco
+-- más grueso (lanzamientos). Los arcos con Cooldown no se dibujaban en el
+-- cliente; el Cooldown queda solo de respaldo si los tiempos son secretos.
+-- (Técnica de cuñas conocida; código propio.)
+local WHITE_C, GREY_C = { 1, 1, 1 }, { 0.55, 0.55, 0.58 }
+local HALF_PI = math.pi / 2
+local function NewSegRing(c, fracs, sub)
+	local r = { fracs = fracs, q = {}, S = 140 }
+	for li = 1, #fracs do
+		r.q[li] = {}
+		for k = 1, 4 do
+			local t = c:CreateTexture(nil, "ARTWORK", nil, sub or 0)
+			t:SetTexture(MRING, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+			if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+			t:SetPoint("CENTER", c, "CENTER")
+			t:Hide()
+			r.q[li][k] = t
+		end
+	end
+	return r
+end
+local function LayoutSegRing(c, r, S)
+	r.S = S
+	r.f = nil -- (repintar)
+	for li, fr in ipairs(r.fracs) do
+		for _, t in ipairs(r.q[li]) do t:SetSize(S * fr, S * fr) end
+	end
+end
+-- Cuña de a0 a a1 (radianes desde arriba, en el sentido del reloj) en una
+-- textura de lado D centrada
+local function Wedge(t, D, a0, a1)
+	local h = D / 2
+	local am, half = (a0 + a1) / 2, (a1 - a0) / 2
+	local rm = h / math.max(0.05, math.cos(half))
+	local x0, y0 = h * math.sin(a0), h * math.cos(a0)
+	local x1, y1 = h * math.sin(a1), h * math.cos(a1)
+	local xm, ym = rm * math.sin(am), rm * math.cos(am)
+	-- esquinas: arriba-izq = centro · arriba-der = final · abajo-der = punta · abajo-izq = inicio
+	t:SetVertexOffset(1, 0 + h, 0 - h)
+	t:SetVertexOffset(3, x1 - h, y1 - h)
+	t:SetVertexOffset(4, xm - h, ym + h)
+	t:SetVertexOffset(2, x0 + h, y0 + h)
+	local function U(x) return 0.5 + x / D end
+	local function V(y) return 0.5 - y / D end
+	t:SetTexCoord(U(0), V(0), U(x0), V(y0), U(x1), V(y1), U(xm), V(ym))
+end
+local function SetSegRing(r, f, col, a)
+	col, a = col or WHITE_C, a or 1
+	f = (f and f > 0.002) and math.min(f, 1) or 0
+	if r.f and math.abs(r.f - f) < 0.0008 and col == r.col and a == r.a then return end
+	r.f, r.col, r.a = f, col, a
+	local theta = f * 2 * math.pi
+	local n = f > 0 and math.max(1, math.ceil(theta / HALF_PI - 0.0001)) or 0
+	for li, fr in ipairs(r.fracs) do
+		local D = r.S * fr
+		for k, t in ipairs(r.q[li]) do
+			if k <= n then
+				Wedge(t, D, theta * (k - 1) / n, theta * k / n)
+				t:SetVertexColor(col[1], col[2], col[3], a)
+				t:Show()
+			else
+				t:Hide()
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- La cara: todo lo que se dibuja
+---------------------------------------------------------------------------
+local function FaceTex(c, layer, sub, file, col, a)
+	local t = c:CreateTexture(nil, layer, nil, sub)
+	t:SetTexture(file)
+	t:SetPoint("CENTER")
+	t:SetVertexColor(col[1], col[2], col[3], a or 1)
+	return t
+end
+local function FaceArc(c, level, col, a)
+	local cd = CreateFrame("Cooldown", nil, c, "CooldownFrameTemplate")
+	cd:SetPoint("CENTER")
+	cd:SetFrameLevel(c:GetFrameLevel() + level)
+	cd:SetSwipeTexture(MRING)
+	cd:SetSwipeColor(col[1], col[2], col[3], a or 1)
+	cd:SetDrawEdge(false)
+	cd:SetDrawBling(false)
+	cd:SetHideCountdownNumbers(true)
+	if cd.SetUseCircularEdge then cd:SetUseCircularEdge(true) end
+	cd.noCooldownCount = true -- (OmniCC y similares: sin números)
+	cd:Hide()
+	return cd
+end
+local function FaceBadge(c, col)
+	local b = CreateFrame("Frame", nil, c.top)
+	b:SetSize(30, 30)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetTexture(MDISC)
+	bg:SetAllPoints()
+	bg:SetVertexColor(0.04, 0.05, 0.06, 0.9)
+	local ring = b:CreateTexture(nil, "BORDER")
+	ring:SetTexture(MRING)
+	ring:SetPoint("TOPLEFT", -1, 1)
+	ring:SetPoint("BOTTOMRIGHT", 1, -1)
+	ring:SetVertexColor(col[1], col[2], col[3], 1)
+	-- (número y nombre a lo ancho de la insignia y centrados: «100» no se corre)
+	b.num = HUI:CreateText(b, 10, C.text, true)
+	b.num:ClearAllPoints()
+	b.num:SetPoint("LEFT", -4, 0)
+	b.num:SetPoint("RIGHT", 4, 0)
+	b.num:SetJustifyH("CENTER")
+	b.num:SetJustifyV("MIDDLE")
+	b.num:SetWordWrap(false)
+	b.cap = HUI:CreateText(b, 8, C.dim, true)
+	b.cap:ClearAllPoints()
+	b.cap:SetPoint("TOP", b, "BOTTOM", 0, -2)
+	b.cap:SetWidth(70)
+	b.cap:SetJustifyH("CENTER")
+	b.cap:SetWordWrap(false)
+	b:Hide()
+	return b
+end
+
+function UF:CircleFace(parent, level, name)
+	local c = CreateFrame("Frame", name, parent)
+	c:SetFrameLevel(level or (parent:GetFrameLevel() + 8))
+	c.halo = FaceTex(c, "BACKGROUND", 0, MRING, { 1, 0.28, 0.28 }, 0)
+	c.track = FaceTex(c, "BACKGROUND", 1, MRING, { 1, 1, 1 }, 0.16)
+	c.thTrack = FaceTex(c, "BACKGROUND", 2, MRING, { 1, 1, 1 }, 0.07)
+	c.thTrack:Hide()
+	c.disc = FaceTex(c, "BORDER", 0, MDISC, { 0.05, 0.055, 0.07 }, 0.86)
+	c.edge = FaceTex(c, "BORDER", 1, MRING, { 1, 1, 1 }, 0.7)
+	c.gcd = FaceArc(c, 1, { 1, 1, 1 }, 0.55)
+	c.arc = FaceArc(c, 2, CAST_COL)
+	c.sGcd = NewSegRing(c, { 1 }, 0)
+	c.sArc = NewSegRing(c, { 1, 0.962 }, 1) -- (dos capas: más grueso)
+	c.sTh = NewSegRing(c, { 0.855 }, 2)
+	c.sPet = NewSegRing(c, { 0.78 }, 3)
+	c.sT = NewSegRing(c, { 0.70, 0.674 }, 4)
+	c.tarc = FaceArc(c, 5, KICK_COL)
+	c.tlock = FaceArc(c, 6, { 0.55, 0.55, 0.58 })
 	local top = CreateFrame("Frame", nil, c)
 	top:SetAllPoints()
-	top:SetFrameLevel(c:GetFrameLevel() + 8)
+	top:SetFrameLevel(c:GetFrameLevel() + 10)
 	c.top = top
 	c.icon = top:CreateTexture(nil, "ARTWORK")
-	c.icon:SetSize(math.floor(S * 0.52), math.floor(S * 0.52))
 	c.icon:SetPoint("CENTER")
 	local mk = top:CreateMaskTexture()
 	mk:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	mk:SetAllPoints(c.icon)
 	c.icon:AddMaskTexture(mk)
+	c.iconMask = mk
 	c.glyph = top:CreateTexture(nil, "ARTWORK", nil, 2)
-	c.glyph:SetSize(math.floor(S * 0.36), math.floor(S * 0.36))
 	c.glyph:SetPoint("CENTER")
-	c.mark = HUI:CreateIcon(top, "triangle_alert", math.floor(S * 0.30), { 1, 0.35, 0.35, 1 }, "OVERLAY")
+	c.mark = HUI:CreateIcon(top, "triangle_alert", 30, { 1, 0.35, 0.35, 1 }, "OVERLAY")
 	c.mark:SetPoint("CENTER")
 	c.mark:Hide()
-	c.time = HUI:CreateText(top, 13, C.text, true)
-	c.time:SetPoint("CENTER", c, "BOTTOM", 0, 9)
+	c.big = HUI:CreateText(top, 20, C.text, true)
+	c.big:Hide()
+	c.tgt = HUI:CreateText(top, 9, C.dim, true)
+	c.tgt:Hide()
+	c.time = HUI:CreateText(top, 11, C.text, true)
 	c.label = HUI:CreateText(top, 12, C.text, true)
-	c.label:SetPoint("TOP", c, "BOTTOM", 0, -4)
 	c.kick = HUI:CreateText(top, 11, { KICK_COL[1], KICK_COL[2], KICK_COL[3], 1 }, true)
-	c.kick:SetPoint("BOTTOM", c, "TOP", 0, 12)
-	c.kick:SetText(L["¡CORTAR!"])
 	c.kick:Hide()
+	c.lb = FaceBadge(c, TH_CRIT)
+	c.lb.cap:SetText(L["sobre ti"])
+	c.rb = FaceBadge(c, PET_COL)
 	c.pips = {}
 	c.st = {}
+	self:CircleLayout(c, CircleS())
+	return c
+end
+
+-- Medidas proporcionales al tamaño del aro (S = diámetro)
+function UF:CircleLayout(c, S)
+	c.S = S
+	c:SetSize(S, S)
+	c.halo:SetSize(S + 12, S + 12)
+	c.track:SetSize(S, S)
+	local thS = math.floor(S * 0.855)
+	c.thTrack:SetSize(thS, thS)
+	local disc = math.floor(S * 0.61)
+	c.disc:SetSize(disc, disc)
+	c.edge:SetSize(disc, disc)
+	local function Sz(cd, f)
+		local v = math.floor(S * f)
+		cd:SetSize(v, v)
+	end
+	Sz(c.gcd, 1) Sz(c.arc, 1) Sz(c.tarc, 0.70) Sz(c.tlock, 0.70)
+	for _, r in ipairs({ c.sGcd, c.sArc, c.sTh, c.sPet, c.sT }) do LayoutSegRing(c, r, S) end
+	c.glyph:SetSize(math.floor(S * 0.24), math.floor(S * 0.24))
+	c.mark:SetSize(math.floor(S * 0.22), math.floor(S * 0.22))
+	c.big:ClearAllPoints()
+	c.big:SetPoint("CENTER", 0, 0)
+	c.tgt:ClearAllPoints()
+	c.tgt:SetPoint("CENTER", 0, math.floor(S * 0.15))
+	c.time:ClearAllPoints()
+	c.time:SetPoint("CENTER", 0, -math.floor(S * 0.16))
+	c.label:ClearAllPoints()
+	c.label:SetPoint("TOP", c, "BOTTOM", 0, -4)
+	c.kick:ClearAllPoints()
+	c.kick:SetPoint("BOTTOM", c, "TOP", 0, 14)
+	c.lb:ClearAllPoints()
+	c.lb:SetPoint("CENTER", c, "CENTER", -(S / 2 + 24), 0)
+	c.rb:ClearAllPoints()
+	c.rb:SetPoint("CENTER", c, "CENTER", S / 2 + 24, 0)
+end
+
+local function Glyph(c, file, col)
+	c.icon:Hide()
+	c.glyph:SetTexture(file)
+	c.glyph:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
+	c.glyph:Show()
+end
+-- big = icono grande (en reposo); si no, chico para dejar sitio a los textos
+local function Icon(c, tex, desat, big)
+	c.glyph:Hide()
+	local s = math.floor((c.S or 140) * (big and 0.40 or 0.28))
+	c.icon:SetSize(s, s)
+	if c.unmasked then c.icon:AddMaskTexture(c.iconMask) c.unmasked = nil end
+	c.icon:SetTexture(tex)
+	c.icon:SetTexCoord(0, 1, 0, 1)
+	c.icon:SetDesaturated(desat and true or false)
+	c.icon:SetAlpha(desat and 0.6 or 1)
+	c.icon:Show()
+end
+
+-- En reposo: icono de clase del estilo elegido en HUB-1 > CIRCLE (COMO STYLE =
+-- el de HUB-1 > STYLE > ICONOS DE CLASE). Los paquetes de otros addons traen
+-- su propia silueta: van sin la máscara redonda y un poco más grandes.
+local function CirclePack()
+	local id = CC().iconPack
+	if id and id ~= "STYLE" then
+		for _, p in ipairs(HUI:IconPacks()) do if p.id == id then return p end end
+	end
+	return HUI:IconPack()
+end
+local function ClassIconC(c)
+	local class = HUI:UnitClassToken("player")
+	if not class then return false end
+	local pk = CirclePack()
+	if not HUI:CustomClassIcon(c.icon, class, "player", true, pk) then return false end
+	c.glyph:Hide()
+	local own = pk.group ~= nil
+	if own and not c.unmasked then c.icon:RemoveMaskTexture(c.iconMask) c.unmasked = true
+	elseif not own and c.unmasked then c.icon:AddMaskTexture(c.iconMask) c.unmasked = nil end
+	local s = math.floor((c.S or 140) * (own and 0.50 or 0.40))
+	c.icon:SetSize(s, s)
+	c.icon:SetDesaturated(false)
+	c.icon:SetAlpha(1)
+	c.icon:Show()
+	return true
+end
+local function IdleIcon(c)
+	local icon, spec = SpecIcon()
+	if CC().idleIcon == "SPEC" or not ClassIconC(c) then
+		if icon then Icon(c, icon, false, true) else Glyph(c, ESG .. "user.tga", { 1, 1, 1 }) end
+	end
+	local ok, cn = pcall(UnitClass, "player")
+	c.label:SetText(spec or (ok and Readable(cn) and cn) or "")
+	c.label:SetTextColor(unpack(C.dim))
+end
+UF.CircleIdleIcon = IdleIcon
+
+-- Puntos del recurso de clase (y del vigor montado) arriba del aro
+local function Pip(c, i)
+	local p = c.pips[i]
+	if p then return p end
+	p = CreateFrame("StatusBar", nil, c.top)
+	p:SetSize(8, 8)
+	p:SetStatusBarTexture(MDISC)
+	local bg = p:CreateTexture(nil, "BACKGROUND")
+	bg:SetTexture(MDISC)
+	bg:SetPoint("TOPLEFT", -1, 1)
+	bg:SetPoint("BOTTOMRIGHT", 1, -1)
+	bg:SetVertexColor(0, 0, 0, 0.85)
+	p.bg = bg
+	c.pips[i] = p
+	return p
+end
+local function PaintPips(c, n, val, col, span)
+	n = math.min(n or 0, 10)
+	local R = (c.S or 140) / 2 + 8
+	span = span or math.min(150, 18 * math.max(n - 1, 1))
+	for i = 1, n do
+		local p = Pip(c, i)
+		local ang = math.rad(90 + span / 2 - (n > 1 and span * (i - 1) / (n - 1) or span / 2))
+		p:ClearAllPoints()
+		p:SetPoint("CENTER", c, "CENTER", R * math.cos(ang), R * math.sin(ang))
+		p:SetStatusBarColor(col[1], col[2], col[3], 1)
+		p:SetMinMaxValues(i - 1, i)
+		p:SetValue(val or 0)
+		p:Show()
+	end
+	for i = n + 1, #c.pips do c.pips[i]:Hide() end
+end
+
+---------------------------------------------------------------------------
+-- Datos: amenaza, vida, insignias y avisos. d = lo que se pinta:
+--   thF/thCol/thDim · petF · big/bigCol/bigSmall · tgt o tgtUnit · below/
+--   belowCol · above/aboveCol · left · right o petUnit + rcap · halo · warn
+---------------------------------------------------------------------------
+function UF:CirclePaint(c, d, mode)
+	local cfg = CC()
+	local combat = mode == "combat"
+	SetSegRing(c.sTh, cfg.threat and d.thF, d.thCol, d.thDim and 0.5 or 1)
+	c.thTrack:SetShown((cfg.threat and d.inCombat) and true or false)
+	SetSegRing(c.sPet, cfg.threat and cfg.pet and d.petF, PET_COL)
+	-- centro: % de amenaza (en combate, sin otra cosa que mostrar)
+	local big = combat and cfg.center and cfg.threat and d.big
+	if big then
+		HUI:SetFont(c.big, d.bigSmall and 15 or 20, true)
+		c.big:SetText(big)
+		local bc = d.bigCol or C.text
+		c.big:SetTextColor(bc[1], bc[2], bc[3], 1)
+		c.icon:Hide()
+		c.glyph:Hide()
+	elseif combat then
+		c.glyph:Show()
+	end
+	c.big:SetShown(big and true or false)
+	-- arriba del centro: vida del objetivo
+	local tgt = cfg.targetHP and (combat or mode == "cast" or mode == "channel" or mode == "target" or mode == "low")
+	if tgt and d.tgtUnit then
+		tgt = SetPct(c.tgt, L["OBJ"] .. " %.0f%%", d.tgtUnit)
+	elseif tgt and d.tgt then
+		c.tgt:SetText(d.tgt)
+	else
+		tgt = false
+	end
+	c.tgt:SetShown(tgt and true or false)
+	-- debajo: quién tiene el aggro (los otros estados usan esa línea)
+	if combat then
+		if cfg.below and cfg.threat and d.below then
+			c.label:SetText(d.below)
+			local bc = d.belowCol or C.text
+			c.label:SetTextColor(bc[1], bc[2], bc[3], 1)
+		else
+			c.label:SetText("")
+		end
+	end
+	-- arriba, fuera: aviso de amenaza (¡CORTAR! manda)
+	if mode ~= "target" then
+		if cfg.threat and d.above then
+			c.kick:SetText(d.above)
+			local ac = d.aboveCol or TH_CRIT
+			c.kick:SetTextColor(ac[1], ac[2], ac[3], 1)
+			c.kick:SetAlpha(1)
+			c.kick:Show()
+		else
+			c.kick:Hide()
+		end
+	end
+	-- insignias: enemigos sobre ti · vida de la mascota
+	if cfg.enemies and d.left and d.left > 0 then
+		c.lb.num:SetText(d.left)
+		c.lb:Show()
+	else
+		c.lb:Hide()
+	end
+	local r = cfg.petHP and mode ~= "mount" and (d.petUnit or d.right) and true or false
+	if r then
+		if d.petUnit then r = SetPct(c.rb.num, "%.0f", d.petUnit) else c.rb.num:SetText(d.right) end
+		c.rb.cap:SetText(d.rcap or "")
+	end
+	c.rb:SetShown(r and true or false)
+	c.st.thHalo = (cfg.halo and cfg.threat and d.halo) or nil
+end
+
+-- ¿Eres tanque? (HUB-1: AUTO = rol del grupo o de la especialización)
+local function IAmTank()
+	local m = CC().tank
+	if m == "YES" then return true elseif m == "NO" then return false end
+	if UnitGroupRolesAssigned then
+		local ok, r = pcall(UnitGroupRolesAssigned, "player")
+		if ok and r == "TANK" then return true end
+	end
+	local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+	if GetSpec and GetSpecializationRole then
+		local ok, role = pcall(function() return GetSpecializationRole(GetSpec()) end)
+		if ok and role == "TANK" then return true end
+	end
+	return false
+end
+
+local function ThreatUnits()
+	local out = { "player", "pet" }
+	if IsInRaid() then
+		for i = 1, GetNumGroupMembers() do out[#out + 1] = "raid" .. i out[#out + 1] = "raidpet" .. i end
+	else
+		for i = 1, GetNumSubgroupMembers() do out[#out + 1] = "party" .. i out[#out + 1] = "partypet" .. i end
+	end
+	return out
+end
+
+-- Amenaza sobre tu objetivo. Solo, sin mascota, no hay a quién quitarle
+-- el aggro: nada. Con valores secretos (Retail), solo el estado.
+function UF:CircleThreat()
+	local mob = "target"
+	if not (UnitExists(mob) and SafeBool(UnitCanAttack, "player", mob) and SafeBool(UnitAffectingCombat, mob)) then return end
+	if not IsInGroup() and not UnitExists("pet") then return end
+	local t = { tank = IAmTank() }
+	local n = UnitName(mob)
+	t.mobName = Readable(n) and n or L["OBJETIVO"]
+	local ok, tanking, status, scaled = pcall(UnitDetailedThreatSituation, "player", mob)
+	if not ok then return end
+	if IsSecretC(tanking) or IsSecretC(status) or IsSecretC(scaled) then
+		local ok2, s = pcall(UnitThreatSituation, "player", mob)
+		if ok2 and Readable(s) then
+			t.coarse, t.status = true, s
+			return t
+		end
+		return
+	end
+	t.me, t.meTank = scaled or 0, tanking and true or false
+	for _, u in ipairs(ThreatUnits()) do
+		local own = u == "player" or u == "pet"
+		if UnitExists(u) and (own or not (SafeBool(UnitIsUnit, u, "player") or SafeBool(UnitIsUnit, u, "pet"))) then
+			local okU, tk, _, sc = pcall(UnitDetailedThreatSituation, u, mob)
+			if okU and not IsSecretC(tk) and not IsSecretC(sc) and sc then
+				if u == "pet" then t.pet, t.petTank = sc, tk and true or false end
+				if tk and not t.tankName then
+					local tn = UnitName(u)
+					t.tankName, t.tankUnit = Readable(tn) and tn or "?", u
+				end
+				if u ~= "player" and (not t.secondPct or sc > t.secondPct) then
+					local sn = UnitName(u)
+					t.second, t.secondPct = Readable(sn) and sn or "?", sc
+				end
+			end
+		end
+	end
+	return t
+end
+
+-- Amenaza → lo que se pinta (también la vista previa de HUB-1)
+function UF:CircleThreatView(t, d)
+	local warnAt = CC().warnAt or 90
+	if t.coarse then
+		local s = t.status or 0
+		if s >= 2 then
+			d.thF = 1
+			d.thCol = t.tank and TH_TANK or TH_AGGRO
+			d.big, d.bigSmall, d.bigCol = t.tank and L["TANQUE"] or L["AGGRO"], true, d.thCol
+			if not t.tank then d.above, d.aboveCol, d.halo = L["TE ATACA"], TH_AGGRO, { col = TH_AGGRO } end
+		elseif s == 1 then
+			d.thF, d.thCol = 0.95, TH_CRIT
+			d.above, d.aboveCol, d.warn = L["¡BAJA AMENAZA!"], TH_CRIT, true
+			d.halo = { col = TH_CRIT, pulse = true }
+		end
+		return
+	end
+	local me = math.max(0, t.me or 0)
+	if t.meTank then
+		d.thF = 1
+		if t.tank then
+			d.thCol, d.big = TH_TANK, L["TANQUE"]
+			if t.second and t.secondPct then
+				d.below = string.format(L["2º %s · %d%%"], t.second, math.floor(t.secondPct + 0.5))
+				d.belowCol = t.secondPct >= warnAt and TH_CRIT or nil
+			end
+		else
+			d.thCol, d.big = TH_AGGRO, L["AGGRO"]
+			d.above, d.aboveCol = L["TE ATACA"], TH_AGGRO
+			d.below, d.belowCol = string.format(L["%s va por ti"], t.mobName or L["OBJETIVO"]), TH_AGGRO
+			d.halo = { col = TH_AGGRO }
+		end
+		d.bigSmall, d.bigCol = true, d.thCol
+	else
+		d.thF = me / 100
+		d.thCol = (me >= warnAt and TH_CRIT) or (me >= 70 and TH_HIGH) or TH_SAFE
+		d.big, d.bigCol = string.format("%d%%", math.floor(me + 0.5)), d.thCol
+		if me >= warnAt then
+			d.above, d.aboveCol, d.warn = L["¡BAJA AMENAZA!"], TH_CRIT, true
+			d.halo = { col = TH_CRIT, pulse = true }
+		end
+		if t.tankName then
+			if t.tankUnit == "pet" then
+				d.below = string.format(L["%s tanquea · tú %d%%"], t.tankName, math.floor(me + 0.5))
+			elseif me >= warnAt then
+				d.below = string.format(L["%s · te falta %d%%"], t.tankName, math.max(0, math.floor(100 - me + 0.5)))
+				d.belowCol = TH_CRIT
+			else
+				d.below = string.format(L["%s tanquea · margen %d%%"], t.tankName, math.floor(100 - me + 0.5))
+			end
+		end
+	end
+	if t.pet then d.petF = t.petTank and 1 or (t.pet / 100) end
+end
+
+-- Enemigos que te están pegando (placas con amenaza tuya de tanque)
+local function EnemiesOnMe()
+	if not (C_NamePlate and C_NamePlate.GetNamePlates) then return 0 end
+	local n = 0
+	local ok, plates = pcall(C_NamePlate.GetNamePlates)
+	if not ok or type(plates) ~= "table" then return 0 end
+	for _, p in ipairs(plates) do
+		local u = p.namePlateUnitToken or (p.UnitFrame and p.UnitFrame.unit)
+		if u then
+			local okS, s = pcall(UnitThreatSituation, "player", u)
+			if okS and Readable(s) and s >= 2 then n = n + 1 end
+		end
+	end
+	return n
+end
+
+-- Cada 0,2 s (y al cambiar de estado): datos del juego → cara
+function UF:CircleData()
+	local c = self.circle
+	if not c then return end
+	local st = c.st
+	local cfg = CC()
+	local d = { inCombat = InCombatLockdown() or SafeBool(UnitAffectingCombat, "player") }
+	if UnitExists("target") then d.tgtUnit = "target" end
+	if UnitExists("pet") then
+		d.petUnit = "pet"
+		local n = UnitName("pet")
+		d.rcap = Readable(n) and n or L["MASCOTA"]
+	end
+	if d.inCombat then
+		if cfg.enemies then d.left = EnemiesOnMe() end
+		local t = cfg.threat and self:CircleThreat()
+		if t then self:CircleThreatView(t, d) end
+	end
+	local warn = d.warn and true or false
+	if warn and not st.warned and cfg.sound then HUI:Sound("alert") end
+	st.warned = warn
+	st.lastD = d
+	self:CirclePaint(c, d, st.mode)
+end
+
+---------------------------------------------------------------------------
+-- El círculo en vivo
+---------------------------------------------------------------------------
+function UF:CreateCircle()
+	local g = self.group
+	local c = self:CircleFace(g, g:GetFrameLevel() + 8, "HardwareUI_Circle")
+	c:SetPoint("CENTER", g, "TOP", 0, LINE_Y or -31)
+	self.circle = c
 
 	local ev = CreateFrame("Frame")
 	for e in pairs(HUI.CAST_EVENTS) do
@@ -3501,6 +4023,7 @@ function UF:CreateCircle()
 			end
 		elseif event == "PLAYER_TARGET_CHANGED" then
 			UF:CircleTargetCast()
+			UF:CircleData()
 		elseif event == "PLAYER_REGEN_DISABLED" then
 			c.st.combatStart = GetTime()
 		elseif event == "SPELL_UPDATE_COOLDOWN" then
@@ -3514,6 +4037,7 @@ function UF:CreateCircle()
 	end)
 	local acc = 0
 	c:SetScript("OnUpdate", function(_, el)
+		UF:CircleArcs()
 		acc = acc + el
 		if acc < 0.05 then return end
 		acc = 0
@@ -3521,6 +4045,47 @@ function UF:CreateCircle()
 	end)
 	self:CirclePips()
 	self:CircleUpdate()
+end
+
+-- Cada fotograma: lanzamiento (se llena; canalizar se vacía), lanzamiento
+-- del objetivo (naranja / gris si no se corta) y GCD en combate
+local function Frac(now, a, b, drain)
+	local f = (now - a) / math.max(0.01, b - a)
+	if drain then f = 1 - f end
+	return math.max(0, math.min(1, f))
+end
+function UF:CircleArcs()
+	local c = self.circle
+	local st = c.st
+	local now = GetTime()
+	if st.casting and st.segCast then
+		SetSegRing(c.sArc, Frac(now, st.cs, st.ce, st.channel), st.channel and CHAN_COL or CAST_COL)
+	else
+		SetSegRing(c.sArc, 0)
+	end
+	if st.tcast and st.tSeg then
+		SetSegRing(c.sT, Frac(now, st.ts, st.te, st.tchan), st.tGrey and GREY_C or KICK_COL)
+	else
+		SetSegRing(c.sT, 0)
+	end
+	if st.gcdS and st.mode == "combat" and not st.casting and CC().gcd and now < st.gcdS + st.gcdD then
+		SetSegRing(c.sGcd, Frac(now, st.gcdS, st.gcdS + st.gcdD), WHITE_C, 0.55)
+	else
+		SetSegRing(c.sGcd, 0)
+	end
+end
+
+-- Tamaño o piezas cambiados en HUB-1: al momento
+function UF:CircleApply()
+	local c = self.circle
+	if c then
+		self:CircleLayout(c, CircleS())
+		self:CirclePips()
+		self:CircleTargetCast()
+		c.st.mode = nil
+		self:CircleUpdate()
+	end
+	if self.group and not InCombatLockdown() then self.group:SetWidth(GroupW()) end
 end
 
 -- Lanzamiento del jugador (lanzar o canalizar)
@@ -3543,6 +4108,13 @@ function UF:CircleCast()
 	st.casting, st.channel, st.failUntil = true, channel, nil
 	st.name = (IsSecretC(display) or display ~= nil) and display or name
 	st.tex, st.endMs = tex, endMs
+	-- tiempos legibles: el aro de segmentos (CircleArcs); si no, el Cooldown
+	if Readable(startMs) and Readable(endMs) and endMs > startMs then
+		st.cs, st.ce, st.segCast = startMs / 1000, endMs / 1000, true
+		c.arc:Hide()
+		return
+	end
+	st.segCast = nil
 	local col = channel and CHAN_COL or CAST_COL
 	c.arc:SetSwipeColor(col[1], col[2], col[3], 1)
 	c.arc:SetReverse(not channel) -- lanzar: el aro se llena · canalizar: se vacía
@@ -3565,7 +4137,7 @@ function UF:CircleTargetCast()
 	if not c then return end
 	local st = c.st
 	local u = "target"
-	if not UnitExists(u) or SafeBool(UnitIsFriend, "player", u) then
+	if not CC().tcast or not UnitExists(u) or SafeBool(UnitIsFriend, "player", u) then
 		st.tcast = nil
 		c.tarc:Hide() c.tlock:Hide()
 		return
@@ -3582,10 +4154,18 @@ function UF:CircleTargetCast()
 		end
 	end
 	st.tcast, st.ttex, st.tnotInt = true, tex, notInt
+	if Readable(startMs) and Readable(endMs) and endMs > startMs then
+		st.ts, st.te, st.tchan, st.tSeg = startMs / 1000, endMs / 1000, channel, true
+		st.tGrey = Readable(notInt) and notInt or false
+		c.tarc:Hide() c.tlock:Hide()
+		return
+	end
+	st.tSeg = nil
 	local dur
 	if channel then dur = UnitChannelDuration and UnitChannelDuration(u)
 	else dur = UnitCastingDuration and UnitCastingDuration(u) end
 	for _, cd in ipairs({ c.tarc, c.tlock }) do
+		if cd.Resume then pcall(cd.Resume, cd) end
 		cd:SetReverse(not channel)
 		if not (dur and cd.SetCooldownFromDurationObject and pcall(cd.SetCooldownFromDurationObject, cd, dur))
 			and not IsSecretC(startMs) and startMs and endMs then
@@ -3602,6 +4182,14 @@ function UF:CircleGCD()
 	local c = self.circle
 	if not c then return end
 	local cd = c.gcd
+	if C_Spell and C_Spell.GetSpellCooldown then
+		local ok, info = pcall(C_Spell.GetSpellCooldown, 61304)
+		if ok and info and Readable(info.startTime) and Readable(info.duration) then
+			if info.duration > 0 then c.st.gcdS, c.st.gcdD = info.startTime, info.duration end
+			cd:Hide()
+			return
+		end
+	end
 	if C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
 		local ok, d = pcall(C_Spell.GetSpellCooldownDuration, 61304)
 		if ok and d and pcall(cd.SetCooldownFromDurationObject, cd, d) then return end
@@ -3614,43 +4202,11 @@ function UF:CircleGCD()
 	end
 end
 
--- Puntos del recurso de clase (y del vigor montado) arriba del aro
-local function Pip(c, i)
-	local p = c.pips[i]
-	if p then return p end
-	p = CreateFrame("StatusBar", nil, c.top)
-	p:SetSize(8, 8)
-	p:SetStatusBarTexture(MDISC)
-	local bg = p:CreateTexture(nil, "BACKGROUND")
-	bg:SetTexture(MDISC)
-	bg:SetPoint("TOPLEFT", -1, 1)
-	bg:SetPoint("BOTTOMRIGHT", 1, -1)
-	bg:SetVertexColor(0, 0, 0, 0.85)
-	p.bg = bg
-	c.pips[i] = p
-	return p
-end
-local function PaintPips(c, n, val, col, span)
-	n = math.min(n or 0, 10)
-	local R = CIRC_S / 2 + 8
-	span = span or math.min(150, 18 * math.max(n - 1, 1))
-	for i = 1, n do
-		local p = Pip(c, i)
-		local ang = math.rad(90 + span / 2 - (n > 1 and span * (i - 1) / (n - 1) or span / 2))
-		p:ClearAllPoints()
-		p:SetPoint("CENTER", c, "CENTER", R * math.cos(ang), R * math.sin(ang))
-		p:SetStatusBarColor(col[1], col[2], col[3], 1)
-		p:SetMinMaxValues(i - 1, i)
-		p:SetValue(val or 0)
-		p:Show()
-	end
-	for i = n + 1, #c.pips do c.pips[i]:Hide() end
-end
-
 function UF:CirclePips()
 	local c = self.circle
 	if not c then return end
 	if c.st.mode == "mount" then return end -- montado: el vigor (CircleTick)
+	if not CC().pips then return PaintPips(c, 0) end
 	local _, class = UnitClass("player")
 	if class == "DEATHKNIGHT" then
 		local ready = 0
@@ -3689,20 +4245,6 @@ function UF:CircleMode()
 	return "idle"
 end
 
-local function Glyph(c, file, col)
-	c.icon:Hide()
-	c.glyph:SetTexture(file)
-	c.glyph:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
-	c.glyph:Show()
-end
-local function Icon(c, tex, desat)
-	c.glyph:Hide()
-	c.icon:SetTexture(tex)
-	c.icon:SetDesaturated(desat and true or false)
-	c.icon:SetAlpha(desat and 0.6 or 1)
-	c.icon:Show()
-end
-
 function UF:CircleUpdate()
 	local c = self.circle
 	if not c then return end
@@ -3712,9 +4254,10 @@ function UF:CircleUpdate()
 	st.mode = mode
 	c.mark:Hide()
 	c.kick:Hide()
+	c.big:Hide()
 	c.label:SetTextColor(unpack(C.text))
 	c.track:SetVertexColor(1, 1, 1, 0.16)
-	c.gcd:SetShown(mode == "combat")
+	c.gcd:SetShown(mode == "combat" and CC().gcd)
 	if mode == "fail" then
 		Icon(c, st.tex, true)
 		c.mark:Show()
@@ -3728,6 +4271,8 @@ function UF:CircleUpdate()
 	elseif mode == "target" then
 		Icon(c, st.ttex)
 		c.label:SetText("")
+		c.kick:SetText(L["¡CORTAR!"])
+		c.kick:SetTextColor(KICK_COL[1], KICK_COL[2], KICK_COL[3], 1)
 		c.kick:Show()
 		AlphaIfC(c.kick, st.tnotInt, 0, 1)
 		c.time:SetText("")
@@ -3750,16 +4295,16 @@ function UF:CircleUpdate()
 		c.label:SetTextColor(unpack(C.dim))
 		c.time:SetText("")
 	else
-		local icon, spec = SpecIcon()
-		if icon then Icon(c, icon) else Glyph(c, ESG .. "user.tga", { 1, 1, 1 }) end
-		c.label:SetText(spec or "")
-		c.label:SetTextColor(unpack(C.dim))
+		IdleIcon(c)
 		c.time:SetText("")
 	end
 	if was == "mount" and mode ~= "mount" then self:CirclePips() end
+	-- (los datos se repintan al momento: CircleUpdate corre con cada evento)
+	if was ~= mode or not st.lastD then self:CircleData() else self:CirclePaint(c, st.lastD, mode) end
 end
 
--- Cada 0,05 s: tiempo restante, reloj de combate, vida baja, vigor
+-- Cada 0,05 s: tiempo restante, reloj de combate, vida baja, vigor, halo;
+-- cada 0,2 s: amenaza y demás datos
 function UF:CircleTick()
 	local c = self.circle
 	local st = c.st
@@ -3769,10 +4314,13 @@ function UF:CircleTick()
 	end
 	-- vida baja (si el valor es secreto, solo el halo sigue la curva)
 	local low = false
+	local secretLow = false
 	if UnitHealthPercent and LowCurve() then
 		local ok, v = pcall(UnitHealthPercent, "player", true, LowCurve())
 		if ok and v ~= nil then
 			if IsSecretC(v) then
+				secretLow = true
+				c.halo:SetVertexColor(1, 0.28, 0.28)
 				pcall(c.halo.SetAlpha, c.halo, v)
 			else
 				low = v > 0.5 and not SafeBool(UnitIsDeadOrGhost, "player")
@@ -3783,14 +4331,26 @@ function UF:CircleTick()
 		st.low = low or nil
 		self:CircleUpdate()
 	end
+	st.dataAcc = (st.dataAcc or 0) + 1
+	if st.dataAcc >= 4 then
+		st.dataAcc = 0
+		self:CircleData()
+	end
 	local mode = st.mode
 	if mode == "low" then
+		c.halo:SetVertexColor(1, 0.28, 0.28)
 		c.halo:SetAlpha(0.35 + 0.35 * math.sin(GetTime() * 6))
 		if UnitHealthPercent and PercentCurve() then
 			pcall(c.time.SetFormattedText, c.time, "%.0f%%", UnitHealthPercent("player", true, PercentCurve()))
 		end
-	elseif not IsSecretC(c.halo:GetAlpha()) then
-		c.halo:SetAlpha(0)
+	elseif not secretLow and not IsSecretC(c.halo:GetAlpha()) then
+		local h = st.thHalo
+		if h then
+			c.halo:SetVertexColor(h.col[1], h.col[2], h.col[3])
+			c.halo:SetAlpha(h.pulse and (0.3 + 0.3 * math.sin(GetTime() * 6)) or 0.5)
+		else
+			c.halo:SetAlpha(0)
+		end
 	end
 	if mode == "cast" or mode == "channel" then
 		local d = st.dur
@@ -3825,7 +4385,7 @@ function UF:CircleTick()
 			local ok, info = pcall(C_Spell.GetSpellCharges, SKYWARD)
 			if ok and info and not IsSecretC(info.currentCharges) then cur, max = info.currentCharges, info.maxCharges end
 		end
-		if cur and max and max > 0 then
+		if cur and max and max > 0 and CC().pips then
 			PaintPips(c, max, cur, C.accent)
 			c.label:SetText(string.format(L["VIGOR %d / %d"], cur, max))
 		else
@@ -3838,10 +4398,99 @@ function UF:CircleTick()
 	if now ~= mode then self:CircleUpdate() end
 end
 
+---------------------------------------------------------------------------
+-- Vista previa de HUB-1 (CIRCLE): otra cara, pintada con un
+-- momento de muestra; respeta lo encendido y el tamaño
+---------------------------------------------------------------------------
+UF.CIRCLE_SAMPLES = { "safe", "warn", "aggro", "tank", "pet", "cast" }
+function UF:CirclePreview(parent)
+	local c = self:CircleFace(parent, parent:GetFrameLevel() + 5)
+	c:SetPoint("CENTER")
+	return c
+end
+
+function UF:CirclePaintSample(c, key)
+	local cfg = CC()
+	self:CircleLayout(c, CircleS())
+	for _, cd in ipairs({ c.gcd, c.arc, c.tarc, c.tlock }) do cd:Hide() end
+	for _, r in ipairs({ c.sGcd, c.sArc, c.sT }) do SetSegRing(r, 0) end
+	c.icon:Hide()
+	c.glyph:Hide()
+	c.mark:Hide()
+	c.kick:Hide()
+	c.track:SetVertexColor(1, 1, 1, 0.16)
+	c.time:SetText("")
+	c.label:SetText("")
+	c.label:SetTextColor(unpack(C.text))
+	-- REPOSO: el icono de clase (o de spec) y el nombre de la spec debajo
+	if key == "idle" then
+		IdleIcon(c)
+		c.st.mode = "idle"
+		PaintPips(c, cfg.pips and 5 or 0, 3, { 0.96, 0.77, 0.30 })
+		self:CirclePaint(c, {}, "idle")
+		c.halo:SetAlpha(0)
+		return
+	end
+	local pn = UnitExists("pet") and UnitName("pet")
+	local petName = Readable(pn) and pn or L["MASCOTA"]
+	local d = { inCombat = true, tgt = L["OBJ"] .. " 72%", right = "74", rcap = petName }
+	local mode, t = "combat", nil
+	if key == "safe" then
+		t = { me = 46, tankName = "Brann", tankUnit = "party1" }
+		if cfg.gcd then SetSegRing(c.sGcd, 0.35, WHITE_C, 0.55) end
+		c.time:SetText("0:42")
+	elseif key == "warn" then
+		t = { me = 93, tankName = "Brann", tankUnit = "party1" }
+		c.time:SetText("1:10")
+	elseif key == "aggro" then
+		t = { me = 100, meTank = true, mobName = L["OBJETIVO"] }
+		d.left = 2
+		c.time:SetText("1:18")
+	elseif key == "tank" then
+		t = { me = 100, meTank = true, tank = true, second = "Brann", secondPct = 84 }
+		d.left = 4
+		c.time:SetText("2:05")
+	elseif key == "pet" then
+		t = { me = 58, tankName = petName, tankUnit = "pet", pet = 100, petTank = true }
+		c.time:SetText("0:31")
+	else
+		mode = "cast"
+		t = { me = 55 }
+		SetSegRing(c.sArc, 0.65, CAST_COL)
+		if cfg.tcast then SetSegRing(c.sT, 0.4, KICK_COL) end
+		Icon(c, SpecIcon() or 134400)
+		c.time:SetText("1.2")
+		c.label:SetText(L["Tu hechizo"])
+	end
+	if t and t.tank == nil then t.tank = false end
+	self:CircleThreatView(t, d)
+	if mode == "cast" then d.thDim = true end
+	if mode == "combat" then
+		Glyph(c, HUI:IconPath("swords"), { 1, 1, 1 })
+		c.track:SetVertexColor(0.85, 0.36, 0.36, 0.45)
+	end
+	c.st.mode = mode
+	PaintPips(c, cfg.pips and 5 or 0, 3, { 0.96, 0.77, 0.30 })
+	self:CirclePaint(c, d, mode)
+	if mode == "cast" and cfg.tcast then
+		c.kick:SetText(L["¡CORTAR!"])
+		c.kick:SetTextColor(KICK_COL[1], KICK_COL[2], KICK_COL[3], 1)
+		c.kick:SetAlpha(1)
+		c.kick:Show()
+	end
+	local h = c.st.thHalo
+	if h then
+		c.halo:SetVertexColor(h.col[1], h.col[2], h.col[3])
+		c.halo:SetAlpha(0.5)
+	else
+		c.halo:SetAlpha(0)
+	end
+end
+
 -- Separación UF-1 ↔ UF-2 en vivo (Configuración > Unit Frames)
 UF.GAP_MIN, UF.GAP_MAX = 40, 1600
 function UF:SetGap(v)
-	v = math.floor(math.max(HUI.isMinimal and MIN_CIRCLE_GAP or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
+	v = math.floor(math.max(HUI.isMinimal and MinCircleGap() or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
 	HUI.db.unitframes.gap = v
 	if self.group and not InCombatLockdown() then self.group:SetWidth(GroupW(v)) end
 end
@@ -4304,6 +4953,95 @@ function UF:ApplyPlayerBuffs()
 	end
 	local BF = HUI.modules.Buffs
 	if BF and BF.SetSuppressed then BF:SetSuppressed(show) end
+	self:BlizzDebuffs()
+end
+
+-- Debuffs de Blizzard (arriba a la derecha): con los DEBUFFS de UF-1
+-- encendidos se esconden, para no verlos dos veces.
+--  · Bloque de UF-1 con el contenedor del juego (Retail): fuera siempre. Las
+--    auras privadas de las bandas (mecánicas de jefe) solo las dibuja el
+--    juego: van en dos huecos propios junto al bloque.
+--  · Bloque de respaldo (Forever: en combate no se leen las auras): fuera de
+--    combate, invisible; en combate se ve el de Blizzard encima del bloque.
+local dfHidden
+local function DebuffFrameAlpha(on)
+	local DF = _G.DebuffFrame
+	UF.dfWant = on and 1 or 0
+	DF:SetAlpha(UF.dfWant)
+	local b = UF.player and UF.player.debuffBlock
+	if b and b.row then b.row:SetAlpha(on and 0 or 1) end
+end
+function UF:BlizzDebuffs()
+	local DF = _G.DebuffFrame
+	if not DF or (InCombatLockdown() and DF:IsProtected()) then return end
+	local GD, f = HUI.GroupDesign, self.player
+	local blk = f and f.debuffBlock
+	local on = blk and GD and GD:Get("uf1", "debuffs")
+	if not on then
+		if self.dfParent then DF:SetParent(self.dfParent) self.dfParent = nil end
+		if self.dfWant then self.dfWant = nil DF:SetAlpha(1) end
+		if blk and blk.row then blk.row:SetAlpha(1) end
+		if self.privHolder then self.privHolder:Hide() end
+		return
+	end
+	if blk.c then
+		if not dfHidden then dfHidden = CreateFrame("Frame") dfHidden:Hide() end
+		self.dfParent = self.dfParent or DF:GetParent()
+		DF:SetParent(dfHidden)
+		self:PrivateDebuffs(blk.c)
+		return
+	end
+	-- respaldo (Forever)
+	if not self.dfSwap then
+		self.dfSwap = CreateFrame("Frame")
+		self.dfSwap:RegisterEvent("PLAYER_REGEN_DISABLED")
+		self.dfSwap:RegisterEvent("PLAYER_REGEN_ENABLED")
+		self.dfSwap:SetScript("OnEvent", function(_, ev)
+			if UF.dfWant == nil then return end
+			if ev == "PLAYER_REGEN_DISABLED" then UF:PinDebuffFrame() end
+			DebuffFrameAlpha(ev == "PLAYER_REGEN_DISABLED")
+		end)
+		hooksecurefunc(DF, "SetAlpha", function(fr, a)
+			if UF.dfWant and a ~= UF.dfWant then fr:SetAlpha(UF.dfWant) end
+		end)
+	end
+	self:PinDebuffFrame()
+	DebuffFrameAlpha(false)
+end
+-- El de Blizzard justo sobre el bloque de UF-1 (antes del bloqueo de combate)
+function UF:PinDebuffFrame()
+	local DF, blk = _G.DebuffFrame, self.player and self.player.debuffBlock
+	local host = blk and (blk.c or blk.row)
+	if not (DF and host) or (InCombatLockdown() and DF:IsProtected()) then return end
+	pcall(function()
+		DF:ClearAllPoints()
+		DF:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+	end)
+end
+-- Auras privadas (Retail): dos huecos a la derecha del bloque de UF-1
+function UF:PrivateDebuffs(host)
+	if HUI.IS_FOREVER or not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
+	local h = self.privHolder
+	if not h then
+		local s = PBUFF.size
+		h = CreateFrame("Frame", nil, self.player)
+		h:SetSize(2 * s + 4, s)
+		self.privHolder = h
+		for i = 1, 2 do
+			local slot = CreateFrame("Frame", nil, h)
+			slot:SetSize(s, s)
+			slot:SetPoint("LEFT", (i - 1) * (s + 4), 0)
+			pcall(C_UnitAuras.AddPrivateAuraAnchor, {
+				unitToken = "player", auraIndex = i, parent = slot,
+				showCountdownFrame = true, showCountdownNumbers = true,
+				iconInfo = { iconWidth = s, iconHeight = s,
+					iconAnchor = { point = "CENTER", relativeTo = slot, relativePoint = "CENTER", offsetX = 0, offsetY = 0 } },
+			})
+		end
+	end
+	h:ClearAllPoints()
+	h:SetPoint("TOPLEFT", host, "TOPRIGHT", 6, 0)
+	h:Show()
 end
 
 local GD_NAMES = { tot = "TARGET", pet = "WOLF", focus = "FOCUS" }
@@ -4412,3 +5150,9 @@ function UF:PaintGDPreview(kind)
 	end
 	HUI.GroupDesign:Apply(f, kind, true)
 end
+
+-- HUB-1 > STYLE > ICONOS DE CLASE: repintar los rombos al cambiar de paquete
+HUI:OnIconPack(function() if UF.LayoutPorts and UF.player then UF:LayoutPorts() end end)
+
+-- Círculo: repintar el icono de reposo al cambiar el paquete de STYLE
+HUI:OnIconPack(function() if UF.circle and UF.CircleApply then UF:CircleApply() end end)

@@ -608,8 +608,27 @@ local MINIMAL_STD = {
 	},
 }
 
+-- MINIMAL: PT-1 (mascota) centrada justo encima de las barras 1 y 2 (en el
+-- estándar quedaba debajo de ellas, tapada; se armó con un paladín sin
+-- mascota; 2026-12-21)
+function HUI:MinimalPetSpot()
+	if InCombatLockdown() or not self.movables then return end
+	local f = self.movables.pet
+	if not f or f.huiDock or (self.layout and self.layout.hidden.pet) then return end
+	local top
+	for _, k in ipairs({ "bar1", "bar2", "bar5", "stance" }) do
+		local b = self.movables[k]
+		if b and b:IsShown() and not (self.layout and self.layout.hidden[k]) then
+			local l, bt, _, h = self:ScreenRect(b)
+			if l then top = math.max(top or 0, bt + h) end
+		end
+	end
+	if top then self:PlaceFrame(f, "BOTTOM", 0, top + 6) end
+end
+
 function PRESETS.MINIMAL()
 	ApplyTemplate(MINIMAL_STD, true)
+	HUI:MinimalPetSpot()
 end
 
 -- Ajustes del estándar (tamaños de paneles, marcos y barras): se escriben al
@@ -618,7 +637,7 @@ end
 local MINIMAL_STD_VERSION = 1
 local MINIMAL_SETTINGS = {
 	unitframes = {
-		width_player = 220, width_target = 220, gap = 218, scalePlayer = 1.25, scaleTarget = 1.25,
+		width_player = 220, width_target = 220, gap = 240, scalePlayer = 1.25, scaleTarget = 1.25,
 		hpHeight_player = 6, hpHeight_target = 6, powerHeight_player = 3, powerHeight_target = 3,
 		cast_player = false, classPower = false, totW = 192, petW = 176, petH = 41,
 		textOff = { player = { hpText = { -3, 0 } }, target = { hpText = { 3, 0 } } },
@@ -686,10 +705,20 @@ do
 		f:UnregisterAllEvents()
 		C_Timer.After(4, function()
 			if not (HUI.isMinimal and HUI.db and HUI.movables) then return end
+			-- (una vez) PT-1 que quedó tapada por las barras 1 y 2
+			if HUI.db.minimalArranged == 3 and HUI.db.minimalPetSpot ~= 1 then
+				local function Pet()
+					if InCombatLockdown() then return C_Timer.After(5, Pet) end
+					HUI.db.minimalPetSpot = 1
+					HUI:MinimalPetSpot()
+				end
+				Pet()
+			end
 			if HUI.db.minimalArranged == 3 then return end
 			local function Go()
 				if InCombatLockdown() then return C_Timer.After(5, Go) end
 				HUI.db.minimalArranged = 3
+				HUI.db.minimalPetSpot = 1
 				HUI:Arrange("MINIMAL")
 			end
 			Go()

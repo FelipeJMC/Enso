@@ -1246,8 +1246,10 @@ local function PaintRombo(f, u, isPlayer, cl, previewTex)
 	if key and f.portGUID == key then return end
 	f.portGUID = key
 	if coords and NP:Opt(ut, "rombo", "classIcon") then
-		rf.pic:SetTexture(CLASS_ICONS)
-		rf.pic:SetTexCoord(unpack(coords))
+		if not HUI:CustomClassIcon(rf.pic, class, previewTex == nil and u or nil, previewTex ~= nil) then
+			rf.pic:SetTexture(CLASS_ICONS)
+			rf.pic:SetTexCoord(unpack(coords))
+		end
 		rf.pic:SetSize(size * 0.8, size * 0.8)
 		rf.pic:Show()
 	elseif not isPlayer and NP:Opt(ut, "rombo", "portrait") then

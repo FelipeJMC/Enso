@@ -694,6 +694,8 @@ function PF.PaintPort(f, unit, class, gray)
 	if unit then
 		SetPortraitTexture(f.portFace, unit)
 		f.portFace:SetTexCoord(0, 1, 0, 1)
+	elseif class and HUI:CustomClassIcon(f.portFace, class, nil, true) then
+		-- vista previa: icono del paquete elegido en HUB-1 > STYLE
 	elseif class then
 		f.portFace:SetTexture("Interface\\Icons\\ClassIcon_" .. class)
 		f.portFace:SetTexCoord(0.08, 0.92, 0.08, 0.92)
