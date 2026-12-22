@@ -274,7 +274,8 @@ function Menu:Layout()
 	self.busy = true
 	local host = self.host
 	local home = host or self.panel
-	local key, gap = host and HOST_KEY or KEY, host and HOST_GAP or GAP
+	-- MINIMAL: IP-1 más alta (42), los botones del micromenú un poco más grandes
+	local key, gap = host and (HUI.isMinimal and 28 or HOST_KEY) or KEY, host and HOST_GAP or GAP
 	local x = host and HOST_PAD or PAD
 
 	local function Place(btn)

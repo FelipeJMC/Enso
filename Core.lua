@@ -490,6 +490,42 @@ end
 
 -- opts.mouseOnlyUnlocked: el frame solo captura el ratón en modo desbloqueado
 -- (útil para soportes invisibles que no deben bloquear clics al mundo)
+-- Arrastre propio (sin StartMoving): sigue al cursor recolocando el panel
+-- contra UIParent. Lo usan los soportes con marcos seguros dentro (UF-2)
+-- a los que el arrastre del juego dejaba sin anclaje (desaparecían).
+function HUI:ManualDragStart(f)
+	local l, b = self:ScreenRect(f)
+	if not l then return end
+	local es = UIParent:GetEffectiveScale()
+	local cx, cy = GetCursorPosition()
+	f.huiDragFrom = { l = l, b = b, x = cx / es, y = cy / es }
+	local d = self.manualDragger or CreateFrame("Frame")
+	self.manualDragger = d
+	d.f = f
+	d:SetScript("OnUpdate", function(self)
+		local fr = self.f
+		local st = fr and fr.huiDragFrom
+		if not st or InCombatLockdown() then return self:SetScript("OnUpdate", nil) end
+		local x, y = GetCursorPosition()
+		local e = UIParent:GetEffectiveScale()
+		local s = HUI.RelScale(fr)
+		fr:ClearAllPoints()
+		fr:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", (st.l + x / e - st.x) / s, (st.b + y / e - st.y) / s)
+		-- se soltó el botón sin OnDragStop (fuera de la ventana...): terminar igual
+		if not IsMouseButtonDown("LeftButton") then
+			local stop = fr:GetScript("OnDragStop")
+			if stop then stop(fr) end
+			HUI:ManualDragStop(fr)
+		end
+	end)
+end
+
+function HUI:ManualDragStop(f)
+	f.huiDragFrom = nil
+	local d = self.manualDragger
+	if d and d.f == f then d:SetScript("OnUpdate", nil) d.f = nil end
+end
+
 function HUI:MakeMovable(frame, key, default, opts)
 	frame.huiKey, frame.huiDefault = key, default
 	frame.huiMouseOnlyUnlocked = opts and opts.mouseOnlyUnlocked
@@ -502,9 +538,11 @@ function HUI:MakeMovable(frame, key, default, opts)
 	frame:RegisterForDrag("LeftButton")
 	frame:SetScript("OnDragStart", function(f)
 		-- Los paneles con frames seguros (unit frames, barras) no se pueden mover en combate
+		-- (uno colocado que se puede soltar, p. ej. las filas de CD-1, se suelta aquí)
+		if f.huiDock and f.huiUndock and not HUI.db.locked and not InCombatLockdown() then f.huiUndock() end
 		if not HUI.db.locked and not InCombatLockdown() and not f.huiDock then
 			HUI:CaptureUndo(f)
-			f:StartMoving()
+			if f.huiManualDrag then HUI:ManualDragStart(f) else f:StartMoving() end
 			HUI.dragging = f
 			local um = HUI.modules.Unlock
 			if um and um.StartGuides then um:StartGuides(f) end
@@ -520,13 +558,13 @@ function HUI:MakeMovable(frame, key, default, opts)
 			ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 			ev:SetScript("OnEvent", function(e)
 				e:UnregisterAllEvents()
-				f:StopMovingOrSizing()
+				if f.huiManualDrag then HUI:ManualDragStop(f) else f:StopMovingOrSizing() end
 				HUI.dragging = nil
 				SavePosition(f)
 			end)
 			return
 		end
-		f:StopMovingOrSizing()
+		if f.huiManualDrag then HUI:ManualDragStop(f) else f:StopMovingOrSizing() end
 		HUI.dragging = nil
 		local um = HUI.modules.Unlock
 		if um and um.StopGuides then um:StopGuides() end
@@ -656,6 +694,13 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		if self.ApplyStyle then self:ApplyStyle() end -- Style.lua: tema, acento, fuente
 		-- MINIMAL: ajustes del estándar antes de crear los módulos (Arrange.lua)
 		if self.isMinimal and self.ApplyMinimalStd then self:ApplyMinimalStd() end
+		-- MINIMAL (2026-12-22): sin el panel de clase (CL-1); las barras lo sustituyen.
+		-- Una vez: MODULES lo vuelve a encender
+		if self.isMinimal and not self.db.minClassOff then
+			self.db.minClassOff = true
+			self.db.classpanel = self.db.classpanel or {}
+			self.db.classpanel.enabled = false
+		end
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
 		for _, name in ipairs(self.moduleOrder) do
@@ -832,3 +877,34 @@ do
 		end)
 	end)
 end
+
+-- Acciones bloqueadas («Interface action failed because of an AddOn»): el
+-- juego no las manda a BugSack. Se anotan (addon, función, combate) en
+-- db.blocked (las 20 últimas) y se avisan en el chat; /hui blocked las lista
+do
+	local w = CreateFrame("Frame")
+	w:RegisterEvent("ADDON_ACTION_BLOCKED")
+	w:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+	local seen = {}
+	w:SetScript("OnEvent", function(_, event, addon, func)
+		if not HUI.db then return end
+		addon, func = tostring(addon or "?"), tostring(func or "?")
+		local list = HUI.db.blocked or {}
+		HUI.db.blocked = list
+		table.insert(list, 1, { date("%Y-%m-%d %H:%M:%S"), event, addon, func, InCombatLockdown() and "combate" or "fuera" })
+		while #list > 20 do table.remove(list) end
+		local key = addon .. func
+		if not seen[key] then
+			seen[key] = true
+			HUI:Print(L["Acción bloqueada: "] .. addon .. " → " .. func)
+		end
+	end)
+end
+HUI:RegisterCommand("blocked", L["acciones bloqueadas (addon → función)"], function()
+	local list = HUI.db.blocked or {}
+	if #list == 0 then return HUI:Print(L["Sin acciones bloqueadas."]) end
+	for i = 1, math.min(10, #list) do
+		local e = list[i]
+		HUI:Print(e[1] .. "  " .. e[3] .. " → " .. e[4] .. " (" .. e[5] .. ")")
+	end
+end)

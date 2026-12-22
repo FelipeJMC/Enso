@@ -814,11 +814,26 @@ local function FitPreview(f, box, maxS)
 		r = r and math.max(r, x + w) or x + w
 		t = t and math.max(t, y + h) or y + h
 	end
+	-- Solo lo que se VE: texturas y textos con alfa efectivo (piezas
+	-- apagadas a alfa 0, como la barra de lanzamiento o auras ocultas, no
+	-- cuentan) y no el rectángulo de los marcos contenedores, que puede ser
+	-- más grande que lo que dibujan.
+	local function Alpha(o)
+		local ok, a = pcall(o.GetEffectiveAlpha, o)
+		return ok and a or 1
+	end
 	local function Walk(o)
-		if not o:IsVisible() then return end
-		Add(o)
+		if not o:IsVisible() or Alpha(o) < 0.02 then return end
 		for _, rg in ipairs({ o:GetRegions() }) do
-			if rg:IsVisible() and (rg:GetAlpha() or 1) > 0.02 then Add(rg) end
+			if rg:IsVisible() and Alpha(rg) > 0.02 then
+				-- (texto vacío fuera; el secreto no se compara: cuenta)
+				local empty = false
+				if rg.GetText then
+					local ok, e = pcall(function() local x = rg:GetText() return x == nil or x == "" end)
+					empty = ok and e
+				end
+				if not empty then Add(rg) end
+			end
 		end
 		for _, ch in ipairs({ o:GetChildren() }) do Walk(ch) end
 	end
@@ -1693,6 +1708,20 @@ function CF:BuildGeneral(p)
 		TO("keys", true), TS("keys"))
 	ttKeys:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -214)
 	self.generalChoices = { snd, chat, fade, ttCursor, ttIds, ttCombat, ttReag, ttAnim, ttKeys }
+	-- Tamaño de los tooltips (TT-1): se lee mejor más grande
+	local ttSL = Label(p, L["TAMAÑO DEL TOOLTIP"])
+	ttSL:SetPoint("TOPLEFT", 324, -270)
+	-- (en la misma fila que su nombre: debajo ya empieza la tarjeta VENDEDOR)
+	self.ttScale = Slider(p, 186, 0.8, 1.6, 0.05,
+		function() return HUI.db.tooltip and HUI.db.tooltip.scale or 1 end,
+		function(v)
+			v = math.floor(v * 100 + 0.5) / 100
+			HUI.db.tooltip = HUI.db.tooltip or {}
+			HUI.db.tooltip.scale = (v ~= 1) and v or nil
+			local tt = HUI.modules.Tooltip
+			if tt and tt.ApplyScale then tt:ApplyScale() end
+		end)
+	self.ttScale:SetPoint("TOPLEFT", 324 + 100, -266)
 
 	-- Vendedor (las teclas SELL JUNK / REPAIR del pie de BG-1 van siempre)
 	local function VO(k)
@@ -1749,6 +1778,7 @@ function CF:RefreshGeneral()
 	self.fontScaleSl:Refresh()
 	self.gameScale:Refresh()
 	for _, c in ipairs(self.generalChoices) do c:Refresh() end
+	if self.ttScale then self.ttScale:Refresh() end
 	self:RefreshDataDesigner()
 end
 
@@ -3750,6 +3780,20 @@ end
 -- para cambiar el orden o el lado. Derecha: la celda elegida.
 ---------------------------------------------------------------------------
 local IP_LANE_H, IP_LANE_GAP, IP_LABEL_W, IP_TOP = 34, 8, 86, 26
+local IP_TRAY_W = 118 -- casillas de la bandeja (celdas ocultas)
+
+-- Celda en el diseñador: icono y el valor que tiene ahora en la barra
+local function IPChipFace(DB, b, key)
+	local cell = DB.cells and DB.cells[key]
+	local txt
+	if key == "profs" then txt = L["PROFESIONES"]
+	elseif cell then
+		local v = cell.value and cell.value:GetText()
+		if issecretvalue and issecretvalue(v) then v = nil end
+		txt = (v and v ~= "") and v or (DB.ITEM_LABEL[key] or key)
+	else txt = DB.ITEM_LABEL[key] or key end
+	b.text:SetText(txt)
+end
 
 function CF:BuildDataDesigner(d)
 	local DB = HUI.modules.DataBar
@@ -3758,42 +3802,67 @@ function CF:BuildDataDesigner(d)
 		n:SetPoint("TOPLEFT", 0, -4)
 		return
 	end
+	HUI.db.databar = HUI.db.databar or {}
 	self.ipSel = self.ipSel or "time"
 	self.ipRows, self.ipSliders = {}, {}
 	local SIDE_LABEL = { LEFT = L["IZQUIERDA"], CENTER = L["CENTRO"], RIGHT = L["DERECHA"] }
 
 	local left = ColCard(d, L["CELDAS DE IP-1"], 0, 0, COL_L, 10)
 	local y = -24
-	local BOX_H = IP_TOP + 3 * (IP_LANE_H + IP_LANE_GAP) + 4
+	local TRAY_Y = IP_TOP + 3 * (IP_LANE_H + IP_LANE_GAP) + 18
+	local TRAY_H = 2 * IP_LANE_H + 6
+	local BOX_H = TRAY_Y + TRAY_H + 10
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
+	box:HookScript("OnHide", function() DB:Highlight(nil) end)
 	self.ipBox = box
 	self.ipLanes = {}
+	local function LaneBG(f)
+		local bg = f:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetTexture(M.white)
+		bg:SetVertexColor(0, 0, 0, 0.28)
+		BD(f)
+	end
 	for i, side in ipairs(DB.SIDES) do
 		local ly = -IP_TOP - (i - 1) * (IP_LANE_H + IP_LANE_GAP)
 		local lane = CreateFrame("Frame", nil, box)
 		lane:SetPoint("TOPLEFT", IP_LABEL_W, ly)
 		lane:SetPoint("TOPRIGHT", -10, ly)
 		lane:SetHeight(IP_LANE_H)
-		local bg = lane:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		bg:SetTexture(M.white)
-		bg:SetVertexColor(0, 0, 0, 0.28)
-		BD(lane)
+		LaneBG(lane)
 		local t = HUI:CreateText(box, 8, C.dim, true)
 		t:SetPoint("LEFT", lane, "LEFT", -IP_LABEL_W + 10, 0)
 		t:SetText(SIDE_LABEL[side])
 		lane.side = side
 		self.ipLanes[i] = lane
 	end
+	-- Bandeja: las celdas ocultas (arrastrar a un carril = mostrarla)
+	local tray = CreateFrame("Frame", nil, box)
+	tray:SetPoint("TOPLEFT", IP_LABEL_W, -TRAY_Y)
+	tray:SetPoint("TOPRIGHT", -10, -TRAY_Y)
+	tray:SetHeight(TRAY_H)
+	LaneBG(tray)
+	local tt = HUI:CreateText(box, 8, C.dim, true)
+	tt:SetPoint("TOPLEFT", tray, "TOPLEFT", -IP_LABEL_W + 10, -4)
+	tt:SetText(L["OCULTAS"])
+	self.ipTrayEmpty = HUI:CreateText(tray, 8, C.dim, true)
+	self.ipTrayEmpty:SetPoint("CENTER")
+	self.ipTrayEmpty:SetText(L["Arrastra aquí una celda para ocultarla."])
+	self.ipTray = tray
 	local mark = box:CreateTexture(nil, "OVERLAY")
 	mark:SetTexture(M.white)
 	mark:SetVertexColor(unpack(C.accent))
 	mark:SetSize(2, IP_LANE_H)
 	mark:Hide()
 	self.ipMark = mark
+	local trayGlow = tray:CreateTexture(nil, "BORDER")
+	trayGlow:SetAllPoints()
+	trayGlow:SetTexture(M.white)
+	trayGlow:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.12)
+	trayGlow:Hide()
 
-	-- Cajas de celda: clic = elegir, arrastrar = mover
+	-- Cajas de celda: clic = elegir, arrastrar = mover, clic derecho = ocultar/mostrar
 	self.ipBoxes = {}
 	local function BoxXY()
 		local x, yy = GetCursorPosition()
@@ -3801,6 +3870,12 @@ function CF:BuildDataDesigner(d)
 		return x / sc - box:GetLeft(), box:GetTop() - yy / sc
 	end
 	local function Drop(b, x, yy)
+		if yy >= TRAY_Y - 10 then
+			mark:Hide()
+			trayGlow:Show()
+			return "TRAY", 0
+		end
+		trayGlow:Hide()
 		local li = math.floor((yy - IP_TOP + IP_LANE_GAP / 2) / (IP_LANE_H + IP_LANE_GAP)) + 1
 		li = math.max(1, math.min(3, li))
 		local side = DB.SIDES[li]
@@ -3808,13 +3883,16 @@ function CF:BuildDataDesigner(d)
 		local idx, lastRight, firstLeft = 1, nil, nil
 		for _, k in ipairs(lane) do
 			local o = self.ipBoxes[k]
-			if k ~= b.key and o then
+			if k ~= b.key and o and DB:ItemShown(k) then
 				if o.x0 + o.w / 2 < x then
 					idx = idx + 1
 					lastRight = o.x0 + o.w
 				elseif not firstLeft then
 					firstLeft = o.x0
 				end
+			elseif k ~= b.key and o and not DB:ItemShown(k) then
+				-- las ocultas cuentan en el orden pero no se dibujan en el carril
+				if not firstLeft then idx = idx + 1 end
 			end
 		end
 		local mx = firstLeft and (firstLeft - 2) or lastRight and (lastRight + 1) or (IP_LABEL_W + (COL_L - IP_LABEL_W - 10) / 2)
@@ -3823,43 +3901,61 @@ function CF:BuildDataDesigner(d)
 		mark:Show()
 		return side, idx
 	end
+	local function ToggleShown(key)
+		if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+		DB:SetItem(key, "show", not DB:ItemShown(key))
+		CF:RefreshDataDesigner()
+	end
 	for _, key in ipairs(DB:Order()) do
 		local b = CreateFrame("Button", nil, box)
 		b:SetHeight(IP_LANE_H - 8)
 		b:SetFrameLevel(box:GetFrameLevel() + 10)
+		b:RegisterForClicks("RightButtonUp")
 		b.bg = BG(b, C.bgHi)
 		BD(b)
 		function b:SetColor(col) self.col = col self.bg:SetVertexColor(unpack(col or HB.ctl)) end
-		b.led = HUI:CreateLED(b, 5)
-		b.led:SetPoint("LEFT", 5, 0)
+		local cell = DB.cells[key]
+		local icon = key == "profs" and "hammer" or (cell and cell.def.icon)
+		b.icon = HUI:CreateIcon(b, icon or "apps", 12, { 1, 1, 1, 0.85 })
+		b.icon:SetPoint("LEFT", 6, 0)
 		b.text = HUI:CreateText(b, 8, C.text, true)
-		b.text:SetPoint("LEFT", b.led, "RIGHT", 4, 0)
-		b.text:SetPoint("RIGHT", -3, 0)
+		b.text:SetPoint("LEFT", b.icon, "RIGHT", 5, 0)
+		b.text:SetPoint("RIGHT", -4, 0)
 		b.text:SetJustifyH("LEFT")
 		b.text:SetWordWrap(false)
-		local cell = DB.cells[key]
-		local code = DB.ITEM_CODE[key] or (cell and cell.def.label) or key:upper()
-		b.text:SetText(code ~= "" and code or key:upper())
+		IPChipFace(DB, b, key)
 		b.key = key
 		b:SetScript("OnEnter", function(s)
 			if s.dragging then return end
+			DB:Highlight(key)
 			GameTooltip:SetOwner(s, "ANCHOR_TOP")
 			GameTooltip:AddLine(DB.ITEM_LABEL[key] or key, 1, 1, 1)
 			if DB.ITEM_DESC[key] then GameTooltip:AddLine(DB.ITEM_DESC[key], 0.75, 0.75, 0.75, true) end
 			GameTooltip:AddLine(L["Arrastra para cambiar el orden o el lado."], C.accent[1], C.accent[2], C.accent[3])
+			GameTooltip:AddLine(DB:ItemShown(key) and L["Clic derecho: ocultar."] or L["Clic derecho: mostrar."], C.accent[1], C.accent[2], C.accent[3])
 			GameTooltip:Show()
 		end)
-		b:SetScript("OnLeave", GameTooltip_Hide)
+		b:SetScript("OnLeave", function() DB:Highlight(nil) GameTooltip_Hide() end)
+		b:SetScript("OnClick", function(_, button)
+			if button == "RightButton" then CF.ipSel = key ToggleShown(key) end
+		end)
 		local function Finish(s)
 			if not s.dragging then return end
 			local drop = s.drop
 			s.dragging, s.drop = nil, nil
 			s:SetScript("OnUpdate", nil)
 			mark:Hide()
+			trayGlow:Hide()
 			s:SetFrameLevel(box:GetFrameLevel() + 10)
 			if s.moved and drop then
-				if InCombatLockdown() then HUI:Print(L["No disponible en combate."]) end
-				DB:MoveItem(key, drop[1], drop[2])
+				if InCombatLockdown() then
+					HUI:Print(L["No disponible en combate."])
+				elseif drop[1] == "TRAY" then
+					if DB:ItemShown(key) then DB:SetItem(key, "show", false) end
+				else
+					if not DB:ItemShown(key) then DB:SetItem(key, "show", true) end
+					DB:MoveItem(key, drop[1], drop[2])
+				end
 			end
 			s.moved = nil
 			CF:RefreshDataDesigner()
@@ -3889,13 +3985,21 @@ function CF:BuildDataDesigner(d)
 		b:SetScript("OnHide", Finish)
 		self.ipBoxes[key] = b
 	end
+	-- Los valores de las casillas siguen a la barra (cada segundo)
+	local acc = 0
+	box:SetScript("OnUpdate", function(_, dt)
+		acc = acc + dt
+		if acc < 1 then return end
+		acc = 0
+		for k, b in pairs(CF.ipBoxes) do if not b.dragging then IPChipFace(DB, b, k) end end
+	end)
 	y = y - BOX_H - 10
-	local n = Label(d, L["Arrastra una celda para cambiarla de orden o de lado. Con IP-1 ARRIBA van todas en fila, en el orden de los tres carriles seguidos. Se aplica al momento (fuera de combate)."], 8)
+	local n = Label(d, L["Así se ve tu barra: arrastra una celda para cambiarla de orden o de lado, o llévala a OCULTAS para quitarla (clic derecho también). Al pasar el ratón se marca en la barra real. Con IP-1 ARRIBA van todas en fila, en el orden de los tres carriles seguidos."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(COL_L)
 	n:SetJustifyH("LEFT")
 	n:SetWordWrap(true)
-	y = y - 34
+	y = y - 40
 
 	-- Columna derecha: la celda elegida
 	local right = ColCard(d, L["CELDA ELEGIDA"], COL_RX, 0, COL_RW, 10)
@@ -3911,21 +4015,49 @@ function CF:BuildDataDesigner(d)
 	self.ipDesc:SetJustifyH("LEFT")
 	self.ipDesc:SetWordWrap(true)
 	ry = ry - 40
-	local ml = Label(d, L["MOSTRAR"])
-	ml:SetPoint("TOPLEFT", COL_RX, ry - 4)
-	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+	local function ToggleRow(text, x, get, set)
+		local l = Label(d, text)
+		l:SetPoint("TOPLEFT", x, ry - 4)
+		local t = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70, get, set)
+		t:SetPoint("TOPLEFT", d, "TOPLEFT", x + (x == COL_RX and 96 or 90), ry)
+		self.ipRows[#self.ipRows + 1] = t
+		return l, t
+	end
+	ToggleRow(L["MOSTRAR"], COL_RX,
 		function() return (DB:Item(CF.ipSel)) end,
 		function(v) DB:SetItem(CF.ipSel, "show", v) CF:RefreshDataDesigner() end)
-	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
-	self.ipRows[#self.ipRows + 1] = show
+	ry = ry - 28
+	self.ipIconL, self.ipIconT = ToggleRow(L["ICONO"], COL_RX,
+		function() return DB:Opt(CF.ipSel, "icon") ~= false end,
+		function(v) DB:SetOpt(CF.ipSel, "icon", (not v) and false or nil) CF:RefreshDataDesigner() end)
+	self.ipLabL, self.ipLabT = ToggleRow(L["RÓTULO"], COL_RX + 150,
+		function() return DB:Opt(CF.ipSel, "label") ~= false end,
+		function(v) DB:SetOpt(CF.ipSel, "label", (not v) and false or nil) CF:RefreshDataDesigner() end)
 	ry = ry - 30
+	-- Formato (cada celda el suyo; solo se ve el de la elegida)
+	self.ipFmtL = Label(d, L["FORMATO"])
+	self.ipFmtL:SetPoint("TOPLEFT", COL_RX, ry)
+	self.ipFmt = {}
+	for key, list in pairs(DB.FORMATS or {}) do
+		local items = {}
+		for i, it in ipairs(list) do items[i] = { it[1] or "DEF", it[2] } end
+		local c = Choice(d, items, math.floor((COL_RW - 4 * (#items - 1)) / #items) - 2,
+			function() return DB:Opt(key, "fmt") or "DEF" end,
+			function(v) DB:SetOpt(key, "fmt", v ~= "DEF" and v or nil) end)
+		c:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry - 14)
+		self.ipFmt[key] = c
+		self.ipRows[#self.ipRows + 1] = c
+	end
+	self.ipFmtNone = Label(d, L["Esta celda no tiene formatos."], 8)
+	self.ipFmtNone:SetPoint("TOPLEFT", COL_RX, ry - 18)
+	ry = ry - 46
 	self.ipWLabel = Label(d, L["ANCHO"])
 	self.ipWLabel:SetPoint("TOPLEFT", COL_RX, ry)
 	self.ipW = Slider(d, COL_RW, 60, 320, 2,
 		function() return select(2, DB:Item(CF.ipSel)) end,
 		function(v) DB:SetItem(CF.ipSel, "w", v) CF:RefreshDataDesigner() end, "%d")
 	self.ipW:SetPoint("TOPLEFT", COL_RX, ry - 14)
-	self.ipSliders[1] = self.ipW
+	self.ipSliders[#self.ipSliders + 1] = self.ipW
 	self.ipWAuto = Label(d, L["Ancho automático: según tus profesiones."], 8)
 	self.ipWAuto:SetPoint("TOPLEFT", COL_RX, ry - 14)
 	ry = ry - 42
@@ -3957,9 +4089,10 @@ function CF:BuildDataDesigner(d)
 	ry = ry - 30
 	right:SetHeight(10 - ry + 4)
 
-	-- Debajo: posición de IP-1 y restablecer
+	-- Debajo: la barra entera (posición, visibilidad, fondo, letra, alto,
+	-- plantillas y restablecer)
 	ry = ry - 22
-	local card2 = ColCard(d, "IP-1", COL_RX, ry, COL_RW, 10)
+	local card2 = ColCard(d, L["BARRA"], COL_RX, ry, COL_RW, 10)
 	local top2 = ry
 	ry = ry - 24
 	local pl = Label(d, L["POSICIÓN"])
@@ -3976,6 +4109,75 @@ function CF:BuildDataDesigner(d)
 	pos:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
 	self.ipRows[#self.ipRows + 1] = pos
 	ry = ry - 32
+	local vl = Label(d, L["VISIBILIDAD"])
+	vl:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 14
+	local vis = Choice(d, { { "ALWAYS", L["SIEMPRE"] }, { "COMBAT", L["SIN COMBATE"] }, { "MOUSE", L["AL PASAR"] } }, 94,
+		function() return HUI.db.databar.vis or "ALWAYS" end,
+		function(v) HUI.db.databar.vis = (v ~= "ALWAYS") and v or nil end)
+	vis:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
+	self.ipRows[#self.ipRows + 1] = vis
+	ry = ry - 32
+	local bl = Label(d, L["FONDO"])
+	bl:SetPoint("TOPLEFT", COL_RX, ry)
+	local bgS = Slider(d, COL_RW, 0, 100, 5,
+		function() return HUI.db.databar.bg or (HUI.isMinimal and 0 or 100) end,
+		function(v) HUI.db.databar.bg = math.floor(v + 0.5) DB:ApplyBarLook() end, "%d")
+	bgS:SetPoint("TOPLEFT", COL_RX, ry - 14)
+	self.ipSliders[#self.ipSliders + 1] = bgS
+	ry = ry - 42
+	local fl = Label(d, L["LETRA (+/-)"])
+	fl:SetPoint("TOPLEFT", COL_RX, ry)
+	local fS = Slider(d, COL_RW, -3, 6, 1,
+		function() return HUI.db.databar.font or 0 end,
+		function(v)
+			v = math.floor(v + 0.5)
+			HUI.db.databar.font = (v ~= 0) and v or nil
+			for _, cell in pairs(DB.cells or {}) do DB:ApplyCellLook(cell) end
+			DB:Refresh("*")
+			DB:ApplyDesign()
+		end, "%d")
+	fS:SetPoint("TOPLEFT", COL_RX, ry - 14)
+	self.ipSliders[#self.ipSliders + 1] = fS
+	ry = ry - 42
+	local hl = Label(d, L["ALTO (AL RECARGAR)"])
+	hl:SetPoint("TOPLEFT", COL_RX, ry)
+	local hS = Slider(d, COL_RW, 26, 60, 1,
+		function() return HUI.db.databar.h or (DB.bar and math.floor(DB.bar:GetHeight() + 0.5)) or 34 end,
+		function(v)
+			v = math.floor(v + 0.5)
+			if v ~= HUI.db.databar.h then HUI.db.databar.h = v CF:NeedReload() end
+		end, "%d")
+	hS:SetPoint("TOPLEFT", COL_RX, ry - 14)
+	self.ipSliders[#self.ipSliders + 1] = hS
+	ry = ry - 42
+	local tl = Label(d, L["PLANTILLAS"])
+	tl:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 16
+	local tw = math.floor((COL_RW - 8) / 3)
+	for i, t in ipairs(DB.TEMPLATES or {}) do
+		local tb = Button(d, t.label, tw, 20, function()
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			DB:ApplyTemplate(t.id)
+			CF:RefreshDataDesigner()
+		end)
+		tb:SetPoint("TOPLEFT", COL_RX + (i - 1) * (tw + 4), ry)
+		tb:HookScript("OnEnter", function(s)
+			GameTooltip:SetOwner(s, "ANCHOR_TOP")
+			GameTooltip:AddLine(t.label, 1, 1, 1)
+			if t.keys then
+				local names = {}
+				for _, k in ipairs(DB:Order()) do if t.keys[k] and DB:HasItem(k) then names[#names + 1] = DB.ITEM_LABEL[k] or k end end
+				GameTooltip:AddLine(table.concat(names, ", "), 0.75, 0.75, 0.75, true)
+			else
+				GameTooltip:AddLine(L["Todas las celdas de serie."], 0.75, 0.75, 0.75, true)
+			end
+			GameTooltip:AddLine(L["Solo cambia qué celdas se ven (orden y anchos se quedan)."], C.accent[1], C.accent[2], C.accent[3], true)
+			GameTooltip:Show()
+		end)
+		tb:HookScript("OnLeave", GameTooltip_Hide)
+	end
+	ry = ry - 30
 	local rs = Button(d, L["RESTABLECER IP-1"], COL_RW, 20, function()
 		DB:ResetDesign()
 		CF:RefreshDataDesigner()
@@ -3989,23 +4191,38 @@ end
 function CF:RefreshDataDesigner()
 	local DB = HUI.modules.DataBar
 	if not (DB and self.ipBoxes) then return end
+	HUI.db.databar = HUI.db.databar or {}
 	local sel = self.ipSel
 	-- Escala: el carril más largo cabe en el ancho
 	local laneW = COL_L - IP_LABEL_W - 10
 	local lanes = DB:Lanes(false)
 	local function W(k)
 		if k == "profs" then return ((DB.profW or 0) > 1) and DB.profW or 344 end
-		return (select(2, DB:Item(k)))
+		local cell = DB.cells and DB.cells[k]
+		local w = cell and cell:GetWidth()
+		return (w and w > 1) and w or (select(2, DB:Item(k)))
 	end
 	local maxT = 1
 	for _, side in ipairs(DB.SIDES) do
 		local t = 0
-		for _, k in ipairs(lanes[side]) do t = t + W(k) end
+		for _, k in ipairs(lanes[side]) do if DB:ItemShown(k) then t = t + W(k) end end
 		maxT = math.max(maxT, t)
 	end
 	local s = math.min(0.62, (laneW - 4) / maxT)
+	local function Paint(b, k)
+		local on = k == sel
+		b:SetColor(on and SEL or nil)
+		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
+		b.text:SetTextColor(unpack(on and C.accent or C.text))
+		b.icon:SetVertexColor(unpack(on and C.accent or { 1, 1, 1, 0.85 }))
+		IPChipFace(DB, b, k)
+	end
+	local hidden = {}
 	for li, side in ipairs(DB.SIDES) do
-		local list = lanes[side]
+		local list = {}
+		for _, k in ipairs(lanes[side]) do
+			if DB:ItemShown(k) then list[#list + 1] = k else hidden[#hidden + 1] = k end
+		end
 		local total = 0
 		for _, k in ipairs(list) do total = total + math.floor(W(k) * s) end
 		local x
@@ -4022,22 +4239,49 @@ function CF:RefreshDataDesigner()
 					b:SetPoint("TOPLEFT", self.ipBox, "TOPLEFT", x + 1, -IP_TOP - (li - 1) * (IP_LANE_H + IP_LANE_GAP) - 4)
 				end
 				b:SetWidth(math.max(18, w - 2))
-				local show = DB:ItemShown(k)
-				b.led:SetVertexColor(unpack(show and C.led or C.ledOff))
-				b:SetAlpha(show and 1 or 0.45)
-				local on = k == sel
-				b:SetColor(on and SEL or nil)
-				for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
-				b.text:SetTextColor(unpack(on and C.accent or C.dim))
+				b:SetAlpha(1)
+				Paint(b, k)
 			end
 			x = x + math.floor(W(k) * s)
 		end
 	end
+	-- Bandeja de ocultas: casillas iguales, en filas
+	local perRow = math.max(1, math.floor((laneW - 8) / (IP_TRAY_W + 4)))
+	for i, k in ipairs(hidden) do
+		local b = self.ipBoxes[k]
+		if b then
+			local c, r = (i - 1) % perRow, math.floor((i - 1) / perRow)
+			b.x0, b.w = nil, nil
+			if not b.dragging then
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", self.ipTray, "TOPLEFT", 4 + c * (IP_TRAY_W + 4), -4 - r * (IP_LANE_H - 4))
+			end
+			b:SetWidth(IP_TRAY_W)
+			b:SetAlpha(0.7)
+			Paint(b, k)
+		end
+	end
+	self.ipTrayEmpty:SetShown(#hidden == 0)
+
 	self.ipTitle:SetText(DB.ITEM_LABEL[sel] or sel)
 	self.ipDesc:SetText(DB.ITEM_DESC[sel] or "")
 	local auto = sel == "profs"
 	self.ipW:SetShown(not auto)
 	self.ipWAuto:SetShown(auto)
+	-- Icono / rótulo / formato solo donde sirven
+	local cell = DB.cells and DB.cells[sel]
+	local hasIcon = cell and cell.icon and not HUI.isEstelar
+	local hasLabel = cell and (cell.labelText or "") ~= ""
+	self.ipIconL:SetShown(hasIcon and true or false)
+	self.ipIconT.buttons[1]:SetShown(hasIcon and true or false)
+	self.ipLabL:SetShown(hasLabel and true or false)
+	self.ipLabT.buttons[1]:SetShown(hasLabel and true or false)
+	local anyFmt = false
+	for k, c in pairs(self.ipFmt) do
+		c:SetShown(k == sel)
+		if k == sel then anyFmt = true end
+	end
+	self.ipFmtNone:SetShown(not anyFmt)
 	for _, r in ipairs(self.ipRows) do r:Refresh() end
 	for _, sl in ipairs(self.ipSliders) do sl:Refresh() end
 end
@@ -4104,7 +4348,7 @@ function CF:RefreshUFDesigner()
 	self:RefreshExtraRows(self.ufdExtra, UFm.AuraKind(unit), (not only or only == unit) and sel or nil)
 	self:RefreshSizeCard(self.ufdSize)
 	if self.ufdCastGo then self.ufdCastGo:SetShown(sel == "cast") end
-	if pv and self.ufdBox then FitPreviewSoon(pv, self.ufdBox, 2.2) end
+	if pv and self.ufdBox then FitPreviewSoon(pv, self.ufdBox, 1.8) end
 	self:RefreshAppearance(self.ufdApp)
 	for _, row in ipairs(self.ufdRows) do row:Refresh() end
 	for _, sl in ipairs(self.ufdSliders) do sl:Refresh() end
@@ -4734,10 +4978,17 @@ function CF:BuildBars(p)
 	local ctrls = {}
 	local y = 0
 
+	-- MINIMAL (2026-12-22): sin CX-1 (siempre SIN CX-1, APPS en el minimapa):
+	-- lo de los diseños de CX-1 no se enseña
+	local cxP, y0 = p, y
+	if HUI.isMinimal then
+		cxP = CreateFrame("Frame", nil, p)
+		cxP:Hide()
+	end
 	-- Diseño de CX-1: clásico o con el minimapa dentro (en vivo, fuera de combate)
-	Section(p, L["DISEÑO DE CX-1"], y) y = y - 22
+	Section(cxP, L["DISEÑO DE CX-1"], y) y = y - 22
 	HUI.db.console = HUI.db.console or {}
-	self.cxLayout = Choice(p, { { "CLASSIC", L["CLÁSICO"] }, { "A", L["A · COMPACTA"] }, { "B", L["B · GRANDE"] }, { "WINGS", L["ALAS"] } }, 96,
+	self.cxLayout = Choice(cxP, { { "CLASSIC", L["CLÁSICO"] }, { "A", L["A · COMPACTA"] }, { "B", L["B · GRANDE"] }, { "WINGS", L["ALAS"] }, { "NONE", L["SIN CX-1"] } }, 80,
 		function() return HUI:ConsoleLayout() end,
 		function(v)
 			if v == HUI:ConsoleLayout() then return end
@@ -4750,11 +5001,24 @@ function CF:BuildBars(p)
 			if cx and cx.ApplyLayout then cx:ApplyLayout() end
 		end)
 	self.cxLayout:SetPoint("TOPLEFT", p, "TOPLEFT", 0, y)
-	local ln = Label(p, L["A y B: BANK A · MAIN a la izquierda y BANK B a la derecha, en 2 filas de 6, con el minimapa al centro (NV-1 y su APPS pasan a CX-1). B: ranuras más grandes y teclas pegadas a los bancos. ALAS: CX-1 fina con solo las teclas; las barras 1 y 2 van a sus paneles y el minimapa a su sitio."], 8)
+	local ln = Label(cxP, L["A y B: BANK A · MAIN a la izquierda y BANK B a la derecha, en 2 filas de 6, con el minimapa al centro (NV-1 y su APPS pasan a CX-1). B: ranuras más grandes y teclas pegadas a los bancos. ALAS: CX-1 fina con solo las teclas; las barras 1 y 2 van a sus paneles y el minimapa a su sitio."], 8)
 	ln:SetPoint("TOPLEFT", 0, y - 28)
 	ln:SetWidth(CW)
 	ln:SetJustifyH("LEFT")
 	y = y - 50
+	-- A / B: solo APPS junto al minimapa (lo demás está en el micromenú de IP-1)
+	local kl = Label(cxP, L["TECLAS DE CX-1 (A / B)"])
+	kl:SetPoint("TOPLEFT", 0, y)
+	local keys = Choice(cxP, { { "APPS", L["SOLO APPS"] }, { "ALL", L["TODAS"] } }, 96,
+		function() return (HUI.db.console.keys == "ALL") and "ALL" or "APPS" end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			HUI.db.console.keys = (v == "ALL") and "ALL" or nil
+			local cx = HUI.modules.Console
+			if cx and cx.ApplyLayout then cx:ApplyLayout() end
+		end)
+	keys:SetPoint("TOPLEFT", p, "TOPLEFT", 0, y - 14)
+	y = y - 46
 	-- Filas extra (A / B): una barra EX bajo cada banco
 	local extras = { { "NONE", L["NINGUNA"] } }
 	for n = 3, 8 do extras[#extras + 1] = { "bar" .. n, "EX-" .. (n - 2) } end
@@ -4763,9 +5027,9 @@ function CF:BuildBars(p)
 	self.cxRowAB = {}
 	for _, def in ipairs({ { "extraA", L["3.ª FILA BANK A"], "extraB" }, { "extraB", L["3.ª FILA BANK B"], "extraA" } }) do
 		local key, other = def[1], def[3]
-		local xl = Label(p, def[2])
+		local xl = Label(cxP, def[2])
 		xl:SetPoint("TOPLEFT", 0, y - 4)
-		local c = Choice(p, extras, 62,
+		local c = Choice(cxP, extras, 62,
 			function()
 				local cx = HUI.modules.Console
 				if cx and cx.ExtraBars then cx:ExtraBars() end -- pasa el ajuste antiguo
@@ -4785,7 +5049,7 @@ function CF:BuildBars(p)
 		self.cxRowAB[#self.cxRowAB + 1] = c
 		y = y - 26
 	end
-	local xn = Label(p, L["Solo con A y B: los botones de esa barra EX pasan a CX-1 bajo el banco (6 por fila; con más de 6, dos filas) y su panel suelto se oculta. Tamaño y espacio: los del banco. Cuántos: BOTONES de esa barra."], 8)
+	local xn = Label(cxP, L["Solo con A y B: los botones de esa barra EX pasan a CX-1 bajo el banco (6 por fila; con más de 6, dos filas) y su panel suelto se oculta. Tamaño y espacio: los del banco. Cuántos: BOTONES de esa barra."], 8)
 	xn:SetPoint("TOPLEFT", 0, y - 2)
 	xn:SetWidth(CW)
 	xn:SetJustifyH("LEFT")
@@ -4793,11 +5057,11 @@ function CF:BuildBars(p)
 	y = y - 32
 
 	-- Qué pasa con el resto de paneles al cambiar de diseño + Edit Mode
-	Section(p, L["AL CAMBIAR DE DISEÑO"], y) y = y - 22
+	Section(cxP, L["AL CAMBIAR DE DISEÑO"], y) y = y - 22
 	local function CXRow(label, items, w, get, set)
-		local l = Label(p, label)
+		local l = Label(cxP, label)
 		l:SetPoint("TOPLEFT", 0, y - 4)
-		local c = Choice(p, items, w, get, function(v) set(v) CF:RefreshBars() end)
+		local c = Choice(cxP, items, w, get, function(v) set(v) CF:RefreshBars() end)
 		c:SetPoint("TOPLEFT", p, "TOPLEFT", 170, y)
 		self.cxExtras[#self.cxExtras + 1] = c
 		y = y - 26
@@ -4814,15 +5078,33 @@ function CF:BuildBars(p)
 	CXRow(L["MEMORIA POR DISEÑO"], { { true, L["SÍ"] }, { false, "NO" } }, 70,
 		function() return HUI.db.console.memory ~= false end,
 		function(v) if v == false then HUI.db.console.memory = false else HUI.db.console.memory = nil end end)
-	local forget = Button(p, L["OLVIDAR LA DE ESTE DISEÑO"], 170, 20, function()
+	local forget = Button(cxP, L["OLVIDAR LA DE ESTE DISEÑO"], 170, 20, function()
 		if HUI.ForgetConsoleMemory then HUI:ForgetConsoleMemory() end
 	end)
 	forget:SetPoint("TOPLEFT", p, "TOPLEFT", 170 + 46 + 16, y + 26)
-	local mn = Label(p, L["REORDENAR: cada diseño recuerda sus posiciones (en el perfil de diseño activo); la primera vez aplica la DISTRIBUCIÓN. SOLO SUBIR: tus posiciones, y lo que está encima de CX-1 sube o baja lo que cambió su alto. Ctrl+Z deshace."], 8)
+	local mn = Label(cxP, L["REORDENAR: cada diseño recuerda sus posiciones (en el perfil de diseño activo); la primera vez aplica la DISTRIBUCIÓN. SOLO SUBIR: tus posiciones, y lo que está encima de CX-1 sube o baja lo que cambió su alto. Ctrl+Z deshace."], 8)
 	mn:SetPoint("TOPLEFT", 0, y - 2)
 	mn:SetWidth(CW)
 	mn:SetJustifyH("LEFT")
 	y = y - 34
+	if HUI.isMinimal then
+		cxP, y = p, y0
+		-- Tamaño del minimapa (va en su soporte NV-1 · MINIMAPA; MOVE lo mueve)
+		Section(p, L["MINIMAPA"], y) y = y - 22
+		local ml = Label(p, L["TAMAÑO"])
+		ml:SetPoint("TOPLEFT", 0, y - 4)
+		self.mapSize = Slider(p, 300, 120, 400, 4,
+			function() return tonumber(HUI.db.console.mapSize) or 156 end,
+			function(v)
+				if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+				HUI.db.console.mapSize = math.floor(v + 0.5)
+				local cx = HUI.modules.Console
+				if cx and cx.ApplyLayout then cx:ApplyLayout() end
+			end, "%d")
+		self.mapSize:SetPoint("TOPLEFT", 190, y)
+		y = y - 32
+		Section(p, L["IP-1 · EDIT MODE"], y) y = y - 22
+	end
 	CXRow(L["IP-1 (DATOS)"], { { "BOTTOM", L["ABAJO · TODO EL ANCHO"] }, { "TOP", L["ARRIBA"] } }, 150,
 		function() local d = HUI.modules.DataBar return (d and not d:IsDocked()) and "TOP" or "BOTTOM" end,
 		function(v)
@@ -6119,7 +6401,7 @@ end
 local MODULE_NAMES = {
 	DataBar = L["IP-1 barra de datos"], Menu = L["MN-1 menú"], Chat = "CH-1 chat", Objectives = L["OT-1 misiones"],
 	UnitFrames = L["UF unit frames / jefes"], Console = L["CX-1 consola"], ActionBars = L["Barras de acción"],
-	Nameplates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = "Cooldown Manager",
+	Nameplates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = L["CD-1 reutilizaciones"],
 	Extras = L["EX-1 zona / botón extra"], Combat = L["CB-1 temporizador de combate"], Arcade = L["AR-1 arcade de vuelo"], Raid = L["RD banda"], Minimap = L["NV-1 minimapa"], Loot = L["LT-1 botín"], LootRoll = L["LR-1 tiradas de grupo"],
 	DamageMeter = L["DM-1 medidor de daño"], Buffs = "BF-1 buffs", Bags = L["Skin bolsas/banco Blizzard"], Inventory = L["BG-1 bolsa propia"], Bank = L["BK-1 banco propio"], Stock = L["ST-1 objetos de alts"], Reminders = L["RM-1 recordatorios"], Threat = L["TH-1 amenaza (Forever)"], Fishing = L["Pesca doble clic (Forever)"], Mythic = L["MK-1 temporizador M+"], Skyriding = L["VG-1 vigor (vuelo dinámico)"], RaidCDs = L["BR-1 rez / ansia"], QoL = L["Correo alts · compra · repartir"], Character = L["CP-1 panel de personaje"], Ammo = L["AM-1 munición (Forever)"], Drawer = "DR-1 drawer",
 	Consumables = L["CN-1 consumibles"], Markers = L["TM-1 marcas de objetivo"], Meter = L["DM-1 medidor propio"], Tooltip = "TT-1 tooltips",
@@ -6470,11 +6752,236 @@ function CF:BuildHelp(p)
 end
 
 ---------------------------------------------------------------------------
+-- CD-1 (gestor de reutilizaciones, 2026-12-22): vista previa de las filas
+-- con tus hechizos de ahora, la fila elegida y los ajustes de CD-1. Qué
+-- hechizos van en cada fila lo decide el gestor de Blizzard.
+---------------------------------------------------------------------------
+function CF:BuildCD1(d)
+	local CDm = HUI.modules.Cooldowns
+	if not (CDm and CDm.ROWS and CDm.holders) then
+		local n = Label(d, L["CD-1 está desactivado (HUB-1 > MODULES)."], 9)
+		n:SetPoint("TOPLEFT", 0, -4)
+		return
+	end
+	self.cdSel = self.cdSel or "ess"
+	self.cdRows, self.cdSliders = {}, {}
+	local left = ColCard(d, L["CD-1 · FILAS"], 0, 0, COL_L, 10)
+	local y = -24
+	local BOX_H = 250
+	local box = PreviewBox(d, COL_L, BOX_H)
+	box:SetPoint("TOPLEFT", 0, y)
+	self.cdBox = box
+	-- Una franja por fila (clic = elegirla) con sus casillas
+	self.cdLanes = {}
+	local LANE = { ess = { 40, 56 }, uti = { 108, 44 }, buff = { 164, 40 }, bars = { 214, 26 } }
+	for _, r in ipairs(CDm.ROWS) do
+		local ln = CreateFrame("Button", nil, box)
+		ln:SetPoint("TOPLEFT", 10, -LANE[r.key][1] + 16)
+		ln:SetPoint("TOPRIGHT", -10, -LANE[r.key][1] + 16)
+		ln:SetHeight(LANE[r.key][2])
+		ln.bg = ln:CreateTexture(nil, "BACKGROUND")
+		ln.bg:SetAllPoints()
+		ln.bg:SetTexture(M.white)
+		ln.bg:SetVertexColor(0, 0, 0, 0.25)
+		BD(ln)
+		ln.name = HUI:CreateText(ln, 8, C.dim, true)
+		ln.name:SetPoint("LEFT", 8, 0)
+		ln.name:SetText(r.label)
+		ln.tiles = {}
+		ln:SetScript("OnClick", function() HUI:Sound("click") CF.cdSel = r.key CF:RefreshCD1() end)
+		self.cdLanes[r.key] = ln
+	end
+	y = y - BOX_H - 10
+	local n = Label(d, L["Qué hechizos van en cada fila lo decide el gestor de reutilizaciones de Blizzard (Modo edición > Gestor de reutilizaciones). CD-1 no repite esa lista: toma sus iconos, los viste con el estilo y los coloca. Clic en una franja para elegir la fila."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(COL_L)
+	n:SetJustifyH("LEFT")
+	n:SetWordWrap(true)
+	y = y - 40
+	local gl = Label(d, L["GESTOR DE BLIZZARD"])
+	gl:SetPoint("TOPLEFT", 0, y - 4)
+	local gm = Choice(d, { { true, L["ACTIVADO"] }, { false, L["DESACTIVADO"] } }, 110,
+		function()
+			local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+			return get and get("cooldownViewerEnabled") == "1"
+		end,
+		function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+			if set then pcall(set, "cooldownViewerEnabled", v and "1" or "0") end
+		end)
+	gm:SetPoint("TOPLEFT", d, "TOPLEFT", 150, y)
+	self.cdRows[#self.cdRows + 1] = gm
+	local ob = Button(d, L["ABRIR EL GESTOR DE BLIZZARD"], 240, 20, function() end)
+	ob:SetPoint("TOPLEFT", 400, y)
+	HUI:SecureOverlay(ob, CDm.OPEN_MACRO)
+	y = y - 34
+
+	-- Derecha: la fila elegida
+	local right = ColCard(d, L["FILA ELEGIDA"], COL_RX, 0, COL_RW, 10)
+	local ry = -24
+	self.cdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.cdTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 22
+	self.cdBarsNote = Label(d, L["Las barras las coloca el Modo edición de Blizzard; CD-1 solo las viste con el estilo."], 8)
+	self.cdBarsNote:SetPoint("TOPLEFT", COL_RX, ry)
+	self.cdBarsNote:SetWidth(COL_RW)
+	self.cdBarsNote:SetJustifyH("LEFT")
+	self.cdBarsNote:SetWordWrap(true)
+	self.cdCtl = {}
+	local function Ctl(f) self.cdCtl[#self.cdCtl + 1] = f return f end
+	Ctl(Label(d, L["CD-1 LA COLOCA"])):SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local mg = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return CDm:Opt(CF.cdSel, "managed") end,
+		function(v) CDm:SetOpt(CF.cdSel, "managed", v) if not v then CF:NeedReload() end CF:RefreshCD1() end)
+	mg:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + 150, ry)
+	Ctl(mg.buttons[1])
+	self.cdRows[#self.cdRows + 1] = mg
+	ry = ry - 30
+	local function Sl(text, k, lo, hi)
+		Ctl(Label(d, text)):SetPoint("TOPLEFT", COL_RX, ry)
+		local s = Slider(d, COL_RW, lo, hi, 1,
+			function() return CDm:Opt(CF.cdSel, k) or lo end,
+			function(v) CDm:SetOpt(CF.cdSel, k, math.floor(v + 0.5)) CF:RefreshCD1() end, "%d")
+		s:SetPoint("TOPLEFT", COL_RX, ry - 14)
+		Ctl(s)
+		self.cdSliders[#self.cdSliders + 1] = s
+		ry = ry - 40
+	end
+	Sl(L["TAMAÑO"], "size", 20, 80)
+	Sl(L["SEPARACIÓN"], "gap", 0, 20)
+	Sl(L["POR FILA"], "perRow", 1, 20)
+	Sl(L["LETRA DEL TIEMPO"], "font", 8, 28)
+	local function Ch(text, k, items)
+		Ctl(Label(d, text)):SetPoint("TOPLEFT", COL_RX, ry)
+		local w = math.floor((COL_RW - 4 * (#items - 1)) / #items) - 2
+		local c = Choice(d, items, w,
+			function() return CDm:Opt(CF.cdSel, k) end,
+			function(v) CDm:SetOpt(CF.cdSel, k, v) CF:RefreshCD1() end)
+		c:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry - 14)
+		Ctl(c.track)
+		self.cdRows[#self.cdRows + 1] = c
+		ry = ry - 42
+	end
+	Ch(L["MOSTRAR"], "vis", { { "ALWAYS", L["SIEMPRE"] }, { "COMBAT", L["EN COMBATE"] }, { "ENEMY", L["CON ENEMIGO"] } })
+	Ch(L["CRECE DESDE"], "grow", { { "CENTER", L["EL CENTRO"] }, { "LEFT", L["IZQUIERDA"] }, { "RIGHT", L["DERECHA"] } })
+	Ch(L["FUERA DE ALCANCE"], "range", { { "TINT", L["TINTE ROJO"] }, { "NONE", L["NADA"] } })
+	Ch(L["SIN RECURSO"], "mana", { { "TINT", L["APAGADO AZUL"] }, { "NONE", L["NADA"] } })
+	Ch(L["TIEMPO"], "time", { { "SEC", L["SEGUNDOS"] }, { "TENTHS", L["DÉCIMAS < 3 S"] }, { "NONE", L["SIN TIEMPO"] } })
+	right:SetHeight(10 - ry + 4)
+
+	-- Debajo: CD-1 entero
+	ry = ry - 22
+	local card2 = ColCard(d, "CD-1", COL_RX, ry, COL_RW, 10)
+	local top2 = ry
+	ry = ry - 24
+	Label(d, L["COLOCACIÓN"]):SetPoint("TOPLEFT", COL_RX, ry)
+	local pl = Choice(d, { { "CIRCLE", L["EN EL CÍRCULO"] }, { "FREE", L["LIBRE (MOVE UI)"] } }, 142,
+		function() return CDm:Place() end,
+		function(v) CDm:SetPlace(v) end)
+	pl:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry - 14)
+	self.cdRows[#self.cdRows + 1] = pl
+	ry = ry - 40
+	local ph = Label(d, L["Arrastra una fila en MOVE UI y queda libre; EN EL CÍRCULO las vuelve a colocar."], 8)
+	ph:SetPoint("TOPLEFT", COL_RX, ry)
+	ph:SetWidth(COL_RW)
+	ph:SetJustifyH("LEFT")
+	ph:SetWordWrap(true)
+	ry = ry - 26
+	Label(d, L["ESTILO (AL RECARGAR)"]):SetPoint("TOPLEFT", COL_RX, ry)
+	local lk = Choice(d, { { "STYLE", L["COMO STYLE"] }, { "MINIMAL", "MINIMAL" }, { "TACTICAL", L["TÁCTICO"] } }, 94,
+		function() return (HUI.db.cooldowns and HUI.db.cooldowns.look) or "STYLE" end,
+		function(v)
+			HUI.db.cooldowns = HUI.db.cooldowns or {}
+			local nv = (v ~= "STYLE") and v or nil
+			if nv ~= HUI.db.cooldowns.look then HUI.db.cooldowns.look = nv CF:NeedReload() end
+		end)
+	lk:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry - 14)
+	self.cdRows[#self.cdRows + 1] = lk
+	ry = ry - 44
+	local rs = Button(d, L["RESTABLECER CD-1"], COL_RW, 20, function()
+		CDm:Reset()
+		CF:RefreshCD1()
+	end)
+	rs:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 28
+	card2:SetHeight(top2 - ry + 10)
+	left:SetHeight(math.max(10 - y, 10 - ry))
+	-- La vista previa sigue a tus hechizos (cada segundo, solo con la página a la vista)
+	local acc = 0
+	box:SetScript("OnUpdate", function(_, dt)
+		acc = acc + dt
+		if acc < 1 then return end
+		acc = 0
+		CF:PaintCD1Preview()
+	end)
+end
+
+function CF:PaintCD1Preview()
+	local CDm = HUI.modules.Cooldowns
+	if not (CDm and self.cdLanes) then return end
+	for _, r in ipairs(CDm.ROWS) do
+		local ln = self.cdLanes[r.key]
+		local on = r.key == self.cdSel
+		for _, l in ipairs(ln.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.line)) end
+		ln.name:SetTextColor(unpack(on and C.accent or C.dim))
+		if not r.bars then
+			local icons = CDm:PreviewIcons(r.key)
+			local sz = math.min(ln:GetHeight() - 8, math.floor((CDm:Opt(r.key, "size") or 36) * 0.9))
+			local gap = math.max(1, math.floor((CDm:Opt(r.key, "gap") or 4) * 0.9))
+			local count = #icons > 0 and #icons or math.min(CDm:Opt(r.key, "perRow") or 8, 8)
+			local total = count * (sz + gap) - gap
+			local x0 = math.floor((ln:GetWidth() - total) / 2)
+			for i = 1, math.max(count, #ln.tiles) do
+				local t = ln.tiles[i]
+				if not t and i <= count then
+					t = ln:CreateTexture(nil, "ARTWORK")
+					ln.tiles[i] = t
+				end
+				if t then
+					if i <= count then
+						t:ClearAllPoints()
+						t:SetSize(sz, sz)
+						t:SetPoint("LEFT", ln, "LEFT", x0 + (i - 1) * (sz + gap), 0)
+						local tex = icons[i]
+						if tex then
+							t:SetTexture(tex)
+							t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+							t:SetVertexColor(1, 1, 1, 1)
+						else
+							t:SetTexture(M.white)
+							t:SetVertexColor(1, 1, 1, 0.08)
+						end
+						t:Show()
+					else
+						t:Hide()
+					end
+				end
+			end
+		end
+	end
+end
+
+function CF:RefreshCD1()
+	local CDm = HUI.modules.Cooldowns
+	if not (CDm and self.cdLanes) then return end
+	local r
+	for _, rr in ipairs(CDm.ROWS) do if rr.key == self.cdSel then r = rr end end
+	self.cdTitle:SetText(r and r.label or "")
+	local bars = r and r.bars
+	self.cdBarsNote:SetShown(bars and true or false)
+	for _, f in ipairs(self.cdCtl) do f:SetShown(not bars) end
+	for _, c in ipairs(self.cdRows) do c:Refresh() end
+	for _, s in ipairs(self.cdSliders) do s:Refresh() end
+	self:PaintCD1Preview()
+end
+
+---------------------------------------------------------------------------
 -- Ventana
 ---------------------------------------------------------------------------
 local SECTIONS = {
 	{ "GENERAL", "settings" }, { "STYLE", "palette" }, { "CHAT", "message_circle" }, { "OBJECTIVES", "scroll_text" }, { "UNIT FRAMES", "square_user" },
-	{ "BARS", "layout_grid" }, { "CONSUMABLES", "heart_pulse" }, { "MOUNTS", "tac_mount" }, { "NAMEPLATES", "map_pin" }, { "BAGS", "backpack" }, { "KEYBINDS", "keyboard" }, { "CLICK CAST", "swords" }, { "MODULES", "layers" }, { "UTILITIES", "sparkles" }, { "PROFILES", "user" },
+	{ "BARS", "layout_grid" }, { "CD-1", "clock" }, { "CONSUMABLES", "heart_pulse" }, { "MOUNTS", "tac_mount" }, { "NAMEPLATES", "map_pin" }, { "BAGS", "backpack" }, { "KEYBINDS", "keyboard" }, { "CLICK CAST", "swords" }, { "MODULES", "layers" }, { "UTILITIES", "sparkles" }, { "PROFILES", "user" },
 	{ "HELP", "book_open" },
 }
 
@@ -6482,7 +6989,7 @@ local SECTIONS = {
 local NAV_GROUPS = {
 	{ L["INTERFAZ"], { "GENERAL", "STYLE", "CHAT", "OBJECTIVES", "PROFILES" } },
 	{ "FRAMES", { "UNIT FRAMES", "NAMEPLATES", "BAGS" } },
-	{ L["BARRAS Y TECLAS"], { "BARS", "CONSUMABLES", "MOUNTS", "KEYBINDS", "CLICK CAST" } },
+	{ L["BARRAS Y TECLAS"], { "BARS", "CD-1", "CONSUMABLES", "MOUNTS", "KEYBINDS", "CLICK CAST" } },
 	{ "EXTRAS", { "MODULES", "UTILITIES", "HELP" } },
 }
 -- CL-1 (panel de clase) solo existe en Forever: su diseñador, tras BARS
@@ -6501,6 +7008,7 @@ local BUILDERS = {
 	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
 	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel", CIRCLE = "BuildCircle",
+	["CD-1"] = "BuildCD1",
 }
 function CF:BuildCircle(p) self:BuildCircleDesigner(p) end
 
@@ -7194,6 +7702,7 @@ function CF:Select(name)
 	elseif name == "BARS" then self:RefreshBars()
 	elseif name == "CLASS PANEL" then self:RefreshClassPanel()
 	elseif name == "CIRCLE" then self:RefreshCircleDesigner()
+	elseif name == "CD-1" then self:RefreshCD1()
 	elseif name == "CHAT" then self:RefreshChat()
 	elseif name == "CONSUMABLES" then self:RefreshConsumables()
 	elseif name == "MOUNTS" then self:RefreshMounts()
@@ -7235,9 +7744,9 @@ end
 local PAGE_BY_KEY = {
 	console = "BARS", stance = "BARS", pet = "BARS", menu = "BARS", classpanel = "CLASS PANEL",
 	consumables = "CONSUMABLES",
-	unitframes = "UNIT FRAMES", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
+	unitframes = "UNIT FRAMES", ufplayer = "UNIT FRAMES", uftarget = "UNIT FRAMES", ufcircle = "CIRCLE", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
 	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES", unitfocus = "UNIT FRAMES",
-	databar = "GENERAL", meter = "GENERAL", tooltip = "GENERAL", mythic = "MYTHIC+",
+	databar = "GENERAL", meter = "GENERAL", tooltip = "GENERAL", mythic = "MYTHIC+", cxmap = "BARS",
 }
 -- Paneles sin soporte movible (los registra su módulo por nombre)
 local PAGE_BY_NAME = { HardwareUI_Chat = "CHAT", HardwareUI_Inventory = "BAGS", HardwareUI_Bank = "BAGS" }
@@ -7249,6 +7758,7 @@ function CF:PageFor(f)
 		local bar = (key == "side" and "bar4") or (key == "side2" and "bar6") or (key:match("^bar%d+$") and key)
 		if bar then return "BARS", bar end
 		if key:match("^cast_") then return "UNIT FRAMES" end
+		if key:match("^cd1") then return "CD-1" end
 		if PAGE_BY_KEY[key] then return PAGE_BY_KEY[key] end
 	end
 	return PAGE_BY_NAME[f:GetName() or ""] or "MODULES"
@@ -7258,7 +7768,7 @@ end
 function HUI:OpenSettingsFor(frame) CF:OpenFor(frame) end
 
 -- Pestaña de la página para algunos paneles (y qué marco elegir en ella)
-local TAB_BY_KEY = { databar = 2, unitframes = 1, party = 2, raid20 = 2, raid40 = 2,
+local TAB_BY_KEY = { databar = 2, unitframes = 1, ufplayer = 1, uftarget = 1, party = 2, raid20 = 2, raid40 = 2,
 	unittot = 3, unitpet = 3, unitfocus = 3, bosses = 3, cast_player = 4, cast_target = 4, cast_focus = 4 }
 local GD_KIND_BY_KEY = { party = { "gd", "party" }, raid20 = { "gd", "20" }, raid40 = { "gd", "40" },
 	unittot = { "om", "tot" }, unitpet = { "om", "pet" }, unitfocus = { "om", "focus" }, bosses = { "om", "boss" },
@@ -7270,6 +7780,7 @@ function CF:OpenFor(panel)
 	local key = panel.huiKey
 	local mk = key and GD_KIND_BY_KEY[key]
 	if mk and self.mdes and self.mdes[mk[1]] then self.mdes[mk[1]].kind = mk[2] end
+	if key == "ufplayer" or key == "uftarget" then self.ufdUnit = (key == "uftarget") and "target" or "player" end
 	HUI:ToggleConfig(page)
 	local pg = self.pages and self.pages[page]
 	local tab = key and TAB_BY_KEY[key]

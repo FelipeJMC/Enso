@@ -124,6 +124,19 @@ local function EstelarTint(tt)
 	end
 end
 
+-- TAMAÑO (HUB-1 > GENERAL, 2026-12-22): escala de los tooltips sueltos
+-- (los incrustados heredan la de su padre). Se repite al mostrarse por si
+-- otro addon o Blizzard la cambia.
+local function TipScale() return math.max(0.7, math.min(2, Opt("scale") or 1)) end
+local function ApplyScaleTo(tt)
+	if not tt or (tt.IsForbidden and tt:IsForbidden()) then return end
+	local s = TipScale()
+	if math.abs((tt:GetScale() or 1) - s) > 0.001 then tt:SetScale(s) end
+end
+function TT:ApplyScale()
+	for name in pairs(ANIMATED) do ApplyScaleTo(_G[name]) end
+end
+
 local function StyleTooltip(tt)
 	if not tt or styled[tt] then return end
 	styled[tt] = true
@@ -133,6 +146,8 @@ local function StyleTooltip(tt)
 	ResetBorder(tt)
 	tt:HookScript("OnShow", HideNineSlice)
 	if ANIMATED[tt:GetName() or ""] then
+		ApplyScaleTo(tt)
+		tt:HookScript("OnShow", ApplyScaleTo)
 		tt:HookScript("OnShow", Animate)
 		tt:HookScript("OnHide", NoteHide)
 	end

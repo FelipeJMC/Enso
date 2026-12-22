@@ -235,6 +235,71 @@ function UM:BuildPanel()
 	hooksecurefunc(HUI, "CaptureUndo", function() UM.edits = (UM.edits or 0) + 1 end)
 	hooksecurefunc(HUI, "CaptureUndoBatch", function() UM.edits = (UM.edits or 0) + 1 end)
 
+	-- Coordenadas del panel elegido en una cajita PEGADA a él (encima, o
+	-- debajo si no cabe): X = su centro respecto al centro de la pantalla,
+	-- Y = su base desde abajo (unidades de la interfaz). Se escriben: Enter
+	-- aplica (Ctrl+Z deshace), Tab pasa a la otra, Esc deja como estaba.
+	local cb = CreateFrame("Frame", "HardwareUI_UnlockCoords", UIParent)
+	cb:SetFrameStrata("DIALOG")
+	cb:SetFrameLevel(200)
+	cb:SetSize(236, 30)
+	cb:SetClampedToScreen(true)
+	cb:EnableMouse(true)
+	local cbg = cb:CreateTexture(nil, "BACKGROUND")
+	cbg:SetAllPoints()
+	cbg:SetTexture(M.white)
+	cbg:SetVertexColor(0.03, 0.04, 0.05, 0.92)
+	HUI:CreateBorder(cb)
+	cb:Hide()
+	self.coord = cb
+	local function Coord(label, x)
+		local l = HUI:CreateText(cb, 11, C.accent, true)
+		l:SetPoint("LEFT", cb, "LEFT", x, 0)
+		l:SetText(label)
+		local e = CreateFrame("EditBox", nil, cb)
+		e:SetSize(78, 22)
+		e:SetPoint("LEFT", l, "RIGHT", 6, 0)
+		e:SetAutoFocus(false)
+		e:SetFont(M.fontBold, HUI:FS(12), "")
+		e:SetTextColor(1, 1, 1)
+		e:SetJustifyH("CENTER")
+		e:SetMaxLetters(6)
+		local bg = e:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetTexture(M.white)
+		bg:SetVertexColor(1, 1, 1, 0.08)
+		HUI:CreateBorder(e)
+		e:SetScript("OnEnterPressed", function(self)
+			self:ClearFocus()
+			UM:ApplyCoords()
+		end)
+		e:SetScript("OnTabPressed", function(self)
+			UM:ApplyCoords()
+			local other = (self == UM.eX) and UM.eY or UM.eX
+			other:SetFocus()
+		end)
+		e:SetScript("OnEscapePressed", function(self)
+			self:ClearFocus()
+			UM:RefreshCoords()
+		end)
+		e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		e:SetScript("OnEditFocusLost", function(self) self:HighlightText(0, 0) end)
+		return e
+	end
+	self.eX = Coord("X", 10)
+	self.eY = Coord("Y", 124)
+	cb:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(L["POSICIÓN"], 1, 1, 1)
+		GameTooltip:AddLine(L["X: centro del panel desde el centro de la pantalla. Y: su base desde abajo."], nil, nil, nil, true)
+		GameTooltip:AddLine(L["ENTER = APLICAR · TAB = SIGUIENTE · ESC = DEJAR"], nil, nil, nil, true)
+		GameTooltip:Show()
+	end)
+	cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	for _, fn in ipairs({ "Nudge", "PlaceFrame", "CenterFrame", "Undo", "ResetFrame" }) do
+		if HUI[fn] then hooksecurefunc(HUI, fn, function() UM:RefreshCoords() end) end
+	end
+
 	local hint = HUI:CreateText(p, 7, C.dim)
 	hint:SetPoint("BOTTOM", p, "BOTTOM", 0, 6)
 	hint:SetText(L["ARRASTRA · RUEDA = ESCALA · FLECHAS = MOVER (SHIFT = REJILLA) · ALT = SIN AJUSTE · CTRL+Z = DESHACER · ESC = TERMINAR"])
@@ -306,12 +371,64 @@ function UM:Refresh()
 		self.vAlpha:SetText("---")
 		self.bHide.text:SetText("HIDE")
 	end
+	self:RefreshCoords()
+end
+
+-- Coordenadas del panel elegido (sin pisar lo que se está escribiendo)
+function UM:Coords(f)
+	local l, b, w = HUI:ScreenRect(f)
+	if not l then return end
+	return math.floor(l + w / 2 - UIParent:GetWidth() / 2 + 0.5), math.floor(b + 0.5)
+end
+
+function UM:RefreshCoords()
+	local cb = self.coord
+	if not (self.panel and cb) then return end
+	local f = HUI.selected
+	if HUI.db.locked or not f or f.huiDock or not f:IsShown() then
+		if self.eX:HasFocus() then self.eX:ClearFocus() end
+		if self.eY:HasFocus() then self.eY:ClearFocus() end
+		cb:Hide()
+		return
+	end
+	local x, y = self:Coords(f)
+	if not x then cb:Hide() return end
+	-- encima del panel; si no cabe, debajo
+	local l, b, w, h = HUI:ScreenRect(f)
+	cb:ClearAllPoints()
+	if b + h + 40 < UIParent:GetHeight() then
+		cb:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", l + w / 2, b + h + 6)
+	else
+		cb:SetPoint("TOP", UIParent, "BOTTOMLEFT", l + w / 2, b - 6)
+	end
+	if not self.eX:HasFocus() then self.eX:SetText(tostring(x)) end
+	if not self.eY:HasFocus() then self.eY:SetText(tostring(y)) end
+	cb:Show()
+end
+
+function UM:ApplyCoords()
+	local f = HUI.selected
+	if not f or f.huiDock then return end
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	local cx, cy = self:Coords(f)
+	if not cx then return end
+	local function Num(box, cur)
+		local t = (box:GetText() or ""):gsub(",", "."):gsub("%s", "")
+		return tonumber(t) or cur
+	end
+	local x, y = Num(self.eX, cx), Num(self.eY, cy)
+	x, y = math.floor(x + 0.5), math.floor(y + 0.5)
+	if x == cx and y == cy then return self:RefreshCoords() end
+	HUI:CaptureUndo(f)
+	HUI:PlaceFrame(f, "BOTTOM", x, y)
+	self:RefreshCoords()
 end
 
 ---------------------------------------------------------------------------
 -- Guías del imán mientras se arrastra un panel
 ---------------------------------------------------------------------------
 function UM:StartGuides(frame)
+	if self.coord then self.coord:Hide() end
 	if not self.guides then
 		local g = CreateFrame("Frame", nil, UIParent)
 		g:SetAllPoints(UIParent)

@@ -165,7 +165,7 @@ end
 -- group = sección madre (equipo, consumibles) con sus subsecciones
 function INV:Sections()
 	self:RefreshProfs()
-	local out = { { key = "new", label = "NEW" } }
+	local out = { { key = "pin", label = L["FIJADOS"] }, { key = "new", label = L["RECIENTES"] } }
 	for _, e in ipairs(EQUIP_SUBS) do
 		out[#out + 1] = { key = "equip_" .. e[1], label = e[2], group = "equip", groupLabel = "EQUIPMENT" }
 	end
@@ -280,405 +280,30 @@ function INV.RenderSections(order, sections, infoOf, api)
 end
 
 ---------------------------------------------------------------------------
--- Botones
+-- Teclas de texto (cabecera, pie, PERSONALIZAR; también las usa BK-1)
 ---------------------------------------------------------------------------
-local function SkinButton(b)
-	b:SetSize(SIZE, SIZE)
-	local icon = b.icon or b.Icon or _G[b:GetName() .. "IconTexture"]
-	if icon then
-		for i = icon:GetNumMaskTextures(), 1, -1 do icon:RemoveMaskTexture(icon:GetMaskTexture(i)) end
-		icon:ClearAllPoints()
-		icon:SetPoint("TOPLEFT", 1, -1)
-		icon:SetPoint("BOTTOMRIGHT", -1, 1)
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	end
-	local nt = b:GetNormalTexture()
-	if nt then HUI:KillTexture(nt) end
-	for _, key in ipairs({ "IconBorder", "ItemSlotBackground", "NewItemTexture", "BattlepayItemTexture" }) do
-		if b[key] then HUI:KillTexture(b[key]) end
-	end
-	local hl = b:GetHighlightTexture()
-	if hl then hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.14) hl:SetAllPoints(b) end
-	local pushed = b:GetPushedTexture()
-	if pushed then pushed:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.2) pushed:SetAllPoints(b) end
-	if b.Cooldown then
-		b.Cooldown:ClearAllPoints()
-		b.Cooldown:SetPoint("TOPLEFT", 1, -1)
-		b.Cooldown:SetPoint("BOTTOMRIGHT", -1, 1)
-	end
-
-	local bg = b:CreateTexture(nil, "BACKGROUND", nil, -8)
-	bg:SetAllPoints()
-	bg:SetTexture(M.white)
-	bg:SetVertexColor(unpack(C.bgHi))
+---------------------------------------------------------------------------
+-- Construcción
+---------------------------------------------------------------------------
+local function HeaderKey(parent, w, text, tip, onClick)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(w, 18)
+	b.bg = HUI:CreateBackground(b, C.bgHi)
 	HUI:CreateBorder(b)
-	local ins = 2
-
-	local count = b.Count or _G[b:GetName() .. "Count"]
-	if count then
-		count:SetFont(M.fontBold, HUI:FS(11), "OUTLINE")
-		count:ClearAllPoints()
-		count:SetPoint("BOTTOMRIGHT", -ins, ins)
-	end
-	-- Nivel de objeto (equipo) arriba a la izquierda
-	b.huiLevel = b:CreateFontString(nil, "OVERLAY")
-	b.huiLevel:SetFont(M.fontBold, HUI:FS(10), "OUTLINE")
-	b.huiLevel:SetPoint("TOPLEFT", ins, -ins)
-	-- Objeto nuevo: punto de acento
-	b.huiNew = b:CreateTexture(nil, "OVERLAY", nil, 7)
-	b.huiNew:SetSize(6, 6)
-	b.huiNew:SetPoint("TOPRIGHT", -3, -3)
-	b.huiNew:SetTexture(M.white)
-	b.huiNew:SetVertexColor(unpack(C.accent))
-	b.huiNew:Hide()
-	-- Casillas libres agrupadas: número grande en el centro
-	b.huiFree = b:CreateFontString(nil, "OVERLAY")
-	b.huiFree:SetFont(M.fontBold, HUI:FS(12), "OUTLINE")
-	b.huiFree:SetPoint("CENTER")
-	b.huiFree:SetTextColor(unpack(C.dim))
-end
-
-function INV:GetButton(bag, slot)
-	self.buttons[bag] = self.buttons[bag] or {}
-	local b = self.buttons[bag][slot]
-	if b then return b end
-	if InCombatLockdown() then return nil end -- se crean al salir de combate
-	local holder = self.holders[bag]
-	if not holder then
-		holder = CreateFrame("Frame", nil, self.content)
-		holder:SetID(bag)
-		holder:SetAllPoints(self.content)
-		self.holders[bag] = holder
-	end
-	b = CreateFrame("ItemButton", "HardwareUI_Bag" .. bag .. "_" .. slot, holder, "ContainerFrameItemButtonTemplate")
-	b:SetID(slot)
-	SkinButton(b)
-	-- Bolsa más grande que una equipada: flecha de acento
-	b.huiUp = HUI:CreateIcon(b, "chevron_up", 14, C.accent, "OVERLAY")
-	b.huiUp:SetPoint("TOPLEFT", 2, -2)
-	b.huiUp:Hide()
-	-- BK-1 abierto con una pestaña elegida: el clic derecho deposita AHÍ
-	-- (banda o pestaña concreta) en lugar de donde Blizzard decida
-	b:HookScript("PreClick", function(self, button) if HUI.BankRoute then HUI.BankRoute(self, button) end end)
-	b:HookScript("PostClick", function(self, button) if HUI.BankRouteDone then HUI.BankRouteDone(self, button) end end)
-	self.buttons[bag][slot] = b
-	self.fontDirty = true
+	b.text = HUI:CreateText(b, 8, C.text, true)
+	b.text:SetPoint("CENTER")
+	b.text:SetText(text)
+	b:SetScript("OnClick", function(self, ...) HUI:Sound("click") onClick(self, ...) end)
+	b:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(tip, 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", GameTooltip_Hide)
 	return b
 end
 
-local function QualityColor(q)
-	if q and q >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q] then
-		local c = ITEM_QUALITY_COLORS[q]
-		return c.r, c.g, c.b
-	end
-end
-
-function INV:UpdateButton(b, tooltipOwner)
-	local bag, slot = b:GetParent():GetID(), b:GetID()
-	local info = C_Container.GetContainerItemInfo(bag, slot)
-	local tex = info and info.iconFileID
-	local quality = info and info.quality
-	local link = info and info.hyperlink
-
-	pcall(ClearItemButtonOverlay, b)
-	b:SetHasItem(tex)
-	b:SetItemButtonTexture(tex)
-	pcall(SetItemButtonQuality, b, quality, link, false, info and info.isBound)
-	SetItemButtonCount(b, info and info.stackCount)
-	SetItemButtonDesaturated(b, info and info.isLocked)
-	if b.IconBorder then b.IconBorder:SetAlpha(0) end
-	local q = C_Container.GetContainerItemQuestInfo(bag, slot)
-	pcall(b.UpdateQuestItem, b, q and q.isQuestItem, q and q.questID, q and q.isActive)
-	pcall(b.UpdateJunkItem, b, quality, info and info.hasNoValue)
-	pcall(b.UpdateItemContextMatching, b)
-	pcall(b.UpdateCooldown, b, tex)
-	b:SetReadable(info and info.IsReadable)
-	b:SetMatchesSearch(not (info and info.isFiltered))
-	pcall(b.CheckUpdateTooltip, b, tooltipOwner)
-
-	-- Nuestro estilo: borde de calidad (amarillo si es de misión)
-	local r, g, bl = QualityColor(quality)
-	if q and (q.questID or q.isQuestItem) then r, g, bl = 1, 0.82, 0.1 end
-	for _, line in ipairs(b.huiBorder or {}) do
-		if r then line:SetVertexColor(r, g, bl, 1) else line:SetVertexColor(unpack(C.border)) end
-	end
-	-- Nivel de objeto en el equipo
-	local lvlText = ""
-	if link and info.itemID then
-		local _, _, _, equipLoc, _, classID = C_Item.GetItemInfoInstant(info.itemID)
-		if (classID == 2 or classID == 4) and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" then
-			local ok, lvl = pcall(C_Item.GetDetailedItemLevelInfo, link)
-			if ok and lvl and not IsSecret(lvl) and lvl > 1 then lvlText = tostring(lvl) end
-		end
-	end
-	b.huiLevel:SetText(lvlText)
-	if r then b.huiLevel:SetTextColor(r, g, bl) else b.huiLevel:SetTextColor(unpack(C.text)) end
-	b.huiNew:SetShown(tex and C_NewItems and C_NewItems.IsNewItem(bag, slot) or false)
-	b.huiFree:SetText("")
-	return info
-end
-
----------------------------------------------------------------------------
--- Disposición
----------------------------------------------------------------------------
--- Tamaño propio de BG-1 (HUB-1 > BOLSAS): casilla, espacio y escala
-function INV:Metrics()
-	return Opt("slot", SIZE), Opt("gap", GAP)
-end
-
-function INV:ApplyScale()
-	if not self.frame then return end
-	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-	self.frame:SetScale(((HUI.db.style and HUI.db.style.uiScale) or 1) * Opt("scale", 1))
-end
-
-function INV:Relayout()
-	if not self.frame then return end
-	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-	if self.frame:IsShown() then self:Layout() else self.dirty = true end
-end
-
-function INV:Layout()
-	if not self.frame then return end
-	local cols = Opt("cols", 12)
-	local SIZE, GAP = self:Metrics()
-	local useCats = Opt("categories", true)
-	local owner = GameTooltip:GetOwner()
-	local bags, reagentBag = Bags()
-
-	local sections, order = {}, useCats and self:Sections() or {}
-	for _, c in ipairs(order) do sections[c.key] = {} end
-	local infoOf = {}
-	local plain, free, freeReagent = {}, {}, {}
-	local total, used = 0, 0
-	local usedBy, totals = {}, {}
-
-	for _, bag in ipairs(bags) do
-		local n = C_Container.GetContainerNumSlots(bag) or 0
-		totals[bag], usedBy[bag] = n, 0
-		for slot = 1, n do
-			local b = self:GetButton(bag, slot)
-			if b then
-				total = total + 1
-				local info = self:UpdateButton(b, owner)
-				if info and info.itemID then
-					used = used + 1
-					usedBy[bag] = usedBy[bag] + 1
-					if useCats then
-						infoOf[b] = info
-						local key = Categorize(bag, slot, info, reagentBag)
-						table.insert(sections[key] or sections.other, b)
-					else
-						plain[#plain + 1] = b
-					end
-				else
-					if bag == reagentBag then freeReagent[#freeReagent + 1] = b else free[#free + 1] = b end
-					if not useCats then plain[#plain + 1] = b end
-				end
-			else
-				self.pendingCreate = true
-			end
-		end
-		-- Casillas que ya no existen (bolsa quitada)
-		for slot, b in pairs(self.buttons[bag] or {}) do
-			if slot > n then b:Hide() end
-		end
-	end
-
-	self:FindUpgrades(bags, reagentBag)
-
-	-- nunca más angosta que la cabecera (buscar, CAT, SORT) y el pie
-	local w = math.max(400, PAD * 2 + cols * (SIZE + GAP) - GAP)
-	local y = -(HEAD_H + 4 + BAR_H)
-	for _, h in ipairs(self.headers) do
-		h:Hide()
-		h.line:Hide()
-		if h.btn then h.btn:Hide() h.chev:Hide() end
-	end
-	local hi = 0
-	local placed = {}
-
-	local function Grid(list)
-		for i, b in ipairs(list) do
-			local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-			b:ClearAllPoints()
-			b:SetSize(SIZE, SIZE)
-			b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", PAD + col * (SIZE + GAP), y - row * (SIZE + GAP))
-			b:Show()
-			placed[b] = true
-		end
-		y = y - math.ceil(#list / cols) * (SIZE + GAP)
-	end
-	-- Cabecera de sección: con key, un clic la pliega / despliega (la flecha
-	-- de la derecha apunta abajo abierta y a la derecha plegada)
-	local collapsed = (HUI.db.inventory and HUI.db.inventory.collapsed) or {}
-	local function Header(text, key)
-		hi = hi + 1
-		local h = self.headers[hi]
-		if not h then
-			h = HUI:CreateText(self.frame, 9, C.dim, true)
-			h.line = HUI:CreateLine(self.frame)
-			h.chev = HUI:CreateIcon(self.frame, "chevron_down", 10, C.dim, "OVERLAY")
-			h.btn = CreateFrame("Button", nil, self.frame)
-			h.btn:SetScript("OnClick", function(btn)
-				if not btn.key then return end
-				HUI.db.inventory = HUI.db.inventory or {}
-				local db = HUI.db.inventory
-				db.collapsed = db.collapsed or {}
-				db.collapsed[btn.key] = (not db.collapsed[btn.key]) or nil
-				HUI:Sound("click")
-				INV:Relayout()
-			end)
-			h.btn:SetScript("OnEnter", function(btn)
-				if not btn.key then return end
-				GameTooltip:SetOwner(btn, "ANCHOR_TOP")
-				GameTooltip:AddLine(L["Clic: plegar / desplegar"], 1, 1, 1)
-				GameTooltip:Show()
-			end)
-			h.btn:SetScript("OnLeave", GameTooltip_Hide)
-			self.headers[hi] = h
-		end
-		h:ClearAllPoints()
-		h:SetPoint("TOPLEFT", PAD, y - 3)
-		h:SetText(text)
-		h.chev:ClearAllPoints()
-		h.chev:SetPoint("RIGHT", self.frame, "TOPRIGHT", -PAD, y - 3 - 5)
-		h.chev:SetRotation(key and collapsed[key] and math.pi / 2 or 0)
-		h.chev:SetShown(key ~= nil)
-		h.line:ClearAllPoints()
-		h.line:SetPoint("LEFT", h, "RIGHT", 6, 0)
-		h.line:SetPoint("RIGHT", self.frame, "RIGHT", key and -(PAD + 14) or -PAD, 0)
-		h.btn.key = key
-		h.btn:ClearAllPoints()
-		h.btn:SetPoint("TOPLEFT", self.frame, "TOPLEFT", PAD, y)
-		h.btn:SetPoint("BOTTOMRIGHT", self.frame, "TOPRIGHT", -PAD, y - SECT_H)
-		h.btn:Show()
-		h:Show()
-		h.line:Show()
-		y = y - SECT_H
-	end
-	-- Subcabecera (equipo y consumibles): más chica y algo metida
-	local si = 0
-	self.subHeaders = self.subHeaders or {}
-	for _, t in ipairs(self.subHeaders) do t:Hide() end
-	local function Sub(text)
-		si = si + 1
-		local t = self.subHeaders[si]
-		if not t then
-			t = HUI:CreateText(self.frame, 8, C.dim, true)
-			self.subHeaders[si] = t
-		end
-		t:ClearAllPoints()
-		t:SetPoint("TOPLEFT", PAD + 6, y - 1)
-		t:SetText(text)
-		t:SetAlpha(0.8)
-		t:Show()
-		y = y - 13
-	end
-
-	if useCats then
-		INV.RenderSections(order, sections, infoOf, {
-			Header = Header, Sub = Sub, Grid = Grid, collapsed = collapsed,
-			-- Bolsa de componentes: sus objetos + una casilla libre agrupada
-			Reagent = function(c, list)
-				local n = #list
-				INV.SortList(list, infoOf)
-				if freeReagent[1] then list[#list + 1] = freeReagent[1] end
-				if #list > 0 then
-					Header(string.format("%s  ·  %d", c.label, n), "reagent")
-					if not collapsed.reagent then Grid(list) end
-				end
-			end,
-		})
-		-- Casillas libres: una sola, con el número (se puede soltar un objeto ahí)
-		if free[1] then
-			Header("FREE")
-			Grid({ free[1] })
-			free[1].huiFree:SetText(#free)
-		end
-		if freeReagent[1] then freeReagent[1].huiFree:SetText(#freeReagent) end
-	else
-		Grid(plain)
-	end
-
-	-- Ocultar lo no colocado
-	for _, list in pairs(self.buttons) do
-		for _, b in pairs(list) do
-			if not placed[b] then b:Hide() end
-		end
-	end
-
-	self.frame:SetSize(w, -y + FOOT_H + 6)
-	-- LETRA (HUB-1 > BAGS): solo si cambió o hay casillas nuevas
-	local fm = Opt("font", 1)
-	if self.fontApplied ~= fm or (self.fontDirty and fm ~= 1) then
-		HUI:ApplyFontScale(self.frame, fm)
-		self.fontApplied, self.fontDirty = fm, false
-	end
-	self.freeText:SetFormattedText("FREE  %d / %d", total - used, total)
-	self.goldText:SetText(GetMoneyString(GetMoney(), true))
-	self:UpdateBagBar(usedBy, totals)
-	self:ApplyHighlight()
-	self.dirty = false
-end
-
--- Piezas compartidas con BK-1 (banco)
-INV.SkinButton, INV.Categorize, INV.CATS, INV.QualityColor = SkinButton, Categorize, CATS, QualityColor
-INV.METRICS = { SIZE = SIZE, GAP = GAP, PAD = PAD, HEAD_H = HEAD_H, FOOT_H = FOOT_H, SECT_H = SECT_H }
-
-function INV:Refresh()
-	if self.frame and self.frame:IsShown() then self:Layout() else self.dirty = true end
-end
-
--- Actualización ligera (bloqueo/cooldown/búsqueda) sin recolocar
-function INV:UpdateAll()
-	if not (self.frame and self.frame:IsShown()) then return end
-	local owner = GameTooltip:GetOwner()
-	for _, list in pairs(self.buttons) do
-		for _, b in pairs(list) do
-			if b:IsShown() then
-				local free = b.huiFree:GetText()
-				self:UpdateButton(b, owner)
-				if free and free ~= "" then b.huiFree:SetText(free) end
-			end
-		end
-	end
-end
-
----------------------------------------------------------------------------
--- Sincronía con las bolsas de Blizzard (ocultas)
----------------------------------------------------------------------------
-local function BlizzardBagsOpen()
-	if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then return true end
-	for i = 1, 13 do
-		local f = _G["ContainerFrame" .. i]
-		if f and f:IsShown() then
-			local id = f:GetID()
-			if id and id >= 0 and id <= 5 then return true end
-		end
-	end
-	return false
-end
-
-function INV:Sync()
-	if not self.frame then return end
-	local open = BlizzardBagsOpen()
-	if open and not self.frame:IsShown() then
-		self.frame:Show()
-	elseif not open and self.frame:IsShown() then
-		self.syncing = true
-		self.frame:Hide()
-		self.syncing = false
-	end
-end
-
-function INV:ParkBlizzard()
-	if ContainerFrameCombinedBags then ContainerFrameCombinedBags:SetParent(hidden) end
-	for i = 1, 13 do
-		local f = _G["ContainerFrame" .. i]
-		if f then f:SetParent(hidden) end
-	end
-end
+INV.HeaderKey = HeaderKey
 
 ---------------------------------------------------------------------------
 -- Fila BAGS: casillas de bolsa equipadas (antes en MN-1)
@@ -876,6 +501,7 @@ function INV:ApplyHighlight()
 		for _, l in ipairs(s.huiBorder or {}) do l:SetVertexColor(unpack(col)) end
 		s.up:SetShown(self.upgrades and self.upgrades[s.bag] and true or false)
 	end
+	if self.ApplyModeVisuals then self:ApplyModeVisuals() end
 end
 
 local function SlotTooltip(s)
@@ -965,31 +591,26 @@ function INV:BagSlot(parent, bag)
 end
 
 function INV:BuildBagBar(f)
+	-- (2026-12-22) en el pie, primera fila: las casillas de bolsa y EQUIPAR
 	local bar = CreateFrame("Frame", nil, f)
-	bar:SetPoint("TOPLEFT", PAD, -(HEAD_H + 4))
-	bar:SetPoint("TOPRIGHT", -PAD, -(HEAD_H + 4))
-	bar:SetHeight(BAR_H - 6)
+	bar:SetPoint("BOTTOMLEFT", PAD, 30)
+	bar:SetPoint("BOTTOMRIGHT", -PAD, 30)
+	bar:SetHeight(BSLOT + 2)
 	self.bagBar = bar
-	local label = HUI:CreateText(bar, 9, C.dim, true)
-	label:SetPoint("LEFT", 0, 0)
-	label:SetText("BAGS")
-	local line = HUI:CreateLine(bar)
-	line:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, -3)
-	line:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, -3)
 
 	self.bagSlots = {}
-	local x = 40
+	local x = 0
 	local bags, reagent = Bags()
 	for _, bag in ipairs(bags) do
-		if bag == reagent or bag == 1 then x = x + 8 end -- la mochila y la de componentes, aparte
+		if bag == reagent or bag == 1 then x = x + 6 end -- la mochila y la de componentes, aparte
 		local s = self:BagSlot(bar, bag)
-		s:SetPoint("LEFT", bar, "LEFT", x, 1)
+		s:SetPoint("LEFT", bar, "LEFT", x, 0)
 		x = x + BSLOT + 4
 		self.bagSlots[#self.bagSlots + 1] = s
 	end
 
 	local key = INV.HeaderKey(bar, 84, L["EQUIPAR"], "", function() INV:EquipBag(INV.upTarget) end)
-	key:SetPoint("RIGHT", bar, "RIGHT", 0, 1)
+	key:SetPoint("LEFT", bar, "LEFT", x + 8, 0)
 	key.text:SetTextColor(unpack(C.accent))
 	key:SetScript("OnEnter", function(self)
 		local u = INV.upgrades and INV.upgrades[INV.upTarget]
@@ -1042,27 +663,1535 @@ function INV:UpdateBagBar(usedBy, totals)
 end
 
 ---------------------------------------------------------------------------
--- Construcción
+-- BG-1 v2 (2026-12-22): barra lateral de categorías, vistas COMPACTA /
+-- CUADRÍCULA / LISTA, objetos FIJADOS, PROTEGIDOS y marcados como BASURA,
+-- ACCIONES RÁPIDAS, panel PERSONALIZAR y pie con bolsas, monedas y basura.
+--
+-- Fijar, proteger y marcar no tocan el botón de Blizzard: un botón NUESTRO
+-- (normal) se pone encima de la casilla bajo el ratón, solo fuera de combate,
+-- y se queda con el clic. Las acciones rápidas usan un botón SEGURO propio
+-- (tipo hechizo con target-bag / target-slot), también fuera de combate.
 ---------------------------------------------------------------------------
-local function HeaderKey(parent, w, text, tip, onClick)
+local SIDE_W, ROW_H, HEAD2, FOOT2, BLOCK_GAP, LBL_H = 150, 24, 40, 62, 14, 16
+local MIN_ROUND = M.path .. [[Textures\round_s_fill.tga]]
+local LOCK_COL = { 1, 0.83, 0.42, 1 }
+
+local function TopOf(key)
+	if key:sub(1, 6) == "equip_" then return "equip" end
+	if key:sub(1, 8) == "consume_" then return "consume" end
+	if key:sub(1, 4) == "prof" or key == "recipe" then return "prof" end
+	return key
+end
+INV.TopOf = TopOf
+
+local TOPS = {
+	{ key = "pin", label = L["FIJADOS"], icon = "map_pin", fixed = true },
+	{ key = "new", label = L["RECIENTES"], icon = "clock", fixed = true },
+	{ key = "equip", label = L["EQUIPO"], icon = "shield" },
+	{ key = "ammo", label = L["MUNICIÓN"], icon = "chevron_up" },
+	{ key = "consume", label = L["CONSUMIBLES"], icon = "heart_pulse" },
+	{ key = "prof", label = L["PROFESIONES"], icon = "hammer" },
+	{ key = "trade", label = L["COMERCIO"], icon = "layers" },
+	{ key = "quest", label = L["MISIÓN"], icon = "scroll_text" },
+	{ key = "other", label = L["VARIOS"], icon = "archive", noHide = true },
+	{ key = "junk", label = L["BASURA"], icon = "coins" },
+	{ key = "reagent", label = L["BOLSA DE COMPONENTES"], icon = "briefcase" },
+}
+INV.TOPS = TOPS
+local TOP_BY = {}
+for _, t in ipairs(TOPS) do TOP_BY[t.key] = t end
+
+local function IDB()
+	HUI.db.inventory = HUI.db.inventory or {}
+	return HUI.db.inventory
+end
+local function ISet(name)
+	local db = IDB()
+	db[name] = db[name] or {}
+	return db[name]
+end
+function INV:IsPinned(id) return id and ISet("pinned")[id] or false end
+function INV:IsProtected(id) return id and ISet("protected")[id] or false end
+function INV:IsJunkMarked(id) return id and ISet("junkMark")[id] or false end
+
+function INV:TopLabel(key)
+	local n = IDB().names and IDB().names[key]
+	return (n and n ~= "" and n) or (TOP_BY[key] and TOP_BY[key].label) or key
+end
+function INV:TopHidden(key)
+	local t = TOP_BY[key]
+	if not t or t.fixed or t.noHide then return false end
+	local h = IDB().hide
+	return h and h[key] or false
+end
+-- Orden de las categorías: Fijados y Recientes siempre arriba
+function INV:TopOrder()
+	local out, seen = {}, {}
+	for _, t in ipairs(TOPS) do if t.fixed then out[#out + 1] = t.key seen[t.key] = true end end
+	for _, k in ipairs(IDB().catOrder or {}) do
+		if TOP_BY[k] and not seen[k] then out[#out + 1] = k seen[k] = true end
+	end
+	for _, t in ipairs(TOPS) do if not seen[t.key] then out[#out + 1] = t.key seen[t.key] = true end end
+	return out
+end
+function INV:MoveTop(key, dir)
+	local order = self:TopOrder()
+	local i
+	for j, k in ipairs(order) do if k == key then i = j end end
+	local j = i and i + dir
+	if not i or TOP_BY[key].fixed or not order[j] or TOP_BY[order[j]].fixed then return end
+	order[i], order[j] = order[j], order[i]
+	IDB().catOrder = order
+	self:Relayout()
+	self:FillPanel()
+end
+function INV:SetTopHidden(key, v)
+	local h = ISet("hide")
+	h[key] = v or nil
+	if v and self.filter == key then self.filter = nil end
+	self:Relayout()
+	self:FillPanel()
+end
+
+---------------------------------------------------------------------------
+-- Botones
+---------------------------------------------------------------------------
+local function SkinButton(b)
+	b:SetSize(SIZE, SIZE)
+	local icon = b.icon or b.Icon or _G[b:GetName() .. "IconTexture"]
+	local ins = HUI.isMinimal and 2 or 1
+	if icon then
+		for i = icon:GetNumMaskTextures(), 1, -1 do icon:RemoveMaskTexture(icon:GetMaskTexture(i)) end
+		icon:ClearAllPoints()
+		icon:SetPoint("TOPLEFT", ins, -ins)
+		icon:SetPoint("BOTTOMRIGHT", -ins, ins)
+		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	end
+	b.huiIconTex = icon
+	local nt = b:GetNormalTexture()
+	if nt then HUI:KillTexture(nt) end
+	for _, key in ipairs({ "IconBorder", "ItemSlotBackground", "NewItemTexture", "BattlepayItemTexture" }) do
+		if b[key] then HUI:KillTexture(b[key]) end
+	end
+	local hl = b:GetHighlightTexture()
+	if hl then hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.14) hl:SetAllPoints(b) end
+	local pushed = b:GetPushedTexture()
+	if pushed then pushed:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.2) pushed:SetAllPoints(b) end
+	if b.Cooldown then
+		b.Cooldown:ClearAllPoints()
+		b.Cooldown:SetPoint("TOPLEFT", ins, -ins)
+		b.Cooldown:SetPoint("BOTTOMRIGHT", -ins, ins)
+	end
+
+	local bg = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+	bg:SetAllPoints()
+	bg:SetTexture(M.white)
+	bg:SetVertexColor(unpack(C.bgHi))
+	b.huiBack = bg
+	HUI:CreateBorder(b)
+	-- MINIMAL: casilla redondeada; filo negro por fuera y, por dentro, un aro
+	-- del color de la calidad (gris oscuro si no tiene)
+	if HUI.isMinimal then
+		for _, l in ipairs(b.huiBorder or {}) do l:Hide() end
+		HUI:Slice(bg, "round_s_fill.tga", 8)
+		bg:SetVertexColor(0, 0, 0, 0.9)
+		local ring = b:CreateTexture(nil, "BACKGROUND", nil, -7)
+		HUI:Slice(ring, "round_s_fill.tga", 8)
+		ring:SetPoint("TOPLEFT", 1, -1)
+		ring:SetPoint("BOTTOMRIGHT", -1, 1)
+		ring:SetVertexColor(0.13, 0.15, 0.18, 1)
+		b.huiRing = ring
+		if icon then
+			local mk = b:CreateMaskTexture()
+			mk:SetTexture(MIN_ROUND, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mk:SetAllPoints(icon)
+			icon:AddMaskTexture(mk)
+		end
+		if hl then HUI:Slice(hl, "round_s_fill.tga", 8) hl:SetVertexColor(1, 1, 1, 0.14) end
+		if pushed then HUI:Slice(pushed, "round_s_fill.tga", 8) pushed:SetVertexColor(0, 0, 0, 0.35) end
+		if b.Cooldown and b.Cooldown.SetSwipeTexture then
+			pcall(b.Cooldown.SetSwipeTexture, b.Cooldown, MIN_ROUND)
+			pcall(b.Cooldown.SetSwipeColor, b.Cooldown, 0, 0, 0, 0.75)
+		end
+	end
+	local ins2 = 2
+
+	local count = b.Count or _G[b:GetName() .. "Count"]
+	if count then
+		count:SetFont(M.fontBold, HUI:FS(11), "OUTLINE")
+		count:ClearAllPoints()
+		count:SetPoint("BOTTOMRIGHT", -ins2, ins2)
+	end
+	b.huiCount = count
+	-- Nivel de objeto (equipo) arriba a la izquierda
+	b.huiLevel = b:CreateFontString(nil, "OVERLAY")
+	b.huiLevel:SetFont(M.fontBold, HUI:FS(10), "OUTLINE")
+	b.huiLevel:SetPoint("TOPLEFT", ins2, -ins2)
+	-- Objeto nuevo: punto de acento
+	b.huiNew = b:CreateTexture(nil, "OVERLAY", nil, 7)
+	b.huiNew:SetSize(6, 6)
+	b.huiNew:SetPoint("TOPRIGHT", -3, -3)
+	if HUI.isMinimal then b.huiNew:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\port_circle.tga]])
+	else b.huiNew:SetTexture(M.white) end
+	b.huiNew:SetVertexColor(unpack(C.accent))
+	b.huiNew:Hide()
+	-- Casillas libres agrupadas: número grande en el centro
+	b.huiFree = b:CreateFontString(nil, "OVERLAY")
+	b.huiFree:SetFont(M.fontBold, HUI:FS(12), "OUTLINE")
+	b.huiFree:SetPoint("CENTER")
+	b.huiFree:SetTextColor(unpack(C.dim))
+	-- Marca: candado (protegido) o monedas (marcado como basura)
+	b.huiMark = HUI:CreateIcon(b, "lock", 11, LOCK_COL, "OVERLAY")
+	b.huiMark:SetPoint("BOTTOMLEFT", 2, 2)
+	b.huiMark:Hide()
+	-- Acción rápida: chapita arriba a la izquierda
+	b.huiAct = b:CreateFontString(nil, "OVERLAY", nil, 7)
+	b.huiAct:SetFont(M.fontBold, HUI:FS(8), "OUTLINE")
+	b.huiAct:SetPoint("TOPLEFT", 2, -2)
+	b.huiAct:SetTextColor(unpack(C.accent))
+end
+
+-- Forma del botón: casilla (SIZE × SIZE) o fila de la vista LISTA (icono a
+-- la izquierda y columnas de texto)
+function INV:Shape(b, row, w, h)
+	b:SetSize(w, h)
+	if b.huiRowMode == row then return end
+	b.huiRowMode = row
+	local ins = HUI.isMinimal and 2 or 1
+	local function Fit(t, inset)
+		if not t then return end
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", inset, -inset)
+		if row then t:SetSize(h - inset * 2, h - inset * 2) else t:SetPoint("BOTTOMRIGHT", -inset, inset) end
+	end
+	Fit(b.huiIconTex, ins)
+	Fit(b.huiBack, 0)
+	Fit(b.huiRing, 1)
+	Fit(b.Cooldown, ins)
+	for _, l in ipairs(b.huiBorder or {}) do l:SetShown(not row and not HUI.isMinimal) end
+	if b.huiCount then
+		b.huiCount:ClearAllPoints()
+		if row then b.huiCount:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", h - 1, 1)
+		else b.huiCount:SetPoint("BOTTOMRIGHT", -2, 2) end
+	end
+	b.huiLevel:SetShown(not row)
+	b.huiNew:ClearAllPoints()
+	if row then b.huiNew:SetPoint("TOPRIGHT", b, "TOPLEFT", h - 2, -2) else b.huiNew:SetPoint("TOPRIGHT", -3, -3) end
+	for _, fs in pairs(b.huiCols or {}) do fs:SetShown(row) end
+end
+
+function INV:GetButton(bag, slot)
+	self.buttons[bag] = self.buttons[bag] or {}
+	local b = self.buttons[bag][slot]
+	if b then return b end
+	if InCombatLockdown() then return nil end -- se crean al salir de combate
+	local holder = self.holders[bag]
+	if not holder then
+		holder = CreateFrame("Frame", nil, self.content)
+		holder:SetID(bag)
+		holder:SetAllPoints(self.content)
+		self.holders[bag] = holder
+	end
+	b = CreateFrame("ItemButton", "HardwareUI_Bag" .. bag .. "_" .. slot, holder, "ContainerFrameItemButtonTemplate")
+	b:SetID(slot)
+	SkinButton(b)
+	-- Bolsa más grande que una equipada: flecha de acento
+	b.huiUp = HUI:CreateIcon(b, "chevron_up", 14, C.accent, "OVERLAY")
+	b.huiUp:SetPoint("TOPLEFT", 2, -2)
+	b.huiUp:Hide()
+	-- BK-1 abierto con una pestaña elegida: el clic derecho deposita AHÍ
+	-- (banda o pestaña concreta) en lugar de donde Blizzard decida
+	b:HookScript("PreClick", function(self, button) if HUI.BankRoute then HUI.BankRoute(self, button) end end)
+	b:HookScript("PostClick", function(self, button) if HUI.BankRouteDone then HUI.BankRouteDone(self, button) end end)
+	-- Modos (fijar, proteger, basura, acciones rápidas) y objetos protegidos
+	b:HookScript("OnEnter", function(self) INV:OnItemEnter(self) end)
+	self.buttons[bag][slot] = b
+	self.fontDirty = true
+	return b
+end
+
+local function QualityColor(q)
+	if q and q >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q] then
+		local c = ITEM_QUALITY_COLORS[q]
+		return c.r, c.g, c.b
+	end
+end
+
+function INV:UpdateButton(b, tooltipOwner)
+	local bag, slot = b:GetParent():GetID(), b:GetID()
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	local tex = info and info.iconFileID
+	local quality = info and info.quality
+	local link = info and info.hyperlink
+
+	pcall(ClearItemButtonOverlay, b)
+	b:SetHasItem(tex)
+	b:SetItemButtonTexture(tex)
+	pcall(SetItemButtonQuality, b, quality, link, false, info and info.isBound)
+	SetItemButtonCount(b, info and info.stackCount)
+	SetItemButtonDesaturated(b, info and info.isLocked)
+	if b.IconBorder then b.IconBorder:SetAlpha(0) end
+	local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+	pcall(b.UpdateQuestItem, b, q and q.isQuestItem, q and q.questID, q and q.isActive)
+	pcall(b.UpdateJunkItem, b, quality, info and info.hasNoValue)
+	pcall(b.UpdateItemContextMatching, b)
+	pcall(b.UpdateCooldown, b, tex)
+	b:SetReadable(info and info.IsReadable)
+	b:SetMatchesSearch(not (info and info.isFiltered))
+	pcall(b.CheckUpdateTooltip, b, tooltipOwner)
+
+	-- Nuestro estilo: borde de calidad (amarillo si es de misión)
+	local r, g, bl = QualityColor(quality)
+	if q and (q.questID or q.isQuestItem) then r, g, bl = 1, 0.82, 0.1 end
+	for _, line in ipairs(b.huiBorder or {}) do
+		if r then line:SetVertexColor(r, g, bl, 1) else line:SetVertexColor(unpack(C.border)) end
+	end
+	if b.huiRing then
+		if r then b.huiRing:SetVertexColor(r, g, bl, 1)
+		elseif tex then b.huiRing:SetVertexColor(0.30, 0.33, 0.37, 1)
+		else b.huiRing:SetVertexColor(0.13, 0.15, 0.18, 1) end
+	end
+	-- Nivel de objeto en el equipo
+	local lvlText = ""
+	if link and info.itemID then
+		local _, _, _, equipLoc, _, classID = C_Item.GetItemInfoInstant(info.itemID)
+		if (classID == 2 or classID == 4) and equipLoc and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE" then
+			local ok, lvl = pcall(C_Item.GetDetailedItemLevelInfo, link)
+			if ok and lvl and not IsSecret(lvl) and lvl > 1 then lvlText = tostring(lvl) end
+		end
+	end
+	b.huiLevel:SetText(lvlText)
+	if r then b.huiLevel:SetTextColor(r, g, bl) else b.huiLevel:SetTextColor(unpack(C.text)) end
+	b.huiNew:SetShown(tex and C_NewItems and C_NewItems.IsNewItem(bag, slot) or false)
+	b.huiFree:SetText("")
+	-- Candado / basura marcada (también en BK-1: la protección vale para todo)
+	if b.huiMark then
+		local id = info and info.itemID
+		local prot, junk = id and INV:IsProtected(id), id and INV:IsJunkMarked(id)
+		if prot then
+			b.huiMark:SetTexture(HUI:IconPath("lock"))
+			b.huiMark:SetVertexColor(unpack(LOCK_COL))
+		elseif junk then
+			b.huiMark:SetTexture(HUI:IconPath("coins"))
+			b.huiMark:SetVertexColor(0.75, 0.75, 0.75, 1)
+		end
+		b.huiMark:SetShown((prot or junk) and true or false)
+	end
+	return info
+end
+
+---------------------------------------------------------------------------
+-- Vista LISTA: columnas de cada fila
+---------------------------------------------------------------------------
+local COL_W = { ilvl = 40, type = 96, price = 78 }
+local function MoneyShort(m)
+	m = m or 0
+	local g, s, c = math.floor(m / 10000), math.floor(m / 100) % 100, m % 100
+	if g > 0 then return string.format("%d|cffffd100g|r %02d|cffc7c7cfs|r", g, s) end
+	if s > 0 then return string.format("%d|cffc7c7cfs|r %02d|cffeda55fc|r", s, c) end
+	return c .. "|cffeda55fc|r"
+end
+INV.MoneyShort = MoneyShort
+
+local function RowCols(b)
+	if b.huiCols then return b.huiCols end
+	local c = {
+		name = HUI:CreateText(b, 10, C.text, true), ilvl = HUI:CreateText(b, 10, C.text, true),
+		type = HUI:CreateText(b, 10, C.dim, true), price = HUI:CreateText(b, 10, C.text, true),
+	}
+	c.name:SetJustifyH("LEFT")
+	c.type:SetJustifyH("LEFT")
+	c.ilvl:SetJustifyH("RIGHT")
+	c.price:SetJustifyH("RIGHT")
+	b.huiCols = c
+	return c
+end
+
+function INV:ListCols()
+	local hide = IDB().listHide or {}
+	return { ilvl = not hide.ilvl, type = not hide.type, price = not hide.price }
+end
+
+-- Datos de una fila (también para ordenar)
+local function RowData(info)
+	if not info or not info.itemID then return { name = "", ilvl = 0, type = "", price = 0 } end
+	local name, _, _, _, _, itype, isub, _, _, _, price = C_Item.GetItemInfo(info.hyperlink or info.itemID)
+	name = name or (info.hyperlink and info.hyperlink:match("%[(.-)%]")) or "?"
+	local lvl = 0
+	local _, _, _, equipLoc, _, classID = C_Item.GetItemInfoInstant(info.itemID)
+	if (classID == 2 or classID == 4) and equipLoc and equipLoc ~= "" and info.hyperlink then
+		local ok, v = pcall(C_Item.GetDetailedItemLevelInfo, info.hyperlink)
+		if ok and type(v) == "number" and not IsSecret(v) and v > 1 then lvl = v end
+	end
+	return { name = name, ilvl = lvl, type = isub or itype or "", price = (price or 0) * (info.stackCount or 1), q = info.quality }
+end
+
+function INV:FillRow(b, d, W, free)
+	local c = RowCols(b)
+	local cols = self:ListCols()
+	local right = W - 6
+	local function Col(fs, on, w)
+		fs:ClearAllPoints()
+		if not on then fs:SetText("") return end
+		fs:SetPoint("RIGHT", b, "LEFT", right, 0)
+		fs:SetWidth(w)
+		right = right - w - 8
+	end
+	Col(c.price, cols.price, COL_W.price)
+	Col(c.type, cols.type, COL_W.type)
+	Col(c.ilvl, cols.ilvl, COL_W.ilvl)
+	c.name:ClearAllPoints()
+	c.name:SetPoint("LEFT", b, "LEFT", ROW_H + 6, 0)
+	c.name:SetPoint("RIGHT", b, "LEFT", right, 0)
+	if free then
+		c.name:SetText(string.format(L["%d casillas libres"], free))
+		c.name:SetTextColor(unpack(C.dim))
+		c.ilvl:SetText("") c.type:SetText("") c.price:SetText("")
+		return
+	end
+	c.name:SetText(d.name)
+	local r, g, bl = QualityColor(d.q)
+	if d.q == 0 then r, g, bl = 0.62, 0.62, 0.62 end
+	if r then c.name:SetTextColor(r, g, bl) else c.name:SetTextColor(unpack(C.text)) end
+	if cols.ilvl then c.ilvl:SetText(d.ilvl > 0 and d.ilvl or "") end
+	if cols.type then c.type:SetText(d.type) end
+	if cols.price then c.price:SetText(d.price > 0 and MoneyShort(d.price) or "") end
+end
+
+---------------------------------------------------------------------------
+-- Disposición
+---------------------------------------------------------------------------
+-- Tamaño propio de BG-1 (HUB-1 > BOLSAS): casilla, espacio y escala
+function INV:Metrics()
+	return Opt("slot", SIZE), Opt("gap", GAP)
+end
+
+function INV:ApplyScale()
+	if not self.frame then return end
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	self.frame:SetScale(((HUI.db.style and HUI.db.style.uiScale) or 1) * Opt("scale", 1))
+end
+
+function INV:Relayout()
+	if not self.frame then return end
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	if self.frame:IsShown() then self:Layout() else self.dirty = true end
+end
+
+INV.VIEWS = { "compact", "grid", "list" }
+INV.VIEW_LABEL = { compact = L["COMPACTA"], grid = L["CUADRÍCULA"], list = L["LISTA"] }
+function INV:View()
+	if not Opt("categories", true) then return "grid" end
+	local v = Opt("view", "compact")
+	return self.VIEW_LABEL[v] and v or "compact"
+end
+
+function INV:Layout()
+	if not self.frame then return end
+	local cols = Opt("cols", 12)
+	local SIZE, GAP = self:Metrics()
+	local useCats = Opt("categories", true)
+	local view = self:View()
+	local owner = GameTooltip:GetOwner()
+	local bags, reagentBag = Bags()
+	local filter = useCats and self.filter or nil
+
+	local sections, order = {}, useCats and self:Sections() or {}
+	for _, c in ipairs(order) do sections[c.key] = {} end
+	local infoOf = {}
+	local plain, free, freeReagent = {}, {}, {}
+	local total, used = 0, 0
+	local usedBy, totals = {}, {}
+	self.holdSig, self.needFull = {}, false
+
+	for _, bag in ipairs(bags) do
+		local n = C_Container.GetContainerNumSlots(bag) or 0
+		totals[bag], usedBy[bag] = n, 0
+		for slot = 1, n do
+			local b = self:GetButton(bag, slot)
+			if b then
+				total = total + 1
+				local info = self:UpdateButton(b, owner)
+				self.holdSig[b] = info and info.itemID or false
+				if info and info.itemID then
+					used = used + 1
+					usedBy[bag] = usedBy[bag] + 1
+					if useCats then
+						infoOf[b] = info
+						local key
+						if self:IsPinned(info.itemID) and bag ~= reagentBag then key = "pin"
+						elseif self:IsJunkMarked(info.itemID) and bag ~= reagentBag then key = "junk"
+						else key = Categorize(bag, slot, info, reagentBag) end
+						if self:TopHidden(TopOf(key)) then key = "other" end
+						table.insert(sections[key] or sections.other, b)
+					else
+						plain[#plain + 1] = b
+					end
+				else
+					if bag == reagentBag then freeReagent[#freeReagent + 1] = b else free[#free + 1] = b end
+					if not useCats then plain[#plain + 1] = b end
+				end
+			else
+				self.pendingCreate = true
+			end
+		end
+		-- Casillas que ya no existen (bolsa quitada)
+		for slot, b in pairs(self.buttons[bag] or {}) do
+			if slot > n then b:Hide() end
+		end
+	end
+	self.holdTotal = total
+
+	self:FindUpgrades(bags, reagentBag)
+
+	-- Cuántos hay por categoría (barra lateral)
+	local counts = {}
+	for key, l in pairs(sections) do
+		local t = TopOf(key)
+		counts[t] = (counts[t] or 0) + #l
+	end
+	self.topCounts, self.usedCount = counts, used
+	if filter and (counts[filter] or 0) == 0 then filter, self.filter = nil, nil end
+
+	-- Orden de las categorías (PERSONALIZAR) y nombres propios
+	if useCats then
+		local rank = {}
+		for i, k in ipairs(self:TopOrder()) do rank[k] = i end
+		local idx = {}
+		for i, c in ipairs(order) do idx[c] = i end
+		table.sort(order, function(a, b)
+			local ra, rb = rank[TopOf(a.key)] or 99, rank[TopOf(b.key)] or 99
+			if ra ~= rb then return ra < rb end
+			return idx[a] < idx[b]
+		end)
+		local kept = {}
+		for _, c in ipairs(order) do
+			if c.group then c.groupLabel = self:TopLabel(c.group)
+			elseif c.key == TopOf(c.key) then c.label = self:TopLabel(c.key) end
+			if not filter or TopOf(c.key) == filter then kept[#kept + 1] = c end
+		end
+		order = kept
+	end
+
+	local x0 = PAD + (useCats and (SIDE_W + 10) or 0)
+	local gridW = cols * (SIZE + GAP) - GAP
+	local y = -HEAD2
+	for _, h in ipairs(self.headers) do
+		h:Hide()
+		h.line:Hide()
+		if h.btn then h.btn:Hide() h.chev:Hide() end
+	end
+	local hi = 0
+	local placed = {}
+	local tile = function(b) self:Shape(b, false, SIZE, SIZE) end
+
+	local function Grid(list)
+		for i, b in ipairs(list) do
+			local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+			b:ClearAllPoints()
+			tile(b)
+			b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0 + col * (SIZE + GAP), y - row * (SIZE + GAP))
+			b:Show()
+			placed[b] = true
+		end
+		y = y - math.ceil(#list / cols) * (SIZE + GAP)
+	end
+	local function NewHeader()
+		hi = hi + 1
+		local h = self.headers[hi]
+		if not h then
+			h = HUI:CreateText(self.frame, 9, C.dim, true)
+			h.line = HUI:CreateLine(self.frame)
+			h.chev = HUI:CreateIcon(self.frame, "chevron_down", 10, C.dim, "OVERLAY")
+			h.btn = CreateFrame("Button", nil, self.frame)
+			h.btn:SetScript("OnClick", function(btn)
+				if not btn.key then return end
+				local db = IDB()
+				db.collapsed = db.collapsed or {}
+				db.collapsed[btn.key] = (not db.collapsed[btn.key]) or nil
+				HUI:Sound("click")
+				INV:Relayout()
+			end)
+			h.btn:SetScript("OnEnter", function(btn)
+				if not btn.key then return end
+				GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+				GameTooltip:AddLine(L["Clic: plegar / desplegar"], 1, 1, 1)
+				GameTooltip:Show()
+			end)
+			h.btn:SetScript("OnLeave", GameTooltip_Hide)
+			self.headers[hi] = h
+		end
+		h:SetWidth(0)
+		if HUI.isMinimal then h:SetTextColor(1, 1, 1, 0.92) end
+		return h
+	end
+	-- Cabecera de sección (CUADRÍCULA y LISTA): con key, un clic la pliega
+	local collapsed = IDB().collapsed or {}
+	local function Header(text, key)
+		local h = NewHeader()
+		h:ClearAllPoints()
+		h:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0, y - 3)
+		h:SetText(text)
+		h.chev:ClearAllPoints()
+		h.chev:SetPoint("RIGHT", self.frame, "TOPLEFT", x0 + gridW, y - 3 - 5)
+		h.chev:SetRotation(key and collapsed[key] and math.pi / 2 or 0)
+		h.chev:SetShown(key ~= nil)
+		h.line:ClearAllPoints()
+		h.line:SetPoint("LEFT", h, "RIGHT", 6, 0)
+		h.line:SetPoint("RIGHT", self.frame, "TOPLEFT", x0 + gridW - (key and 14 or 0), y - 3 - 5)
+		h.btn.key = key
+		h.btn:ClearAllPoints()
+		h.btn:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0, y)
+		h.btn:SetPoint("BOTTOMRIGHT", self.frame, "TOPLEFT", x0 + gridW, y - SECT_H)
+		h.btn:SetShown(key ~= nil)
+		h:Show()
+		h.line:SetShown(not HUI.isMinimal)
+		y = y - SECT_H
+	end
+	-- Subcabecera (equipo y consumibles): más chica y algo metida
+	local si = 0
+	self.subHeaders = self.subHeaders or {}
+	for _, t in ipairs(self.subHeaders) do t:Hide() end
+	local function Sub(text)
+		si = si + 1
+		local t = self.subHeaders[si]
+		if not t then
+			t = HUI:CreateText(self.frame, 8, C.dim, true)
+			self.subHeaders[si] = t
+		end
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0 + 6, y - 1)
+		t:SetText(text)
+		t:SetAlpha(0.8)
+		t:Show()
+		y = y - 13
+	end
+
+	-- Bloques (COMPACTA y LISTA): uno por categoría; equipo y consumibles juntan
+	-- sus subsecciones, cada profesión va aparte
+	local function Blocks()
+		local out, i = {}, 1
+		while i <= #order do
+			local c = order[i]
+			if c.group then
+				local list, j = {}, i
+				while j <= #order and order[j].group == c.group do
+					for _, b in ipairs(INV.SortList(sections[order[j].key] or {}, infoOf, c.group == "equip")) do list[#list + 1] = b end
+					j = j + 1
+				end
+				if #list > 0 then out[#out + 1] = { label = c.groupLabel, items = list, n = #list } end
+				i = j
+			else
+				local l = sections[c.key] or {}
+				if c.key == "reagent" then
+					local n = #l
+					INV.SortList(l, infoOf)
+					if freeReagent[1] and view ~= "list" then l[#l + 1] = freeReagent[1] end
+					if #l > 0 then out[#out + 1] = { label = c.label, items = l, n = n } end
+				elseif #l > 0 then
+					out[#out + 1] = { label = c.label, items = INV.SortList(l, infoOf), n = #l }
+				end
+				i = i + 1
+			end
+		end
+		if not filter and free[1] then out[#out + 1] = { label = L["LIBRES"], items = { free[1] }, n = #free, free = true } end
+		return out
+	end
+
+	self.listHead:Hide()
+	if not useCats then
+		Grid(plain)
+	elseif view == "grid" then
+		INV.RenderSections(order, sections, infoOf, {
+			Header = Header, Sub = Sub, Grid = Grid, collapsed = collapsed,
+			-- Bolsa de componentes: sus objetos + una casilla libre agrupada
+			Reagent = function(c, list)
+				local n = #list
+				INV.SortList(list, infoOf)
+				if freeReagent[1] then list[#list + 1] = freeReagent[1] end
+				if #list > 0 then
+					Header(string.format("%s  ·  %d", c.label, n), "reagent")
+					if not collapsed.reagent then Grid(list) end
+				end
+			end,
+		})
+		-- Casillas libres: una sola, con el número (se puede soltar un objeto ahí)
+		if free[1] and not filter then
+			Header(L["LIBRES"])
+			Grid({ free[1] })
+			free[1].huiFree:SetText(#free)
+		end
+	elseif view == "compact" then
+		-- Bloques uno al lado del otro en bandas; cada bloque, un rectángulo
+		local x, bandRows = 0, 0
+		for _, bl in ipairs(Blocks()) do
+			local n = #bl.items
+			local bc = n <= 6 and n or math.min(cols, math.max(6, math.ceil(n / 2)))
+			bc = math.max(math.min(2, cols), math.min(bc, cols))
+			local bw = bc * (SIZE + GAP) - GAP
+			if x > 0 and x + bw > gridW + 0.5 then
+				y = y - LBL_H - bandRows * (SIZE + GAP) - (BLOCK_GAP - GAP)
+				x, bandRows = 0, 0
+			end
+			local h = NewHeader()
+			h:ClearAllPoints()
+			h:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0 + x, y - 2)
+			h:SetWidth(bw + BLOCK_GAP - 4)
+			h:SetJustifyH("LEFT")
+			h:SetText(string.format("%s  |cff8a939b%d|r", bl.label, bl.n))
+			h:Show()
+			for k, b in ipairs(bl.items) do
+				local cc, rr = (k - 1) % bc, math.floor((k - 1) / bc)
+				b:ClearAllPoints()
+				tile(b)
+				b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0 + x + cc * (SIZE + GAP), y - LBL_H - rr * (SIZE + GAP))
+				b:Show()
+				placed[b] = true
+			end
+			if bl.free then bl.items[1].huiFree:SetText(bl.n) end
+			bandRows = math.max(bandRows, math.ceil(n / bc))
+			x = x + bw + BLOCK_GAP
+		end
+		if bandRows > 0 then y = y - LBL_H - bandRows * (SIZE + GAP) end
+	else
+		-- LISTA: cabecera de columnas y una fila por objeto
+		local lh = self.listHead
+		lh:ClearAllPoints()
+		lh:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0, y)
+		lh:SetSize(gridW, 18)
+		self:LayoutListHead(gridW)
+		lh:Show()
+		y = y - 20
+		local sort = IDB().listSort or { k = "name" }
+		for _, bl in ipairs(Blocks()) do
+			Header(string.format("%s  ·  %d", bl.label, bl.n))
+			local data = {}
+			for _, b in ipairs(bl.items) do data[b] = RowData(infoOf[b]) end
+			if not bl.free then
+				local k, desc = sort.k or "name", sort.desc
+				table.sort(bl.items, function(a, b)
+					local A, B = data[a][k], data[b][k]
+					if A == B then return data[a].name < data[b].name end
+					if desc then return A > B end
+					return A < B
+				end)
+			end
+			for _, b in ipairs(bl.items) do
+				b:ClearAllPoints()
+				self:Shape(b, true, gridW, ROW_H)
+				self:FillRow(b, data[b], gridW, bl.free and bl.n)
+				b:SetPoint("TOPLEFT", self.frame, "TOPLEFT", x0, y)
+				b:Show()
+				placed[b] = true
+				y = y - ROW_H - 2
+			end
+			y = y - 4
+		end
+	end
+
+	-- Ocultar lo no colocado
+	for _, list in pairs(self.buttons) do
+		for _, b in pairs(list) do
+			if not placed[b] then b:Hide() end
+		end
+	end
+
+	-- Barra lateral
+	local sideH = useCats and self:LayoutSide() or 0
+	self.side:SetShown(useCats)
+
+	local contentH = math.max(-y - HEAD2, sideH, 120)
+	local w = math.max(600, x0 + gridW + PAD)
+	self.frame:SetSize(w, HEAD2 + contentH + 8 + FOOT2)
+	-- LETRA (HUB-1 > BAGS): solo si cambió o hay casillas nuevas
+	local fm = Opt("font", 1)
+	if self.fontApplied ~= fm or (self.fontDirty and fm ~= 1) then
+		HUI:ApplyFontScale(self.frame, fm)
+		self.fontApplied, self.fontDirty = fm, false
+	end
+	self:UpdateBagBar(usedBy, totals)
+	self:UpdateFooter()
+	self:ApplyHighlight()
+	self.dirty = false
+end
+
+-- Cabecera de columnas de la LISTA: clic = ordenar (otra vez = al revés);
+-- clic derecho = mostrar u ocultar columnas
+function INV:BuildListHead(f)
+	local lh = CreateFrame("Frame", nil, f)
+	lh:Hide()
+	self.listHead = lh
+	lh.cols = {}
+	for _, k in ipairs({ "name", "ilvl", "type", "price" }) do
+		local b = CreateFrame("Button", nil, lh)
+		b:SetHeight(18)
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		b.text = HUI:CreateText(b, 8, C.dim, true)
+		b.text:SetPoint(k == "name" and "LEFT" or (k == "type" and "LEFT" or "RIGHT"))
+		b.key = k
+		b:SetScript("OnClick", function(self, button)
+			if button == "RightButton" then return INV:ListColumnsMenu(self) end
+			local db = IDB()
+			local s = db.listSort or { k = "name" }
+			if s.k == self.key then s.desc = not s.desc else s = { k = self.key, desc = self.key ~= "name" and self.key ~= "type" } end
+			db.listSort = s
+			HUI:Sound("click")
+			INV:Relayout()
+		end)
+		lh.cols[k] = b
+	end
+	local line = HUI:CreateLine(lh)
+	line:SetPoint("BOTTOMLEFT", 0, 0)
+	line:SetPoint("BOTTOMRIGHT", 0, 0)
+end
+
+local LIST_LABEL = { name = L["NOMBRE"], ilvl = "ILVL", type = L["TIPO"], price = L["VENTA"] }
+function INV:LayoutListHead(W)
+	local lh, cols = self.listHead, self:ListCols()
+	local s = IDB().listSort or { k = "name" }
+	local right = W - 6
+	for _, k in ipairs({ "price", "type", "ilvl" }) do
+		local b = lh.cols[k]
+		b:ClearAllPoints()
+		b:SetShown(cols[k])
+		if cols[k] then
+			b:SetPoint("RIGHT", lh, "LEFT", right, 0)
+			b:SetWidth(COL_W[k])
+			right = right - COL_W[k] - 8
+		end
+	end
+	local nb = lh.cols.name
+	nb:ClearAllPoints()
+	nb:SetPoint("LEFT", lh, "LEFT", ROW_H + 6, 0)
+	nb:SetPoint("RIGHT", lh, "LEFT", right, 0)
+	for k, b in pairs(lh.cols) do
+		local arrow = (s.k == k) and (s.desc and " ▾" or " ▴") or ""
+		b.text:SetText(LIST_LABEL[k] .. arrow)
+		b.text:SetTextColor(unpack(s.k == k and C.text or C.dim))
+	end
+end
+
+function INV:ListColumnsMenu(owner)
+	if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(L["COLUMNAS"])
+		for _, k in ipairs({ "ilvl", "type", "price" }) do
+			root:CreateCheckbox(LIST_LABEL[k], function() return INV:ListCols()[k] end, function()
+				local h = ISet("listHide")
+				h[k] = (not h[k]) or nil
+				INV:Relayout()
+			end)
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Barra lateral de categorías
+---------------------------------------------------------------------------
+local SIDE_ROW = 22
+function INV:BuildSide(f)
+	local side = CreateFrame("Frame", nil, f)
+	side:SetPoint("TOPLEFT", PAD, -HEAD2)
+	side:SetWidth(SIDE_W)
+	self.side, self.sideRows = side, {}
+	self.sideNote = HUI:CreateText(side, 8, C.dim)
+	self.sideNote:SetWidth(SIDE_W - 12)
+	self.sideNote:SetWordWrap(true)
+	self.sideNote:SetJustifyH("LEFT")
+	self.sideNote:SetText(L["Clic derecho: renombrar, ocultar u ordenar."])
+end
+
+local function SideRow(i)
+	local self = INV
+	local r = self.sideRows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, self.side)
+	r:SetSize(SIDE_W, SIDE_ROW)
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	r.bg = r:CreateTexture(nil, "BACKGROUND")
+	r.bg:SetAllPoints()
+	HUI:Slice(r.bg, "round_s_fill.tga", 6)
+	r.bg:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.16)
+	r.bg:Hide()
+	local hl = r:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	HUI:Slice(hl, "round_s_fill.tga", 6)
+	hl:SetVertexColor(1, 1, 1, 0.06)
+	r.icon = HUI:CreateIcon(r, "layout_grid", 13, C.text, "OVERLAY")
+	r.icon:SetPoint("LEFT", 8, 0)
+	r.label = HUI:CreateText(r, 10, C.text, true)
+	r.label:SetPoint("LEFT", r.icon, "RIGHT", 7, 0)
+	r.label:SetPoint("RIGHT", -30, 0)
+	r.label:SetJustifyH("LEFT")
+	r.count = HUI:CreateText(r, 9, C.dim, true)
+	r.count:SetPoint("RIGHT", -8, 0)
+	r:SetScript("OnClick", function(row, button)
+		if button == "RightButton" then
+			if row.key ~= "all" then INV:SideMenu(row) end
+			return
+		end
+		HUI:Sound("click")
+		INV.filter = (row.key ~= "all") and row.key or nil
+		INV:Layout()
+	end)
+	self.sideRows[i] = r
+	return r
+end
+
+-- Devuelve el alto que ocupa
+function INV:LayoutSide()
+	local rows = { { key = "all", label = L["TODO"], icon = "layout_grid", n = self.usedCount or 0 } }
+	for _, k in ipairs(self:TopOrder()) do
+		local n = self.topCounts and self.topCounts[k] or 0
+		if n > 0 then rows[#rows + 1] = { key = k, label = self:TopLabel(k), icon = TOP_BY[k].icon, n = n } end
+	end
+	local y = 0
+	for i, e in ipairs(rows) do
+		local r = SideRow(i)
+		r.key = e.key
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", 0, -y)
+		r.icon:SetTexture(HUI:IconPath(e.icon))
+		local label = e.label
+		if e.key ~= "all" then
+			-- «MUNICIÓN» → «Munición» (las tildes: Á..Ý → á..ý)
+			label = label:sub(1, 1) .. label:sub(2):lower():gsub("\195([\128-\158])", function(c)
+				return "\195" .. string.char(c:byte() + 32)
+			end)
+		end
+		r.label:SetText(label)
+		r.count:SetText(e.n)
+		local on = (self.filter or "all") == e.key
+		r.bg:SetShown(on)
+		local col = on and C.accent or C.text
+		r.label:SetTextColor(unpack(col))
+		r.icon:SetVertexColor(unpack(col))
+		r:Show()
+		y = y + SIDE_ROW + 2
+	end
+	for i = #rows + 1, #self.sideRows do self.sideRows[i]:Hide() end
+	self.sideNote:ClearAllPoints()
+	self.sideNote:SetPoint("TOPLEFT", 8, -(y + 8))
+	local noteH = self.sideNote:GetStringHeight() or 20
+	self.side:SetHeight(y + 12 + noteH)
+	return y + 12 + noteH
+end
+
+StaticPopupDialogs["HARDWAREUI_BAG_RENAME"] = {
+	text = L["Nuevo nombre para la categoría (vacío = el de siempre):"],
+	button1 = ACCEPT, button2 = CANCEL, hasEditBox = true, timeout = 0, whileDead = true, hideOnEscape = true,
+	OnShow = function(self, data)
+		local eb = self.editBox or self.EditBox
+		if eb then eb:SetText(INV:TopLabel(data)) eb:HighlightText() end
+	end,
+	OnAccept = function(self, data)
+		local eb = self.editBox or self.EditBox
+		local t = eb and eb:GetText() or ""
+		t = t:gsub("^%s+", ""):gsub("%s+$", "")
+		local names = ISet("names")
+		names[data] = (t ~= "" and t ~= (TOP_BY[data] and TOP_BY[data].label)) and t:upper() or nil
+		INV:Relayout()
+		INV:FillPanel()
+	end,
+	EditBoxOnEnterPressed = function(self)
+		local p = self:GetParent()
+		StaticPopupDialogs.HARDWAREUI_BAG_RENAME.OnAccept(p, p.data)
+		p:Hide()
+	end,
+	EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+}
+
+function INV:SideMenu(owner)
+	local key = owner.key
+	if not (MenuUtil and MenuUtil.CreateContextMenu) then return self:TogglePanel(true) end
+	MenuUtil.CreateContextMenu(owner, function(_, root)
+		root:CreateTitle(self:TopLabel(key))
+		root:CreateButton(L["Renombrar"], function() StaticPopup_Show("HARDWAREUI_BAG_RENAME", nil, nil, key) end)
+		local t = TOP_BY[key]
+		if not (t.fixed or t.noHide) then
+			root:CreateButton(L["Ocultar (sus objetos van a Varios)"], function() INV:SetTopHidden(key, true) end)
+		end
+		if not t.fixed then
+			root:CreateButton(L["Subir"], function() INV:MoveTop(key, -1) end)
+			root:CreateButton(L["Bajar"], function() INV:MoveTop(key, 1) end)
+		end
+		root:CreateButton(L["Personalizar…"], function() INV:TogglePanel(true) end)
+	end)
+end
+
+---------------------------------------------------------------------------
+-- Modos: FIJAR · PROTEGER · BASURA (botón nuestro sobre la casilla) y
+-- ACCIONES RÁPIDAS (botón seguro propio)
+---------------------------------------------------------------------------
+local function Known(id)
+	return (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) or false
+end
+local PROSPECT_ORE = { [2770] = true, [2771] = true, [2772] = true, [3858] = true, [10620] = true, [23424] = true,
+	[23425] = true, [36909] = true, [36912] = true, [36910] = true }
+
+local function IsLockedBox(bag, slot)
+	if not scanTip then
+		scanTip = CreateFrame("GameTooltip", "HardwareUI_BagScanTip", nil, "GameTooltipTemplate")
+		slotsPat = SlotsPattern()
+	end
+	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
+	scanTip:ClearLines()
+	local locked = false
+	if pcall(scanTip.SetBagItem, scanTip, bag, slot) then
+		for i = 2, math.min(scanTip:NumLines() or 0, 6) do
+			local fs = _G["HardwareUI_BagScanTipTextLeft" .. i]
+			local t = fs and fs:GetText()
+			if t and not IsSecret(t) and t == (LOCKED or "Locked") then locked = true break end
+		end
+	end
+	scanTip:Hide()
+	return locked
+end
+
+-- Acción rápida para un objeto: texto de la chapita y atributos del botón seguro
+function INV:QuickAction(bag, slot, info)
+	if not (info and info.itemID) then return end
+	local _, _, _, _, _, classID, subID = C_Item.GetItemInfoInstant(info.itemID)
+	local q, n = info.quality or 1, info.stackCount or 1
+	if info.hasLoot then
+		if IsLockedBox(bag, slot) then
+			if Known(1804) then return L["ABRIR"], { type = "spell", spell = 1804 } end
+			return
+		end
+		return L["ABRIR"], { type = "item", item = bag .. " " .. slot }
+	end
+	if Known(13262) and (classID == 2 or classID == 4) and q >= 2 and q <= 4 then return L["DESENC."], { type = "spell", spell = 13262 } end
+	if Known(31252) and PROSPECT_ORE[info.itemID] and n >= 5 then return L["PROSP."], { type = "spell", spell = 31252 } end
+	if Known(51005) and classID == 7 and subID == 9 and n >= 5 then return L["MOLER"], { type = "spell", spell = 51005 } end
+end
+
+local MODE_KEYS = { pin = true, protect = true, junk = true, quick = true }
+function INV:SetMode(m)
+	if m and not MODE_KEYS[m] then m = nil end
+	if self.mode == m then m = nil end
+	if m and InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	self.mode = m
+	for k, key in pairs(self.modeKeys or {}) do key:SetOn(k == m) end
+	if self.catcher then self.catcher:Hide() end
+	if self.quick and not InCombatLockdown() then self.quick:Hide() end
+	self:ApplyHighlight()
+	if m then HUI:Print(({
+		pin = L["FIJAR: clic en un objeto para fijarlo arriba (otra vez = soltarlo)."],
+		protect = L["PROTEGER: clic en un objeto = nunca se vende ni se borra (otra vez = quitar)."],
+		junk = L["BASURA: clic en un objeto para venderlo con la basura (otra vez = quitar)."],
+		quick = L["ACCIONES RÁPIDAS: clic en un objeto encendido para usar la acción."],
+	})[m]) end
+end
+
+-- ¿Ventana donde un clic vende, entrega o rompe el objeto?
+local function RiskyContext()
+	if HUI.Vendor and HUI.Vendor.open then return true end
+	for _, n in ipairs({ "SendMailFrame", "TradeFrame", "AuctionHouseFrame", "AuctionFrame", "ScrappingMachineFrame",
+		"ItemInteractionFrame" }) do
+		local fr = _G[n]
+		if fr and fr.IsShown and fr:IsShown() then return true end
+	end
+	return false
+end
+
+function INV:OnItemEnter(b)
+	if InCombatLockdown() or not (self.frame and self.frame:IsShown()) then return end
+	local bag, slot = b:GetParent():GetID(), b:GetID()
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	if not (info and info.itemID) then return end
+	local m = self.mode
+	if m == "quick" then
+		local label, attrs = self:QuickAction(bag, slot, info)
+		if not label then return end
+		local q = self.quick
+		for _, k in ipairs({ "type", "spell", "item", "target-bag", "target-slot" }) do q:SetAttribute(k, nil) end
+		for k, v in pairs(attrs) do q:SetAttribute(k, v) end
+		if attrs.type == "spell" then q:SetAttribute("target-bag", bag) q:SetAttribute("target-slot", slot) end
+		q.bag, q.slot = bag, slot
+		q:ClearAllPoints()
+		q:SetAllPoints(b)
+		q:Show()
+		return
+	end
+	if m or (self:IsProtected(info.itemID) and RiskyContext()) then
+		local c = self.catcher
+		c.target = b
+		c:ClearAllPoints()
+		c:SetAllPoints(b)
+		c:Show()
+	end
+end
+
+function INV:CatcherClick(b)
+	if not b then return end
+	local bag, slot = b:GetParent():GetID(), b:GetID()
+	local info = C_Container.GetContainerItemInfo(bag, slot)
+	local id = info and info.itemID
+	if not id then return end
+	local m = self.mode
+	if m == "pin" then
+		local s = ISet("pinned")
+		s[id] = (not s[id]) or nil
+	elseif m == "protect" then
+		local s = ISet("protected")
+		s[id] = (not s[id]) or nil
+		if s[id] then ISet("junkMark")[id] = nil end
+		HUI:Print((s[id] and L["Protegido: "] or L["Ya no está protegido: "]) .. (info.hyperlink or "?"))
+	elseif m == "junk" then
+		if self:IsProtected(id) then return HUI:Print(L["Ese objeto está protegido."]) end
+		local s = ISet("junkMark")
+		s[id] = (not s[id]) or nil
+	else
+		return HUI:Print(L["Objeto protegido: aquí no se puede vender ni entregar."])
+	end
+	HUI:Sound("click")
+	self.catcher:Hide()
+	self:Layout()
+end
+
+-- Modo ACCIONES RÁPIDAS: chapitas y el resto apagado (se llama tras el
+-- resaltado de bolsas)
+function INV:ApplyModeVisuals()
+	local quick = self.mode == "quick"
+	for bag, list in pairs(self.buttons or {}) do
+		for slot, b in pairs(list) do
+			if b.huiAct then
+				local label
+				if quick and b:IsShown() then
+					label = self:QuickAction(bag, slot, C_Container.GetContainerItemInfo(bag, slot))
+					if not label then b:SetAlpha(0.28) end
+				end
+				b.huiAct:SetText(label or "")
+				b.huiAct:SetShown(label ~= nil)
+			end
+		end
+	end
+end
+
+function INV:BuildModes(f)
+	-- Botón NUESTRO (normal) que se queda con el clic
+	local c = CreateFrame("Button", nil, f)
+	c:SetFrameLevel(f:GetFrameLevel() + 60)
+	c:RegisterForClicks("AnyUp")
+	local tint = c:CreateTexture(nil, "OVERLAY")
+	tint:SetAllPoints()
+	if HUI.isMinimal then HUI:Slice(tint, "round_s_fill.tga", 8) else tint:SetTexture(M.white) end
+	tint:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.22)
+	c:SetScript("OnClick", function(self) INV:CatcherClick(self.target) end)
+	c:SetScript("OnEnter", function(self)
+		local b = self.target
+		if not b then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		pcall(GameTooltip.SetBagItem, GameTooltip, b:GetParent():GetID(), b:GetID())
+		GameTooltip:Show()
+	end)
+	c:SetScript("OnLeave", function(self) self:Hide() GameTooltip_Hide() end)
+	c:Hide()
+	self.catcher = c
+	-- Botón SEGURO de las acciones rápidas
+	-- (hijo de UIParent, no de BG-1: así cerrar la bolsa en combate no
+	-- toca un marco protegido)
+	local q = CreateFrame("Button", "HardwareUI_BagQuick", UIParent, "SecureActionButtonTemplate")
+	q:SetFrameStrata("DIALOG")
+	q:RegisterForClicks("AnyUp")
+	q:SetAttribute("useOnKeyDown", false)
+	local qt = q:CreateTexture(nil, "OVERLAY")
+	qt:SetAllPoints()
+	if HUI.isMinimal then HUI:Slice(qt, "round_s_fill.tga", 8) else qt:SetTexture(M.white) end
+	qt:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.25)
+	q:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if self.bag then pcall(GameTooltip.SetBagItem, GameTooltip, self.bag, self.slot) end
+		GameTooltip:Show()
+	end)
+	q:SetScript("OnLeave", function(self)
+		GameTooltip_Hide()
+		if not InCombatLockdown() then self:Hide() end
+	end)
+	q:HookScript("PostClick", function() C_Timer.After(1.5, function() INV:Refresh() end) end)
+	q:Hide()
+	self.quick = q
+end
+
+---------------------------------------------------------------------------
+-- Pie: bolsas, casillas libres, monedas, basura y oro
+---------------------------------------------------------------------------
+function INV:UpdateFooter()
+	if not self.freeText then return end
+	local free, total = 0, 0
+	for _, bag in ipairs((Bags())) do
+		local f = C_Container.GetContainerNumFreeSlots(bag) or 0
+		free = free + f
+		total = total + (C_Container.GetContainerNumSlots(bag) or 0)
+	end
+	self.freeText:SetFormattedText(L["%d libres"], free)
+	self.countText:SetFormattedText("%d / %d", total - free, total)
+	local m = GetMoney()
+	local g, sv, cp = math.floor(m / 10000), math.floor(m / 100) % 100, m % 100
+	self.goldText:SetText(g > 0 and string.format("%s|cffffd100g|r %02d|cffc7c7cfs|r %02d|cffeda55fc|r", BreakUpLargeNumbers(g), sv, cp)
+		or MoneyShort(m))
+	local list, value = HUI.Vendor:Junk()
+	self.junkText:SetText(#list > 0 and (L["Basura: "] .. MoneyShort(value)) or "")
+	self.sellKey:SetShown(#list > 0)
+	self.sellKey:SetAlpha(HUI.Vendor.open and 1 or 0.45)
+	-- Monedas marcadas para la mochila (pestaña Monedas)
+	local i = 0
+	local get = C_CurrencyInfo and C_CurrencyInfo.GetBackpackCurrencyInfo
+	for n = 1, 3 do
+		local ok, ci = false, nil
+		if get then ok, ci = pcall(get, n) end
+		local cur = self.curr[n]
+		if ok and ci and ci.iconFileID then
+			i = i + 1
+			cur.icon:SetTexture(ci.iconFileID)
+			cur.text:SetText(BreakUpLargeNumbers and BreakUpLargeNumbers(ci.quantity or 0) or (ci.quantity or 0))
+			cur.id = ci.currencyTypesID
+			cur:Show()
+		else
+			cur:Hide()
+		end
+	end
+end
+
+function INV:BuildFooter(f)
+	self.freeText = HUI:CreateText(f, 10, C.text, true)
+	self.goldText = HUI:CreateText(f, 11, C.text, true)
+	self.goldText:SetPoint("BOTTOMRIGHT", -PAD, 10)
+	self.junkText = HUI:CreateText(f, 9, C.dim, true)
+	-- Vendedor: VENDER BASURA (atenuada sin vendedor) · REPAIR
+	local repair = HeaderKey(f, 54, "REPAIR", L["Reparar todo"], function() HUI.Vendor:Repair(true) end)
+	repair:SetPoint("RIGHT", self.goldText, "LEFT", -10, 0)
+	local sell = HeaderKey(f, 96, L["VENDER BASURA"], L["Vender la basura (gris)"], function() HUI.Vendor:SellJunk(true) end)
+	sell:SetPoint("RIGHT", repair, "LEFT", -4, 0)
+	self.sellKey = sell
+	self.junkText:SetPoint("RIGHT", sell, "LEFT", -8, 0)
+	repair:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Reparar todo"], 1, 1, 1)
+		local cost, can = GetRepairAllCost()
+		if CanMerchantRepair and CanMerchantRepair() and can and cost and cost > 0 then
+			GameTooltip:AddDoubleLine(L["Coste"], GetMoneyString(cost, true), 0.6, 0.6, 0.6, 1, 1, 1)
+		else
+			GameTooltip:AddLine(CanMerchantRepair and CanMerchantRepair() and L["Nada que reparar"] or L["Este vendedor no repara"],
+				0.6, 0.6, 0.6)
+		end
+		GameTooltip:Show()
+	end)
+	sell:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(L["Vender basura"], 1, 1, 1)
+		local list, value = HUI.Vendor:Junk()
+		GameTooltip:AddDoubleLine(L["Objetos"], #list, 0.6, 0.6, 0.6, 1, 1, 1)
+		if value > 0 then GameTooltip:AddDoubleLine(L["Valor"], GetMoneyString(value, true), 0.6, 0.6, 0.6, 1, 1, 1) end
+		if not HUI.Vendor.open then GameTooltip:AddLine(L["Abre un vendedor para vender la basura."], 0.6, 0.6, 0.6) end
+		GameTooltip:AddLine(L["Los objetos protegidos nunca se venden."], 0.6, 0.6, 0.6)
+		GameTooltip:Show()
+	end)
+	local function VendorKeys()
+		local open = HUI.Vendor.open
+		repair:SetShown(open)
+		if open then
+			local cost, can = GetRepairAllCost()
+			local need = CanMerchantRepair and CanMerchantRepair() and can and cost and cost > 0
+			repair:SetAlpha(need and 1 or 0.4)
+		end
+		if INV.frame:IsShown() then INV:UpdateFooter() end
+	end
+	HUI.Vendor.OnChange = VendorKeys
+	-- Monedas (las marcadas «mostrar en la mochila»)
+	self.curr = {}
+	local prev
+	for n = 1, 3 do
+		local cur = CreateFrame("Frame", nil, f)
+		cur:SetSize(70, 16)
+		if prev then cur:SetPoint("LEFT", prev, "RIGHT", 6, 0) else cur:SetPoint("BOTTOMLEFT", PAD, 10) end
+		cur.icon = cur:CreateTexture(nil, "ARTWORK")
+		cur.icon:SetSize(14, 14)
+		cur.icon:SetPoint("LEFT")
+		cur.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		cur.text = HUI:CreateText(cur, 9, C.text, true)
+		cur.text:SetPoint("LEFT", cur.icon, "RIGHT", 4, 0)
+		cur:EnableMouse(true)
+		cur:SetScript("OnEnter", function(self)
+			if not self.id then return end
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			pcall(GameTooltip.SetCurrencyByID, GameTooltip, self.id)
+			GameTooltip:Show()
+		end)
+		cur:SetScript("OnLeave", GameTooltip_Hide)
+		cur:Hide()
+		self.curr[n] = cur
+		prev = cur
+	end
+	local line = HUI:CreateLine(f)
+	line:SetPoint("BOTTOMLEFT", PAD, FOOT2 - 4)
+	line:SetPoint("BOTTOMRIGHT", -PAD, FOOT2 - 4)
+	VendorKeys()
+end
+
+---------------------------------------------------------------------------
+-- PERSONALIZAR: sale a la izquierda de la ventana
+---------------------------------------------------------------------------
+function INV:TogglePanel(force)
+	if not self.panel then self:BuildPanel() end
+	local show = force or not self.panel:IsShown()
+	self.panel:SetShown(show)
+	if self.customKey then self.customKey:SetOn(show) end
+	if show then self:FillPanel() end
+end
+
+function INV:BuildPanel()
+	local p = CreateFrame("Frame", nil, self.frame)
+	p:SetPoint("TOPRIGHT", self.frame, "TOPLEFT", -6, 0)
+	p:SetWidth(250)
+	p:EnableMouse(true)
+	HUI:CreateBackground(p)
+	HUI:CreateBorder(p)
+	if HUI.isMinimal then
+		HUI:Slice(p.huiBg, "round_s_fill.tga", 8)
+		p.huiBg:SetVertexColor(0, 0, 0, 0.82)
+		for _, l in ipairs(p.huiBorder or {}) do l:Hide() end
+		for _, t in ipairs(p.huiTactile or {}) do t:SetAlpha(0) end
+	end
+	p.title = HUI:CreateText(p, 11, C.text, true)
+	p.title:SetPoint("TOPLEFT", 10, -10)
+	p.title:SetText(L["PERSONALIZAR"])
+	local close = HeaderKey(p, 18, "×", L["Cerrar"], function() INV:TogglePanel(false) end)
+	close:SetPoint("TOPRIGHT", -6, -6)
+	p.rows = {}
+	p:Hide()
+	self.panel = p
+end
+
+function INV:FillPanel()
+	local p = self.panel
+	if not (p and p:IsShown()) then return end
+	for _, r in ipairs(p.rows) do r:Hide() end
+	local i, y = 0, -32
+	local function Row()
+		i = i + 1
+		local r = p.rows[i]
+		if not r then
+			r = CreateFrame("Frame", nil, p)
+			r:SetSize(230, 22)
+			r.label = HUI:CreateText(r, 10, C.text, true)
+			r.label:SetPoint("LEFT", 0, 0)
+			r.label:SetJustifyH("LEFT")
+			r.keys = {}
+			p.rows[i] = r
+		end
+		for _, k in ipairs(r.keys) do k:Hide() end
+		r.label:SetTextColor(unpack(C.text))
+		r.label:SetWidth(150)
+		r:ClearAllPoints()
+		r:SetPoint("TOPLEFT", 10, y)
+		r:Show()
+		y = y - 24
+		return r
+	end
+	local function Key(r, n, w, text, tip, fn)
+		local k = r.keys[n]
+		if not k then
+			k = HeaderKey(r, w, text, tip or text, function() fn() end)
+			r.keys[n] = k
+		end
+		k:SetWidth(w)
+		k.text:SetText(text)
+		k:SetScript("OnClick", function() HUI:Sound("click") fn() end)
+		k:ClearAllPoints()
+		if n == 1 then k:SetPoint("RIGHT", r, "RIGHT", 0, 0) else k:SetPoint("RIGHT", r.keys[n - 1], "LEFT", -3, 0) end
+		k:Show()
+		return k
+	end
+	local function Title(text)
+		local r = Row()
+		r.label:SetText(text)
+		r.label:SetTextColor(unpack(C.dim))
+		r.label:SetWidth(230)
+	end
+	Title(L["CATEGORÍAS"])
+	for _, key in ipairs(self:TopOrder()) do
+		local t = TOP_BY[key]
+		local r = Row()
+		r.label:SetWidth(140)
+		r.label:SetText(self:TopLabel(key))
+		local hiddenNow = self:TopHidden(key)
+		if hiddenNow then r.label:SetTextColor(unpack(C.dim)) end
+		if t.fixed or t.noHide then
+			Key(r, 1, 34, "—", L["Siempre visible"], function() end)
+		else
+			Key(r, 1, 34, hiddenNow and L["NO"] or L["SÍ"], L["Mostrar u ocultar (sus objetos van a Varios)"],
+				function() INV:SetTopHidden(key, not hiddenNow) end)
+		end
+		if not t.fixed then
+			Key(r, 2, 18, "▼", L["Bajar"], function() INV:MoveTop(key, 1) end)
+			Key(r, 3, 18, "▲", L["Subir"], function() INV:MoveTop(key, -1) end)
+		end
+	end
+	y = y - 6
+	Title(L["OPCIONES"])
+	local function Set(k, v) IDB()[k] = v INV:Relayout() INV:FillPanel() end
+	local r = Row()
+	r.label:SetText(L["VISTA"])
+	Key(r, 1, 90, self.VIEW_LABEL[self:View()], L["Cambiar de vista"], function()
+		local cur, nxt = self:View(), "compact"
+		for j, v in ipairs(self.VIEWS) do if v == cur then nxt = self.VIEWS[j % #self.VIEWS + 1] end end
+		Set("view", nxt)
+	end)
+	r = Row()
+	r.label:SetText(L["POR CATEGORÍAS"])
+	Key(r, 1, 40, Opt("categories", true) and L["SÍ"] or L["NO"], L["Por categorías o en el orden de las bolsas"],
+		function() Set("categories", not Opt("categories", true)) end)
+	r = Row()
+	r.label:SetText(L["MANTENER ORDEN AL SACAR"])
+	Key(r, 1, 40, Opt("hold", true) and L["SÍ"] or L["NO"], L["Con la ventana abierta, los huecos no se reacomodan hasta cerrarla"],
+		function() Set("hold", not Opt("hold", true)) end)
+	r = Row()
+	r.label:SetText(L["VENDER BASURA AL ABRIR VENDEDOR"])
+	r.label:SetWidth(180)
+	local auto = not (HUI.db.vendor and HUI.db.vendor.autoSell == false)
+	Key(r, 1, 40, auto and L["SÍ"] or L["NO"], L["Vender la basura al abrir un vendedor"], function()
+		HUI.db.vendor = HUI.db.vendor or {}
+		HUI.db.vendor.autoSell = not auto
+		INV:FillPanel()
+	end)
+	r = Row()
+	r.label:SetText(L["COLUMNAS"])
+	Key(r, 1, 18, "+", "+", function() Set("cols", math.min(24, Opt("cols", 12) + 1)) end)
+	Key(r, 2, 30, tostring(Opt("cols", 12)), L["COLUMNAS"], function() end)
+	Key(r, 3, 18, "−", "−", function() Set("cols", math.max(6, Opt("cols", 12) - 1)) end)
+	r = Row()
+	r.label:SetText(L["TAMAÑO CASILLA"])
+	Key(r, 1, 18, "+", "+", function() Set("slot", math.min(56, (Opt("slot", SIZE)) + 2)) end)
+	Key(r, 2, 30, tostring(Opt("slot", SIZE)), L["TAMAÑO CASILLA"], function() end)
+	Key(r, 3, 18, "−", "−", function() Set("slot", math.max(26, (Opt("slot", SIZE)) - 2)) end)
+	r = Row()
+	r.label:SetText(L["RESTABLECER CATEGORÍAS"])
+	r.label:SetWidth(160)
+	Key(r, 1, 50, "OK", L["Orden, nombres y visibilidad de serie"], function()
+		local db = IDB()
+		db.catOrder, db.names, db.hide = nil, nil, nil
+		INV:Relayout()
+		INV:FillPanel()
+	end)
+	local note = p.note or HUI:CreateText(p, 8, C.dim)
+	p.note = note
+	note:SetWordWrap(true)
+	note:SetWidth(230)
+	note:SetJustifyH("LEFT")
+	note:ClearAllPoints()
+	note:SetPoint("TOPLEFT", 10, y - 6)
+	note:SetText(L["Monedas del pie: las que marques en la pestaña Monedas (mostrar en la mochila). Fijar, proteger, basura y acciones rápidas: iconos de la cabecera."])
+	p:SetHeight(-y + 16 + (note:GetStringHeight() or 30))
+end
+
+
+-- Piezas compartidas con BK-1 (banco)
+INV.SkinButton, INV.Categorize, INV.CATS, INV.QualityColor = SkinButton, Categorize, CATS, QualityColor
+INV.METRICS = { SIZE = SIZE, GAP = GAP, PAD = PAD, HEAD_H = HEAD_H, FOOT_H = FOOT_H, SECT_H = SECT_H }
+
+-- MANTENER ORDEN AL SACAR: con la ventana abierta, si solo se vaciaron
+-- casillas (vender, usar, tirar) no se recoloca nada: el hueco queda donde
+-- estaba. Si entra algo nuevo o cambia una bolsa, se recoloca todo.
+function INV:Refresh()
+	if not (self.frame and self.frame:IsShown()) then self.dirty = true return end
+	if Opt("hold", true) and self.holdSig and not self.needFull then
+		local changed, total = false, 0
+		for _, bag in ipairs((Bags())) do
+			local n = C_Container.GetContainerNumSlots(bag) or 0
+			total = total + n
+			for slot = 1, n do
+				local b = self.buttons[bag] and self.buttons[bag][slot]
+				local info = C_Container.GetContainerItemInfo(bag, slot)
+				local id = info and info.itemID or false
+				if not b or (id and self.holdSig[b] ~= id) then changed = true break end
+			end
+			if changed then break end
+		end
+		if total ~= self.holdTotal then changed = true end
+		if not changed then
+			self:UpdateAll()
+			self:UpdateFooter()
+			return
+		end
+	end
+	self:Layout()
+end
+
+-- Actualización ligera (bloqueo/cooldown/búsqueda) sin recolocar
+function INV:UpdateAll()
+	if not (self.frame and self.frame:IsShown()) then return end
+	local owner = GameTooltip:GetOwner()
+	for _, list in pairs(self.buttons) do
+		for _, b in pairs(list) do
+			if b:IsShown() then
+				local free = b.huiFree:GetText()
+				self:UpdateButton(b, owner)
+				if free and free ~= "" then b.huiFree:SetText(free) end
+			end
+		end
+	end
+	self:ApplyModeVisuals()
+end
+
+---------------------------------------------------------------------------
+-- Sincronía con las bolsas de Blizzard (ocultas)
+---------------------------------------------------------------------------
+local function BlizzardBagsOpen()
+	if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then return true end
+	for i = 1, 13 do
+		local f = _G["ContainerFrame" .. i]
+		if f and f:IsShown() then
+			local id = f:GetID()
+			if id and id >= 0 and id <= 5 then return true end
+		end
+	end
+	return false
+end
+
+function INV:Sync()
+	if not self.frame then return end
+	local open = BlizzardBagsOpen()
+	if open and not self.frame:IsShown() then
+		self.frame:Show()
+	elseif not open and self.frame:IsShown() then
+		self.syncing = true
+		self.frame:Hide()
+		self.syncing = false
+	end
+end
+
+function INV:ParkBlizzard()
+	if ContainerFrameCombinedBags then ContainerFrameCombinedBags:SetParent(hidden) end
+	for i = 1, 13 do
+		local f = _G["ContainerFrame" .. i]
+		if f then f:SetParent(hidden) end
+	end
+end
+
+-- Tecla de icono de la cabecera (con estado encendido)
+local function IconKey(parent, icon, tip, onClick)
 	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(w, 18)
+	b:SetSize(22, 18)
 	b.bg = HUI:CreateBackground(b, C.bgHi)
 	HUI:CreateBorder(b)
-	b.text = HUI:CreateText(b, 8, C.text, true)
-	b.text:SetPoint("CENTER")
-	b.text:SetText(text)
+	b.icon = HUI:CreateIcon(b, icon, 12, C.text, "OVERLAY")
+	b.icon:SetPoint("CENTER")
+	function b:SetOn(on)
+		self.on = on
+		self.icon:SetVertexColor(unpack(on and C.accent or C.text))
+		for _, l in ipairs(self.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or C.border)) end
+		if self.bg then self.bg:SetVertexColor(unpack(on and { C.accent[1], C.accent[2], C.accent[3], 0.22 } or C.bgHi)) end
+	end
 	b:SetScript("OnClick", function(self, ...) HUI:Sound("click") onClick(self, ...) end)
 	b:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(tip, 1, 1, 1)
+		if type(tip) == "function" then tip() else GameTooltip:AddLine(tip, 1, 1, 1) end
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	return b
 end
-
-INV.HeaderKey = HeaderKey
 
 function INV:Build()
 	HUI.db.inventory = HUI.db.inventory or {}
@@ -1088,31 +2217,64 @@ function INV:Build()
 		f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 260)
 	end
 	f:SetScale(((HUI.db.style and HUI.db.style.uiScale) or 1) * Opt("scale", 1))
+	-- MINIMAL: un velo negro redondeado, sin marco
+	if HUI.isMinimal and f.huiBg then
+		HUI:Slice(f.huiBg, "round_s_fill.tga", 8)
+		f.huiBg:SetVertexColor(0, 0, 0, 0.82)
+		for _, l in ipairs(f.huiBorder or {}) do l:Hide() end
+		for _, t in ipairs(f.huiTactile or {}) do t:SetAlpha(0) end
+	end
 	f:Hide()
 	tinsert(UISpecialFrames, "HardwareUI_Inventory")
 	self.frame = f
 	self.content = CreateFrame("Frame", nil, f)
 	self.content:SetAllPoints()
 	self:BuildBagBar(f)
+	self:BuildSide(f)
+	self:BuildListHead(f)
+	self:BuildModes(f)
+	self:BuildFooter(f)
 
-	-- Cabecera: buscar · CAT · SORT · ×
+	-- Cabecera (de derecha a izquierda): × · personalizar · vista · ordenar ·
+	-- basura · acciones rápidas · proteger · fijar · buscar · ocupadas
 	local close = HeaderKey(f, 18, "×", L["Cerrar"], function() f:Hide() end)
-	close:SetPoint("TOPRIGHT", -6, -6)
-	local sort = HeaderKey(f, 42, "SORT", L["Ordenar las bolsas"], function()
+	close:SetPoint("TOPRIGHT", -6, -8)
+	local custom = IconKey(f, "settings", L["Personalizar: categorías, vista y opciones"], function() INV:TogglePanel() end)
+	custom:SetPoint("RIGHT", close, "LEFT", -4, 0)
+	self.customKey = custom
+	local view = HeaderKey(f, 78, self.VIEW_LABEL[self:View()], L["Vista: compacta, cuadrícula o lista"], function(k)
+		local cur, nxt = INV:View(), "compact"
+		for j, v in ipairs(INV.VIEWS) do if v == cur then nxt = INV.VIEWS[j % #INV.VIEWS + 1] end end
+		HUI.db.inventory.view = nxt
+		if not Opt("categories", true) then HUI.db.inventory.categories = true end
+		k.text:SetText(INV.VIEW_LABEL[nxt])
+		INV:Relayout()
+		INV:FillPanel()
+	end)
+	view:SetPoint("RIGHT", custom, "LEFT", -4, 0)
+	self.viewKey = view
+	local sort = IconKey(f, "layers", L["Ordenar las bolsas"], function()
 		if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
 		if C_Container.SortBags then C_Container.SortBags() end
 	end)
-	sort:SetPoint("RIGHT", close, "LEFT", -4, 0)
-	local cat = HeaderKey(f, 36, "CAT", L["Ver por categorías / en orden de bolsa"], function()
-		HUI.db.inventory.categories = not Opt("categories", true)
-		INV:Layout()
-	end)
-	cat:SetPoint("RIGHT", sort, "LEFT", -4, 0)
-	self.catKey = cat
+	sort:SetPoint("RIGHT", view, "LEFT", -6, 0)
+	self.modeKeys = {}
+	local prev = sort
+	for _, m in ipairs({
+		{ "junk", "coins", L["Marcar como basura (se vende con la basura)"] },
+		{ "quick", "sparkles", L["Acciones rápidas: abrir, desencantar, prospectar, moler"] },
+		{ "protect", "lock", L["Proteger: nunca se vende ni se borra"] },
+		{ "pin", "map_pin", L["Fijar arriba"] },
+	}) do
+		local k = IconKey(f, m[2], m[3], function() INV:SetMode(m[1]) end)
+		k:SetPoint("RIGHT", prev, "LEFT", -3, 0)
+		self.modeKeys[m[1]] = k
+		prev = k
+	end
 
 	local search = CreateFrame("EditBox", nil, f)
 	search:SetSize(150, 18)
-	search:SetPoint("RIGHT", cat, "LEFT", -6, 0)
+	search:SetPoint("RIGHT", prev, "LEFT", -8, 0)
 	search:SetAutoFocus(false)
 	search:SetFont(M.font, HUI:FS(10), "")
 	search:SetTextColor(unpack(C.text))
@@ -1130,61 +2292,21 @@ function INV:Build()
 	search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
 	search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
 	self.search = search
-
-	-- Pie: libres y oro
-	self.freeText = HUI:CreateText(f, 9, C.dim, true)
-	self.freeText:SetPoint("BOTTOMLEFT", PAD, 9)
-	self.goldText = HUI:CreateText(f, 10, C.text, true)
-	self.goldText:SetPoint("BOTTOMRIGHT", -PAD, 9)
-
-	-- Vendedor abierto: SELL JUNK · REPAIR (por si lo automático no saltó)
-	local repair = HeaderKey(f, 54, "REPAIR", L["Reparar todo"], function() HUI.Vendor:Repair(true) end)
-	repair:SetPoint("RIGHT", self.goldText, "LEFT", -10, 0)
-	local sell = HeaderKey(f, 70, "SELL JUNK", L["Vender la basura (gris)"], function() HUI.Vendor:SellJunk(true) end)
-	sell:SetPoint("RIGHT", repair, "LEFT", -4, 0)
-	-- Tooltips con el importe
-	repair:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Reparar todo"], 1, 1, 1)
-		local cost, can = GetRepairAllCost()
-		if CanMerchantRepair and CanMerchantRepair() and can and cost and cost > 0 then
-			GameTooltip:AddDoubleLine(L["Coste"], GetMoneyString(cost, true), 0.6, 0.6, 0.6, 1, 1, 1)
-		else
-			GameTooltip:AddLine(CanMerchantRepair and CanMerchantRepair() and L["Nada que reparar"] or L["Este vendedor no repara"],
-				0.6, 0.6, 0.6)
-		end
-		GameTooltip:Show()
-	end)
-	sell:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Vender basura"], 1, 1, 1)
-		local list, value = HUI.Vendor:Junk()
-		GameTooltip:AddDoubleLine(L["Objetos"], #list, 0.6, 0.6, 0.6, 1, 1, 1)
-		if value > 0 then GameTooltip:AddDoubleLine(L["Valor"], GetMoneyString(value, true), 0.6, 0.6, 0.6, 1, 1, 1) end
-		GameTooltip:Show()
-	end)
-	local function VendorKeys()
-		local open = HUI.Vendor.open
-		sell:SetShown(open)
-		repair:SetShown(open)
-		if open then
-			local cost, can = GetRepairAllCost()
-			local need = CanMerchantRepair and CanMerchantRepair() and can and cost and cost > 0
-			repair:SetAlpha(need and 1 or 0.4)
-			sell:SetAlpha(#(HUI.Vendor:Junk()) > 0 and 1 or 0.4)
-		end
-	end
-	HUI.Vendor.OnChange = VendorKeys
-	VendorKeys()
+	self.countText = HUI:CreateText(f, 9, C.dim, true)
+	self.countText:SetPoint("RIGHT", search, "LEFT", -8, 0)
 
 	f:SetScript("OnShow", function()
 		HUI:Sound("open")
+		INV.viewKey.text:SetText(INV.VIEW_LABEL[INV:View()])
 		INV:Layout()
 	end)
 	f:SetScript("OnHide", function()
 		search:SetText("")
 		search:ClearFocus()
 		INV.pinned, INV.hoverBag = nil, nil
+		if INV.mode then INV:SetMode(nil) end
+		if INV.catcher then INV.catcher:Hide() end
+		if INV.quick and not InCombatLockdown() then INV.quick:Hide() end
 		if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
 		-- Cerrado por nosotros (×, ESC): cerrar también las de Blizzard
 		if not INV.syncing and BlizzardBagsOpen() then CloseAllBags() end
@@ -1204,22 +2326,37 @@ function INV:Build()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "INVENTORY_SEARCH_UPDATE",
 		"PLAYER_MONEY", "QUEST_ACCEPTED", "UNIT_QUEST_LOG_CHANGED", "MERCHANT_SHOW", "MERCHANT_CLOSED",
-		"BAG_NEW_ITEMS_UPDATED", "PLAYER_REGEN_ENABLED", "BAG_CONTAINER_UPDATE",
+		"BAG_NEW_ITEMS_UPDATED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "BAG_CONTAINER_UPDATE",
+		"DELETE_ITEM_CONFIRM", "CURRENCY_DISPLAY_UPDATE",
 		"SKILL_LINES_CHANGED") -- profesiones aprendidas u olvidadas: sus secciones
 	ev:SetScript("OnEvent", function(_, event)
-		if event == "PLAYER_MONEY" then
-			if INV.frame:IsShown() then INV.goldText:SetText(GetMoneyString(GetMoney(), true)) end
+		if event == "PLAYER_MONEY" or event == "CURRENCY_DISPLAY_UPDATE" then
+			if INV.frame:IsShown() then INV:UpdateFooter() end
+		elseif event == "DELETE_ITEM_CONFIRM" then
+			-- Objeto protegido: se suelta del cursor y el diálogo se cierra solo
+			local kind, id = GetCursorInfo()
+			if kind == "item" and INV:IsProtected(id) then
+				ClearCursor()
+				HUI:Print(L["Objeto protegido: no se borra."])
+			end
+		elseif event == "PLAYER_REGEN_DISABLED" then
+			if INV.catcher then INV.catcher:Hide() end
+			if INV.quick then INV.quick:Hide() end
 		elseif event == "ITEM_LOCK_CHANGED" or event == "BAG_UPDATE_COOLDOWN" or event == "INVENTORY_SEARCH_UPDATE"
 			or event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then
 			INV:UpdateAll()
 		elseif event == "PLAYER_REGEN_ENABLED" then
-			if INV.pendingCreate then INV.pendingCreate = false INV:Refresh() end
+			if INV.pendingCreate then INV.pendingCreate = false INV.needFull = true INV:Refresh() end
 		else
+			if event == "BAG_CONTAINER_UPDATE" or event == "SKILL_LINES_CHANGED" or event == "QUEST_ACCEPTED" then
+				INV.needFull = true
+			end
 			INV:Refresh()
 			if HUI.Vendor.open and HUI.Vendor.OnChange then HUI.Vendor.OnChange() end
 		end
 	end)
 end
+
 
 function INV:Enable()
 	if InCombatLockdown() then
@@ -1256,7 +2393,12 @@ function V:Junk()
 	for _, bag in ipairs((Bags())) do
 		for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
-			if info and info.quality == poor and not info.hasNoValue and not info.isLocked then
+			-- (gris o marcado como basura en BG-1; los protegidos, nunca)
+			local inv = HUI.modules.Inventory
+			local id = info and info.itemID
+			local marked = id and inv and inv.IsJunkMarked and inv:IsJunkMarked(id)
+			local prot = id and inv and inv.IsProtected and inv:IsProtected(id)
+			if info and (info.quality == poor or marked) and not prot and not info.hasNoValue and not info.isLocked then
 				local price = select(11, C_Item.GetItemInfo(info.itemID or info.hyperlink)) or 0
 				local value = price * (info.stackCount or 1)
 				list[#list + 1] = { bag, slot, value }

@@ -1,20 +1,22 @@
--- HardwareUI · Integración con el Cooldown Manager de Blizzard
+-- HardwareUI · CD-1 · gestor de reutilizaciones (2026-12-22)
 --
--- Retail ya trae su gestor de cooldowns (Essential, Utility, Buff Icons y
--- Buff Bars). No lo sustituimos: solo le damos el aspecto de la UI.
+-- El juego trae su gestor de reutilizaciones (Esenciales, Utilidades, Buffs
+-- seguidos y Barras seguidas). No lo sustituimos: QUÉ hechizos van en cada
+-- fila lo sigue decidiendo el gestor de Blizzard (Modo edición). CD-1:
+--   · viste cada icono con la piel del estilo (MINIMAL redondeado sobre filo
+--     negro, TÁCTICO cuadrado con borde, ALEGRE «caramelo», ESTELAR con
+--     esquinas cortadas); proc = filo del color del estilo, sin brillo
+--   · coloca las filas él mismo: BAJO EL CÍRCULO (o bajo UF-1/UF-2) o
+--     LIBRES (MOVE UI), con su tamaño, separación, iconos por fila y hacia
+--     dónde crecen
+--   · cuándo se ve cada fila (siempre, en combate, con enemigo), el formato
+--     del tiempo y si se tiñe fuera de alcance o sin recurso
 --
---   · iconos cuadrados (sin la máscara redondeada) con borde de 1px
---   · barrido del cooldown cuadrado y números con la fuente de la UI
---   · barras de buffs planas, con fondo oscuro y borde
---
--- MUY IMPORTANTE: el Cooldown Manager maneja datos secretos de Midnight y
--- usa tablas que prohíben el acceso desde addons. Por eso aquí:
---   · nunca llamamos a funciones del gestor ni escribimos campos en sus marcos
---   · solo cambiamos texturas, fuentes y anclajes visuales
---   · cada icono se reestiliza dentro de un pcall: si algo falla, el icono
---     queda como lo dibuja Blizzard pero el gestor sigue funcionando
---
--- La posición, el tamaño y el espaciado se siguen ajustando en el Edit Mode.
+-- MUY IMPORTANTE (datos secretos de Midnight): nunca llamamos a funciones del
+-- gestor ni escribimos campos en sus marcos. Solo texturas, fuentes, tamaños
+-- y anclajes visuales; lo nuestro va en tablas aparte (data[item]). Cada
+-- icono se viste dentro de un pcall: si algo falla, queda como lo dibuja
+-- Blizzard y el gestor sigue funcionando.
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -23,6 +25,7 @@ local C, M = HUI.colors, HUI.media
 
 local CD = HUI:NewModule("Cooldowns")
 
+local T = [[Interface\AddOns\HardwareUI\Media\Textures\]]
 local VIEWERS = {
 	EssentialCooldownViewer = "icon",
 	UtilityCooldownViewer   = "icon",
@@ -30,17 +33,76 @@ local VIEWERS = {
 	BuffBarCooldownViewer   = "bar",
 }
 
-local BAR_COLOR = { 0.33, 0.62, 0.36 } -- el verde de la UI
+-- Filas: visor de Blizzard y valores de serie
+CD.ROWS = {
+	{ key = "ess",  viewer = "EssentialCooldownViewer", label = L["ESENCIALES"],     size = 46, gap = 4, perRow = 8,  font = 16 },
+	{ key = "uti",  viewer = "UtilityCooldownViewer",   label = L["UTILIDADES"],     size = 34, gap = 4, perRow = 10, font = 13 },
+	{ key = "buff", viewer = "BuffIconCooldownViewer",  label = L["BUFFS SEGUIDOS"], size = 30, gap = 4, perRow = 10, font = 11 },
+	{ key = "bars", viewer = "BuffBarCooldownViewer",   label = L["BARRAS SEGUIDAS"], bars = true },
+}
+local ROW = {}
+for _, r in ipairs(CD.ROWS) do ROW[r.key] = r end
+local ROW_OF_VIEWER = {}
+for _, r in ipairs(CD.ROWS) do ROW_OF_VIEWER[r.viewer] = r.key end
+
+local data = setmetatable({}, { __mode = "k" }) -- lo nuestro de cada icono
 local skinned = setmetatable({}, { __mode = "k" })
 
--- Fuente para la cuenta atrás (Blizzard la asigna una vez al crear el icono)
-local countdownFont = CreateFont("HardwareUI_CooldownFont")
-countdownFont:SetFont(M.fontBold, HUI:FS(16), "OUTLINE")
+local function IsSecret(v) return issecretvalue and issecretvalue(v) end
+
+---------------------------------------------------------------------------
+-- Ajustes
+---------------------------------------------------------------------------
+local function DB()
+	HUI.db.cooldowns = HUI.db.cooldowns or {}
+	return HUI.db.cooldowns
+end
+
+-- Opción de una fila (o la de serie)
+function CD:Opt(key, k)
+	local rows = DB().rows
+	local v = rows and rows[key] and rows[key][k]
+	if v ~= nil then return v end
+	local r = ROW[key]
+	if k == "managed" then return not (r and r.bars) end
+	if k == "vis" then return "ALWAYS" end
+	if k == "grow" then return "CENTER" end
+	if k == "range" or k == "mana" then return "TINT" end
+	if k == "time" then return "SEC" end
+	return r and r[k]
+end
+
+function CD:SetOpt(key, k, v)
+	local db = DB()
+	db.rows = db.rows or {}
+	db.rows[key] = db.rows[key] or {}
+	local r = ROW[key]
+	local def = r and r[k]
+	if k == "managed" then def = not (r and r.bars) end
+	if k == "vis" then def = "ALWAYS" elseif k == "grow" then def = "CENTER"
+	elseif k == "range" or k == "mana" then def = "TINT" elseif k == "time" then def = "SEC" end
+	if v == def then v = nil end
+	db.rows[key][k] = v
+	if not next(db.rows[key]) then db.rows[key] = nil end
+	self:Apply(key)
+end
+
+-- Piel: COMO STYLE sigue al estilo de la interfaz
+function CD:Look()
+	local l = DB().look
+	if l and l ~= "STYLE" then return l end
+	if HUI.isMinimal then return "MINIMAL" end
+	if HUI.isAlegre then return "ALEGRE" end
+	if HUI.isEstelar then return "ESTELAR" end
+	return "TACTICAL"
+end
+
+function CD:Place() return DB().place or "CIRCLE" end
 
 ---------------------------------------------------------------------------
 -- Piezas comunes
 ---------------------------------------------------------------------------
-local function SquareIcon(icon)
+local function ClearMasks(icon)
 	for i = icon:GetNumMaskTextures(), 1, -1 do
 		icon:RemoveMaskTexture(icon:GetMaskTexture(i))
 	end
@@ -56,19 +118,48 @@ local function KillAtlas(frame, atlas)
 	end
 end
 
--- Blizzard resta 4px al espaciado del Edit Mode para que sus iconos
--- redondeados se toquen: con el valor por defecto se solapan ~2px y cada
--- icono taparía el borde del vecino. Dibujamos fondo y borde INSET px hacia
--- dentro de la casilla, así siempre queda una separación visible.
-local INSET = 2
+-- Forma de cada piel: relleno, filo, máscara y si el relleno se corta en 9
+local SHAPES = {
+	MINIMAL = { fill = "round_s_fill.tga", edge = "round_s_edge.tga" },
+	ALEGRE  = { fill = "round_fill.tga",   edge = "round_edge.tga" },
+	ESTELAR = { fill = "cham_s_fill.tga",  edge = "cham_s_edge.tga", slice = true },
+}
 
+-- Color del filo de proc y de la cuenta atrás según la piel
+local function ProcColor(look)
+	if look == "ALEGRE" then return { 0.96, 0.72, 0.20 } end
+	if look == "ESTELAR" then return C.border end
+	return C.accent
+end
+local function TimeColor(look)
+	if look == "ESTELAR" then return 0.56, 0.85, 1.00 end
+	return 1, 1, 1
+end
+
+-- Fuente de la cuenta atrás, una por fila (cambiar su tamaño la cambia en
+-- todos los iconos de la fila a la vez)
+local fonts = {}
+local function RowFont(key)
+	local f = fonts[key]
+	if not f then
+		f = CreateFont("HardwareUI_CD1Font_" .. key)
+		fonts[key] = f
+	end
+	local size = CD:Opt(key, "font") or 14
+	f:SetFont(M.fontBold, HUI:FS(size), "OUTLINE")
+	f:SetTextColor(TimeColor(CD:Look()))
+	return f, "HardwareUI_CD1Font_" .. key
+end
+
+-- Caja cuadrada hacia dentro (TÁCTICO): Blizzard resta 4 px al espaciado del
+-- Modo edición para que sus iconos redondeados se toquen
+local INSET = 2
 local function InsetBox(item, inset)
 	local bg = item:CreateTexture(nil, "BACKGROUND")
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(unpack(C.bgHi))
 	bg:SetPoint("TOPLEFT", inset, -inset)
 	bg:SetPoint("BOTTOMRIGHT", -inset, inset)
-
 	local function Line(p1, p2, vertical)
 		local t = HUI:CreateLine(item, nil, vertical)
 		t:SetPoint(p1, bg, p1)
@@ -81,14 +172,21 @@ local function InsetBox(item, inset)
 	return bg
 end
 
--- Borde de debuff: Blizzard usa un atlas redondeado (siempre el rojo básico).
--- Lo ocultamos y dibujamos un borde cuadrado de 2px DENTRO de su propio marco
--- DebuffBorder: así se muestra y oculta exactamente cuando Blizzard decide.
-local function SquareDebuffBorder(item, target)
+-- Borde de debuff: dentro de su propio marco DebuffBorder (se ve cuando
+-- Blizzard decide), con la forma de la piel
+local function DebuffEdge(item, target, look)
 	local db = item.DebuffBorder
 	if not (db and db.Texture) then return end
 	HUI:KillTexture(db.Texture)
-	local r, g, b = C.accent[1], C.accent[2], C.accent[3]
+	local r, g, b = 0.90, 0.25, 0.22
+	local sh = SHAPES[look]
+	if sh then
+		local t = db:CreateTexture(nil, "OVERLAY")
+		t:SetAllPoints(target)
+		if sh.slice then HUI:Slice(t, sh.edge, 8) else t:SetTexture(T .. sh.edge) end
+		t:SetVertexColor(r, g, b, 1)
+		return
+	end
 	local function Edge(p1, p2, vertical)
 		local t = db:CreateTexture(nil, "OVERLAY")
 		t:SetColorTexture(r, g, b, 1)
@@ -102,58 +200,152 @@ local function SquareDebuffBorder(item, target)
 	Edge("TOPRIGHT", "BOTTOMRIGHT", true)
 end
 
-local function StyleCooldown(cd, icon)
+-- Tiempo: segundos, décimas por debajo de 3 s o sin números
+local function ApplyTime(cd, key)
 	if not cd then return end
-	cd:SetSwipeTexture(M.white)
-	cd:ClearAllPoints()
-	cd:SetAllPoints(icon)
-	if cd.SetCountdownFont then cd:SetCountdownFont("HardwareUI_CooldownFont") end
+	local mode = CD:Opt(key, "time")
+	if cd.SetHideCountdownNumbers then pcall(cd.SetHideCountdownNumbers, cd, mode == "NONE") end
+	if cd.SetCountdownMillisecondsThreshold then
+		pcall(cd.SetCountdownMillisecondsThreshold, cd, mode == "TENTHS" and 3 or 0)
+	end
+	local _, name = RowFont(key)
+	if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, name) end
+end
+
+-- Fuera de alcance / sin recurso: Blizzard tiñe el icono (rojo / azul). Con
+-- NADA lo devolvemos al blanco.
+local function WatchTint(icon, key)
+	local busy
+	hooksecurefunc(icon, "SetVertexColor", function(t, r, g, b)
+		if busy or IsSecret(r) or IsSecret(g) or IsSecret(b) or type(r) ~= "number" then return end
+		local range = r > 0.6 and g < 0.45 and b < 0.45
+		local mana = b > 0.6 and r < 0.6 and g < 0.75
+		if (range and CD:Opt(key, "range") == "NONE") or (mana and CD:Opt(key, "mana") == "NONE") then
+			busy = true
+			t:SetVertexColor(1, 1, 1)
+			busy = false
+		end
+	end)
 end
 
 ---------------------------------------------------------------------------
--- Iconos (Essential, Utility, Buff Icons)
+-- Iconos (Esenciales, Utilidades, Buffs seguidos)
 ---------------------------------------------------------------------------
-local function SkinIcon(item)
+local function SkinIcon(item, key)
 	local icon = item.Icon
 	if not icon or not icon.IsObjectType or not icon:IsObjectType("Texture") then return end
+	local look = CD:Look()
+	local D = {}
+	data[item] = D
+	D.key = key
 
-	SquareIcon(icon)
+	ClearMasks(icon)
 	KillAtlas(item, "UI-HUD-CoolDownManager-IconOverlay")
+	local sh = SHAPES[look]
+	local target
+	if sh then
+		-- Relleno (filo de la casilla) y el icono 2 px dentro, con la forma
+		local back = item:CreateTexture(nil, "BACKGROUND", nil, -7)
+		back:SetAllPoints(item)
+		if sh.slice then HUI:Slice(back, sh.fill, 8) else back:SetTexture(T .. sh.fill) end
+		if look == "MINIMAL" then back:SetVertexColor(0, 0, 0, 0.9)
+		elseif look == "ALEGRE" then back:SetVertexColor(1, 1, 1, 0.22)
+		else back:SetVertexColor(0.42, 0.29, 0.09, 1) end
+		D.back = back
+		icon:ClearAllPoints()
+		icon:SetPoint("TOPLEFT", item, "TOPLEFT", 2, -2)
+		icon:SetPoint("BOTTOMRIGHT", item, "BOTTOMRIGHT", -2, 2)
+		local mk = item:CreateMaskTexture()
+		mk:SetTexture(T .. sh.fill, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mk:SetAllPoints(icon)
+		icon:AddMaskTexture(mk)
+		target = icon
+		if look == "ESTELAR" then
+			local edge = item:CreateTexture(nil, "OVERLAY", nil, -1)
+			edge:SetAllPoints(item)
+			HUI:Slice(edge, sh.edge, 8)
+			edge:SetVertexColor(1.00, 0.71, 0.24, 0.55)
+		end
+	else
+		-- TÁCTICO: cuadrado, caja hacia dentro y el icono 1 px dentro
+		local box = InsetBox(item, INSET)
+		icon:ClearAllPoints()
+		icon:SetPoint("TOPLEFT", item, "TOPLEFT", INSET + 1, -(INSET + 1))
+		icon:SetPoint("BOTTOMRIGHT", item, "BOTTOMRIGHT", -(INSET + 1), INSET + 1)
+		target = box
+	end
+	DebuffEdge(item, target, look)
 
-	-- Marco hacia dentro de la casilla y el icono 1px dentro del marco
-	local box = InsetBox(item, INSET)
-	SquareDebuffBorder(item, box)
-	icon:ClearAllPoints()
-	icon:SetPoint("TOPLEFT", item, "TOPLEFT", INSET + 1, -(INSET + 1))
-	icon:SetPoint("BOTTOMRIGHT", item, "BOTTOMRIGHT", -(INSET + 1), INSET + 1)
+	-- Reutilización: barrido con la forma del icono
+	local cd = item.Cooldown
+	if cd then
+		cd:ClearAllPoints()
+		cd:SetAllPoints(icon)
+		if sh and not sh.slice then pcall(cd.SetSwipeTexture, cd, T .. sh.fill)
+		else pcall(cd.SetSwipeTexture, cd, M.white) end
+		pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.72)
+		ApplyTime(cd, key)
+	end
 
-	StyleCooldown(item.Cooldown, icon)
+	-- Proc / activo: filo del color de la piel, sin brillo
+	local pc = ProcColor(look)
+	local ring = item:CreateTexture(nil, "OVERLAY", nil, 6)
+	ring:SetAllPoints(item)
+	if sh then
+		if sh.slice then HUI:Slice(ring, sh.edge, 8) else ring:SetTexture(T .. sh.edge) end
+	else
+		ring:SetTexture(M.white)
+		ring:ClearAllPoints()
+		ring:SetPoint("TOPLEFT", target, "TOPLEFT", -1, 1)
+		ring:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 1, -1)
+		ring:SetAlpha(0.35)
+	end
+	ring:SetVertexColor(pc[1], pc[2], pc[3], 1)
+	ring:Hide()
+	D.ring = ring
 
+	-- Cargas y acumulaciones: abajo a la derecha
+	local size = math.max(9, math.floor((CD:Opt(key, "font") or 14) * 0.8 + 0.5))
 	local charges = item.ChargeCount and item.ChargeCount.Current
 	if charges then
-		charges:SetFont(M.fontBold, HUI:FS(12), "OUTLINE")
+		charges:SetFont(M.fontBold, HUI:FS(size), "OUTLINE")
 		charges:ClearAllPoints()
 		charges:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
+		D.charges = charges
 	end
 	local stacks = item.Applications and item.Applications.Applications
 	if stacks then
-		stacks:SetFont(M.fontBold, HUI:FS(12), "OUTLINE")
+		stacks:SetFont(M.fontBold, HUI:FS(size), "OUTLINE")
 		stacks:ClearAllPoints()
 		stacks:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
+		D.stacks = stacks
 	end
+
+	WatchTint(icon, key)
+	-- Cada vez que un icono aparece o se va, la fila se recoloca
+	item:HookScript("OnShow", function() CD:Queue(key) end)
+	item:HookScript("OnHide", function() CD:Queue(key) end)
 end
 
 ---------------------------------------------------------------------------
--- Barras de buffs (Buff Bars)
+-- Barras de buffs (Barras seguidas): planas, con el color de la piel
 ---------------------------------------------------------------------------
 local function SkinBar(item)
+	local look = CD:Look()
 	local holder = item.Icon
 	local icon = holder and holder.Icon
 	if icon then
-		SquareIcon(icon)
+		ClearMasks(icon)
 		KillAtlas(holder, "UI-HUD-CoolDownManager-IconOverlay")
-		HUI:CreateBorder(holder)
-		SquareDebuffBorder(item, holder)
+		if look == "MINIMAL" then
+			local mk = holder:CreateMaskTexture()
+			mk:SetTexture(T .. "round_s_fill.tga", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mk:SetAllPoints(icon)
+			icon:AddMaskTexture(mk)
+		else
+			HUI:CreateBorder(holder)
+		end
+		DebuffEdge(item, holder, look)
 	end
 	local stacks = holder and holder.Applications
 	if stacks and stacks.SetFont then stacks:SetFont(M.fontBold, HUI:FS(10), "OUTLINE") end
@@ -161,60 +353,354 @@ local function SkinBar(item)
 	local bar = item.Bar
 	if bar then
 		bar:SetStatusBarTexture(M.white)
-		bar:SetStatusBarColor(unpack(BAR_COLOR))
+		local col = (look == "ALEGRE" and { 0.56, 0.45, 0.96 }) or (look == "ESTELAR" and { 1.00, 0.71, 0.24 }) or C.accent
+		bar:SetStatusBarColor(col[1], col[2], col[3], 1)
 		if bar.BarBG then HUI:KillTexture(bar.BarBG) end
 		if bar.Pip then HUI:KillTexture(bar.Pip) end
 		HUI:CreateBackground(bar, C.bg)
-		HUI:CreateBorder(bar)
-		if bar.Name then bar.Name:SetFont(M.fontBold, HUI:FS(11), "") end
-		if bar.Duration then bar.Duration:SetFont(M.font, HUI:FS(11), "") end
+		if look == "MINIMAL" then
+			if bar.huiBg then bar.huiBg:SetVertexColor(0, 0, 0, 0.6) end
+		else
+			HUI:CreateBorder(bar)
+		end
+		if bar.Name then bar.Name:SetFont(M.fontBold, HUI:FS(11), HUI.isMinimal and "OUTLINE" or "") end
+		if bar.Duration then bar.Duration:SetFont(M.font, HUI:FS(11), HUI.isMinimal and "OUTLINE" or "") end
 	end
 end
 
 ---------------------------------------------------------------------------
 -- Enganche con los visores
 ---------------------------------------------------------------------------
-local function Skin(item, kind)
+local function Skin(item, kind, key)
 	if skinned[item] then return end
 	skinned[item] = true
-	local ok, err = pcall(kind == "bar" and SkinBar or SkinIcon, item)
+	local ok, err
+	if kind == "bar" then ok, err = pcall(SkinBar, item)
+	else ok, err = pcall(SkinIcon, item, key) end
 	if not ok then
-		-- No rompemos nada: el icono se queda con el aspecto de Blizzard.
-		-- Guardamos el primer error de cada tipo (se escribe en disco con /reload)
+		-- No rompemos nada: el icono se queda con el aspecto de Blizzard
 		CD.lastError = err
 		HUI.db.debug = HUI.db.debug or {}
 		HUI.db.debug.cooldownErrors = HUI.db.debug.cooldownErrors or {}
-		local key = kind .. ":" .. tostring(item:GetParent() and item:GetParent():GetName())
-		HUI.db.debug.cooldownErrors[key] = HUI.db.debug.cooldownErrors[key] or tostring(err)
+		local k = kind .. ":" .. tostring(key)
+		HUI.db.debug.cooldownErrors[k] = HUI.db.debug.cooldownErrors[k] or tostring(err)
 	end
+	if key then CD:Queue(key) end
 end
+
+local LAYOUT_METHODS = { "RefreshLayout", "Layout", "UpdateLayout", "MarkDirty" }
 
 function CD:HookViewer(name, kind)
 	local viewer = _G[name]
 	if not viewer or self.hooked[viewer] then return end
 	self.hooked[viewer] = true
-
+	local key = ROW_OF_VIEWER[name]
 	-- Iconos que se creen a partir de ahora
 	if viewer.OnAcquireItemFrame then
-		hooksecurefunc(viewer, "OnAcquireItemFrame", function(_, item) Skin(item, kind) end)
+		hooksecurefunc(viewer, "OnAcquireItemFrame", function(_, item) Skin(item, kind, key) end)
 	end
 	-- Iconos que ya existen (hijos directos del visor)
 	for _, child in ipairs({ viewer:GetChildren() }) do
-		if child.Icon or child.Bar then Skin(child, kind) end
+		if child.Icon or child.Bar then Skin(child, kind, key) end
+	end
+	-- Cuando Blizzard recoloca la fila, la volvemos a colocar nosotros
+	if kind == "icon" then
+		for _, m in ipairs(LAYOUT_METHODS) do
+			if type(viewer[m]) == "function" then
+				hooksecurefunc(viewer, m, function() CD:Queue(key) end)
+			end
+		end
+		viewer:HookScript("OnShow", function() CD:Queue(key) end)
+		viewer:HookScript("OnSizeChanged", function() CD:Queue(key) end)
 	end
 end
 
 function CD:HookAll()
 	for name, kind in pairs(VIEWERS) do self:HookViewer(name, kind) end
 	self:HookCenter()
+	self:HookProcs()
+end
+
+-- Proc: el juego enciende un brillo en el icono; lo cambiamos por el filo
+function CD:HookProcs()
+	if self.procHooked then return end
+	local SAM = ActionButtonSpellAlertManager
+	if not (SAM and SAM.ShowAlert and SAM.HideAlert) then return end
+	self.procHooked = true
+	hooksecurefunc(SAM, "ShowAlert", function(_, f)
+		local D = f and data[f]
+		if not (D and D.ring) then return end
+		D.ring:Show()
+		local a = f.SpellActivationAlert
+		if a and a.SetAlpha then D.alert = a a:SetAlpha(0) end
+	end)
+	hooksecurefunc(SAM, "HideAlert", function(_, f)
+		local D = f and data[f]
+		if not D then return end
+		if D.ring then D.ring:Hide() end
+		-- (el brillo vuelve a la reserva de Blizzard: sin nuestro alfa)
+		if D.alert then D.alert:SetAlpha(1) D.alert = nil end
+	end)
 end
 
 ---------------------------------------------------------------------------
--- Centrado horizontal (UM-1 > ALINEAR TODO · /hui cdm centrar|off):
--- los visores Essential y Utility se centran sobre el grupo UF-1/UF-2 (o
--- la pantalla), conservando la altura que les da el Edit Mode. Cada vez que
--- Blizzard los vuelve a anclar (Edit Mode, cambio de iconos) se recentran.
--- Solo anclajes visuales; fuera de combate.
+-- COLOCACIÓN: cada fila tiene su soporte (HardwareUI_CD1_<fila>). Los
+-- iconos siguen siendo hijos del visor de Blizzard (su visibilidad la manda
+-- el juego) pero se anclan al soporte con el tamaño y la separación de CD-1.
+---------------------------------------------------------------------------
+local FREE_DEFAULT = {
+	ess  = { "CENTER", "CENTER", 0, -190 },
+	uti  = { "CENTER", "CENTER", 0, -240 },
+	buff = { "CENTER", "CENTER", 0, -40 },
+}
+
+function CD:Queue(key)
+	if not key or not self.holders or not self.holders[key] then return end
+	self.dirty = self.dirty or {}
+	self.dirty[key] = true
+	if self.queued then return end
+	self.queued = true
+	C_Timer.After(0, function()
+		CD.queued = nil
+		local d = CD.dirty
+		CD.dirty = {}
+		for k in pairs(d) do CD:Layout(k) end
+	end)
+end
+
+local function LayoutIndex(item)
+	local ok, v = pcall(function() return item.layoutIndex end)
+	if ok and type(v) == "number" and not IsSecret(v) then return v end
+	return nil
+end
+
+function CD:Items(key)
+	local r = ROW[key]
+	local v = r and _G[r.viewer]
+	local list = {}
+	if not v then return list end
+	for i, c in ipairs({ v:GetChildren() }) do
+		if data[c] and c:IsShown() then
+			list[#list + 1] = { f = c, i = LayoutIndex(c) or (1000 + i) }
+		end
+	end
+	table.sort(list, function(a, b) return a.i < b.i end)
+	return list
+end
+
+function CD:Layout(key)
+	local h = self.holders and self.holders[key]
+	if not h or not self:Opt(key, "managed") then return end
+	local sz = math.max(16, self:Opt(key, "size") or 36)
+	local gap = math.max(0, self:Opt(key, "gap") or 4)
+	local per = math.max(1, self:Opt(key, "perRow") or 8)
+	local grow = self:Opt(key, "grow")
+	local list = self:Items(key)
+	local n = #list
+	local rows = math.max(1, math.ceil(n / per))
+	local W = per * (sz + gap) - gap
+	h:SetSize(W, rows * (sz + gap) - gap)
+	local hs = h:GetEffectiveScale()
+	for i, e in ipairs(list) do
+		local it = e.f
+		local r, c = math.floor((i - 1) / per), (i - 1) % per
+		local inRow = math.min(per, n - r * per)
+		local rowW = inRow * (sz + gap) - gap
+		local x0 = (grow == "LEFT" and 0) or (grow == "RIGHT" and (W - rowW)) or (W - rowW) / 2
+		local k = hs / it:GetEffectiveScale()
+		local px, py, ps = (x0 + c * (sz + gap)) * k, -(r * (sz + gap)) * k, sz * k
+		-- (solo si cambia: así no peleamos cada cuadro con el diseño de Blizzard)
+		pcall(function()
+			local p1, rel, p2, ox, oy = it:GetPoint(1)
+			if it:GetNumPoints() ~= 1 or p1 ~= "TOPLEFT" or rel ~= h or p2 ~= "TOPLEFT"
+				or math.abs((ox or 0) - px) > 0.05 or math.abs((oy or 0) - py) > 0.05 then
+				it:ClearAllPoints()
+				it:SetPoint("TOPLEFT", h, "TOPLEFT", px, py)
+			end
+			if math.abs(it:GetWidth() - ps) > 0.05 or math.abs(it:GetHeight() - ps) > 0.05 then
+				it:SetSize(ps, ps)
+			end
+		end)
+	end
+end
+
+-- EN EL CÍRCULO: con el círculo de MINIMAL las filas se apilan ENCIMA
+-- (debajo están las barras y el minimapa): esenciales pegadas al círculo,
+-- utilidades sobre ellas y los buffs arriba del todo. Sin círculo, bajo
+-- UF-1/UF-2 como antes (buffs encima). Una fila arrastrada en MOVE UI queda
+-- LIBRE (rows[key].free) y las que se apoyan en ella la siguen.
+function CD:Docked(key)
+	return self:Place() == "CIRCLE" and not self:Opt(key, "free")
+end
+function CD:Dock(key)
+	local h = self.holders[key]
+	local circle = _G.HardwareUI_Circle
+	local uf = (HUI.movables and HUI.movables.unitframes) or (HUI.UF and HUI.UF.group)
+	local anchor = (circle and circle:IsVisible() and circle) or uf or UIParent
+	local isC = anchor == circle
+	local H = self.holders
+	local function On(k) return H[k] and self:Opt(k, "managed") end
+	h:ClearAllPoints()
+	if isC then
+		if key == "ess" then
+			h:SetPoint("BOTTOM", anchor, "TOP", 0, 16)
+		elseif key == "uti" then
+			if On("ess") then h:SetPoint("BOTTOM", H.ess, "TOP", 0, 6)
+			else h:SetPoint("BOTTOM", anchor, "TOP", 0, 16) end
+		else
+			local below = (On("uti") and H.uti) or (On("ess") and H.ess)
+			if below then h:SetPoint("BOTTOM", below, "TOP", 0, 8)
+			else h:SetPoint("BOTTOM", anchor, "TOP", 0, 16) end
+		end
+	elseif key == "ess" then
+		h:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
+	elseif key == "uti" then
+		if On("ess") then h:SetPoint("TOP", H.ess, "BOTTOM", 0, -6)
+		else h:SetPoint("TOP", anchor, "BOTTOM", 0, -12) end
+	else
+		h:SetPoint("BOTTOM", anchor, "TOP", 0, 12)
+	end
+end
+
+-- Arrastrar una fila colocada en el círculo la suelta: queda donde está
+-- (anclada a la pantalla) y desde ahí se mueve como cualquier panel
+function CD:Undock(key)
+	local h = self.holders and self.holders[key]
+	if not h then return end
+	local l, b = HUI:ScreenRect(h)
+	local db = DB()
+	db.rows = db.rows or {}
+	db.rows[key] = db.rows[key] or {}
+	db.rows[key].free = true
+	h.huiDock = nil
+	if l then
+		local s = HUI.RelScale(h)
+		h:ClearAllPoints()
+		h:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l / s, b / s)
+		HUI.db.positions[h.huiKey] = { "BOTTOMLEFT", "BOTTOMLEFT", l / s, b / s }
+	end
+end
+
+function CD:BuildHolders()
+	if self.holders then return end
+	self.holders = {}
+	for _, r in ipairs(self.ROWS) do
+		if not r.bars then
+			local h = CreateFrame("Frame", "HardwareUI_CD1_" .. r.key, UIParent)
+			h:SetSize(r.perRow * (r.size + r.gap), r.size)
+			h:SetFrameStrata("LOW")
+			self.holders[r.key] = h
+			HUI:MakeMovable(h, "cd1" .. r.key, FREE_DEFAULT[r.key],
+				{ label = "CD-1 · " .. r.label, mouseOnlyUnlocked = true })
+			local key = r.key
+			h.huiUndock = function() CD:Undock(key) end
+		end
+	end
+	self:ApplyPlace()
+end
+
+function CD:ApplyPlace()
+	if not self.holders then return end
+	-- (primero las sueltas: las colocadas pueden apoyarse en ellas)
+	for _, pass in ipairs({ false, true }) do
+		for key, h in pairs(self.holders) do
+			local docked = self:Docked(key)
+			if docked == pass then
+				h.huiDock = docked and function() CD:Dock(key) end or nil
+				HUI:RestorePosition(h)
+				self:Queue(key)
+			end
+		end
+	end
+end
+
+-- COLOCACIÓN elegida en HUB-1: EN EL CÍRCULO vuelve a colocar todas las filas
+function CD:SetPlace(v)
+	local db = DB()
+	db.place = (v ~= "CIRCLE") and v or nil
+	if v == "CIRCLE" and db.rows then
+		for k, t in pairs(db.rows) do
+			t.free = nil
+			if not next(t) then db.rows[k] = nil end
+		end
+	end
+	self:ApplyPlace()
+end
+
+---------------------------------------------------------------------------
+-- Visibilidad por fila: SIEMPRE (como lo deja el juego), EN COMBATE o CON
+-- ENEMIGO (objetivo hostil). Con alfa sobre el visor.
+---------------------------------------------------------------------------
+function CD:ApplyVis()
+	local combat = InCombatLockdown() or UnitAffectingCombat("player")
+	local hostile = UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
+	if IsSecret(hostile) then hostile = true end
+	self.visTouched = self.visTouched or {}
+	for _, r in ipairs(self.ROWS) do
+		local v = _G[r.viewer]
+		if v then
+			local mode = self:Opt(r.key, "vis")
+			if mode == "ALWAYS" or not HUI.db.locked then
+				if self.visTouched[r.key] then v:SetAlpha(1) self.visTouched[r.key] = nil end
+			else
+				local on = (mode == "COMBAT" and combat) or (mode == "ENEMY" and (hostile or combat))
+				v:SetAlpha(on and 1 or 0)
+				self.visTouched[r.key] = true
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Aplicar los ajustes de una fila (o todas)
+---------------------------------------------------------------------------
+function CD:Apply(key)
+	for _, r in ipairs(self.ROWS) do
+		if not key or key == r.key then
+			RowFont(r.key)
+			local size = math.max(9, math.floor((self:Opt(r.key, "font") or 14) * 0.8 + 0.5))
+			for item, D in pairs(data) do
+				if D.key == r.key then
+					ApplyTime(item.Cooldown, r.key)
+					if D.charges then D.charges:SetFont(M.fontBold, HUI:FS(size), "OUTLINE") end
+					if D.stacks then D.stacks:SetFont(M.fontBold, HUI:FS(size), "OUTLINE") end
+				end
+			end
+			self:Queue(r.key)
+		end
+	end
+	if self.holders then
+		for _, k in ipairs({ "ess", "uti", "buff" }) do
+			if self.holders[k] and self:Docked(k) then self:Dock(k) end
+		end
+	end
+	self:ApplyVis()
+end
+
+function CD:Reset()
+	local db = DB()
+	db.rows, db.place, db.look = nil, nil, nil
+	if self.holders then
+		for _, h in pairs(self.holders) do HUI.db.positions[h.huiKey] = nil end
+	end
+	self:ApplyPlace()
+	self:Apply()
+end
+
+-- Iconos de la fila ahora (para la vista previa de HUB-1)
+function CD:PreviewIcons(key)
+	local out = {}
+	for _, e in ipairs(self:Items(key)) do
+		local icon = e.f.Icon
+		local ok, tex = pcall(icon.GetTexture, icon)
+		if ok and not IsSecret(tex) then out[#out + 1] = tex or false else out[#out + 1] = false end
+	end
+	return out
+end
+
+---------------------------------------------------------------------------
+-- Centrado horizontal antiguo (UM-1 > ALINEAR TODO · /hui cdm centrar|off):
+-- solo cuenta si CD-1 no coloca la fila (CD-1 la ancla a su soporte).
 ---------------------------------------------------------------------------
 local CENTERED = { "EssentialCooldownViewer", "UtilityCooldownViewer" }
 
@@ -224,14 +710,15 @@ function HUI:CenterCooldowns()
 	CD.pendingCenter = false
 	local SW = UIParent:GetWidth()
 	local tx = 0
-	local uf = self.movables and self.movables.unitframes
+	local uf = (self.movables and self.movables.unitframes) or (self.UF and self.UF.group)
 	if uf and uf:IsShown() then
 		local l, _, w = self:ScreenRect(uf)
 		if l then tx = l + w / 2 - SW / 2 end
 	end
 	for _, name in ipairs(CENTERED) do
 		local v = _G[name]
-		if v and v:IsShown() then
+		local key = ROW_OF_VIEWER[name]
+		if v and v:IsShown() and not (CD.holders and CD:Opt(key, "managed")) then
 			local l, b, w = self:ScreenRect(v)
 			if l and math.abs(l + w / 2 - SW / 2 - tx) > 0.5 then
 				local s = self.RelScale(v)
@@ -256,36 +743,59 @@ function CD:HookCenter()
 				if CD.guard or not HUI.db.cdmCenter then return end
 				C_Timer.After(0, function() HUI:CenterCooldowns() end)
 			end)
-			v:HookScript("OnSizeChanged", function()
-				if HUI.db.cdmCenter then C_Timer.After(0, function() HUI:CenterCooldowns() end) end
-			end)
-			v:HookScript("OnShow", function()
-				if HUI.db.cdmCenter then C_Timer.After(0, function() HUI:CenterCooldowns() end) end
-			end)
 		end
 	end
 end
 
+-- Abrir los ajustes del gestor de Blizzard (qué hechizos van en cada fila)
+CD.OPEN_MACRO = "/run local f=CooldownViewerSettings if not f then C_AddOns.LoadAddOn('Blizzard_CooldownViewer') f=CooldownViewerSettings end if f then if f:IsShown() then HideUIPanel(f) else ShowUIPanel(f) end end"
+
 function CD:Enable()
 	self.hooked = setmetatable({}, { __mode = "k" })
+	DB()
+	self:BuildHolders()
 	self:HookAll()
-	-- Por si el gestor se carga más tarde
 	local f = CreateFrame("Frame")
 	f:RegisterEvent("ADDON_LOADED")
 	f:SetScript("OnEvent", function(_, event, addon)
 		if event == "ADDON_LOADED" then
-			if addon == "Blizzard_CooldownViewer" then CD:HookAll() end
-		elseif event == "PLAYER_REGEN_ENABLED" then
-			if CD.pendingCenter then HUI:CenterCooldowns() end
-		else
-			C_Timer.After(0.5, function() HUI:CenterCooldowns() end)
+			if addon == "Blizzard_CooldownViewer" then CD:HookAll() CD:Apply() end
+			return
 		end
+		if event == "PLAYER_REGEN_ENABLED" and CD.pendingCenter then HUI:CenterCooldowns() end
+		if event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED" then
+			C_Timer.After(0.5, function()
+				HUI:CenterCooldowns()
+				CD:Apply()
+			end)
+		end
+		CD:ApplyVis()
 	end)
-	HUI:SafeRegister(f, "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "EDIT_MODE_LAYOUTS_UPDATED")
+	HUI:SafeRegister(f, "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_TARGET_CHANGED",
+		"PLAYER_ENTERING_WORLD", "EDIT_MODE_LAYOUTS_UPDATED")
 	HUI:RegisterCommand("cdm", L["Cooldown Manager: /hui cdm centrar (centrado sobre UF-1/UF-2) · off"], function(arg)
 		arg = (arg or ""):lower()
 		HUI.db.cdmCenter = not (arg == "off" or arg == "no")
 		if HUI.db.cdmCenter then HUI:CenterCooldowns() end
 		HUI:Print(HUI.db.cdmCenter and L["CDM: centrado activado."] or L["CDM: centrado desactivado (vale lo del Edit Mode tras /reload)."])
 	end)
+	C_Timer.After(1, function()
+		CD:Apply()
+		-- el círculo de MINIMAL puede aparecer o irse después: recolocar
+		local c = _G.HardwareUI_Circle
+		if c and not CD.circleHooked then
+			CD.circleHooked = true
+			local function Redock()
+				if not CD.holders or InCombatLockdown() then return end
+				for _, k in ipairs({ "ess", "uti", "buff" }) do
+					if CD.holders[k] and CD:Docked(k) then CD:Dock(k) end
+				end
+			end
+			c:HookScript("OnShow", Redock)
+			c:HookScript("OnHide", Redock)
+		end
+	end)
 end
+
+-- MOVE UI: al bloquear/desbloquear, la visibilidad (desbloqueado se ve todo)
+function CD:OnLockChanged() self:ApplyVis() end

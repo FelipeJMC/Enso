@@ -28,7 +28,7 @@ HUI.ARRANGE_PRESETS = {
 	{ id = "MINIMAL", label = "MINIMAL", tip = "El estándar del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo; grupo a la izquierda, consumibles y medidores a la derecha. Se adapta a tu resolución." },
 }
 -- Diseño de CX-1 que pide cada distribución (se cambia antes de medir)
-local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS", MINIMAL = "WINGS" }
+local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS", MINIMAL = "NONE" }
 
 local EDGE = HUI.MAG_EDGE or 8 -- margen con el borde de la pantalla
 local GAP = 12                -- hueco entre paneles
@@ -55,6 +55,8 @@ local moved, used -- paneles movidos · rectángulos ocupados {l, b, r, t}
 -- Panel disponible: frame, ancho, alto (unidades de UIParent)
 local function Get(key)
 	local f = HUI.movables[key]
+	-- UF-1/UF-2 sueltos (2026-12-22): "unitframes" es su grupo invisible
+	if not f and key == "unitframes" and HUI.UF and HUI.UF.movers then f = HUI.UF.group end
 	if not f or f.huiDock or HUI.layout.hidden[key] then return end
 	if NEEDS_SHOWN[key] and not f:IsShown() then return end
 	-- Mascota: su sitio se reserva aunque ahora no haya mascota (si no, al
@@ -73,8 +75,14 @@ end
 local function Place(key, point, x, y)
 	local f, w, h = Get(key)
 	if not f then return end
-	HUI:PlaceFrame(f, point, x, y)
-	moved[#moved + 1] = f
+	local UF = HUI.UF
+	if UF and f == UF.group and UF.PlaceTrio then
+		UF:PlaceTrio(point, x, y)
+		for _, m in pairs(UF.movers or {}) do moved[#moved + 1] = m end
+	else
+		HUI:PlaceFrame(f, point, x, y)
+		moved[#moved + 1] = f
+	end
 	local l, b = HUI:ScreenRect(f)
 	if l then used[key] = { l, b, l + w, b + h } end
 	return w, h
@@ -505,7 +513,14 @@ local function ApplyTemplate(T, ui)
 	-- Separación UF-1 / UF-2 (la de la plantilla, comprimida si hace falta)
 	local UF = HUI.UF
 	if T.gap and UF and UF.SetGap then UF:SetGap(T.gap * (same and 1 or fx)) end
-	for key, e in pairs(T.frames or {}) do
+	-- el grupo de UF primero: colocarlo devuelve UF-1 / UF-2 / círculo a su
+	-- sitio de serie, y la plantilla los pone después donde van
+	local order = {}
+	for key in pairs(T.frames or {}) do if key ~= "unitframes" then order[#order + 1] = key end end
+	table.sort(order)
+	if T.frames and T.frames.unitframes then table.insert(order, 1, "unitframes") end
+	for _, key in ipairs(order) do
+		local e = T.frames[key]
 		local f, w, h = Get(key)
 		if f then
 			local s = ui and 1 or HUI.RelScale(f)
@@ -556,55 +571,65 @@ end
 -- HardwareUI al 0.95). Posiciones en unidades de UIParent; en otra
 -- resolución o escala se adapta como ALAS (bordes / centro).
 local MINIMAL_STD = {
-	W = 2730.67, H = 1536, bot = 40.3, gap = 218,
+	-- 2026-12-22: SIN CX-1, UF-1 / círculo / UF-2 sueltos, minimapa en su
+	-- soporte (cxmap), filas de CD-1 sueltas
+	W = 2730.67, H = 1536, bot = 40.3, gap = 250,
 	frames = {
 		ammo = { "BOTTOMLEFT", 1731.5, 196.6 },
-		aspect = { "BOTTOMLEFT", 1260.8, 560.0 },
-		bar1 = { "BOTTOM", -177.0, 178.0 },
-		bar2 = { "BOTTOM", 177.0, 178.0 },
+		aspect = { "BOTTOMLEFT", 1260.8, 556.6 },
+		bar1 = { "BOTTOMLEFT", 1154.9, 47.9 },
+		bar2 = { "BOTTOMLEFT", 1154.9, 92.6 },
+		bar3 = { "BOTTOMLEFT", 1577.8, 47.9 },
 		bar5 = { "BOTTOM", 179.0, 209.0 },
 		bar7 = { "BOTTOMRIGHT", -162.0, 122.3 },
 		bar8 = { "BOTTOMRIGHT", -122.5, 116.2 },
-		bosses = { "TOPRIGHT", -328.0, -88.0 },
+		bosses = { "BOTTOMLEFT", 2157.0, 950.5 },
 		buffs = { "TOPRIGHT", -264.0, -8.0 },
 		camp = { "BOTTOMLEFT", 1922.8, 40.3 },
-		cast_focus = { "BOTTOM", 786.0, 296.0 },
+		cast_focus = { "BOTTOM", 786.0, 299.0 },
 		cast_player = { "BOTTOMLEFT", 1176.9, 509.2 },
-		cast_target = { "BOTTOMLEFT", 1422.3, 436.3 },
-		classpanel = { "BOTTOMLEFT", 635.3, 90.0 },
+		cast_target = { "BOTTOM", 337.0, 262.0 },
+		cd1buff = { "BOTTOMLEFT", 1205.7, 525.0 },
+		cd1ess = { "BOTTOM", 0.0, 299.0 },
+		cd1uti = { "BOTTOMLEFT", 1186.7, 340.7 },
+		classpanel = { "BOTTOMLEFT", 638.0, 47.9 },
 		combat = { "BOTTOMLEFT", 1368.0, 1553.8 },
-		combattext = { "BOTTOM", 0.0, 626.0 },
-		console = { "BOTTOM", 0.0, 40.3 },
-		consumables = { "BOTTOMLEFT", 1731.5, 40.3 },
-		extra = { "BOTTOM", 0.0, 640.8 },
-		friendtoast = { "BOTTOMLEFT", 2227.3, 1425.5 },
-		levelup = { "BOTTOMLEFT", 1194.3, 1306.1 },
-		loot = { "BOTTOMLEFT", 2155.7, 992.0 },
+		combattext = { "BOTTOMLEFT", 1298.8, 606.4 },
+		console = { "BOTTOMLEFT", 977.3, 47.9 },
+		consumables = { "BOTTOMLEFT", 1698.9, 47.9 },
+		cxmap = { "BOTTOMLEFT", 2479.9, 1264.0 },
+		extra = { "BOTTOMLEFT", 1308.3, 203.7 },
+		friendtoast = { "BOTTOMLEFT", 2234.4, 1264.0 },
+		levelup = { "BOTTOM", 0.0, 1309.0 },
+		loot = { "BOTTOMLEFT", 1685.6, 746.2 },
 		lootfeed = { "BOTTOMLEFT", 2181.2, 40.3 },
 		lootroll = { "BOTTOM", 591.0, 834.0 },
 		markers = { "BOTTOM", -867.0, 358.0 },
 		menu = { "BOTTOMRIGHT", -8.0, 32.7 },
-		meter = { "BOTTOMLEFT", 2364.5, 159.0 },
-		meter2 = { "BOTTOMLEFT", 2364.5, 267.7 },
+		meter = { "BOTTOMLEFT", 2427.6, 176.5 },
+		meter2 = { "BOTTOMLEFT", 2124.6, 176.5 },
 		mirrortimer = { "BOTTOM", 0.0, 1131.0 },
 		mountbar = { "BOTTOMLEFT", 708.4, 92.3 },
-		party = { "BOTTOM", -582.0, 422.0 },
-		pet = { "BOTTOM", 0.0, 181.5 },
+		party = { "BOTTOMLEFT", 719.5, 401.3 },
+		pet = { "BOTTOM", 0.0, 137.0 },
 		petmenu = { "BOTTOMLEFT", 681.1, 758.2 },
 		professions = { "BOTTOMRIGHT", -1765.4, 170.1 },
 		raid20 = { "BOTTOMLEFT", 16.0, 714.8 },
 		raid40 = { "BOTTOMLEFT", 16.0, 714.8 },
 		reminders = { "TOP", 0.0, -8.0 },
-		side = { "BOTTOM", -471.0, 40.0 },
+		side = { "BOTTOMLEFT", 1037.0, 47.9 },
 		side2 = { "RIGHT", -425.7, -69.5 },
-		stance = { "BOTTOM", 0.0, 255.0 },
+		stance = { "BOTTOM", -1220.0, 422.0 },
 		swing = { "BOTTOMLEFT", 905.3, 505.1 },
 		threat = { "BOTTOM", 582.0, 422.0 },
-		tooltip = { "BOTTOM", 1253.0, 358.0 },
-		unitfocus = { "BOTTOM", -451.0, 365.0 },
+		tooltip = { "BOTTOMLEFT", 2521.7, 256.0 },
+		ufcircle = { "BOTTOMLEFT", 1294.1, 377.6 },
+		ufplayer = { "BOTTOM", -327.0, 299.0 },
+		uftarget = { "BOTTOM", 327.0, 299.0 },
+		unitfocus = { "BOTTOMLEFT", 2041.1, 326.4 },
 		unitframes = { "BOTTOM", 0.0, 358.0 },
-		unitpet = { "BOTTOMLEFT", 720.0, 904.2 },
-		unittot = { "BOTTOM", 451.0, 365.0 },
+		unitpet = { "BOTTOM", -337.0, 262.0 },
+		unittot = { "BOTTOM", 557.0, 299.0 },
 	},
 }
 
@@ -637,14 +662,15 @@ end
 local MINIMAL_STD_VERSION = 1
 local MINIMAL_SETTINGS = {
 	unitframes = {
-		width_player = 220, width_target = 220, gap = 240, scalePlayer = 1.25, scaleTarget = 1.25,
+		width_player = 220, width_target = 220, gap = 250, scalePlayer = 1.25, scaleTarget = 1.25,
 		hpHeight_player = 6, hpHeight_target = 6, powerHeight_player = 3, powerHeight_target = 3,
 		cast_player = false, classPower = false, totW = 192, petW = 176, petH = 41,
-		textOff = { player = { hpText = { -3, 0 } }, target = { hpText = { 3, 0 } } },
-		gd_uf1 = { buffs = { anchor = "TOP", dx = 8, dy = 31, perLine = 8, rows = 3, show = true },
-			debuffs = { dx = 5, dy = -8, show = true } },
-		gd_uf2 = { buffs = { anchor = "TOP", dx = 9, dy = 35, growV = "IN" },
-			debuffs = { anchor = "TOP", dx = 8, dy = -5, growV = "IN" } },
+		textOff = { player = { hpText = { -3, 0 } },
+			target = { combat = { -116, -55 }, elite = { 119, 0 }, hpText = { 3, 0 } } },
+		gd_uf1 = { buffs = { anchor = "TOP", dx = -1, dy = 35, perLine = 8, rows = 3, show = true },
+			debuffs = { dy = -2, show = true } },
+		gd_uf2 = { buffs = { anchor = "TOP", dx = 6, dy = -118, growV = "IN", show = false },
+			debuffs = { anchor = "TOP", dx = 3, dy = -5, growV = "IN" } },
 		gd_tot = { portrait = { show = false } },
 		minimalInit = 2,
 	},
@@ -655,9 +681,17 @@ local MINIMAL_SETTINGS = {
 	},
 	meter = { width = 290, rowH = 25 },
 	consumables = { buttons = 24, lines = 4, orient = "V", size = 30, gap = 4 },
-	console = { layout = "WINGS" },
-	bars = { bar1 = { size = 38, gap = 4, lines = 2, buttons = 12 }, bar2 = { size = 38, gap = 4, lines = 2, buttons = 12 } },
-	scales = { cast_player = 1.05, classpanel = 0.8, lootroll = 1.5, meter = 1.3, meter2 = 1.3, party = 1.25 },
+	-- SIN CX-1 para siempre; minimapa de 264
+	console = { layout = "NONE", noneAuto = true, mapSize = 264 },
+	-- filas de CD-1 sueltas (cada una en su sitio de la plantilla)
+	cooldowns = { rows = { ess = { free = true }, uti = { free = true }, buff = { free = true } } },
+	circle = { size = 150, warnAt = 90, idleIcon = "CLASS", iconPack = "JI:fabledregalia", petHP = false },
+	bars = {
+		bar1 = { size = 35, gap = 1, lines = 1, buttons = 12 }, bar2 = { size = 35, gap = 1, lines = 1, buttons = 12 },
+		bar3 = { size = 35, gap = 1, lines = 4, buttons = 12 }, bar4 = { size = 35, gap = 4, lines = 4, buttons = 12 },
+		bar5 = { size = 32, gap = 4, lines = 1, buttons = 12, shown = false },
+	},
+	scales = { cast_player = 1.05, classpanel = 0.9, lootroll = 1.5, meter = 1.1, meter2 = 1.1, party = 1.25 },
 }
 local function Copy(v)
 	if type(v) ~= "table" then return v end
@@ -670,7 +704,7 @@ function HUI:ApplyMinimalStd()
 	if not (self.isMinimal and db) or db.minimalStd == MINIMAL_STD_VERSION then return end
 	db.minimalStd = MINIMAL_STD_VERSION
 	local S = MINIMAL_SETTINGS
-	for _, sec in ipairs({ "unitframes", "party", "meter", "consumables", "console" }) do
+	for _, sec in ipairs({ "unitframes", "party", "meter", "consumables", "console", "cooldowns", "circle" }) do
 		db[sec] = db[sec] or {}
 		for k, v in pairs(S[sec]) do db[sec][k] = Copy(v) end
 	end
@@ -686,13 +720,13 @@ function HUI:ApplyMinimalStd()
 	db.minimalArranged = nil -- y al entrar, las posiciones del estándar
 end
 
--- MINIMAL: barras 1 y 2 en 6 × 2, botones del estándar (38, espacio 4)
+-- MINIMAL: barras con las medidas del estándar (MINIMAL_SETTINGS.bars)
 function HUI:PrepMinimalBars()
 	local ab = self.modules.ActionBars
 	if not (ab and ab.FreeCfg) then return end
-	for _, key in ipairs({ "bar1", "bar2" }) do
+	for key, c in pairs(MINIMAL_SETTINGS.bars) do
 		local cfg = ab:FreeCfg(key)
-		cfg.lines, cfg.buttons, cfg.size, cfg.gap = 2, 12, 38, 4
+		for k, v in pairs(c) do cfg[k] = v end
 	end
 end
 
@@ -749,7 +783,7 @@ do
 	ev:SetScript("OnEvent", function(f)
 		f:UnregisterAllEvents()
 		C_Timer.After(4, function()
-			if HUI.db and not HUI.db.wingsTemplate and HUI.ConsoleThin and HUI:ConsoleThin()
+			if HUI.db and not HUI.db.wingsTemplate and HUI.ConsoleLayout and HUI:ConsoleLayout() == "WINGS"
 				and not InCombatLockdown() and HUI.movables then
 				HUI:SaveWingsTemplate(true)
 			end
@@ -966,6 +1000,12 @@ local function ConsoleRect()
 end
 
 function HUI:SwitchConsoleLayout(v)
+	if self.isMinimal and self.db.console and self.db.console.noneAuto then return end -- MINIMAL: siempre SIN CX-1
+	if v == "NONE" then -- SIN CX-1: conserva dónde está cada cosa
+		local cx = self.modules.Console
+		if cx and cx.GoNone and self:ConsoleLayout() ~= "NONE" then cx:GoNone() end
+		return
+	end
 	if v ~= "A" and v ~= "B" and v ~= "WINGS" then v = "CLASSIC" end
 	local old = self:ConsoleLayout()
 	if v == old then return end
@@ -1091,6 +1131,7 @@ end)
 -- Un layout por diseño de CX-1; «HardwareUI» (versión anterior) pasa a ser el de A
 local EM_LEGACY = "HardwareUI"
 local EM_NAMES = { CLASSIC = "HardwareUI Clasico", A = "HardwareUI A", B = "HardwareUI B", WINGS = "HardwareUI Alas" }
+EM_NAMES.NONE = EM_NAMES.WINGS -- SIN CX-1: las barras 1 y 2 en sus paneles, como ALAS
 local function IsHUILayout(name)
 	return name == EM_LEGACY or name == EM_NAMES.CLASSIC or name == EM_NAMES.A or name == EM_NAMES.B or name == EM_NAMES.WINGS
 end
@@ -1124,6 +1165,18 @@ function HUI:EditModeTargets(ignoreExtras)
 	local function R(key)
 		local f = mv[key]
 		if f and f:IsShown() and not (self.layout and self.layout.hidden[key]) then return self:ScreenRect(f) end
+		-- UF-1/UF-2 sueltos: lo que ocupan los dos juntos
+		if key == "unitframes" then
+			local l, b, r, t
+			for _, k in ipairs({ "ufplayer", "uftarget" }) do
+				local x, y, w, h = R(k)
+				if x then
+					l, b = math.min(l or x, x), math.min(b or y, y)
+					r, t = math.max(r or x + w, x + w), math.max(t or y + h, y + h)
+				end
+			end
+			if l then return l, b, r - l, t - b end
+		end
 	end
 
 	-- Base: UF-1/UF-2 (o, sin ellos, encima de CX-1)
@@ -1161,7 +1214,8 @@ function HUI:EditModeTargets(ignoreExtras)
 			local bl, br, bb, bt = cx - need / 2, cx + need / 2, ub, ub + th + 8 + eh
 			inGap = true
 			for key, f in pairs(mv) do
-				if key ~= "unitframes" and f:IsShown() and not self.layout.hidden[key]
+				if key ~= "unitframes" and key ~= "ufplayer" and key ~= "uftarget" and key ~= "ufcircle"
+					and f:IsShown() and not self.layout.hidden[key]
 					and not (ignoreExtras and (key == "skyriding" or key == "extra")) then
 					local l, b, w, h = self:ScreenRect(f)
 					if l and l < br and l + w > bl and b < bt and b + h > bb then inGap = false break end
@@ -1301,6 +1355,12 @@ function HUI:SyncEditModeLayout(force)
 	local np, presets = NumPresets()
 	local info = C_EditMode.GetLayouts and C_EditMode.GetLayouts()
 	if not (np and info and info.layouts and info.activeLayout) then return end
+	-- Un diseño propio activo (no de HardwareUI, p. ej. «HardwareUI Minimal»
+	-- hecho a mano) se respeta: solo «ACTUALIZAR AHORA» / /hui editmode lo cambia
+	if not force and info.activeLayout > np then
+		local cur = info.layouts[info.activeLayout - np]
+		if cur and not IsHUILayout(cur.layoutName) then return end
+	end
 	local c = CXCfg()
 	if force then c.emUser = nil end
 	local user = c.emUser or {}

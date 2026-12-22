@@ -1614,6 +1614,8 @@ function UF:UpdateInfo(f)
 		label = okT and ctype or nil
 	end
 	f.label:SetText(label and SafeUpper(label) or "NOT SPECIFIED")
+	-- MINIMAL: UF-1 sin la clase debajo (2026-12-22, no hace falta: es la tuya)
+	if f.shape == "MINIMAL" and f.unit == "player" then f.label:SetText("") end
 
 	f.led:SetState("on")
 	self:UpdateCombat(f)
@@ -3153,6 +3155,7 @@ function UF:ApplyScales()
 	local u = HUI.db.unitframes
 	if self.player then self.player.holder:SetScale(u.scalePlayer or 1) end
 	if self.target then self.target.holder:SetScale(u.scaleTarget or 1) end
+	for _, m in pairs(self.movers or {}) do UF.FitMover(m) end
 	if self.tot then self.tot:SetScale(u.scaleTot or 1) end
 	if self.pet then self.pet:SetScale(u.scalePet or 1) end
 	self:ApplySizes()
@@ -3256,9 +3259,9 @@ function UF:Build()
 	-- Barras de lanzamiento movibles, por defecto encima de UF-1 y UF-2
 	if CastOn("player") or CastOn("target") then self:CreateCasts() end
 
-	HUI:MakeMovable(group, "unitframes", { "BOTTOM", "BOTTOM", 0, 256 },
-		{ mouseOnlyUnlocked = true, label = "UF-1  ·  UNIT FRAMES  ·  UF-2" })
-	self:CreateGapHandle()
+	-- UF-1, UF-2 y el círculo se mueven cada uno por su cuenta (2026-12-22);
+	-- el grupo queda como referencia invisible de su sitio de serie
+	self:SplitMovers()
 	self:ApplyScales()
 	self:ApplyPlayerBuffs()
 	local sw = CreateFrame("Frame")
@@ -3585,7 +3588,7 @@ function UF:CircleFace(parent, level, name)
 	c.thTrack = FaceTex(c, "BACKGROUND", 2, MRING, { 1, 1, 1 }, 0.07)
 	c.thTrack:Hide()
 	c.disc = FaceTex(c, "BORDER", 0, MDISC, { 0.05, 0.055, 0.07 }, 0.86)
-	c.edge = FaceTex(c, "BORDER", 1, MRING, { 1, 1, 1 }, 0.7)
+	c.edge = FaceTex(c, "BORDER", 1, MRING, { 1, 1, 1 }, 0.45)
 	c.gcd = FaceArc(c, 1, { 1, 1, 1 }, 0.55)
 	c.arc = FaceArc(c, 2, CAST_COL)
 	c.sGcd = NewSegRing(c, { 1 }, 0)
@@ -3606,6 +3609,7 @@ function UF:CircleFace(parent, level, name)
 	mk:SetAllPoints(c.icon)
 	c.icon:AddMaskTexture(mk)
 	c.iconMask = mk
+	-- (sin aro alrededor: el icono va limpio, recortado y redondo; 2026-12-22)
 	c.glyph = top:CreateTexture(nil, "ARTWORK", nil, 2)
 	c.glyph:SetPoint("CENTER")
 	c.mark = HUI:CreateIcon(top, "triangle_alert", 30, { 1, 0.35, 0.35, 1 }, "OVERLAY")
@@ -3615,7 +3619,7 @@ function UF:CircleFace(parent, level, name)
 	c.big:Hide()
 	c.tgt = HUI:CreateText(top, 9, C.dim, true)
 	c.tgt:Hide()
-	c.time = HUI:CreateText(top, 11, C.text, true)
+	c.time = HUI:CreateText(top, 12, C.text, true)
 	c.label = HUI:CreateText(top, 12, C.text, true)
 	c.kick = HUI:CreateText(top, 11, { KICK_COL[1], KICK_COL[2], KICK_COL[3], 1 }, true)
 	c.kick:Hide()
@@ -3645,14 +3649,17 @@ function UF:CircleLayout(c, S)
 	end
 	Sz(c.gcd, 1) Sz(c.arc, 1) Sz(c.tarc, 0.70) Sz(c.tlock, 0.70)
 	for _, r in ipairs({ c.sGcd, c.sArc, c.sTh, c.sPet, c.sT }) do LayoutSegRing(c, r, S) end
-	c.glyph:SetSize(math.floor(S * 0.24), math.floor(S * 0.24))
-	c.mark:SetSize(math.floor(S * 0.22), math.floor(S * 0.22))
+	-- Una sola columna dentro del disco (2026-12-22): rótulo arriba, icono
+	-- al centro y el valor abajo, con aire entre ellos (antes el tiempo
+	-- pisaba el icono y el rótulo lo rozaba)
+	c.glyph:SetSize(math.floor(S * 0.2), math.floor(S * 0.2))
+	c.mark:SetSize(math.floor(S * 0.2), math.floor(S * 0.2))
 	c.big:ClearAllPoints()
 	c.big:SetPoint("CENTER", 0, 0)
 	c.tgt:ClearAllPoints()
-	c.tgt:SetPoint("CENTER", 0, math.floor(S * 0.15))
+	c.tgt:SetPoint("CENTER", 0, math.floor(S * 0.19))
 	c.time:ClearAllPoints()
-	c.time:SetPoint("CENTER", 0, -math.floor(S * 0.16))
+	c.time:SetPoint("CENTER", 0, -math.floor(S * 0.19))
 	c.label:ClearAllPoints()
 	c.label:SetPoint("TOP", c, "BOTTOM", 0, -4)
 	c.kick:ClearAllPoints()
@@ -3672,11 +3679,13 @@ end
 -- big = icono grande (en reposo); si no, chico para dejar sitio a los textos
 local function Icon(c, tex, desat, big)
 	c.glyph:Hide()
-	local s = math.floor((c.S or 140) * (big and 0.40 or 0.28))
+	local s = math.floor((c.S or 140) * (big and 0.40 or 0.24))
 	c.icon:SetSize(s, s)
 	if c.unmasked then c.icon:AddMaskTexture(c.iconMask) c.unmasked = nil end
 	c.icon:SetTexture(tex)
-	c.icon:SetTexCoord(0, 1, 0, 1)
+	-- fuera el marco pintado de los iconos de Blizzard (y un poco de zoom
+	-- para que el círculo no corte esquinas oscuras)
+	c.icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
 	c.icon:SetDesaturated(desat and true or false)
 	c.icon:SetAlpha(desat and 0.6 or 1)
 	c.icon:Show()
@@ -3709,13 +3718,12 @@ local function ClassIconC(c)
 	return true
 end
 local function IdleIcon(c)
-	local icon, spec = SpecIcon()
+	local icon = SpecIcon()
 	if CC().idleIcon == "SPEC" or not ClassIconC(c) then
-		if icon then Icon(c, icon, false, true) else Glyph(c, ESG .. "user.tga", { 1, 1, 1 }) end
+		if icon then Icon(c, icon, false, true) else Glyph(c, HUI:IconPath("user"), { 1, 1, 1 }) end
 	end
-	local ok, cn = pcall(UnitClass, "player")
-	c.label:SetText(spec or (ok and Readable(cn) and cn) or "")
-	c.label:SetTextColor(unpack(C.dim))
+	-- (sin el nombre de la clase / spec debajo: 2026-12-22)
+	c.label:SetText("")
 end
 UF.CircleIdleIcon = IdleIcon
 
@@ -3782,6 +3790,10 @@ function UF:CirclePaint(c, d, mode)
 		tgt = SetPct(c.tgt, L["OBJ"] .. " %.0f%%", d.tgtUnit)
 	elseif tgt and d.tgt then
 		c.tgt:SetText(d.tgt)
+	elseif mode == "mount" and (c.st.speed or 0) > 0 then
+		-- montado: el valor de abajo es la velocidad; arriba, su rótulo
+		c.tgt:SetText(L["VELOCIDAD"])
+		tgt = true
 	else
 		tgt = false
 	end
@@ -4282,7 +4294,7 @@ function UF:CircleUpdate()
 		c.label:SetTextColor(1, 0.42, 0.42, 1)
 		c.track:SetVertexColor(1, 0.27, 0.27, 0.9)
 	elseif mode == "mount" then
-		Glyph(c, ESG .. "wing.tga", { 1, 1, 1 })
+		Glyph(c, HUI:IconPath("gauge"), { 1, 1, 1 })
 		c.label:SetText("")
 	elseif mode == "combat" then
 		Glyph(c, HUI:IconPath("swords"), { 1, 1, 1 })
@@ -4380,6 +4392,13 @@ function UF:CircleTick()
 			if ok and not IsSecretC(sp) then speed = sp or 0 end
 		end
 		c.time:SetText(speed > 0 and string.format("%d%%", math.floor(speed / 7 * 100 + 0.5)) or "")
+		local moving = speed > 0
+		if moving ~= ((st.speed or 0) > 0) then
+			st.speed = speed
+			c.tgt:SetText(moving and L["VELOCIDAD"] or "")
+			c.tgt:SetShown(moving)
+		end
+		st.speed = speed
 		local cur, max
 		if canGlide and C_Spell and C_Spell.GetSpellCharges then
 			local ok, info = pcall(C_Spell.GetSpellCharges, SKYWARD)
@@ -4492,52 +4511,228 @@ UF.GAP_MIN, UF.GAP_MAX = 40, 1600
 function UF:SetGap(v)
 	v = math.floor(math.max(HUI.isMinimal and MinCircleGap() or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
 	HUI.db.unitframes.gap = v
-	if self.group and not InCombatLockdown() then self.group:SetWidth(GroupW(v)) end
+	if not self.group or InCombatLockdown() then return end
+	self.group:SetWidth(GroupW(v))
+	-- UF-1 y UF-2 sueltos: se separan a partir de su punto medio, cada uno a
+	-- su altura (el círculo no se toca)
+	local P, T = self.movers and self.movers.ufplayer, self.movers and self.movers.uftarget
+	if not (P and T) then return end
+	local pl, pb, pw = HUI:ScreenRect(P)
+	local tl, tb = HUI:ScreenRect(T)
+	if not (pl and tl) then return end
+	local mid = (pl + pw + tl) / 2
+	local half = v * HUI.RelScale(self.group) / 2
+	HUI:PlaceFrame(P, "BOTTOMLEFT", mid - half - pw, pb)
+	HUI:PlaceFrame(T, "BOTTOMLEFT", mid + half, tb)
 end
 
--- Modo MOVE: asa encima de UF-2. Arrastrarla a los lados cambia la separación
--- (la línea se estira sola porque está anclada a los dos marcos). Arrastrar el
--- resto del grupo sigue moviendo los tres juntos.
-function UF:CreateGapHandle()
+---------------------------------------------------------------------------
+-- Soportes propios (2026-12-22): UF-1, UF-2 y el círculo de MINIMAL se
+-- mueven, escalan y ocultan cada uno por su cuenta en MOVE UI. El grupo
+-- (antes el panel "unitframes") queda invisible en su sitio guardado y da
+-- el sitio de SERIE de los tres: UF-1 a su izquierda, UF-2 a su derecha y
+-- el círculo en medio. Las distribuciones (Arrange) colocan el grupo y
+-- devuelven los tres a él (UF:PlaceTrio).
+---------------------------------------------------------------------------
+local GROUP_DEFAULT = { "BOTTOM", "BOTTOM", 0, 256 }
+UF.TRIO_KEYS = { "ufplayer", "uftarget", "ufcircle" }
+
+-- El grupo, donde lo dejó el perfil activo (con su escala de siempre)
+function UF:PlaceGroup()
 	local g = self.group
-	local h = CreateFrame("Button", nil, g)
-	h:SetAllPoints(self.target.holder)
-	h:SetFrameLevel(g:GetFrameLevel() + 30)
-	h:RegisterForDrag("LeftButton")
-	local tex = h:CreateTexture(nil, "OVERLAY", nil, 7)
-	tex:SetAllPoints()
-	tex:SetTexture(M.white)
-	tex:SetVertexColor(C.ink[1], C.ink[2], C.ink[3], 0.10)
-	HUI:CreateBorder(h)
-	local label = HUI:CreateText(h, 9, C.text, true)
-	label:SetPoint("BOTTOM", 0, 6)
-	label:SetText(L["<<  UF-2 · ARRASTRA PARA SEPARAR  >>"])
-	h:SetScript("OnDragStart", function(self)
-		if InCombatLockdown() then return end
-		HUI:CaptureUndo(g)
-		local scale = g:GetEffectiveScale()
-		self.startX = GetCursorPosition() / scale
-		self.startGap = Opt("gap") or GROUP_GAP
-		-- Si el grupo está anclado por el centro crece a ambos lados: el doble
-		local p = g:GetPoint(1)
-		local factor = (p and (p == "CENTER" or p == "TOP" or p == "BOTTOM")) and 2 or 1
-		self:SetScript("OnUpdate", function(s)
-			local x = GetCursorPosition() / scale
-			UF:SetGap(s.startGap + (x - s.startX) * factor)
-		end)
+	if not g or InCombatLockdown() then return end
+	local l = HUI.layout
+	g:SetScale(((l and l.scales and l.scales.unitframes) or 1) * ((HUI.db.style and HUI.db.style.uiScale) or 1))
+	local pos = HUI.db.positions and HUI.db.positions.unitframes
+	if not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
+		and type(pos[3]) == "number" and type(pos[4]) == "number") then pos = GROUP_DEFAULT end
+	g:ClearAllPoints()
+	if not pcall(g.SetPoint, g, pos[1], UIParent, pos[2], pos[3], pos[4]) then
+		g:ClearAllPoints()
+		g:SetPoint(GROUP_DEFAULT[1], UIParent, GROUP_DEFAULT[2], GROUP_DEFAULT[3], GROUP_DEFAULT[4])
+	end
+end
+
+-- Sitio de serie de un soporte (en sus unidades, contra UIParent abajo a la
+-- izquierda). Se calcula con números (punto guardado del grupo, su tamaño y
+-- su escala), sin leer rectángulos que el juego aún no haya recolocado.
+local function PtFrac(pt)
+	pt = pt or "CENTER"
+	return (pt:find("LEFT") and 0) or (pt:find("RIGHT") and 1) or 0.5,
+		(pt:find("BOTTOM") and 0) or (pt:find("TOP") and 1) or 0.5
+end
+function UF:GroupRect()
+	local g = self.group
+	local l = HUI.layout
+	local gs = ((l and l.scales and l.scales.unitframes) or 1) * ((HUI.db.style and HUI.db.style.uiScale) or 1)
+	local pos = HUI.db.positions and HUI.db.positions.unitframes
+	if not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
+		and type(pos[3]) == "number" and type(pos[4]) == "number") then pos = GROUP_DEFAULT end
+	local gw, gh = g:GetWidth() * gs, g:GetHeight() * gs
+	local ax, ay = PtFrac(pos[1])
+	local bx, by = PtFrac(pos[2])
+	local left = UIParent:GetWidth() * bx + pos[3] * gs - gw * ax
+	local bottom = UIParent:GetHeight() * by + pos[4] * gs - gh * ay
+	return left, bottom, gw, gh, gs
+end
+function UF:TrioDefault(key)
+	local l = HUI.layout
+	local hs = ((l and l.scales and l.scales[key]) or 1) * ((HUI.db.style and HUI.db.style.uiScale) or 1)
+	local gl, gb, gw, gh, gs = self:GroupRect()
+	if key == "ufplayer" then
+		return { "TOPLEFT", "BOTTOMLEFT", gl / hs, (gb + gh) / hs }
+	elseif key == "uftarget" then
+		return { "TOPRIGHT", "BOTTOMLEFT", (gl + gw) / hs, (gb + gh) / hs }
+	end
+	return { "CENTER", "BOTTOMLEFT", (gl + gw / 2) / hs, (gb + gh + (LINE_Y or -31) * gs) / hs }
+end
+
+-- Un soporte que sigue el tamaño (y la escala) de lo que lleva dentro
+local function FitMover(m)
+	local c = m.huiChild
+	if not c then return end
+	local w, h = (c:GetWidth() or 0) * c:GetScale(), (c:GetHeight() or 0) * c:GetScale()
+	if w > 1 and h > 1 then m:SetSize(w, h) end
+end
+UF.FitMover = FitMover
+
+function UF:MakeMover(child, key, label, point)
+	local m = CreateFrame("Frame", "HardwareUI_" .. key, UIParent)
+	m:SetFrameStrata("LOW")
+	m:SetFrameLevel(self.group:GetFrameLevel())
+	local lvl = child:GetFrameLevel() - self.group:GetFrameLevel()
+	child:SetParent(m)
+	child:SetFrameLevel(m:GetFrameLevel() + math.max(1, lvl))
+	child:ClearAllPoints()
+	child:SetPoint(point, m, point)
+	m.huiChild = child
+	FitMover(m)
+	child:HookScript("OnSizeChanged", function() if not InCombatLockdown() then FitMover(m) end end)
+	-- sitio de serie: lo calcula el grupo cada vez que hace falta
+	local def = setmetatable({}, { __index = function(_, i) return UF:TrioDefault(key)[i] end })
+	m.huiTrio = true
+	m.huiManualDrag = true -- el arrastre del juego dejaba a UF-2 sin anclaje
+	HUI:MakeMovable(m, key, def, { mouseOnlyUnlocked = true, label = label })
+	self.movers[key] = m
+	return m
+end
+
+-- La primera vez, cada perfil hereda la escala, opacidad y "oculto" del grupo
+local function MigrateTrio()
+	for _, l in pairs(HUI.db.layouts or {}) do
+		if type(l) == "table" and not l.ufSplit then
+			l.ufSplit = true
+			for _, k in ipairs(UF.TRIO_KEYS) do
+				for _, t in ipairs({ l.scales, l.alphas, l.hidden }) do
+					if type(t) == "table" and t.unitframes ~= nil and t[k] == nil then t[k] = t.unitframes end
+				end
+			end
+		end
+	end
+end
+
+function UF:SplitMovers()
+	MigrateTrio()
+	self.movers = {}
+	self:PlaceGroup()
+	self:MakeMover(self.player.holder, "ufplayer", "UF-1  ·  PLAYER", "TOPLEFT")
+	self:MakeMover(self.target.holder, "uftarget", "UF-2  ·  TARGET", "TOPRIGHT")
+	if self.circle then self:MakeMover(self.circle, "ufcircle", L["CÍRCULO"], "CENTER") end
+	-- el grupo termina de medirse después (anchos, separación, escala): los
+	-- que siguen en su sitio de serie se recolocan entonces (UF-2 quedaba
+	-- detrás del círculo)
+	C_Timer.After(1, function() UF:FixTrio() end)
+end
+
+-- Soportes sin posición guardada (o sin anclaje) → a su sitio de serie
+function UF:FixTrio()
+	if InCombatLockdown() or not self.movers then return end
+	self:PlaceGroup()
+	for key, m in pairs(self.movers) do
+		if not HUI.db.positions[key] or m:GetNumPoints() == 0 or not m:GetLeft() then
+			HUI:RestorePosition(m)
+		end
+	end
+end
+
+-- Distribuciones (Arrange): el grupo a (point, x, y) en unidades de UIParent
+-- y los tres de vuelta a su sitio de serie alrededor de él
+function UF:PlaceTrio(point, x, y)
+	local g = self.group
+	if not g or InCombatLockdown() then return end
+	self:PlaceGroup()
+	local s = HUI.RelScale(g)
+	HUI.db.positions.unitframes = { point, point, x / s, y / s }
+	self:PlaceGroup()
+	self:ResetTrio()
+end
+
+function UF:ResetTrio()
+	for key, m in pairs(self.movers or {}) do
+		HUI.db.positions[key] = nil
+		HUI:RestorePosition(m)
+	end
+end
+
+-- /hui uf · dónde están UF-1, UF-2 y el círculo (diagnóstico)
+-- /hui uf juntar · los tres de vuelta a su sitio de serie
+HUI:RegisterCommand("uf", L["UF-1 / UF-2 / círculo: /hui uf (dónde están) · /hui uf juntar"], function(arg)
+	if (arg or ""):lower():match("^jun") or (arg or ""):lower():match("^reset") then
+		if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+		UF:ResetTrio()
+		for _, m in pairs(UF.movers or {}) do HUI:ApplyLayout(m) end
+		return HUI:Print(L["UF-1, UF-2 y el círculo, de vuelta a su sitio."])
+	end
+	for _, line in ipairs(UF:Diag()) do HUI:Print(line) end
+end)
+
+-- Foto de UF-1 / UF-2 / círculo (la usa /hui uf)
+function UF:Diag()
+	local out = {}
+	local function N(f) return f and (f:GetName() or tostring(f)) or "nil" end
+	local function R(f)
+		if not f then return "nil" end
+		local l, b, w, h = HUI:ScreenRect(f)
+		local pts = {}
+		for i = 1, f:GetNumPoints() do
+			local p, rel, rp, x, y = f:GetPoint(i)
+			pts[#pts + 1] = string.format("%s>%s:%s(%.0f,%.0f)", tostring(p), N(rel), tostring(rp), x or 0, y or 0)
+		end
+		local okE, ea = pcall(f.GetEffectiveAlpha, f)
+		return string.format("%s par=%s shown=%s vis=%s a=%.2f ea=%s s=%.2f st=%s lv=%d rect=%s pts=%s", N(f), N(f:GetParent()),
+			tostring(f:IsShown()), tostring(f:IsVisible()), f:GetAlpha() or -1, okE and string.format("%.2f", ea) or "?",
+			f:GetScale() or -1, f:GetFrameStrata() or "?", f:GetFrameLevel() or -1,
+			l and string.format("%.0f,%.0f %.0fx%.0f", l, b, w, h) or "nil", table.concat(pts, " "))
+	end
+	out[#out + 1] = "UIParent " .. string.format("%.0fx%.0f", UIParent:GetWidth(), UIParent:GetHeight())
+		.. " target=" .. tostring(UnitExists("target")) .. " locked=" .. tostring(HUI.db.locked)
+	out[#out + 1] = "group " .. R(self.group)
+	for _, k in ipairs(self.TRIO_KEYS) do
+		local m = self.movers and self.movers[k]
+		local pos = HUI.db.positions[k]
+		local okD, d = pcall(self.TrioDefault, self, k)
+		out[#out + 1] = k .. " " .. R(m)
+		out[#out + 1] = "   child " .. R(m and m.huiChild)
+		out[#out + 1] = "   pos=" .. (pos and table.concat({ tostring(pos[1]), tostring(pos[2]), tostring(pos[3]), tostring(pos[4]) }, " ") or "-")
+			.. " def=" .. (okD and table.concat({ tostring(d[1]), tostring(d[2]), string.format("%.0f", d[3]), string.format("%.0f", d[4]) }, " ") or tostring(d))
+			.. " sc=" .. tostring(HUI.layout and HUI.layout.scales[k]) .. " al=" .. tostring(HUI.layout and HUI.layout.alphas[k])
+			.. " hid=" .. tostring(HUI.layout and HUI.layout.hidden[k])
+	end
+	out[#out + 1] = "targetBtn " .. R(self.target)
+	return out
+end
+
+-- (las fotos de diagnóstico de UF-2 ya no se guardan: se borran las viejas)
+do
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_LOGIN")
+	ev:SetScript("OnEvent", function()
+		if HUI.db then HUI.db.ufDiag, HUI.db.ufDiagSel, HUI.db.ufDiagOut, HUI.db.ufDiagLock = nil, nil, nil, nil end
 	end)
-	h:SetScript("OnDragStop", function(self)
-		self:SetScript("OnUpdate", nil)
-		HUI:Sound("click")
-		local cf = HUI.modules.Config
-		if cf and cf.gapSlider and cf.gapSlider.Refresh then cf.gapSlider:Refresh() end
-	end)
-	h:SetShown(not HUI.db.locked)
-	self.gapHandle = h
 end
 
 function UF:OnLockChanged(locked)
-	if self.gapHandle then self.gapHandle:SetShown(not locked) end
+	if not locked then self:FixTrio() end -- rescatar un soporte que se quedó sin anclaje
 end
 
 function UF:Enable()

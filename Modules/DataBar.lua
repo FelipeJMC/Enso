@@ -15,16 +15,20 @@ local floor, format = math.floor, string.format
 -- etiqueta), barra más alta y letra más grande. El estado (aviso/alerta)
 -- pasa al color del valor.
 local AL_BAR_H = 40
+-- MINIMAL (2026-12-22): más alta y con letra más grande (referencia: la barra
+-- de EllesmereUI, ~30 px de alto con letra 13 a su escala de píxel exacto)
+local MIN_BAR_H, MIN_FONT, MIN_ICON = 42, 15, 17
 local AL_BUBBLE = M.path .. [[Textures\Alegre\bubble.tga]]
 local AL_COL = {
 	time = { 0.56, 0.45, 0.96 }, perf = { 0.30, 0.78, 0.47 }, friends = { 0.94, 0.45, 0.74 },
 	guild = { 0.40, 0.82, 0.62 }, gold = { 0.96, 0.72, 0.20 }, crests = { 0.97, 0.56, 0.24 },
 	ilvl = { 0.66, 0.52, 1.00 }, dur = { 0.97, 0.56, 0.24 }, vol = { 0.30, 0.64, 0.95 },
 	spec = { 0.95, 0.42, 0.36 }, pos = { 0.30, 0.64, 0.95 }, xp = { 0.64, 0.55, 1.00 },
+	hearth = { 0.30, 0.64, 0.95 },
 }
 local AL_LABEL = {
 	time = "Time", perf = "", friends = "Friends", guild = "Guild", gold = "Gold", crests = "Crests", xp = "XP",
-	ilvl = "iLvl", dur = "Dur", vol = "Vol", spec = "Spec", pos = "Pos",
+	ilvl = "iLvl", dur = "Dur", vol = "Vol", spec = "Spec", pos = "Pos", hearth = "",
 }
 local AL_STATE = { alert = { 0.95, 0.42, 0.36, 1 }, warn = { 0.96, 0.72, 0.20, 1 } }
 -- ESTELAR (2026-12-10): sin LED; franja vertical del color del dato,
@@ -34,10 +38,11 @@ local ES_COL = {
 	guild = { 0.17, 0.82, 0.36 }, gold = { 1.00, 0.71, 0.24 }, crests = { 1.00, 0.54, 0.24 },
 	ilvl = { 0.70, 0.42, 1.00 }, dur = { 1.00, 0.54, 0.24 }, vol = { 0.24, 0.55, 1.00 },
 	spec = { 1.00, 0.35, 0.29 }, pos = { 0.235, 0.784, 1.00 }, xp = { 0.235, 0.784, 1.00 },
+	hearth = { 0.235, 0.784, 1.00 },
 }
 local ES_LABEL = {
 	time = L["HORA"], perf = "", friends = L["AMIGOS"], guild = L["HERMANDAD"], gold = L["ORO"],
-	crests = L["CRESTAS"], -- ilvl, dur, vol, spec y pos: las de siempre
+	crests = L["CRESTAS"], hearth = "", -- ilvl, dur, vol, spec y pos: las de siempre
 }
 local ES_STATE = { alert = { 1.00, 0.35, 0.29, 1 }, warn = { 1.00, 0.71, 0.24, 1 } }
 local AL_PROF = { 0.56, 0.45, 0.96 }
@@ -355,7 +360,12 @@ end
 ---------------------------------------------------------------------------
 local CELLS = {
 	{ key = "time", label = "TIME", icon = "clock", width = 118,
-		update = function() return date("%H:%M"), "on" end },
+		update = function()
+			local f = DataBar:Opt("time", "fmt")
+			if f == "12" then return (date("%I:%M %p"):gsub("^0", "")), "on" end
+			if f == "24S" then return date("%H:%M:%S"), "on" end
+			return date("%H:%M"), "on"
+		end },
 
 	{ key = "perf", label = "", icon = "gauge", width = 140,
 		update = function()
@@ -363,6 +373,9 @@ local CELLS = {
 			local _, _, home, world = GetNetStats()
 			local ms = math.max(home, world)
 			local state = (fps < 30 or ms > 250) and "alert" or (fps < 50 or ms > 120) and "warn" or "on"
+			local f = DataBar:Opt("perf", "fmt")
+			if f == "FPS" then return format("%d FPS", fps), state end
+			if f == "MS" then return format("%d MS", ms), state end
 			return format("%d FPS  %d MS", fps, ms), state
 		end,
 		tooltip = function()
@@ -377,18 +390,22 @@ local CELLS = {
 			local n = FriendsOnline()
 			return tostring(n), n > 0 and "on" or "off"
 		end,
-		onClick = function() ToggleFriendsFrame() end },
+		-- Clic seguro (abrir la lista desde nuestro código queda bloqueado)
+		secureMacro = "/run ToggleFriendsFrame(1)" },
 
 	{ key = "guild", label = "GU", icon = "shield", width = 92,
 		update = GuildText,
-		onClick = function()
-			if not IsInGuild() then return end
-			if ToggleGuildFrame then ToggleGuildFrame() else ToggleFriendsFrame() end
-		end,
+		secureMacro = "/run if IsInGuild() then if ToggleGuildFrame then ToggleGuildFrame() else ToggleFriendsFrame(3) end end",
 		tooltip = GuildTooltip },
 
 	{ key = "gold", label = "GLD", icon = "coins", width = 190,
-		update = function() return MoneyText(GetMoney()), "on" end,
+		update = function()
+			local m = GetMoney()
+			if DataBar:Opt("gold", "fmt") == "GOLD" then
+				return BreakUpLargeNumbers(floor(m / 10000)) .. "|cffffd100g|r", "on"
+			end
+			return MoneyText(m), "on"
+		end,
 		onClick = function() ToggleAllBags() end,
 		tooltip = GoldTooltip },
 
@@ -449,14 +466,36 @@ local CELLS = {
 		onWheel = VolWheel,
 		tooltip = VolTooltip },
 
-	{ key = "spec", label = "SPEC", icon = "sparkles", width = 164,
+	{ key = "spec", label = "SPEC", icon = "sparkles", width = 164, offByDefault = true, -- (2026-12-22: apagada de serie)
 		update = function() return SpecName(), "on" end },
 
-	{ key = "pos", label = "POS", icon = "map_pin", width = 134,
+	{ key = "pos", label = "POS", icon = "map_pin", width = 134, offByDefault = true, -- (2026-12-22: apagada de serie; HUB-1 la enciende)
 		update = function()
 			local x, y = PlayerPos()
 			if not x then return "--.- --.-", "off" end
 			return format("%.1f %.1f", x, y), "on"
+		end },
+
+	-- 2026-12-22: la piedra de hogar (antes tecla HEARTH de CX-1). Botón
+	-- seguro: clic = usar la piedra (al azar o la fijada), clic derecho = menú
+	-- de piedras y teletransportes. Muestra el hogar o lo que le falta.
+	-- Sin rótulo: el nombre del hogar hace de etiqueta (2026-12-22); en
+	-- reutilización, el tiempo al lado y en ámbar
+	{ key = "hearth", label = "", icon = "tac_hearth", width = 150, hearth = true,
+		update = function()
+			local cx = HUI.modules.Console
+			local left = cx and cx.HearthCooldown and cx:HearthCooldown() or 0
+			local bind = GetBindLocation and GetBindLocation()
+			bind = (bind and bind ~= "") and bind:upper() or L["HOGAR"]
+			if left > 0 then
+				return bind .. "  " .. (left >= 60 and format("%d:%02d", floor(left / 60), floor(left % 60)) or format("%ds", floor(left))), "warn"
+			end
+			return bind, "on"
+		end,
+		tooltip = function()
+			local cx = HUI.modules.Console
+			if cx and cx.HearthTooltip then cx:HearthTooltip()
+			else GameTooltip:AddLine(L["Piedra de hogar"], 1, 1, 1) end
 		end },
 }
 
@@ -470,6 +509,7 @@ local EVENT_MAP = {
 	PLAYER_SPECIALIZATION_CHANGED  = "spec",
 	TRAIT_CONFIG_UPDATED           = "spec", -- Forever: talentos
 	ZONE_CHANGED_NEW_AREA          = "pos",
+	HEARTHSTONE_BOUND              = "hearth",
 	PLAYER_EQUIPMENT_CHANGED       = "*",
 	UPDATE_INVENTORY_DURABILITY    = "dur",
 	CVAR_UPDATE                    = "vol",
@@ -483,7 +523,7 @@ local EVENT_MAP = {
 }
 
 -- Celdas que se refrescan con el temporizador (cada 0.5 s)
-local TICKED = { time = true, perf = true, pos = true }
+local TICKED = { time = true, perf = true, pos = true, hearth = true }
 
 ---------------------------------------------------------------------------
 -- Construcción
@@ -514,7 +554,7 @@ function DataBar.FitCell(cell, w)
 	cell:SetWidth(w)
 	if not HUI.isMinimal then HUI:FitText(cell.label, w * (HUI.noCodes and 0.5 or 0.4)) end
 	-- ESTELAR: sin icono (franja de 4 px)
-	local used = 10 + 6 + 6 + ((cell.def.icon and not HUI.isEstelar) and 16 or 0) + cell.label:GetStringWidth()
+	local used = 10 + 6 + 6 + ((cell.icon and cell.icon:IsShown()) and (HUI.isMinimal and MIN_ICON + 5 or 16) or 0) + cell.label:GetStringWidth()
 		+ (cell.def.key == "xp" and ((cell.def.barW or 46) + 6) or 0) -- la barrita de XP
 	if HUI.isMinimal then
 		-- MINIMAL: toda la letra pareja (sin achicar): la celda crece si el
@@ -567,12 +607,14 @@ local function CreateCell(bar, def, prev)
 
 	local AL = HUI.isAlegre
 	local ES = HUI.isEstelar
-	cell.label = HUI:CreateText(cell, (AL or ES) and 12 or 9, C.dim, AL or ES)
+	cell.lSize, cell.lBold = (AL or ES) and 12 or 9, (AL or ES) and true or false
+	cell.label = HUI:CreateText(cell, cell.lSize, C.dim, cell.lBold)
 	cell.label:SetPoint("LEFT", anchor, "RIGHT", 5, 0)
 	cell.label:SetText(def.label)
 
 	-- ALEGRE / ESTELAR: el oro, un punto más grande (se leía muy chico)
-	cell.value = HUI:CreateText(cell, (AL or ES) and (def.key == "gold" and 15 or 14) or 12, C.text, true)
+	cell.vSize = (AL or ES) and (def.key == "gold" and 15 or 14) or 12
+	cell.value = HUI:CreateText(cell, cell.vSize, C.text, true)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
 
@@ -583,12 +625,13 @@ local function CreateCell(bar, def, prev)
 		cell.led:SetWidth(0.1)
 		sep:Hide()
 		if cell.icon then
-			cell.icon:SetSize(14, 14)
+			cell.icon:SetSize(MIN_ICON, MIN_ICON)
 			cell.icon:SetVertexColor(1, 1, 1, 0.9)
 		end
 		-- (rótulo y valor al mismo tamaño: se lee parejo)
-		HUI:SetFont(cell.label, 13, true)
-		HUI:SetFont(cell.value, 13, true)
+		HUI:SetFont(cell.label, MIN_FONT, true)
+		HUI:SetFont(cell.value, MIN_FONT, true)
+		cell.lSize, cell.lBold, cell.vSize = MIN_FONT, true, MIN_FONT
 	end
 
 	if AL then
@@ -601,6 +644,7 @@ local function CreateCell(bar, def, prev)
 			bub:SetSize(24, 24)
 			bub:SetPoint("LEFT", 8, 0)
 			bub:SetVertexColor(col[1], col[2], col[3], 0.30)
+			cell.bub = bub
 			cell.icon:ClearAllPoints()
 			cell.icon:SetPoint("CENTER", bub)
 			cell.icon:SetSize(13, 13)
@@ -627,6 +671,7 @@ local function CreateCell(bar, def, prev)
 		cell.label:SetTextColor(col[1], col[2], col[3], 1)
 	end
 
+	cell.labelText = cell.label:GetText() or ""
 	DataBar.FitCell(cell, def.width)
 
 	if def.secureMacro then
@@ -634,6 +679,29 @@ local function CreateCell(bar, def, prev)
 		cell.secure:SetShown(HUI.db.locked) -- desbloqueado: el clic es para mover la barra
 		DataBar.secureCells = DataBar.secureCells or {}
 		table.insert(DataBar.secureCells, cell.secure)
+	end
+	if def.hearth then
+		local s = CreateFrame("Button", "HardwareUI_IPHearth", cell, "SecureActionButtonTemplate")
+		s:SetAllPoints(cell)
+		s:SetFrameLevel(cell:GetFrameLevel() + 5)
+		s:RegisterForClicks("AnyUp")
+		s:SetAttribute("useOnKeyDown", false)
+		s:SetAttribute("type1", "item")
+		s:SetAttribute("item", "item:6948")
+		s:SetAttribute("type2", "huiteleports") -- tipo inexistente: el menú lo abrimos nosotros
+		s:HookScript("OnClick", function(_, button)
+			local cx = HUI.modules.Console
+			if button == "RightButton" and cx and cx.ToggleTeleports then cx:ToggleTeleports() end
+		end)
+		s:HookScript("PreClick", function() HUI:Sound("click") end)
+		s:SetScript("OnEnter", function() local fn = cell:GetScript("OnEnter") if fn then fn(cell) end end)
+		s:SetScript("OnLeave", GameTooltip_Hide)
+		s:SetShown(HUI.db.locked)
+		DataBar.secureCells = DataBar.secureCells or {}
+		table.insert(DataBar.secureCells, s)
+		DataBar.hearthBtn = s
+		local cx = HUI.modules.Console
+		if cx and cx.panel and cx.AdoptHearth then cx:AdoptHearth(s) end
 	end
 	-- Tras rueda o clic: refrescar la celda y, si el tooltip es suyo, también
 	local function Touched(self)
@@ -753,10 +821,10 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.icon:SetPoint("LEFT", 10, 0)
 	b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	local AL = HUI.isAlegre or HUI.isEstelar -- ESTELAR: la misma disposición
-	b.name = HUI:CreateText(b, (AL or HUI.isMinimal) and 13 or 9, C.text, true)
+	b.name = HUI:CreateText(b, AL and 13 or HUI.isMinimal and MIN_FONT or 9, C.text, true)
 	b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 7, 1)
 	b.name:SetJustifyH("LEFT")
-	b.lvl = HUI:CreateText(b, AL and 12 or HUI.isMinimal and 13 or 9, C.dim, true)
+	b.lvl = HUI:CreateText(b, AL and 12 or HUI.isMinimal and MIN_FONT or 9, C.dim, true)
 	b.lvl:SetPoint("TOPRIGHT", b, "TOPRIGHT", -10, -(h - PROF_ICON) / 2 - 1)
 	b.lvl:SetJustifyH("RIGHT")
 	b.trackW = w - 10 - PROF_ICON - 7 - 10
@@ -793,19 +861,13 @@ local function MakeProfButton(parent, name, w, h, main)
 	local hl = b:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
 	hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.10)
-	b:SetScript("OnEnter", function(self)
-		-- ALEGRE: sin el tooltip de Blizzard; al pasar por una profesión se abre
-		-- nuestro desplegable (las secundarias). En combate no se puede abrir:
-		-- entonces sí el tooltip, que las lista.
-		if HUI.isAlegre or HUI.isEstelar then
-			if self.main and InCombatLockdown() then ProfTip(self)
-			elseif self.main then DataBar:OpenProfFly() end
-			return
-		end
-		ProfTip(self)
-		if self.main then DataBar:OpenProfFly() end
-	end)
-	b:SetScript("OnLeave", GameTooltip_Hide)
+	-- 2026-12-22: las principales sin nada al pasar el ratón (solo el resalte);
+	-- las secundarias se abren con clic en la flecha. Las filas del desplegable
+	-- sí muestran su tooltip.
+	if not main then
+		b:SetScript("OnEnter", ProfTip)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+	end
 	return b
 end
 
@@ -861,7 +923,9 @@ function DataBar:BuildProfs(bar)
 	chev.icon = HUI:CreateIcon(chev, "chevron_up", (HUI.isAlegre or HUI.isEstelar) and 14 or 12,
 		(HUI.isAlegre and AL_PROF) or (HUI.isEstelar and C.border) or nil)
 	chev.icon:SetPoint("CENTER")
-	chev:SetScript("OnEnter", function() DataBar:OpenProfFly() end)
+	chev:SetScript("OnClick", function()
+		if DataBar.profFly:IsShown() then DataBar.profFly:Hide() else DataBar:OpenProfFly() end
+	end)
 	chev:Hide()
 	self.profChev = chev
 
@@ -996,6 +1060,7 @@ DataBar.ITEM_LABEL = {
 	profs = L["PROFESIONES"], time = L["HORA"], perf = L["RENDIMIENTO"], friends = L["AMIGOS"],
 	guild = L["HERMANDAD"], gold = L["ORO"], crests = L["CRESTAS"], ilvl = L["NIVEL DE OBJETO"],
 	dur = L["DURABILIDAD"], vol = L["VOLUMEN"], spec = L["ESPECIALIZACIÓN"], pos = L["POSICIÓN"],
+	hearth = L["PIEDRA DE HOGAR"],
 }
 DataBar.ITEM_CODE = { profs = "PROF", perf = "FPS" }
 DataBar.ITEM_DESC = {
@@ -1011,6 +1076,7 @@ DataBar.ITEM_DESC = {
 	vol = L["Volumen: rueda para subir o bajar, clic para cambiar de canal."],
 	spec = L["Especialización actual."],
 	pos = L["Coordenadas en el mapa."],
+	hearth = L["Piedra de hogar (al azar o la fijada) y su reutilización. Clic derecho: piedras y teletransportes."],
 }
 
 local function Cfg()
@@ -1069,7 +1135,11 @@ function DataBar:Item(key)
 	if key == "gold" and HUI.noCodes then w = math.max(w, math.floor(defW * 0.85)) end
 	-- Lo mismo con «Friends»: un ancho guardado de 106 achicaba palabra y número
 	if key == "friends" and HUI.noCodes then w = math.max(w, defW) end
-	return not (d and d.show == false), w, (d and d.side) or self:DefaultSide(key), defW
+	-- celdas apagadas de serie (POS): solo salen si el usuario las enciende
+	local shown
+	if d and d.show ~= nil then shown = d.show
+	else shown = not (cell and cell.def.offByDefault) end
+	return shown, w, (d and d.side) or self:DefaultSide(key), defW
 end
 
 function DataBar:ItemShown(key) return (self:Item(key)) end
@@ -1079,7 +1149,10 @@ function DataBar:SetItem(key, field, v)
 	db.cells = db.cells or {}
 	db.cells[key] = db.cells[key] or {}
 	local d = db.cells[key]
-	if field == "show" then if v == false then d.show = false else d.show = nil end
+	if field == "show" then
+		local cell = self.cells and self.cells[key]
+		local def = not (cell and cell.def.offByDefault)
+		if (v and true or false) == def then d.show = nil else d.show = v and true or false end
 	elseif field == "w" then
 		local cell = self.cells and self.cells[key]
 		d.w = (not cell or v ~= cell.def.width) and v or nil
@@ -1127,7 +1200,168 @@ end
 function DataBar:ResetDesign()
 	local db = Cfg()
 	db.cells, db.order = nil, nil
+	db.vis, db.bg, db.font = nil, nil, nil
+	for _, cell in pairs(self.cells or {}) do self:ApplyCellLook(cell) end
+	self:ApplyBarLook()
 	self:ApplyDesign()
+end
+
+---------------------------------------------------------------------------
+-- DISEÑADOR v2 (2026-12-22; ideas tomadas de cómo organiza EllesmereUI su
+-- barra de datos, código propio): opciones por celda (icono, rótulo,
+-- formato), plantillas, visibilidad de la barra, fondo, letra y el
+-- resaltado de la celda real al pasar por ella en HUB-1.
+---------------------------------------------------------------------------
+function DataBar:Opt(key, opt)
+	local c = Cfg().cells
+	return c and c[key] and c[key][opt]
+end
+
+function DataBar:SetOpt(key, opt, v)
+	local db = Cfg()
+	db.cells = db.cells or {}
+	db.cells[key] = db.cells[key] or {}
+	db.cells[key][opt] = v
+	if not next(db.cells[key]) then db.cells[key] = nil end
+	local cell = self.cells and self.cells[key]
+	if cell then self:ApplyCellLook(cell) UpdateCell(cell) end
+	self:ApplyDesign()
+end
+
+-- Formatos que ofrece cada celda (HUB-1 los enseña como opciones)
+DataBar.FORMATS = {
+	time = { { nil, "24 H" }, { "12", "12 H" }, { "24S", L["CON SEGUNDOS"] } },
+	perf = { { nil, "FPS + MS" }, { "FPS", "FPS" }, { "MS", "MS" } },
+	gold = { { nil, L["COMPLETO"] }, { "GOLD", L["SOLO ORO"] } },
+}
+
+-- Icono, rótulo y letra de una celda
+function DataBar:ApplyCellLook(cell)
+	local key = cell.def.key
+	local showIcon = self:Opt(key, "icon") ~= false
+	local showLabel = self:Opt(key, "label") ~= false
+	if cell.icon and not HUI.isEstelar then
+		cell.icon:SetShown(showIcon)
+		if cell.bub then cell.bub:SetShown(showIcon) end
+	end
+	cell.label:ClearAllPoints()
+	if HUI.isEstelar and cell.strip then
+		cell.label:SetPoint("LEFT", cell.strip, "RIGHT", 7, 0)
+	elseif showIcon and cell.bub then
+		cell.label:SetPoint("LEFT", cell.bub, "RIGHT", 6, 0)
+	elseif showIcon and cell.icon then
+		cell.label:SetPoint("LEFT", cell.icon, "RIGHT", 5, 0)
+	else
+		cell.label:SetPoint("LEFT", cell, "LEFT", 10, 0)
+	end
+	cell.label:SetText(showLabel and (cell.labelText or "") or "")
+	local d = Cfg().font or 0
+	if cell.vSize then HUI:SetFont(cell.value, cell.vSize + d, true) end
+	if cell.lSize then HUI:SetFont(cell.label, cell.lSize + d, cell.lBold) end
+	DataBar.FitCell(cell, cell.w or cell.def.width)
+end
+
+-- Plantillas: qué celdas se ven (el orden y los anchos no se tocan)
+DataBar.TEMPLATES = {
+	{ id = "FULL", label = L["COMPLETA"] },
+	{ id = "ESSENTIAL", label = L["ESENCIAL"],
+		keys = { time = true, perf = true, profs = true, gold = true, xp = true, dur = true, hearth = true } },
+	{ id = "LIGHT", label = L["MÍNIMA"], keys = { time = true, gold = true, hearth = true } },
+}
+function DataBar:ApplyTemplate(id)
+	local tpl
+	for _, t in ipairs(self.TEMPLATES) do if t.id == id then tpl = t end end
+	if not tpl then return end
+	local db = Cfg()
+	db.cells = db.cells or {}
+	for _, k in ipairs(self:Order()) do
+		local d = db.cells[k] or {}
+		if not tpl.keys then
+			d.show = nil
+		else
+			local cell = self.cells and self.cells[k]
+			local def = not (cell and cell.def.offByDefault)
+			local want = tpl.keys[k] and true or false
+			if want == def then d.show = nil else d.show = want end
+		end
+		db.cells[k] = next(d) and d or nil
+	end
+	self:ApplyDesign()
+end
+
+-- Fondo (nil = el del estilo) y visibilidad (nil = siempre · COMBAT = se
+-- oculta en combate · MOUSE = solo al pasar el ratón). Con alfa: la barra
+-- lleva botones seguros y no se puede ocultar en combate.
+function DataBar:ApplyBarLook()
+	local bar = self.bar
+	if not (bar and bar.huiBg) then return end
+	local a = Cfg().bg
+	if a then
+		bar.huiBg:SetAlpha(1)
+		if HUI.isMinimal then bar.huiBg:SetVertexColor(0, 0, 0, a / 100)
+		else bar.huiBg:SetVertexColor(C.bg[1], C.bg[2], C.bg[3], a / 100) end
+		self.bgTouched = true
+	elseif self.bgTouched then
+		self.bgTouched = nil
+		if HUI.isMinimal then bar.huiBg:SetAlpha(0)
+		else bar.huiBg:SetVertexColor(unpack(C.bg)) end
+	end
+	if not self.visDriver then
+		local drv = CreateFrame("Frame", nil, UIParent)
+		local acc = 0
+		drv:SetScript("OnUpdate", function(_, dt)
+			acc = acc + dt
+			if acc < 0.05 then return end
+			acc = 0
+			local b = DataBar.bar
+			if not b then return end
+			local vis, want = Cfg().vis, 1
+			if not HUI.db.locked or DataBar.forceShow then want = 1
+			elseif vis == "COMBAT" then want = InCombatLockdown() and 0 or 1
+			elseif vis == "MOUSE" then
+				local fly = DataBar.profFly
+				want = (b:IsMouseOver(6, -2, -2, 2) or (fly and fly:IsShown())) and 1 or 0
+			end
+			local cur = b:GetAlpha()
+			if math.abs(cur - want) < 0.02 then
+				if cur ~= want then b:SetAlpha(want) end
+				return
+			end
+			b:SetAlpha(cur + (want - cur) * 0.35)
+		end)
+		self.visDriver = drv
+	end
+end
+
+-- HUB-1: al pasar por una celda del diseñador se marca la de la barra real
+function DataBar:Highlight(key)
+	local f = key and (key == "profs" and self.profBlock or (self.cells and self.cells[key]))
+	local hl = self.hl
+	if not hl then
+		if not self.bar then return end
+		hl = CreateFrame("Frame", nil, self.bar)
+		hl:SetFrameLevel(self.bar:GetFrameLevel() + 40)
+		local t = hl:CreateTexture(nil, "OVERLAY")
+		t:SetAllPoints()
+		t:SetTexture(M.white)
+		t:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.22)
+		local line = hl:CreateTexture(nil, "OVERLAY", nil, 1)
+		line:SetTexture(M.white)
+		line:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 1)
+		line:SetHeight(2)
+		line:SetPoint("BOTTOMLEFT")
+		line:SetPoint("BOTTOMRIGHT")
+		self.hl = hl
+	end
+	if f and f:IsShown() then
+		hl:ClearAllPoints()
+		hl:SetAllPoints(f)
+		hl:Show()
+		self.forceShow = true
+	else
+		hl:Hide()
+		self.forceShow = nil
+	end
 end
 
 -- Aplicar anchos, visibilidad y orden (fuera de combate: hay botones seguros)
@@ -1135,6 +1369,7 @@ function DataBar:ApplyDesign()
 	if not self.bar then return end
 	if InCombatLockdown() then self.designPending = true return end
 	self.designPending = false
+	self:ApplyBarLook()
 	for key, cell in pairs(self.cells) do
 		local _, w = self:Item(key)
 		if cell.w ~= w then DataBar.FitCell(cell, w) UpdateCell(cell) end
@@ -1262,6 +1497,16 @@ function DataBar:Enable()
 		-- «Friends» es la palabra más larga para su celda: el número quedaba pegado
 		for _, def in ipairs(CELLS) do if def.key == "friends" then def.width = def.width + 24 end end
 	end
+	if HUI.isMinimal then
+		BAR_H = MIN_BAR_H
+		PROF_W, PROF_ICON = 236, 24 -- (2026-12-22: más larga; «Leatherworking 44/150» no cabía)
+		FLY_W = 252
+		-- letra 15: celdas algo más anchas (igual crecen si el valor no cabe)
+		for _, def in ipairs(CELLS) do def.width = math.floor(def.width * 1.12 + 0.5) end
+	end
+	-- ALTO elegido en HUB-1 (se aplica al recargar)
+	local hcfg = HUI.db.databar and HUI.db.databar.h
+	if hcfg then BAR_H = math.max(26, math.min(60, hcfg)) end
 	local bar = HUI:CreatePanel("HardwareUI_DataBar", UIParent)
 	bar:SetHeight(BAR_H)
 	bar:SetFrameStrata("MEDIUM")
@@ -1276,25 +1521,9 @@ function DataBar:Enable()
 	codeCell:SetSize(66, BAR_H)
 	codeCell:SetPoint("LEFT", 0, 0)
 	if HUI.noCodes then
-		-- ALEGRE: la etiqueta de color «Data bar»; la celda se ajusta a su ancho
-		-- (antes medía 66 y las profesiones tapaban el nombre) · ESTELAR: su
-		-- pestaña «DATA BAR», en la misma fila
-		local tag = HUI:StyleTag(codeCell, "IP-1")
-		tag:ClearAllPoints()
-		tag:SetPoint("LEFT", 8, 0)
-		local function FitCode()
-			codeCell:SetWidth(math.ceil(tag:GetWidth()) + 24)
-			-- arriba (sin acoplar) el ancho de la barra depende de esta celda
-			if DataBar.bar and DataBar.ApplyDock and not InCombatLockdown() then DataBar:ApplyDock() end
-		end
-		tag:HookScript("OnSizeChanged", FitCode)
-		FitCode()
-		-- Al crearse, la letra aún no está cargada y el texto mide de menos (las
-		-- profesiones tapaban el nombre): se vuelve a medir cuando ya está
-		local function Remeasure() if tag.text then tag.text:SetText(tag.text:GetText()) end end
-		C_Timer.After(0.2, Remeasure)
-		C_Timer.After(2, Remeasure)
-		codeCell:HookScript("OnShow", Remeasure)
+		-- 2026-12-22: sin el rótulo «Data bar» (solo un margen); el nombre sale
+		-- al mover la interfaz (MakeMovable)
+		codeCell:SetWidth(HUI.isMinimal and 6 or 8)
 	else
 	local led = HUI:CreateLED(codeCell)
 	led:SetPoint("LEFT", 10, 0)
@@ -1341,7 +1570,10 @@ function DataBar:Enable()
 	bar.huiDock = DataBar:IsDocked() and function() DataBar:PlaceDocked() end or nil
 
 	HUI:MakeMovable(bar, "databar", { "TOP", "TOP", 0, -8 }, { label = "IP-1  ·  DATA" })
+	for _, cell in pairs(self.cells) do self:ApplyCellLook(cell) end
 	self:ApplyDesign()
+	-- (el estilo MINIMAL quita el fondo al crear el panel: el elegido va después)
+	C_Timer.After(1, function() DataBar:ApplyBarLook() end)
 	local regen = CreateFrame("Frame")
 	regen:RegisterEvent("PLAYER_REGEN_ENABLED")
 	regen:SetScript("OnEvent", function() if DataBar.designPending then DataBar:ApplyDesign() end end)

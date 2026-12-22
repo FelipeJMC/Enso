@@ -55,17 +55,32 @@ local LAYOUTS = {
 	A = { slot = 37, map = 156 },
 	B = { slot = 42, map = 160, keysUnder = true },
 	WINGS = { slot = 42, thin = true },
+	-- SIN CX-1 (2026-12-22, el de serie de MINIMAL): la consola no se ve; las
+	-- barras 1 y 2 van a sus paneles y el minimapa (con APPS dentro) a un
+	-- soporte propio que se mueve en MOVE (NV-1 · MINIMAPA)
+	NONE = { slot = 42, map = 156, none = true },
 }
 local MAP_GAP, MAP_TOP = 14, 42
 function HUI:ConsoleLayout()
+	-- MINIMAL: siempre SIN CX-1 (una vez hecho el paso que conserva posiciones)
+	if self.isMinimal and self.db and self.db.console and self.db.console.noneAuto then return "NONE" end
 	local k = self.db and self.db.console and self.db.console.layout
 	return LAYOUTS[k] and k or "CLASSIC"
 end
 
 -- ¿CX-1 en ALAS (sin bancos)? Las barras 1 y 2 van entonces a su panel
+-- Diseños A / B: solo la tecla APPS junto al minimapa (2026-12-22); lo demás
+-- ya está en el micromenú de IP-1. HUB-1 > BARS > TECLAS DE CX-1 = TODAS lo devuelve.
+function Console:KeysOff(LY)
+	LY = LY or LAYOUTS[HUI:ConsoleLayout()]
+	local c = HUI.db and HUI.db.console
+	if LY and LY.none then return true end
+	return LY ~= nil and not LY.thin and not (c and c.keys == "ALL")
+end
+
 function HUI:ConsoleThin()
 	local LY = LAYOUTS[self:ConsoleLayout()]
-	return LY ~= nil and LY.thin == true
+	return LY ~= nil and (LY.thin == true or LY.none == true)
 end
 
 local floor, format = math.floor, string.format
@@ -574,25 +589,11 @@ function Console:Build()
 	mev:SetScript("OnEvent", function()
 		if not InCombatLockdown() then k1:SetAttribute("macrotext", Console:MountMacro(false)) end
 	end)
-	local k2 = CreateKey(left, "tac_hearth", "HEARTH", nil, function()
-		GameTooltip:AddLine(L["Piedra de hogar"], 1, 1, 1)
-		GameTooltip:AddLine(Console.hearthName or L["No encontrada"], 0.6, 0.6, 0.6)
-		local n = Console.hearthPool and #Console.hearthPool or 0
-		if Console:HearthPin() then
-			GameTooltip:AddLine(L["Fijada (clic derecho en el menú para volver al azar)"], 0.6, 0.6, 0.6)
-		elseif n > 1 then
-			GameTooltip:AddLine(n .. L[" piedras · cambia al azar tras cada uso"], 0.6, 0.6, 0.6)
-		end
-		GameTooltip:AddLine(HUI.IS_FOREVER and L["Clic derecho: piedras, objetos y hechizos de viaje"]
-			or L["Clic derecho: piedras y teletransportes de M+"], 0.6, 0.6, 0.6)
-	end, { type = "item", item = "item:6948", type2 = "huiteleports" })
-	k2:SetPoint("TOPRIGHT")
-	-- Clic derecho = menú de teletransportes (tipo de acción inexistente: el
-	-- botón seguro no hace nada y nosotros abrimos el menú después)
-	k2:HookScript("OnClick", function(_, button)
-		if button == "RightButton" then Console:ToggleTeleports() end
-	end)
-	self.hearthKey = k2
+	-- HEARTH pasó a IP-1 (2026-12-22): celda segura a la derecha del micromenú.
+	-- La lógica (piedra al azar o fijada, menú de teletransportes) sigue aquí.
+	if HUI.modules.DataBar and HUI.modules.DataBar.hearthBtn then
+		self.hearthKey = HUI.modules.DataBar.hearthBtn
+	end
 	local k3 = CreateKey(left, "tac_map", "MAP", function() ToggleWorldMap() end, L["Mapa del mundo"])
 	k3:SetPoint("TOPLEFT", 0, -(KEY + 16))
 	local k4 = CreateKey(left, "tac_bags", "BAGS", function() ToggleAllBags() end, L["Bolsas"])
@@ -629,6 +630,8 @@ function Console:Build()
 		k8label:SetTextColor(0.62, 0.85, 0.97, 1)
 	end
 	HUI:FitText(k8label, KEY + KGAP - 2)
+	k8.huiLabel = k8label
+	self.menuSlot = k8
 	local menuMod = HUI.modules.Menu
 	if menuMod and menuMod.SetExternalSlot and MainMenuMicroButton then
 		menuMod:SetExternalSlot(MainMenuMicroButton, k8)
@@ -656,7 +659,7 @@ function Console:Build()
 		GameTooltip:AddLine(L["Hechizos y macros a botones del ratón o teclas"], 0.6, 0.6, 0.6)
 	end)
 	self.hubKey, self.clickKey = hub, click
-	self.keys = { left = left, right = right, l = { k1, k2, k3, k4, hub }, r = { k5, k6, k7, k8, click },
+	self.keys = { left = left, right = right, l = { k1, k3, k4, hub }, r = { k5, k6, k7, k8, click },
 		apps = apps, click = click }
 
 	-- Hueco del minimapa (diseño A / B: el módulo NV-1 mete aquí el minimapa)
@@ -755,7 +758,13 @@ function Console:Build()
 	-- MOVE queda por encima de la capa de desbloqueo para poder volver a pulsarla
 	k6:SetFrameLevel(panel:GetFrameLevel() + 30)
 	-- Fuera durante los duelos de mascotas (Blizzard muestra su propia interfaz)
-	RegisterStateDriver(panel, "visibility", "[petbattle] hide; show")
+	-- (SIN CX-1: oculta del todo)
+	self.panelBuilt = true
+	if self.layout and self.layout.none then
+		panel:Hide()
+	else
+		RegisterStateDriver(panel, "visibility", "[petbattle] hide; show")
+	end
 
 	self:UpdateHearth(true)
 	local hev = CreateFrame("Frame")
@@ -853,7 +862,7 @@ local function ValidBar(k) return (type(k) == "string" and k:match("^bar[3-8]$")
 function Console:ExtraBars()
 	local c = HUI.db.console
 	local LY = LAYOUTS[HUI:ConsoleLayout()]
-	if not (c and LY) or LY.thin then return end
+	if not (c and LY) or LY.thin or LY.none then return end
 	-- antes era una sola barra repartida entre los dos bancos
 	if c.extraBar then c.extraA, c.extraBar = c.extraA or c.extraBar, nil end
 	local a, b = ValidBar(c.extraA), ValidBar(c.extraB)
@@ -898,11 +907,15 @@ function Console:ApplyLayout()
 	local sA, gA = self:BankSize(2) -- BANK A · MAIN (barra 1)
 	local function BW(sz, g, cols) return cols * sz + (cols - 1) * g end
 	local width, height, keyY, mapX
+	-- Arriba de los bancos (A / B): pegados a las teclas, no al techo; el
+	-- rótulo BANK A / B solo ocupa sitio en TÁCTICO (2026-12-21)
+	local tac = not (HUI.isAlegre or HUI.isEstelar or HUI.isMinimal)
+	local bankTop, lab = BANKS_TOP, (tac or not LY) and LABEL_H or 0
 	local exA, exB = self:ExtraBars()
 	local nA, nB = ExtraCount(exA), ExtraCount(exB)
 	local rowsA, rowsB = 2 + math.ceil(nA / 6), 2 + math.ceil(nB / 6)
 	local nKeys = #self.keys.l + 6
-	local thin = LY ~= nil and LY.thin
+	local thin = LY ~= nil and (LY.thin or LY.none)
 	local TK, TG = thin and THIN_KEY or KEY, thin and THIN_GAP or KGAP
 	local thinKeysW = nKeys * TK + (nKeys - 1) * TG + TG * 2
 	do
@@ -917,10 +930,12 @@ function Console:ApplyLayout()
 		height = keyY + TK + 18 + 8 + 8 -- (sin la tira de XP: pasó a IP-1)
 	elseif LY then
 		local wA, wB = BW(sA, gA, 6), BW(sB, gB, 6)
-		local bankBottom = BANKS_TOP + LABEL_H + math.max(rowsA * sA + (rowsA - 1) * gA, rowsB * sB + (rowsB - 1) * gB)
+		local bankH = math.max(rowsA * sA + (rowsA - 1) * gA, rowsB * sB + (rowsB - 1) * gB)
+		local bankBottom = BANKS_TOP + lab + bankH
 		local bottom = math.max(MAP_TOP + LY.map, bankBottom + 8 + KEY + 9)
 		-- B: teclas pegadas a los bancos (sin el hueco hasta el fondo del mapa)
 		keyY = LY.keysUnder and (bankBottom + 8) or (bottom - (KEY + 9))
+		bankTop = math.max(BANKS_TOP, keyY - 8 - bankH - lab)
 		mapX = PAD + wA + MAP_GAP
 		width = mapX + LY.map + MAP_GAP + wB + PAD
 		height = bottom + 8 + 8
@@ -959,7 +974,48 @@ function Console:ApplyLayout()
 		for i, k in ipairs({ K.apps, K.click, K.r[1], K.r[2], K.r[3], K.r[4] }) do
 			Place(k, "TOPLEFT", K.right, "TOPLEFT", (i - 1) * (TK + TG), 0)
 		end
-	else
+	end
+	-- Solo APPS (A / B): fuera las demás teclas y sus nombres; el botón MENU
+	-- del juego vuelve al micromenú
+	local off = self:KeysOff(LY)
+	K.left:SetShown(not off)
+	for _, k in ipairs({ K.click, K.r[1], K.r[2], K.r[3], K.r[4] }) do
+		k:SetShown(not off)
+		if k.huiLabel then k.huiLabel:SetShown(not off) end
+	end
+	-- Solo APPS: la tecla va DENTRO del minimapa (esquina inferior derecha),
+	-- pequeña, sin nombre y sobre un círculo oscuro (2026-12-22)
+	local apps = K.apps
+	local inMap = off and LY ~= nil and not LY.thin and self.mapHole
+	-- SIN CX-1: la tecla vive en el hueco del mapa (la consola está oculta)
+	local appsParent = (inMap and LY.none) and self.mapHole or K.right
+	if apps:GetParent() ~= appsParent then apps:SetParent(appsParent) end
+	if inMap then
+		if not apps.huiMapBack then
+			local bk = apps:CreateTexture(nil, "BACKGROUND", nil, -7)
+			bk:SetTexture(M.path .. [[Textures\port_circle.tga]])
+			bk:SetVertexColor(0, 0, 0, 0.75)
+			bk:SetPoint("CENTER")
+			apps.huiMapBack = bk
+		end
+		local sz = 26
+		SizeKey(apps, sz)
+		apps.huiMapBack:SetSize(sz + 4, sz + 4)
+		apps.huiMapBack:Show()
+		apps.huiLabel:Hide()
+		Place(apps, "BOTTOMRIGHT", self.mapHole, "BOTTOMRIGHT", -5, 5)
+		apps:SetFrameStrata(Minimap:GetFrameStrata() == "BACKGROUND" and "LOW" or Minimap:GetFrameStrata())
+		apps:SetFrameLevel(Minimap:GetFrameLevel() + 20)
+	elseif apps.huiMapBack then
+		apps.huiMapBack:Hide()
+		apps:SetFrameStrata(K.right:GetFrameStrata())
+		apps:SetFrameLevel(K.right:GetFrameLevel() + 1)
+	end
+	local menuMod = HUI.modules.Menu
+	if menuMod and menuMod.SetExternalSlot and MainMenuMicroButton and self.menuSlot then
+		menuMod:SetExternalSlot(MainMenuMicroButton, (not off) and self.menuSlot or nil)
+	end
+	if not LY then
 		-- 3 × 2 a cada lado (clásico)
 		for _, side in ipairs({ { K.left, K.l, "TOPLEFT", PAD }, { K.right, K.r, "TOPRIGHT", -PAD } }) do
 			local f, list = side[1], side[2]
@@ -980,9 +1036,11 @@ function Console:ApplyLayout()
 		if row == 2 then sz, g = sA, gA end
 		local bankW
 		-- ALAS: sin bancos (las barras 1 y 2 están en sus paneles)
-		local thin = LY ~= nil and LY.thin
-		t:SetShown(not thin)
-		line:SetShown(not thin)
+		local thin = LY ~= nil and (LY.thin or LY.none)
+		-- el rótulo BANK A / BANK B solo en TÁCTICO (2026-12-21)
+		local tac = not (HUI.isAlegre or HUI.isEstelar or HUI.isMinimal)
+		t:SetShown(tac and not thin)
+		line:SetShown(tac and not thin)
 		for _, sl in ipairs(list) do if thin then sl:Hide() end end
 		if thin then
 			bankW = 1
@@ -990,7 +1048,7 @@ function Console:ApplyLayout()
 			-- BANK A · MAIN a la izquierda, BANK B a la derecha, 2 filas de 6
 			bankW = BW(sz, g, 6)
 			local onLeft = row == 2
-			local x, y = onLeft and PAD or (width - PAD - bankW), -BANKS_TOP
+			local x, y = onLeft and PAD or (width - PAD - bankW), -bankTop
 			if onLeft then
 				Place(t, "TOPLEFT", panel, "TOPLEFT", x, y - 1)
 				Place(line, "LEFT", t, "RIGHT", 6, 0)
@@ -1001,7 +1059,7 @@ function Console:ApplyLayout()
 			for i, sl in ipairs(list) do
 				local c, r = (i - 1) % 6, math.floor((i - 1) / 6)
 				sl:SetSize(sz, sz)
-				Place(sl, "TOPLEFT", panel, "TOPLEFT", x + c * (sz + g), y - LABEL_H - r * (sz + g))
+				Place(sl, "TOPLEFT", panel, "TOPLEFT", x + c * (sz + g), y - lab - r * (sz + g))
 			end
 		else
 			-- una fila de 12 cada uno, BANK B arriba
@@ -1027,7 +1085,7 @@ function Console:ApplyLayout()
 			if on then
 				local c, r = (i - 1) % 6, math.floor((i - 1) / 6)
 				sl:SetSize(sz, sz)
-				Place(sl, "TOPLEFT", panel, "TOPLEFT", x0 + c * (sz + g), -(BANKS_TOP + LABEL_H + (2 + r) * (sz + g)))
+				Place(sl, "TOPLEFT", panel, "TOPLEFT", x0 + c * (sz + g), -(bankTop + lab + (2 + r) * (sz + g)))
 			end
 		end
 	end
@@ -1037,11 +1095,40 @@ function Console:ApplyLayout()
 	local docked = LY ~= nil and not LY.thin
 	hole:SetShown(docked)
 	zone:SetShown(docked)
-	if docked then
+	local none = LY ~= nil and LY.none
+	local dock = none and self:MapDock() or self.mapDock
+	if none then
+		-- tamaño: HUB-1 > BARS > MINIMAPA (120-400)
+		local ms = math.max(120, math.min(400, tonumber(HUI.db.console.mapSize) or LY.map))
+		hole:SetParent(dock)
+		zone:SetParent(dock)
+		dock:SetSize(ms, ms)
+		hole:SetSize(ms, ms)
+		Place(hole, "CENTER", dock, "CENTER", 0, 0)
+		zone:SetWidth(ms)
+		Place(zone, "BOTTOMLEFT", hole, "TOPLEFT", 0, 4)
+		RegisterStateDriver(dock, "visibility", "[petbattle] hide; show")
+	else
+		if hole:GetParent() ~= panel then hole:SetParent(panel) zone:SetParent(panel) end
+		if dock then
+			UnregisterStateDriver(dock, "visibility")
+			dock:Hide()
+		end
+	end
+	if docked and not none then
 		hole:SetSize(LY.map, LY.map)
 		Place(hole, "TOPLEFT", panel, "TOPLEFT", mapX, -MAP_TOP)
 		zone:SetWidth(LY.map)
 		Place(zone, "BOTTOMLEFT", panel, "TOPLEFT", mapX, -(MAP_TOP - 4))
+	end
+	-- SIN CX-1: la consola fuera (vuelve con cualquier otro diseño)
+	if self.panelBuilt then
+		if none then
+			UnregisterStateDriver(panel, "visibility")
+			panel:Hide()
+		else
+			RegisterStateDriver(panel, "visibility", "[petbattle] hide; show")
+		end
 	end
 
 	self:LayoutStrip(width)
@@ -1053,6 +1140,95 @@ function Console:ApplyLayout()
 	local nv = HUI.modules.Minimap
 	if nv and nv.SetDocked and nv.built then nv:SetDocked(docked) end
 	if HUI.RefreshPixels then HUI:RefreshPixels() end
+end
+
+---------------------------------------------------------------------------
+-- SIN CX-1: soporte propio del minimapa (se mueve en MOVE)
+---------------------------------------------------------------------------
+function Console:MapDock()
+	if self.mapDock then return self.mapDock end
+	local d = CreateFrame("Frame", "HardwareUI_MapDock", UIParent)
+	d:SetFrameStrata(self.panel and self.panel:GetFrameStrata() or "LOW")
+	d:SetSize(156, 156)
+	self.mapDock = d
+	HUI:MakeMovable(d, "cxmap", { "BOTTOM", "BOTTOM", 0, 40 },
+		{ mouseOnlyUnlocked = true, label = "NV-1  ·  " .. L["MINIMAPA"] })
+	return d
+end
+
+-- Pasar a SIN CX-1 sin mover nada de la pantalla: las barras 1 y 2 (y las
+-- filas extra) a sus paneles justo donde estaban sus botones, y el minimapa
+-- a su soporte en el mismo sitio
+function Console:GoNone(quiet)
+	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+	if not self.panel then return end
+	local function Box(list)
+		local l, t
+		for _, sl in ipairs(list or {}) do
+			if sl:IsVisible() then
+				local x, y, _, h = HUI:ScreenRect(sl)
+				if x then l, t = math.min(l or x, x), math.max(t or (y + h), y + h) end
+			end
+		end
+		return l and { l = l, t = t } or nil
+	end
+	local old = { bar1 = Box(self.bankSlots[2]), bar2 = Box(self.bankSlots[1]) }
+	local exA, exB = self:ExtraBars()
+	if exA then old[exA] = Box(self.extraSlots.A) end
+	if exB then old[exB] = Box(self.extraSlots.B) end
+	local mapSrc = (self.mapHole:IsVisible() and self.mapHole) or (Minimap:IsVisible() and Minimap) or nil
+	local mcx, mcy
+	if mapSrc then
+		local x, y, w, h = HUI:ScreenRect(mapSrc)
+		if x then mcx, mcy = x + w / 2, y + h / 2 end
+	end
+
+	HUI.db.console = HUI.db.console or {}
+	HUI.db.console.layout = "NONE"
+	if HUI.isMinimal then HUI.db.console.noneAuto = true end -- MINIMAL: ya para siempre
+	self:ApplyLayout()
+	local ab = HUI.modules.ActionBars
+	if ab and ab.ApplyFree then ab:ApplyFree() end
+	local cf = HUI.modules.Config
+	if cf and cf.RefreshBars then pcall(cf.RefreshBars, cf) end
+
+	C_Timer.After(0.3, function()
+		if InCombatLockdown() then return end
+		-- esquina de arriba a la izquierda de los botones de cada panel
+		local function BtnTopLeft(p)
+			local l, t
+			local function Scan(f, depth)
+				for _, c in ipairs({ f:GetChildren() }) do
+					if c:GetObjectType() == "CheckButton" and c:IsVisible() then
+						local x, y, _, h = HUI:ScreenRect(c)
+						if x then l, t = math.min(l or x, x), math.max(t or (y + h), y + h) end
+					elseif depth < 2 then
+						Scan(c, depth + 1)
+					end
+				end
+			end
+			Scan(p, 0)
+			if not l then
+				local x, y, _, h = HUI:ScreenRect(p)
+				if x then l, t = x, y + h end
+			end
+			return l, t
+		end
+		for key, box in pairs(old) do
+			local p = ab and ab.free and ab.free[key]
+			if p and p:IsShown() then
+				local nl, nt = BtnTopLeft(p)
+				local pl, pb = HUI:ScreenRect(p)
+				if nl and pl then HUI:PlaceFrame(p, "BOTTOMLEFT", pl + box.l - nl, pb + box.t - nt) end
+			end
+		end
+		local d = self.mapDock
+		if d and mcx then
+			local _, _, w, h = HUI:ScreenRect(d)
+			if w then HUI:PlaceFrame(d, "BOTTOMLEFT", mcx - w / 2, mcy - h / 2) end
+		end
+		if not quiet then HUI:Print(L["CX-1 fuera: barras y minimapa quedan donde estaban (MOVE los mueve; HUB-1 > BARS > DISEÑO DE CX-1 la devuelve)."]) end
+	end)
 end
 
 ---------------------------------------------------------------------------
@@ -1201,6 +1377,39 @@ function Console:SetHearthPin(e)
 	self.hearthPick = nil
 	self:UpdateHearth(true)
 	HUI:Print(e and (L["HEARTH fijada: "] .. (self.hearthName or "?")) or L["HEARTH vuelve a elegir al azar."])
+end
+
+-- La celda HEARTH de IP-1 entrega su botón seguro (DataBar.lua)
+function Console:AdoptHearth(btn)
+	self.hearthKey = btn
+	self:UpdateHearth(true)
+end
+
+-- Tooltip de la piedra (lo usa la celda de IP-1)
+function Console:HearthTooltip()
+	GameTooltip:AddLine(L["Piedra de hogar"], 1, 1, 1)
+	GameTooltip:AddLine(self.hearthName or L["No encontrada"], 0.6, 0.6, 0.6)
+	local bind = GetBindLocation and GetBindLocation()
+	if bind and bind ~= "" then GameTooltip:AddDoubleLine(L["Hogar"], bind, 0.6, 0.6, 0.6, 1, 1, 1) end
+	local n = self.hearthPool and #self.hearthPool or 0
+	if self:HearthPin() then
+		GameTooltip:AddLine(L["Fijada (clic derecho en el menú para volver al azar)"], 0.6, 0.6, 0.6)
+	elseif n > 1 then
+		GameTooltip:AddLine(n .. L[" piedras · cambia al azar tras cada uso"], 0.6, 0.6, 0.6)
+	end
+	GameTooltip:AddLine(HUI.IS_FOREVER and L["Clic derecho: piedras, objetos y hechizos de viaje"]
+		or L["Clic derecho: piedras y teletransportes de M+"], 0.6, 0.6, 0.6)
+end
+
+-- Reutilización de la piedra elegida: segundos que faltan (0 = lista)
+function Console:HearthCooldown()
+	local pick = self.hearthPick
+	local id = pick and (pick.toy or pick.item) or 6948
+	local getCD = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+	if not getCD then return 0 end
+	local ok, start, dur = pcall(getCD, id)
+	if not ok or not start or not dur or IsSecret(start) or IsSecret(dur) or dur <= 1.5 then return 0 end
+	return math.max(0, start + dur - GetTime())
 end
 
 function Console:UpdateHearth(reroll)
@@ -1356,7 +1565,6 @@ local TP_SIZE, TP_GAP, TP_COLS = 32, 4, 8
 function Console:BuildTeleportMenu()
 	local f = HUI:CreatePanel("HardwareUI_Teleports", UIParent, { code = "TP-1", title = "Teleports", width = 300, height = 80 })
 	f:SetFrameStrata("DIALOG")
-	f:SetPoint("BOTTOMLEFT", self.hearthKey, "TOPLEFT", -8, 30)
 	f:SetClampedToScreen(true)
 	f:Hide()
 	self.tpFrame = f
@@ -1491,6 +1699,13 @@ function Console:ToggleTeleports()
 	if not self.tpFrame then self:BuildTeleportMenu() end
 	if self.tpFrame:IsShown() then self.tpFrame:Hide() return end
 	self:LayoutTeleports()
+	-- Junto a la celda HEARTH de IP-1: hacia arriba con IP-1 abajo, hacia abajo arriba
+	local f, k = self.tpFrame, self.hearthKey
+	f:ClearAllPoints()
+	local dbm = HUI.modules.DataBar
+	if not k then f:SetPoint("CENTER")
+	elseif dbm and dbm.bar and not dbm.docked then f:SetPoint("TOPRIGHT", k, "BOTTOMRIGHT", 0, -6)
+	else f:SetPoint("BOTTOMRIGHT", k, "TOPRIGHT", 0, 6) end
 	self.tpFrame:Show()
 	HUI:Sound("open")
 end
@@ -1508,4 +1723,18 @@ function Console:Enable()
 	end
 	self:Build()
 	if self.OnBuilt then self:OnBuilt() end
+	-- MINIMAL: SIN CX-1 es su diseño de serie. Una vez, se pasa conservando
+	-- dónde está cada cosa (luego cada uno elige en HUB-1 > BARS)
+	if HUI.isMinimal and not HUI.db.console.noneAuto then
+		local ev = CreateFrame("Frame")
+		ev:RegisterEvent("PLAYER_ENTERING_WORLD")
+		ev:SetScript("OnEvent", function(f)
+			f:UnregisterAllEvents()
+			local function Go()
+				if InCombatLockdown() then return C_Timer.After(5, Go) end
+				if HUI.db.console.layout ~= "NONE" then Console:GoNone() else HUI.db.console.noneAuto = true end
+			end
+			C_Timer.After(6, Go) -- después del arreglo inicial de MINIMAL (4 s)
+		end)
+	end
 end
