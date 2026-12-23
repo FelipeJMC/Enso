@@ -58,33 +58,80 @@ local function DB()
 	return HUI.db.cooldowns
 end
 
+-- Valores de serie de las opciones que no dependen de la fila
+-- (dir: H / V · shape: STYLE / SQUARE / ROUND · ooc: opacidad fuera de
+-- combate en %)
+local OPT_DEF = { vis = "ALWAYS", grow = "CENTER", range = "TINT", mana = "TINT", time = "SEC",
+	dir = "H", shape = "STYLE", ooc = 100 }
+local function Def(key, k)
+	local r = ROW[key]
+	if k == "managed" then return not (r and r.bars) end
+	if OPT_DEF[k] ~= nil then return OPT_DEF[k] end
+	return r and r[k]
+end
+
 -- Opción de una fila (o la de serie)
 function CD:Opt(key, k)
 	local rows = DB().rows
 	local v = rows and rows[key] and rows[key][k]
 	if v ~= nil then return v end
-	local r = ROW[key]
-	if k == "managed" then return not (r and r.bars) end
-	if k == "vis" then return "ALWAYS" end
-	if k == "grow" then return "CENTER" end
-	if k == "range" or k == "mana" then return "TINT" end
-	if k == "time" then return "SEC" end
-	return r and r[k]
+	return Def(key, k)
 end
 
-function CD:SetOpt(key, k, v)
+local function SetRaw(key, k, v)
 	local db = DB()
 	db.rows = db.rows or {}
 	db.rows[key] = db.rows[key] or {}
-	local r = ROW[key]
-	local def = r and r[k]
-	if k == "managed" then def = not (r and r.bars) end
-	if k == "vis" then def = "ALWAYS" elseif k == "grow" then def = "CENTER"
-	elseif k == "range" or k == "mana" then def = "TINT" elseif k == "time" then def = "SEC" end
-	if v == def then v = nil end
+	if v == Def(key, k) then v = nil end
 	db.rows[key][k] = v
 	if not next(db.rows[key]) then db.rows[key] = nil end
+end
+
+function CD:SetOpt(key, k, v)
+	SetRaw(key, k, v)
 	self:Apply(key)
+end
+
+-- Letra de cargas y acumulaciones: la suya o el 80 % de la del tiempo
+function CD:ChargeSize(key)
+	return self:Opt(key, "chargeFont") or math.max(9, math.floor((self:Opt(key, "font") or 14) * 0.8 + 0.5))
+end
+
+-- COPIAR ESTA FILA A LAS DEMÁS: los mismos valores (no el sitio)
+local COPY = { "size", "gap", "perRow", "font", "chargeFont", "vis", "grow", "range", "mana", "time", "dir", "shape", "ooc" }
+function CD:CopyRow(from)
+	local shapeChanged = false
+	for _, r in ipairs(self.ROWS) do
+		if not r.bars and r.key ~= from then
+			if self:Opt(r.key, "shape") ~= self:Opt(from, "shape") then shapeChanged = true end
+			for _, k in ipairs(COPY) do
+				local v = self:Opt(from, k)
+				if k == "chargeFont" then v = DB().rows and DB().rows[from] and DB().rows[from].chargeFont end
+				SetRaw(r.key, k, v)
+			end
+		end
+	end
+	self:Apply()
+	return shapeChanged
+end
+
+-- Aviso de la fila elegida: el gestor apagado o la fila oculta por Blizzard
+-- en el Modo edición (entonces no hay iconos que vestir ni colocar)
+function CD:Warn(key)
+	local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+	if get and get("cooldownViewerEnabled") ~= "1" then
+		return L["El gestor de Blizzard está apagado: CD-1 no tiene iconos que mostrar."]
+	end
+	local r = ROW[key]
+	local v = r and _G[r.viewer]
+	if v and v.GetSettingValue then
+		local E = Enum and Enum.EditModeCooldownViewerSetting
+		local V = Enum and Enum.CooldownViewerVisibleSetting
+		local ok, val = pcall(v.GetSettingValue, v, (E and E.VisibleSetting) or 6)
+		if ok and not IsSecret(val) and val == ((V and V.Hidden) or 2) then
+			return L["Blizzard oculta esta fila en el Modo edición (Visibilidad: Oculto). Cámbialo ahí o no saldrán iconos."]
+		end
+	end
 end
 
 -- Piel: COMO STYLE sigue al estilo de la interfaz
@@ -124,6 +171,15 @@ local SHAPES = {
 	ALEGRE  = { fill = "round_fill.tga",   edge = "round_edge.tga" },
 	ESTELAR = { fill = "cham_s_fill.tga",  edge = "cham_s_edge.tga", slice = true },
 }
+
+-- FORMA elegida por fila: COMO STYLE, CUADRADA (la caja de TÁCTICO) o REDONDA
+local ROUND = { fill = "port_circle.tga", edge = "ring.tga" }
+local function ShapeOf(key, look)
+	local s = CD:Opt(key, "shape")
+	if s == "ROUND" then return ROUND end
+	if s == "SQUARE" then return nil end
+	return SHAPES[look]
+end
 
 -- Color del filo de proc y de la cuenta atrás según la piel
 local function ProcColor(look)
@@ -241,7 +297,7 @@ local function SkinIcon(item, key)
 
 	ClearMasks(icon)
 	KillAtlas(item, "UI-HUD-CoolDownManager-IconOverlay")
-	local sh = SHAPES[look]
+	local sh = ShapeOf(key, look)
 	local target
 	if sh then
 		-- Relleno (filo de la casilla) y el icono 2 px dentro, con la forma
@@ -260,7 +316,7 @@ local function SkinIcon(item, key)
 		mk:SetAllPoints(icon)
 		icon:AddMaskTexture(mk)
 		target = icon
-		if look == "ESTELAR" then
+		if look == "ESTELAR" and sh.slice then
 			local edge = item:CreateTexture(nil, "OVERLAY", nil, -1)
 			edge:SetAllPoints(item)
 			HUI:Slice(edge, sh.edge, 8)
@@ -305,7 +361,7 @@ local function SkinIcon(item, key)
 	D.ring = ring
 
 	-- Cargas y acumulaciones: abajo a la derecha
-	local size = math.max(9, math.floor((CD:Opt(key, "font") or 14) * 0.8 + 0.5))
+	local size = CD:ChargeSize(key)
 	local charges = item.ChargeCount and item.ChargeCount.Current
 	if charges then
 		charges:SetFont(M.fontBold, HUI:FS(size), "OUTLINE")
@@ -495,11 +551,14 @@ function CD:Layout(key)
 	local gap = math.max(0, self:Opt(key, "gap") or 4)
 	local per = math.max(1, self:Opt(key, "perRow") or 8)
 	local grow = self:Opt(key, "grow")
+	-- VERTICAL: columnas en vez de filas (CRECE DESDE: izquierda = arriba)
+	local vert = self:Opt(key, "dir") == "V"
 	local list = self:Items(key)
 	local n = #list
-	local rows = math.max(1, math.ceil(n / per))
+	local lines = math.max(1, math.ceil(n / per))
 	local W = per * (sz + gap) - gap
-	h:SetSize(W, rows * (sz + gap) - gap)
+	local T = lines * (sz + gap) - gap
+	if vert then h:SetSize(T, W) else h:SetSize(W, T) end
 	local hs = h:GetEffectiveScale()
 	for i, e in ipairs(list) do
 		local it = e.f
@@ -508,7 +567,9 @@ function CD:Layout(key)
 		local rowW = inRow * (sz + gap) - gap
 		local x0 = (grow == "LEFT" and 0) or (grow == "RIGHT" and (W - rowW)) or (W - rowW) / 2
 		local k = hs / it:GetEffectiveScale()
-		local px, py, ps = (x0 + c * (sz + gap)) * k, -(r * (sz + gap)) * k, sz * k
+		local along, across = x0 + c * (sz + gap), r * (sz + gap)
+		if vert then along, across = across, along end
+		local px, py, ps = along * k, -across * k, sz * k
 		-- (solo si cambia: así no peleamos cada cuadro con el diseño de Blizzard)
 		pcall(function()
 			local p1, rel, p2, ox, oy = it:GetPoint(1)
@@ -524,11 +585,11 @@ function CD:Layout(key)
 	end
 end
 
--- EN EL CÍRCULO: con el círculo de MINIMAL las filas se apilan ENCIMA
--- (debajo están las barras y el minimapa): esenciales pegadas al círculo,
--- utilidades sobre ellas y los buffs arriba del todo. Sin círculo, bajo
--- UF-1/UF-2 como antes (buffs encima). Una fila arrastrada en MOVE UI queda
--- LIBRE (rows[key].free) y las que se apoyan en ella la siguen.
+-- EN EL CÍRCULO: con el círculo de MINIMAL los buffs seguidos van ENCIMA
+-- y debajo las utilidades (pegadas al círculo) y luego las esenciales.
+-- Sin círculo, bajo UF-1/UF-2 como antes (buffs encima). Una fila
+-- arrastrada en MOVE UI queda LIBRE (rows[key].free) y las que se apoyan
+-- en ella la siguen.
 function CD:Docked(key)
 	return self:Place() == "CIRCLE" and not self:Opt(key, "free")
 end
@@ -542,15 +603,13 @@ function CD:Dock(key)
 	local function On(k) return H[k] and self:Opt(k, "managed") end
 	h:ClearAllPoints()
 	if isC then
-		if key == "ess" then
-			h:SetPoint("BOTTOM", anchor, "TOP", 0, 16)
-		elseif key == "uti" then
-			if On("ess") then h:SetPoint("BOTTOM", H.ess, "TOP", 0, 6)
-			else h:SetPoint("BOTTOM", anchor, "TOP", 0, 16) end
+		if key == "uti" then
+			h:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
+		elseif key == "ess" then
+			if On("uti") then h:SetPoint("TOP", H.uti, "BOTTOM", 0, -6)
+			else h:SetPoint("TOP", anchor, "BOTTOM", 0, -12) end
 		else
-			local below = (On("uti") and H.uti) or (On("ess") and H.ess)
-			if below then h:SetPoint("BOTTOM", below, "TOP", 0, 8)
-			else h:SetPoint("BOTTOM", anchor, "TOP", 0, 16) end
+			h:SetPoint("BOTTOM", anchor, "TOP", 0, 16)
 		end
 	elseif key == "ess" then
 		h:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
@@ -627,6 +686,27 @@ function CD:SetPlace(v)
 	self:ApplyPlace()
 end
 
+-- SITIO de una fila: EN EL CÍRCULO o SUELTA (queda donde está y se mueve en
+-- MOVE UI). Con la COLOCACIÓN antigua LIBRE, las demás siguen sueltas.
+function CD:Site(key) return self:Docked(key) and "CIRCLE" or "FREE" end
+function CD:SetSite(key, site)
+	local db = DB()
+	if site == "CIRCLE" then
+		if db.place == "FREE" then
+			db.place = nil
+			for _, r in ipairs(self.ROWS) do
+				if not r.bars and r.key ~= key then SetRaw(r.key, "free", true) end
+			end
+		end
+		SetRaw(key, "free", nil)
+		self:ApplyPlace()
+		self:Apply()
+	elseif self:Docked(key) then
+		self:Undock(key)
+		self:Apply()
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Visibilidad por fila: SIEMPRE (como lo deja el juego), EN COMBATE o CON
 -- ENEMIGO (objetivo hostil). Con alfa sobre el visor.
@@ -640,11 +720,13 @@ function CD:ApplyVis()
 		local v = _G[r.viewer]
 		if v then
 			local mode = self:Opt(r.key, "vis")
-			if mode == "ALWAYS" or not HUI.db.locked then
+			local ooc = math.max(0, math.min(100, self:Opt(r.key, "ooc") or 100)) / 100
+			if not HUI.db.locked or (mode == "ALWAYS" and (ooc >= 1 or combat)) then
 				if self.visTouched[r.key] then v:SetAlpha(1) self.visTouched[r.key] = nil end
 			else
-				local on = (mode == "COMBAT" and combat) or (mode == "ENEMY" and (hostile or combat))
-				v:SetAlpha(on and 1 or 0)
+				-- (FUERA DE COMBATE atenúa lo que se vea sin estar en combate)
+				local on = mode == "ALWAYS" or (mode == "COMBAT" and combat) or (mode == "ENEMY" and (hostile or combat))
+				v:SetAlpha(on and (combat and 1 or ooc) or 0)
 				self.visTouched[r.key] = true
 			end
 		end
@@ -658,7 +740,7 @@ function CD:Apply(key)
 	for _, r in ipairs(self.ROWS) do
 		if not key or key == r.key then
 			RowFont(r.key)
-			local size = math.max(9, math.floor((self:Opt(r.key, "font") or 14) * 0.8 + 0.5))
+			local size = self:ChargeSize(r.key)
 			for item, D in pairs(data) do
 				if D.key == r.key then
 					ApplyTime(item.Cooldown, r.key)

@@ -30,6 +30,10 @@ local AL_LABEL = {
 	time = "Time", perf = "", friends = "Friends", guild = "Guild", gold = "Gold", crests = "Crests", xp = "XP",
 	ilvl = "iLvl", dur = "Dur", vol = "Vol", spec = "Spec", pos = "Pos", hearth = "",
 }
+-- Retail (2026-12-22): oro y monedas en una sola celda, CURRENCY (el valor
+-- es el oro; al pasar el ratón, oro de todos, crestas y demás monedas)
+local CUR = not HUI.IS_FOREVER
+if CUR then AL_LABEL.gold = L["MONEDAS"] end
 local AL_STATE = { alert = { 0.95, 0.42, 0.36, 1 }, warn = { 0.96, 0.72, 0.20, 1 } }
 -- ESTELAR (2026-12-10): sin LED; franja vertical del color del dato,
 -- etiqueta con palabras en ese color y el valor en blanco (alerta en rojo)
@@ -44,6 +48,7 @@ local ES_LABEL = {
 	time = L["HORA"], perf = "", friends = L["AMIGOS"], guild = L["HERMANDAD"], gold = L["ORO"],
 	crests = L["CRESTAS"], hearth = "", -- ilvl, dur, vol, spec y pos: las de siempre
 }
+if CUR then ES_LABEL.gold = L["MONEDAS"] end
 local ES_STATE = { alert = { 1.00, 0.35, 0.29, 1 }, warn = { 1.00, 0.71, 0.24, 1 } }
 local AL_PROF = { 0.56, 0.45, 0.96 }
 local AL_PROF_MAX = { 0.30, 0.78, 0.47 }
@@ -161,7 +166,7 @@ local function SaveGold()
 	HUI.db.gold[realm][name] = { money = GetMoney(), class = class, at = time() }
 end
 
-local function GoldTooltip()
+local function GoldTooltip(noHint)
 	GameTooltip:AddLine(L["Oro"], 1, 1, 1)
 	local list, total = {}, 0
 	for realm, chars in pairs(HUI.db.gold or {}) do
@@ -189,7 +194,7 @@ local function GoldTooltip()
 	end
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddDoubleLine("TOTAL", GetMoneyString(total, true), 1, 0.82, 0.1, 1, 1, 1)
-	GameTooltip:AddLine(L["Clic: bolsas"], 0.6, 0.6, 0.6)
+	if not noHint then GameTooltip:AddLine(L["Clic: bolsas"], 0.6, 0.6, 0.6) end
 end
 
 ---------------------------------------------------------------------------
@@ -243,7 +248,7 @@ local function SeasonCurrencies()
 	return out, collapsed
 end
 
-local function CrestTooltip()
+local function CrestTooltip(noHint)
 	GameTooltip:AddLine(L["Crestas de la temporada"], 1, 1, 1)
 	for _, c in ipairs(CRESTS) do
 		local info = Currency(c.id)
@@ -269,7 +274,7 @@ local function CrestTooltip()
 			GameTooltip:AddLine(L["(despliega la categoría en la pestaña Monedas para verlos)"], 0.6, 0.6, 0.6)
 		end
 	end
-	GameTooltip:AddLine(L["Clic: pestaña Monedas"], 0.6, 0.6, 0.6)
+	if not noHint then GameTooltip:AddLine(L["Clic: pestaña Monedas"], 0.6, 0.6, 0.6) end
 end
 
 ---------------------------------------------------------------------------
@@ -398,7 +403,7 @@ local CELLS = {
 		secureMacro = "/run if IsInGuild() then if ToggleGuildFrame then ToggleGuildFrame() else ToggleFriendsFrame(3) end end",
 		tooltip = GuildTooltip },
 
-	{ key = "gold", label = "GLD", icon = "coins", width = 190,
+	{ key = "gold", label = CUR and L["MONEDAS"] or "GLD", icon = "coins", width = 190,
 		update = function()
 			local m = GetMoney()
 			if DataBar:Opt("gold", "fmt") == "GOLD" then
@@ -407,9 +412,16 @@ local CELLS = {
 			return MoneyText(m), "on"
 		end,
 		onClick = function() ToggleAllBags() end,
-		tooltip = GoldTooltip },
+		tooltip = function()
+			if not CUR then return GoldTooltip() end
+			GoldTooltip(true)
+			GameTooltip:AddLine(" ")
+			CrestTooltip(true)
+			GameTooltip:AddLine(L["Clic: bolsas"], 0.6, 0.6, 0.6)
+		end },
 
-	{ key = "crests", label = "CRST", icon = "crown", width = 190, retailOnly = true,
+	-- (en Retail va dentro de CURRENCY: la celda ya no se crea)
+	{ key = "crests", label = "CRST", icon = "crown", width = 190, retailOnly = true, merged = true,
 		update = CrestText,
 		-- Clic seguro (abrirla desde nuestro código contamina la ventana de Blizzard)
 		secureMacro = '/run ToggleCharacter("TokenFrame")',
@@ -1058,7 +1070,7 @@ end
 DataBar.SIDES = { "LEFT", "CENTER", "RIGHT" }
 DataBar.ITEM_LABEL = {
 	profs = L["PROFESIONES"], time = L["HORA"], perf = L["RENDIMIENTO"], friends = L["AMIGOS"],
-	guild = L["HERMANDAD"], gold = L["ORO"], crests = L["CRESTAS"], ilvl = L["NIVEL DE OBJETO"],
+	guild = L["HERMANDAD"], gold = CUR and L["MONEDAS"] or L["ORO"], crests = L["CRESTAS"], ilvl = L["NIVEL DE OBJETO"],
 	dur = L["DURABILIDAD"], vol = L["VOLUMEN"], spec = L["ESPECIALIZACIÓN"], pos = L["POSICIÓN"],
 	hearth = L["PIEDRA DE HOGAR"],
 }
@@ -1069,7 +1081,8 @@ DataBar.ITEM_DESC = {
 	perf = L["Imágenes por segundo y latencia."],
 	friends = L["Amigos conectados. Clic: lista de amigos."],
 	guild = L["Miembros de la hermandad conectados. Clic: hermandad."],
-	gold = L["Oro de este personaje; en el tooltip, el de todos. Clic: bolsas."],
+	gold = CUR and L["Oro de este personaje; al pasar el ratón, el oro de todos, las crestas y las demás monedas. Clic: bolsas."]
+		or L["Oro de este personaje; en el tooltip, el de todos. Clic: bolsas."],
 	crests = L["Crestas de la temporada. Clic: pestaña Monedas."],
 	ilvl = L["Nivel de objeto equipado."],
 	dur = L["Durabilidad de la pieza más dañada."],
@@ -1543,6 +1556,7 @@ function DataBar:Enable()
 	local prev, width = codeCell, codeCell:GetWidth()
 	for _, def in ipairs(CELLS) do
 		if def.retailOnly and HUI.IS_FOREVER then def = nil end
+		if def and def.merged then def = nil end
 		-- XP: no sale si ya estás al nivel máximo (o con la XP desactivada)
 		if def and def.levelingOnly and (UnitXPMax("player") == 0
 			or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel())

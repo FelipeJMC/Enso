@@ -200,7 +200,8 @@ function AM:Update()
 	f.led:SetState(state)
 	local col = (state == "alert" and C.accent) or (state == "warn" and C.warn) or { 0.33, 0.62, 0.36, 1 }
 	f.bar:SetStatusBarColor(col[1], col[2], col[3])
-	f.count:SetTextColor(unpack(state == "on" and C.text or col))
+	f.count:SetTextColor(unpack(state == "on" and (HUI.isMinimal and { 1, 1, 1, 1 } or C.text) or col))
+	if f.zenRing then f.zenRing:SetVertexColor(unpack(state == "on" and { 1, 1, 1, 0.85 } or col)) end
 
 	-- Aviso solo al CRUZAR un umbral hacia abajo (no en cada disparo)
 	local rank = { on = 0, warn = 1, alert = 2, spare = 2 }
@@ -280,6 +281,45 @@ function AM:Build()
 		else
 			HUI:PillBar(f.bar)
 		end
+	end
+
+	if HUI.isMinimal then
+		-- ZEN (2026-12-22): sin caja ni LED, como el resto del HUD
+		--  (icono)  2,580       ← blanco con borde (ámbar / rojo al bajar)
+		--   redondo SOLID SHOT
+		--  ──────────────────  ← barra fina del color del estado
+		f.led:Hide()
+		f:SetSize(176, 52)
+		for _, r in ipairs({ ih:GetRegions() }) do if r ~= f.icon then r:SetAlpha(0) end end
+		for _, t in ipairs(ih.huiBorder or {}) do t:SetAlpha(0) end
+		ih:SetSize(34, 34)
+		ih:ClearAllPoints()
+		ih:SetPoint("TOPLEFT", 4, -4)
+		f.icon:ClearAllPoints()
+		f.icon:SetAllPoints(ih)
+		local mask = ih:CreateMaskTexture()
+		mask:SetTexture(M.path .. [[Textures\port_circle.tga]], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mask:SetAllPoints(ih)
+		f.icon:AddMaskTexture(mask)
+		local ring = ih:CreateTexture(nil, "OVERLAY")
+		ring:SetTexture(M.path .. [[Textures\Minimal\ring.tga]])
+		ring:SetPoint("TOPLEFT", -2, 2)
+		ring:SetPoint("BOTTOMRIGHT", 2, -2)
+		ring:SetVertexColor(1, 1, 1, 0.85)
+		f.zenRing = ring
+		f.count:SetFont(M.fontBold, HUI:FS(20), "OUTLINE")
+		f.count:ClearAllPoints()
+		f.count:SetPoint("TOPLEFT", ih, "TOPRIGHT", 8, 1)
+		f.name:SetFont(M.fontBold, HUI:FS(9), "OUTLINE")
+		f.name:SetTextColor(1, 1, 1, 0.7)
+		f.name:ClearAllPoints()
+		f.name:SetPoint("BOTTOMLEFT", ih, "BOTTOMRIGHT", 8, 2)
+		f.name:SetPoint("RIGHT", -4, 0)
+		f.bar:ClearAllPoints()
+		f.bar:SetPoint("BOTTOMLEFT", 4, 4)
+		f.bar:SetPoint("BOTTOMRIGHT", -4, 4)
+		f.bar:SetHeight(2)
+		bg:SetVertexColor(1, 1, 1, 0.12)
 	end
 
 	f:EnableMouse(true)

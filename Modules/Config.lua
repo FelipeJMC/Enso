@@ -1074,7 +1074,11 @@ function HUI:BindingAction(what)
 	elseif what == "DRAWER" then if self.ToggleDrawer then self:ToggleDrawer() end
 	elseif what == "APPS" then
 		local nv = self.modules.Minimap
-		if nv and nv.bin then nv:ScanButtons() nv.bin:SetShown(not nv.bin:IsShown()) end
+		if nv and nv.bin then
+			nv:ScanButtons()
+			if nv.AnchorBin then nv:AnchorBin() end
+			nv.bin:SetShown(not nv.bin:IsShown())
+		end
 	elseif what == "CHATCOPY" then
 		local ch = self.modules.Chat
 		if ch and ch.ShowCopy then ch:ShowCopy() end
@@ -1669,80 +1673,7 @@ function CF:BuildGeneral(p)
 		function() return HUI.db.sound ~= false end,
 		function(v) HUI.db.sound = v end)
 	snd:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -136)
-	local chat = Choice(p, { { true, L["CHAT: FUENTE HUI"] }, { false, L["CHAT: FUENTE BLIZZARD"] } }, 150,
-		function() return HUI.db.chat.font ~= false end,
-		function(v) HUI.db.chat.font = v local ch = HUI.modules.Chat if ch and ch.ApplyFonts then ch:ApplyFonts() end end)
-	chat:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -162)
-	local fade = Choice(p, { { true, L["CHAT SE DESVANECE"] }, { false, L["CHAT SIEMPRE VISIBLE"] } }, 150,
-		function() return HUI.db.chat.fade ~= false end,
-		function(v) HUI.db.chat.fade = v end)
-	fade:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -188)
-	-- Tooltips (TT-1), columna derecha
-	local function TO(k, default)
-		return function()
-			local v = HUI.db.tooltip and HUI.db.tooltip[k]
-			if v == nil then return default end
-			return v
-		end
-	end
-	local function TS(k) return function(v) HUI.db.tooltip = HUI.db.tooltip or {} HUI.db.tooltip[k] = v end end
-	local ttCursor = Choice(p, { { true, "TOOLTIP: CURSOR" }, { false, L["TOOLTIP: FIJO TT-1"] } }, 136,
-		TO("cursor", false), TS("cursor"))
-	ttCursor:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -136)
-	local ttIds = Choice(p, { { true, L["TOOLTIP: CON IDS"] }, { false, L["TOOLTIP: SIN IDS"] } }, 136,
-		TO("ids", true), TS("ids"))
-	ttIds:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -162)
-	local ttCombat = Choice(p, { { false, L["EN COMBATE: VER"] }, { true, L["EN COMBATE: OCULTAR"] } }, 136,
-		TO("hideInCombat", false), TS("hideInCombat"))
-	ttCombat:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -188)
-	-- Materiales: para qué profesión sirven (TT-1)
-	local ttReag = Choice(p, { { true, L["MATERIALES: PROFESIÓN"] }, { false, L["MATERIALES: NADA"] } }, 136,
-		TO("reagents", true), TS("reagents"))
-	ttReag:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -214)
-	-- Animación al aparecer (fundido + deslizamiento corto)
-	local ttAnim = Choice(p, { { true, L["TOOLTIP: ANIMADO"] }, { false, L["TOOLTIP: SIN ANIMAR"] } }, 136,
-		TO("anim", true), TS("anim"))
-	ttAnim:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -240)
-	-- Tecla asignada al pasar sobre un botón de las barras
-	local ttKeys = Choice(p, { { true, L["TOOLTIP: CON TECLA"] }, { false, L["TOOLTIP: SIN TECLA"] } }, 150,
-		TO("keys", true), TS("keys"))
-	ttKeys:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -214)
-	self.generalChoices = { snd, chat, fade, ttCursor, ttIds, ttCombat, ttReag, ttAnim, ttKeys }
-	-- Tamaño de los tooltips (TT-1): se lee mejor más grande
-	local ttSL = Label(p, L["TAMAÑO DEL TOOLTIP"])
-	ttSL:SetPoint("TOPLEFT", 324, -270)
-	-- (en la misma fila que su nombre: debajo ya empieza la tarjeta VENDEDOR)
-	self.ttScale = Slider(p, 186, 0.8, 1.6, 0.05,
-		function() return HUI.db.tooltip and HUI.db.tooltip.scale or 1 end,
-		function(v)
-			v = math.floor(v * 100 + 0.5) / 100
-			HUI.db.tooltip = HUI.db.tooltip or {}
-			HUI.db.tooltip.scale = (v ~= 1) and v or nil
-			local tt = HUI.modules.Tooltip
-			if tt and tt.ApplyScale then tt:ApplyScale() end
-		end)
-	self.ttScale:SetPoint("TOPLEFT", 324 + 100, -266)
-
-	-- Vendedor (las teclas SELL JUNK / REPAIR del pie de BG-1 van siempre)
-	local function VO(k)
-		return function() return not (HUI.db.vendor and HUI.db.vendor[k] == false) end
-	end
-	local function VS(k) return function(v) HUI.db.vendor = HUI.db.vendor or {} HUI.db.vendor[k] = v end end
-	Section(p, L["VENDEDOR"], -330)
-	local vSell = Choice(p, { { true, L["AUTO VENDER BASURA"] }, { false, L["VENDER A MANO"] } }, 136,
-		VO("autoSell"), VS("autoSell"))
-	vSell:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -352)
-	local vRep = Choice(p, { { true, L["AUTO REPARAR"] }, { false, L["REPARAR A MANO"] } }, 136,
-		VO("autoRepair"), VS("autoRepair"))
-	vRep:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -352)
-	table.insert(self.generalChoices, vSell)
-	table.insert(self.generalChoices, vRep)
-	if not HUI.IS_FOREVER then
-		local vGuild = Choice(p, { { true, L["REPARAR: HERMANDAD PRIMERO"] }, { false, L["REPARAR: MI ORO"] } }, 160,
-			VO("guildRepair"), VS("guildRepair"))
-		vGuild:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -378)
-		table.insert(self.generalChoices, vGuild)
-	end
+	self.generalChoices = { snd }
 
 	-- Personaje (CP-1 / CP-2)
 	local function CO(k) return function() return not (HUI.db.character and HUI.db.character[k] == false) end end
@@ -1753,24 +1684,81 @@ function CF:BuildGeneral(p)
 			if k == "replaceKey" and HUI.Character and HUI.Character.UpdateKey then HUI.Character:UpdateKey() end
 		end
 	end
-	Section(p, L["PERSONAJE"], -410)
+	Section(p, L["PERSONAJE"], -172)
 	local cKey = Choice(p, { { true, L["TECLA C: CP-1"] }, { false, L["TECLA C: BLIZZARD"] } }, 136,
 		CO("replaceKey"), CS("replaceKey"))
-	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -432)
+	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -194)
 	local cIns = Choice(p, { { true, L["INSPECCIÓN: CP-2"] }, { false, L["INSPECCIÓN: BLIZZARD"] } }, 136,
 		CO("inspect"), CS("inspect"))
-	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -432)
+	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -194)
 	table.insert(self.generalChoices, cKey)
 	table.insert(self.generalChoices, cIns)
 
-	Section(p, L["ACCESOS"], -274)
+	Section(p, L["ACCESOS"], -230)
 	local edit = Button(p, L["EDITAR DISEÑO (MOVE)"], 170, 24, function()
 		CF.frame:Hide()
 		HUI:SetLocked(false)
 	end)
-	edit:SetPoint("TOPLEFT", 0, -296)
+	edit:SetPoint("TOPLEFT", 0, -252)
 	local drawer = Button(p, "DRAWER", 100, 24, function() if HUI.ToggleDrawer then HUI:ToggleDrawer() end end)
 	drawer:SetPoint("LEFT", edit, "RIGHT", 6, 0)
+	local mv = Label(p, L["El tooltip, la letra del chat y el vendedor tienen ahora su página: TOOLTIP, CHAT y AUTOMATION. El tamaño y la opacidad de cada panel, en PANELS."], 8)
+	mv:SetPoint("TOPLEFT", 0, -288)
+	mv:SetWidth(CW)
+	mv:SetJustifyH("LEFT")
+end
+
+---------------------------------------------------------------------------
+-- TOOLTIP (TT-1): antes repartido en GENERAL
+---------------------------------------------------------------------------
+function CF:BuildTooltip(p)
+	local list, y = {}, 0
+	local function TO(k, default)
+		return function()
+			local v = HUI.db.tooltip and HUI.db.tooltip[k]
+			if v == nil then return default end
+			return v
+		end
+	end
+	local function TS(k) return function(v) HUI.db.tooltip = HUI.db.tooltip or {} HUI.db.tooltip[k] = v end end
+	local function Row(label, items, w, k, default)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		local c = Choice(p, items, w, TO(k, default), TS(k))
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 200, y)
+		list[#list + 1] = c
+		y = y - 28
+	end
+	Section(p, L["TT-1 TOOLTIPS"], y) y = y - 22
+	Row(L["DÓNDE SALE"], { { true, L["EN EL CURSOR"] }, { false, L["FIJO (TT-1)"] } }, 120, "cursor", false)
+	Row(L["IDS"], { { true, L["CON IDS"] }, { false, L["SIN IDS"] } }, 120, "ids", true)
+	Row(L["EN COMBATE"], { { false, L["VER"] }, { true, L["OCULTAR"] } }, 120, "hideInCombat", false)
+	Row(L["MATERIALES"], { { true, L["PARA QUÉ PROFESIÓN"] }, { false, L["NADA"] } }, 120, "reagents", true)
+	Row(L["ANIMACIÓN"], { { true, L["ANIMADO"] }, { false, L["SIN ANIMAR"] } }, 120, "anim", true)
+	Row(L["TECLA EN LAS BARRAS"], { { true, L["CON TECLA"] }, { false, L["SIN TECLA"] } }, 120, "keys", true)
+	local tl = Label(p, L["TAMAÑO"])
+	tl:SetPoint("TOPLEFT", 0, y - 4)
+	local sl = Slider(p, 300, 0.8, 1.6, 0.05,
+		function() return HUI.db.tooltip and HUI.db.tooltip.scale or 1 end,
+		function(v)
+			v = math.floor(v * 100 + 0.5) / 100
+			HUI.db.tooltip = HUI.db.tooltip or {}
+			HUI.db.tooltip.scale = (v ~= 1) and v or nil
+			local tt = HUI.modules.Tooltip
+			if tt and tt.ApplyScale then tt:ApplyScale() end
+		end)
+	sl:SetPoint("TOPLEFT", 200, y)
+	list[#list + 1] = sl
+	y = y - 30
+	local n = Label(p, L["FIJO: TT-1 se coloca en MOVE UI. MATERIALES: en los objetos de profesión, para cuál sirven."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	n:SetWidth(CW)
+	n:SetJustifyH("LEFT")
+	self.tooltipChoices = list
+end
+
+function CF:RefreshTooltip()
+	for _, c in ipairs(self.tooltipChoices or {}) do c:Refresh() end
 end
 
 function CF:RefreshGeneral()
@@ -1793,7 +1781,7 @@ function CF:BuildStyle(p)
 	self.themeChoice = Choice(p, themes, 86, function() return st.theme end,
 		function(v) st.theme = v CF:ApplyStyleLive() end)
 	self.themeChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -22)
-	local tn = Label(p, L["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío · INDIGO = índigo (ALEGRE) · NAVY = azul marino con borde cian."], 8)
+	local tn = Label(p, L["DARK = negro suave · GRAPHITE = grafito · CARBON = negro puro · MONO = grises neutros · GUNMETAL = metal frío · INDIGO = índigo (POP) · NAVY = azul marino con borde cian."], 8)
 	tn:SetPoint("TOPLEFT", 0, -48)
 
 	Section(p, L["COLOR DE ACENTO"], -74)
@@ -2125,7 +2113,7 @@ function CF:BuildUnits(p)
 	local function Connector() if HUI.UF and HUI.UF.ApplyConnector then HUI.UF:ApplyConnector() end end
 	local function Parts() if HUI.UF and HUI.UF.ApplyParts then HUI.UF:ApplyParts() end end
 	-- Pestañas: DISEÑADOR (UF-1/UF-2) · GRUPO Y BANDA · OTROS MARCOS · LANZAMIENTO · AJUSTES · TAMAÑO
-	local subs = PageTabs(p, { L["DISEÑADOR"], L["GRUPO Y BANDA"], L["OTROS MARCOS"], L["LANZAMIENTO"], L["AJUSTES"] })
+	local subs = PageTabs(p, { "UF-1 · UF-2", L["GRUPO Y BANDA"], L["TOT · MASCOTA · FOCO · JEFES"], L["LANZAMIENTO"], L["AJUSTES"] })
 	self.unitsPage = p
 	self:BuildUFDesigner(subs[1])
 	self:BuildMemberDesigner(subs[2], "gd", { "party", "20", "40" }, L["GRUPO Y BANDA"])
@@ -2722,6 +2710,7 @@ local CIRCLE_ZONES = {
 	{ "petHP", L["VIDA DE LA MASCOTA"], L["A la derecha, con su nombre. Sin mascota no aparece."] },
 	{ "below", L["QUIÉN TIENE EL AGGRO"], L["Debajo del aro: quién tanquea y tu margen; si tanqueas, quién viene segundo."] },
 	{ "halo", L["HALO DE AVISO"], L["Naranja cuando estás por quitar el aggro y rojo cuando lo tienes. La vida baja se avisa siempre."] },
+	{ "mail", L["AVISO DE CORREO"], L["Fuera de combate, una carta y ¡TIENES CORREO! en el centro hasta que abras el buzón."] },
 }
 local CIRCLE_SAMPLE = { { "idle", L["REPOSO"] }, { "safe", L["SEGURO"] }, { "warn", L["CASI AGGRO"] }, { "aggro", L["AGGRO"] },
 	{ "tank", L["TANQUE"] }, { "pet", L["MASCOTA"] }, { "cast", L["LANZANDO"] } }
@@ -2740,14 +2729,14 @@ function CF:BuildCircleDesigner(d)
 		return
 	end
 	local cfg = HUI:CircleCfg()
-	self.cdSel = self.cdSel or "threat"
+	self.circSel = self.circSel or "threat"
 	self.cdSample = self.cdSample or "warn"
-	self.cdRows, self.cdSliders, self.cdChips = {}, {}, {}
+	self.circRows, self.circSliders, self.cdChips = {}, {}, {}
 
 	local left = ColCard(d, L["CÍRCULO CENTRAL"], 0, 0, COL_L, 10)
 	local y = -24
-	if not HUI.isMinimal then
-		local n = Label(d, L["El círculo central es del estilo MINIMAL: estos ajustes se ven al usarlo."], 8, C.accent)
+	if not HUI.hasCircle then
+		local n = Label(d, L["El círculo central es de los estilos ZEN y POP: estos ajustes se ven al usarlo."], 8, C.accent)
 		n:SetPoint("TOPLEFT", 0, y)
 		n:SetWidth(COL_L)
 		n:SetJustifyH("LEFT")
@@ -2756,7 +2745,7 @@ function CF:BuildCircleDesigner(d)
 	local PER = 4
 	for i, z in ipairs(CIRCLE_ZONES) do
 		local col, row = (i - 1) % PER, math.floor((i - 1) / PER)
-		local b = Button(d, z[2], 190, 22, function() CF.cdSel = z[1] CF:RefreshCircleDesigner() end)
+		local b = Button(d, z[2], 190, 22, function() CF.circSel = z[1] CF:RefreshCircleDesigner() end)
 		b:SetPoint("TOPLEFT", col * 196, y - row * 26)
 		HUI:FitText(b.text, 168, 6)
 		b.text:ClearAllPoints()
@@ -2772,13 +2761,13 @@ function CF:BuildCircleDesigner(d)
 	local smp = Choice(d, CIRCLE_SAMPLE, 94, function() return CF.cdSample end,
 		function(v) CF.cdSample = v CF:RefreshCircleDesigner() end)
 	smp:SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
-	self.cdRows[#self.cdRows + 1] = smp
+	self.circRows[#self.circRows + 1] = smp
 	y = y - 32
 	local BOX_H = 400
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
 	self.cdFace = UFm:CirclePreview(box)
-	self.cdBox = box
+	self.circBox = box
 	box:HookScript("OnShow", function() C_Timer.After(0, function() CF:RefreshCircleDesigner() end) end)
 	-- (sin Cooldown:Pause los arcos fijos avanzan: se repintan cada 2 s)
 	local acc = 0
@@ -2798,10 +2787,10 @@ function CF:BuildCircleDesigner(d)
 	-- Columna derecha: la zona elegida
 	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 10)
 	local ry = -24
-	self.cdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
-	self.cdTitle:SetPoint("TOPLEFT", COL_RX, ry)
-	self.cdTitle:SetWidth(COL_RW)
-	self.cdTitle:SetJustifyH("LEFT")
+	self.circTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
+	self.circTitle:SetPoint("TOPLEFT", COL_RX, ry)
+	self.circTitle:SetWidth(COL_RW)
+	self.circTitle:SetJustifyH("LEFT")
 	ry = ry - 20
 	self.cdDesc = Label(d, "", 8)
 	self.cdDesc:SetPoint("TOPLEFT", COL_RX, ry)
@@ -2812,10 +2801,10 @@ function CF:BuildCircleDesigner(d)
 	local sl = Label(d, L["MOSTRAR"])
 	sl:SetPoint("TOPLEFT", COL_RX, ry - 4)
 	local show = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
-		function() return HUI:CircleCfg()[CF.cdSel] ~= false end,
-		function(v) HUI:CircleCfg()[CF.cdSel] = v CircleApply() end)
+		function() return HUI:CircleCfg()[CF.circSel] ~= false end,
+		function(v) HUI:CircleCfg()[CF.circSel] = v CircleApply() end)
 	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
-	self.cdRows[#self.cdRows + 1] = show
+	self.circRows[#self.circRows + 1] = show
 	ry = ry - 30
 	right:SetHeight(10 - ry + 2)
 
@@ -2830,7 +2819,7 @@ function CF:BuildCircleDesigner(d)
 		local s = Slider(d, COL_RW, minV, maxV, step, function() return HUI:CircleCfg()[key] end,
 			function(v) HUI:CircleCfg()[key] = v CircleApply() end, fmt)
 		s:SetPoint("TOPLEFT", COL_RX, ry - 14)
-		self.cdSliders[#self.cdSliders + 1] = s
+		self.circSliders[#self.circSliders + 1] = s
 		ry = ry - 42
 	end
 	SliderRow(L["TAMAÑO DEL ARO"], 100, 200, 2, "size", "%d")
@@ -2842,7 +2831,7 @@ function CF:BuildCircleDesigner(d)
 			function() return HUI:CircleCfg()[key] and true or false end,
 			function(v) HUI:CircleCfg()[key] = v CircleApply() end)
 		t:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
-		self.cdRows[#self.cdRows + 1] = t
+		self.circRows[#self.circRows + 1] = t
 		ry = ry - 28
 	end
 	ToggleRow(L["SONIDO DEL AVISO"], "sound")
@@ -2852,7 +2841,7 @@ function CF:BuildCircleDesigner(d)
 		function() return HUI:CircleCfg().tank end,
 		function(v) HUI:CircleCfg().tank = v CircleApply() end)
 	tk:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 170, ry)
-	self.cdRows[#self.cdRows + 1] = tk
+	self.circRows[#self.circRows + 1] = tk
 	ry = ry - 28
 	-- Icono en reposo: clase (con su estilo propio o el de STYLE) o spec
 	local il = Label(d, L["ICONO EN REPOSO"])
@@ -2861,7 +2850,7 @@ function CF:BuildCircleDesigner(d)
 		function() return HUI:CircleCfg().idleIcon end,
 		function(v) HUI:CircleCfg().idleIcon = v CF.cdSample = "idle" CircleApply() end)
 	ic:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 128, ry)
-	self.cdRows[#self.cdRows + 1] = ic
+	self.circRows[#self.circRows + 1] = ic
 	ry = ry - 28
 	local el = Label(d, L["ESTILO DEL ICONO"])
 	el:SetPoint("TOPLEFT", COL_RX, ry)
@@ -2875,7 +2864,7 @@ function CF:BuildCircleDesigner(d)
 		function() return HUI:CircleCfg().iconPack or "STYLE" end,
 		function(v) HUI:CircleCfg().iconPack = v CF.cdSample = "idle" CircleApply() end)
 	cyc:SetPoint("TOPLEFT", COL_RX, ry - 14)
-	self.cdRows[#self.cdRows + 1] = cyc
+	self.circRows[#self.circRows + 1] = cyc
 	ry = ry - 40
 	local inote = Label(d, L["Solo para el círculo. COMO STYLE = el de HUB-1 > STYLE > ICONOS DE CLASE. Rueda del ratón para recorrerlos."], 8)
 	inote:SetPoint("TOPLEFT", COL_RX, ry)
@@ -2885,7 +2874,7 @@ function CF:BuildCircleDesigner(d)
 	ry = ry - 30
 	if HUI.IS_FOREVER then
 		ToggleRow(L["MANTENER TH-1"], "keepTH")
-		local nt = Label(d, L["En MINIMAL la amenaza va en el círculo y TH-1 queda oculto; enciéndelo para ver también la lista del grupo."], 8)
+		local nt = Label(d, L["En ZEN la amenaza va en el círculo y TH-1 queda oculto; enciéndelo para ver también la lista del grupo."], 8)
 		nt:SetPoint("TOPLEFT", COL_RX, ry)
 		nt:SetWidth(COL_RW)
 		nt:SetJustifyH("LEFT")
@@ -2911,7 +2900,7 @@ end
 function CF:RefreshCircleDesigner()
 	if not self.cdChips then return end
 	local cfg = HUI:CircleCfg()
-	local sel = self.cdSel
+	local sel = self.circSel
 	for _, b in ipairs(self.cdChips) do
 		local shown = cfg[b.key] ~= false
 		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
@@ -2922,12 +2911,12 @@ function CF:RefreshCircleDesigner()
 	end
 	for _, z in ipairs(CIRCLE_ZONES) do
 		if z[1] == sel then
-			self.cdTitle:SetText(z[2])
+			self.circTitle:SetText(z[2])
 			self.cdDesc:SetText(z[3])
 		end
 	end
-	for _, row in ipairs(self.cdRows) do row:Refresh() end
-	for _, s in ipairs(self.cdSliders) do s:Refresh() end
+	for _, row in ipairs(self.circRows) do row:Refresh() end
+	for _, s in ipairs(self.circSliders) do s:Refresh() end
 	self:PaintCirclePreview()
 end
 
@@ -4981,7 +4970,7 @@ function CF:BuildBars(p)
 	-- MINIMAL (2026-12-22): sin CX-1 (siempre SIN CX-1, APPS en el minimapa):
 	-- lo de los diseños de CX-1 no se enseña
 	local cxP, y0 = p, y
-	if HUI.isMinimal then
+	if HUI.noConsole then
 		cxP = CreateFrame("Frame", nil, p)
 		cxP:Hide()
 	end
@@ -5087,7 +5076,7 @@ function CF:BuildBars(p)
 	mn:SetWidth(CW)
 	mn:SetJustifyH("LEFT")
 	y = y - 34
-	if HUI.isMinimal then
+	if HUI.noConsole then
 		cxP, y = p, y0
 		-- Tamaño del minimapa (va en su soporte NV-1 · MINIMAPA; MOVE lo mueve)
 		Section(p, L["MINIMAPA"], y) y = y - 22
@@ -5544,6 +5533,21 @@ function CF:BuildChat(p)
 		function() return math.floor(cf1:GetHeight() + 0.5) end, "%d")
 	Size(L["ESCALA"], CH and CH.S_MIN or 0.6, CH and CH.S_MAX or 1.6, 0.05, "scale",
 		function() return 1 end, "%.2f")
+	-- Letra y desvanecido (antes en GENERAL)
+	local function ChatRow(label, items, w, get, set)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		local c = Choice(p, items, w, get, set)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", 150, y)
+		self.chatSizers[#self.chatSizers + 1] = c
+		y = y - 26
+	end
+	ChatRow(L["LETRA"], { { true, L["LA DE LA UI"] }, { false, "BLIZZARD" } }, 120,
+		function() return HUI.db.chat.font ~= false end,
+		function(v) HUI.db.chat.font = v if CH and CH.ApplyFonts then CH:ApplyFonts() end end)
+	ChatRow(L["SIN USO"], { { true, L["SE DESVANECE"] }, { false, L["SIEMPRE VISIBLE"] } }, 120,
+		function() return HUI.db.chat.fade ~= false end,
+		function(v) HUI.db.chat.fade = v end)
 	local reset = Button(p, L["COMO BLIZZARD"], 120, 20, function()
 		if CH and CH.ResetSize then CH:ResetSize() end
 		for _, sl in ipairs(CF.chatSizers) do sl:Refresh() end
@@ -6214,13 +6218,6 @@ function CF:BuildUtilities(p)
 	y = y - 26
 	Note(L["Vida y recurso de UF, grupo y banda se deslizan al valor nuevo en vez de saltar."])
 
-	local function Q(k) return function() return not (HUI.db.quests and HUI.db.quests[k] == false) end end
-	local function QS(k) return function(v) HUI.db.quests = HUI.db.quests or {} HUI.db.quests[k] = v end end
-	Section(p, L["QA-1 MISIONES"], y) y = y - 22
-	Add(Choice(p, { { true, L["ACEPTAR SOLO"] }, { false, L["ACEPTAR A MANO"] } }, 136, Q("accept"), QS("accept")))
-	Add(Choice(p, { { true, L["ENTREGAR SOLO"] }, { false, L["ENTREGAR A MANO"] } }, 136, Q("turnIn"), QS("turnIn")), 324)
-	y = y - 26
-	Note(L["MAYÚS al hablar con el PNJ = a mano. Con varias recompensas no elige: marca con una moneda la que más vale y espera tu clic."])
 
 	Section(p, L["YC-1 VENDEDOR"], y) y = y - 22
 	Add(Choice(p, { { true, L["YA CONOCIDO: VERDE"] }, { false, L["YA CONOCIDO: NADA"] } }, 150,
@@ -6229,17 +6226,6 @@ function CF:BuildUtilities(p)
 	y = y - 26
 	Note(L["Recetas, monturas, juguetes y apariencias que ya aprendiste: icono en verde en el vendedor."])
 
-	local function S() HUI.db.scenes = HUI.db.scenes or {} return HUI.db.scenes end
-	Section(p, L["CINEMÁTICAS"], y) y = y - 22
-	Add(Choice(p, { { "OFF", L["VER TODAS"] }, { "SEEN", L["SALTAR VISTAS"] }, { "ALL", L["SALTAR TODAS"] } }, 136,
-		function() return S().mode or "SEEN" end,
-		function(v) S().mode = v end))
-	y = y - 26
-	Add(Choice(p, { { true, L["CABEZA PARLANTE: VER"] }, { false, L["CABEZA PARLANTE: OCULTAR"] } }, 180,
-		function() return S().talkingHead ~= false end,
-		function(v) S().talkingHead = v end))
-	y = y - 26
-	Note(L["SALTAR VISTAS: los videos que ya viste y las escenas que ya viste en ese mismo lugar."])
 
 	-- LR-1: tamaño = escala del panel en el diseño activo (la misma que la
 	-- rueda del ratón en MOVE UI)
@@ -6388,11 +6374,242 @@ function CF:BuildUtilities(p)
 	rs:SetPoint("TOPLEFT", 120, y)
 	y = y - 30
 	Note(L["Solo el medidor propio (HUB-1 > MÓDULOS > DM-1 MEDIDOR PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."] .. " " .. L["SANACIÓN AL LADO: una segunda ventana (DM-2) que empieza en sanación; cada una cambia de tipo por su cuenta."])
+
+	-- Comodidades (QoL.lua): cada ajuste se aplica al momento
+	local QM = HUI.modules.QoL
+	if QM and QM.Get then
+		local function G(k) return function() return QM:Get(k) end end
+		local function S(k, reload) return function(v) QM:Set(k, v) if reload then CF:NeedReload() end end end
+		local function QRow(label, ctl, extra)
+			local l = Label(p, label)
+			l:SetPoint("TOPLEFT", 0, y - 4)
+			ctl:SetPoint("TOPLEFT", p, "TOPLEFT", 200, y)
+			list[#list + 1] = ctl
+			if extra then extra:SetPoint("TOPLEFT", 470, y) end
+			y = y - 28
+		end
+		local function QNote(t) Note(t) y = y - 10 end
+		local function YN(k, reload) return Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70, G(k), S(k, reload)) end
+
+		Section(p, L["SS-1 ESTADÍSTICAS · RG-1 DISTANCIA · DA-1 MUERTES"], y) y = y - 22
+		QRow(L["ESTADÍSTICAS"], Choice(p, { { "OFF", "NO" }, { "ALWAYS", L["SIEMPRE"] }, { "COMBAT", L["EN COMBATE"] } }, 110,
+			G("stats"), S("stats")))
+		QRow(L["DISTANCIA AL OBJETIVO"], Choice(p, { { "OFF", "NO" }, { "ON", L["CON OBJETIVO"] }, { "COMBAT", L["EN COMBATE"] } }, 110,
+			G("range"), S("range")))
+		QRow(L["AVISO DE MUERTE"], Choice(p, { { "OFF", "NO" }, { "PARTY", L["GRUPO"] }, { "ALL", L["GRUPO Y BANDA"] } }, 110,
+			G("deaths"), S("deaths")), Button(p, L["VER PRUEBA"], 110, 22, function() QM:DeathTest() end))
+		QNote(L["Se colocan en MOVE UI (arrastrar; la rueda cambia el tamaño). La distancia sale de tus hechizos: «30-35» = entre 30 y 35 metros; verde = cuerpo a cuerpo, rojo = fuera de alcance."])
+
+	end
 	self.utilChoices = list
 end
 
 function CF:RefreshUtilities()
 	for _, c in ipairs(self.utilChoices or {}) do c:Refresh() end
+end
+
+---------------------------------------------------------------------------
+-- AUTOMATION (2026-12-22): lo que la UI hace sola (antes en UTILITIES y GENERAL)
+---------------------------------------------------------------------------
+function CF:BuildAuto(p)
+	local list, y = {}, 0
+	local function Add(c, x) c:SetPoint("TOPLEFT", p, "TOPLEFT", x or 0, y) list[#list + 1] = c end
+	local function Note(text)
+		local n = Label(p, text, 8)
+		n:SetPoint("TOPLEFT", 0, y)
+		n:SetWidth(CW)
+		n:SetJustifyH("LEFT")
+		y = y - 26
+	end
+	local function Q(k) return function() return not (HUI.db.quests and HUI.db.quests[k] == false) end end
+	local function QS(k) return function(v) HUI.db.quests = HUI.db.quests or {} HUI.db.quests[k] = v end end
+	Section(p, L["QA-1 MISIONES"], y) y = y - 22
+	Add(Choice(p, { { true, L["ACEPTAR SOLO"] }, { false, L["ACEPTAR A MANO"] } }, 136, Q("accept"), QS("accept")))
+	Add(Choice(p, { { true, L["ENTREGAR SOLO"] }, { false, L["ENTREGAR A MANO"] } }, 136, Q("turnIn"), QS("turnIn")), 324)
+	y = y - 26
+	Note(L["MAYÚS al hablar con el PNJ = a mano. Con varias recompensas no elige: marca con una moneda la que más vale y espera tu clic."])
+
+	-- Vendedor (las teclas SELL JUNK / REPAIR del pie de BG-1 van siempre)
+	local function VO(k) return function() return not (HUI.db.vendor and HUI.db.vendor[k] == false) end end
+	local function VS(k) return function(v) HUI.db.vendor = HUI.db.vendor or {} HUI.db.vendor[k] = v end end
+	Section(p, L["VENDEDOR"], y) y = y - 22
+	Add(Choice(p, { { true, L["AUTO VENDER BASURA"] }, { false, L["VENDER A MANO"] } }, 136, VO("autoSell"), VS("autoSell")))
+	Add(Choice(p, { { true, L["AUTO REPARAR"] }, { false, L["REPARAR A MANO"] } }, 136, VO("autoRepair"), VS("autoRepair")), 324)
+	y = y - 26
+	if not HUI.IS_FOREVER then
+		Add(Choice(p, { { true, L["REPARAR: HERMANDAD PRIMERO"] }, { false, L["REPARAR: MI ORO"] } }, 160, VO("guildRepair"), VS("guildRepair")))
+		y = y - 26
+	end
+	y = y - 6
+
+	local function S() HUI.db.scenes = HUI.db.scenes or {} return HUI.db.scenes end
+	Section(p, L["CINEMÁTICAS"], y) y = y - 22
+	Add(Choice(p, { { "OFF", L["VER TODAS"] }, { "SEEN", L["SALTAR VISTAS"] }, { "ALL", L["SALTAR TODAS"] } }, 136,
+		function() return S().mode or "SEEN" end,
+		function(v) S().mode = v end))
+	y = y - 26
+	Add(Choice(p, { { true, L["CABEZA PARLANTE: VER"] }, { false, L["CABEZA PARLANTE: OCULTAR"] } }, 180,
+		function() return S().talkingHead ~= false end,
+		function(v) S().talkingHead = v end))
+	y = y - 26
+	Note(L["SALTAR VISTAS: los videos que ya viste y las escenas que ya viste en ese mismo lugar."])
+
+	-- Comodidades (QoL.lua): cada ajuste se aplica al momento
+	local QM = HUI.modules.QoL
+	if QM and QM.Get then
+		local function G(k) return function() return QM:Get(k) end end
+		local function S(k, reload) return function(v) QM:Set(k, v) if reload then CF:NeedReload() end end end
+		local function QRow(label, ctl, extra)
+			local l = Label(p, label)
+			l:SetPoint("TOPLEFT", 0, y - 4)
+			ctl:SetPoint("TOPLEFT", p, "TOPLEFT", 200, y)
+			list[#list + 1] = ctl
+			if extra then extra:SetPoint("TOPLEFT", 470, y) end
+			y = y - 28
+		end
+		local function QNote(t) Note(t) y = y - 10 end
+		local function YN(k, reload) return Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70, G(k), S(k, reload)) end
+
+		Section(p, L["CONFIRMACIONES AUTOMÁTICAS"], y) y = y - 22
+		QRow(L["LIGADO AL RECOGERLO"], YN("confirmBoP"))
+		QRow(L["LIGADO AL EQUIPARLO / USARLO"], YN("confirmBoE"))
+		QRow(L["REEMPLAZAR ENCANTAMIENTO"], YN("confirmEnchant"))
+		QNote(L["Acepta sola la ventana de «¿seguro?» en esos casos. Las piezas reembolsables siguen preguntando."])
+
+		Section(p, L["AVISOS DE BLIZZARD"], y) y = y - 22
+		QRow(L["ERRORES ROJOS"], Choice(p, { { "SHOW", L["VER"] }, { "COMBAT", L["OCULTAR EN COMBATE"] }, { "ALWAYS", L["OCULTAR SIEMPRE"] } }, 130,
+			G("errors"), S("errors")))
+		QRow(L["TUTORIALES"], Choice(p, { { false, L["VER"] }, { true, L["OCULTAR"] } }, 90, G("tutorials"), S("tutorials")))
+		if not HUI.IS_FOREVER then
+			QRow(L["CARTEL AL MATAR UN JEFE"], Choice(p, { { false, L["VER"] }, { true, L["OCULTAR"] } }, 90, G("bossBanner"),
+				function(v) QM:Set("bossBanner", v) if not v then CF:NeedReload() end end))
+		end
+		QNote(L["Errores ocultos: «fuera de alcance», «no tienes suficiente…». Siguen viéndose los útiles (bolsas llenas, registro de misiones lleno)."])
+
+		Section(p, L["RESURRECCIÓN"], y) y = y - 22
+		QRow(L["ACEPTAR SOLA"], Choice(p, { { "ASK", L["PREGUNTAR"] }, { "OOC", L["FUERA DE COMBATE"] }, { "ALWAYS", L["SIEMPRE"] } }, 130,
+			G("autoRes"), S("autoRes")))
+		QNote(L["FUERA DE COMBATE: si quien te resucita está en combate (resurrección de combate), pregunta como siempre."])
+
+		Section(p, L["VENTANAS DE BLIZZARD"], y) y = y - 22
+		QRow(L["MOVER CON MAYÚS / CTRL"], YN("movePanels"), Button(p, L["RESTABLECER"], 110, 22, function() QM:ResetPanels() end))
+		QNote(L["Mayús + arrastrar: la ventana se queda ahí. Ctrl + arrastrar: solo hasta que la cierras. Personaje, amigos, buscador, logros, colecciones, profesiones, subasta…"])
+
+		Section(p, L["EQUIPO Y DISFRACES"], y) y = y - 22
+		QRow(L["NIVEL AL CAMBIAR UNA PIEZA"], YN("flyoutIlvl"))
+		QRow(L["QUITAR DISFRACES"], YN("dropAuras"), Button(p, L["ELEGIR BUFOS"], 110, 22, function(self) QM:DropMenu(self) end))
+		QNote(L["NIVEL: en la lista que sale al pasar el ratón por una ranura del personaje. DISFRACES: ELEGIR BUFOS muestra los que tienes puestos; los de la lista se quitan solos fuera de combate."])
+
+		Section(p, L["REGISTRO DE COMBATE"], y) y = y - 22
+		QRow(L["ACTIVAR SOLO EN"], Choice(p, { { "OFF", L["NUNCA"] },
+			{ "MPLUS", HUI.IS_FOREVER and L["HEROICAS Y BANDAS"] or L["M+ Y BANDAS"] }, { "ALL", L["TODA INSTANCIA"] } }, 130,
+			G("combatLog"), S("combatLog")))
+		QNote(L["Para Warcraft Logs: lo enciende al entrar y lo apaga al salir (solo si lo encendió la UI)."])
+
+		if not HUI.IS_FOREVER then
+			Section(p, L["MÍTICA+ Y BUSCADOR"], y) y = y - 22
+			QRow(L["PIEDRA ANGULAR SOLA"], YN("keystone"))
+			QRow(L["DOBLE CLIC = INSCRIBIRSE"], YN("quickSignup"))
+			QRow(L["LA NOTA SE MANTIENE"], YN("keepNote"))
+			QNote(L["Doble clic en un grupo del buscador te inscribe con tus roles (MAYÚS = la ventana de siempre). La nota que escribiste vuelve a salir la próxima vez."])
+		end
+	end
+	self.autoChoices = list
+end
+
+function CF:RefreshAuto()
+	for _, c in ipairs(self.autoChoices or {}) do c:Refresh() end
+end
+
+
+---------------------------------------------------------------------------
+-- PANELS (2026-12-22): todos los paneles que se mueven en MOVE UI en una
+-- lista: tamaño (la escala de la rueda), opacidad, visible y AJUSTES (su
+-- página con letra, medidas y diseño, si la tiene). Lo que se crea después
+-- (paneles que salen al abrirse) se añade al volver a la página.
+---------------------------------------------------------------------------
+function CF:BuildPanels(p)
+	Section(p, L["PANELES"], 0)
+	local n = Label(p, L["Cada panel que se mueve en MOVE UI. TAMAÑO es la misma escala que la rueda; AJUSTES abre su página (letra, medidas, diseño). Se guarda en el diseño activo (PROFILES)."], 8)
+	n:SetPoint("TOPLEFT", 0, -18)
+	n:SetWidth(CW)
+	n:SetJustifyH("LEFT")
+	for _, h in ipairs({ { L["TAMAÑO"], 170 }, { L["OPACIDAD"], 350 }, { L["VISIBLE"], 488 } }) do
+		local t = Label(p, h[1], 8, C.dim)
+		t:SetPoint("TOPLEFT", h[2], -48)
+	end
+	self.panelPage, self.panelRows, self.panelY = p, {}, -64
+	self:AddPanelRows()
+end
+
+local function PanelName(f) return HUI:ShowLabel(f.huiLabel or f.huiKey or "?") end
+
+function CF:AddPanelRows()
+	local p = self.panelPage
+	if not p then return end
+	local have, list = {}, {}
+	for _, r in ipairs(self.panelRows) do have[r.frame] = true end
+	for _, f in pairs(HUI.movables or {}) do
+		if not have[f] and f.huiKey then list[#list + 1] = f end
+	end
+	table.sort(list, function(a, b) return PanelName(a):lower() < PanelName(b):lower() end)
+	for _, f in ipairs(list) do
+		local key, y = f.huiKey, self.panelY
+		local r = { frame = f, ctl = {} }
+		local l = Label(p, PanelName(f), 9, C.text)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		l:SetWidth(164)
+		l:SetJustifyH("LEFT")
+		l:SetWordWrap(false)
+		local function Lay() return HUI.layout end
+		local sc = Slider(p, 170, 0.5, 2, 0.05,
+			function() local ly = Lay() return ly and ly.scales[key] or 1 end,
+			function(v)
+				if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+				local ly = Lay()
+				if not ly then return end
+				v = math.floor(v * 100 + 0.5) / 100
+				ly.scales[key] = (v ~= 1) and v or nil
+				HUI:ApplyLayout(f)
+			end)
+		sc:SetPoint("TOPLEFT", 170, y)
+		local op = Slider(p, 130, 0.1, 1, 0.05,
+			function() local ly = Lay() return ly and ly.alphas[key] or 1 end,
+			function(v)
+				local ly = Lay()
+				if not ly then return end
+				v = math.floor(v * 100 + 0.5) / 100
+				ly.alphas[key] = (v < 1) and v or nil
+				HUI:ApplyLayout(f)
+			end)
+		op:SetPoint("TOPLEFT", 350, y)
+		local vis = Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+			function() local ly = Lay() return not (ly and ly.hidden[key]) end,
+			function(v)
+				local ly = Lay()
+				if not ly then return end
+				ly.hidden[key] = (not v) or nil
+				HUI:ApplyLayout(f)
+			end)
+		vis:SetPoint("TOPLEFT", p, "TOPLEFT", 488, y)
+		r.ctl = { sc, op, vis }
+		if CF:PageFor(f) ~= "MODULES" then
+			local go = Button(p, L["AJUSTES"], 86, 20, function() CF:OpenFor(f) end)
+			go:SetPoint("TOPLEFT", 554, y)
+		end
+		self.panelRows[#self.panelRows + 1] = r
+		self.panelY = y - 28
+	end
+end
+
+function CF:RefreshPanels()
+	local before = #self.panelRows
+	self:AddPanelRows()
+	for _, r in ipairs(self.panelRows) do for _, c in ipairs(r.ctl) do c:Refresh() end end
+	if #self.panelRows ~= before and self.panelPage then
+		local pg = self.panelPage
+		C_Timer.After(0, function() if FitPage then FitPage(pg) end CF:UpdateScrollbar() end)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -6403,7 +6620,7 @@ local MODULE_NAMES = {
 	UnitFrames = L["UF unit frames / jefes"], Console = L["CX-1 consola"], ActionBars = L["Barras de acción"],
 	Nameplates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = L["CD-1 reutilizaciones"],
 	Extras = L["EX-1 zona / botón extra"], Combat = L["CB-1 temporizador de combate"], Arcade = L["AR-1 arcade de vuelo"], Raid = L["RD banda"], Minimap = L["NV-1 minimapa"], Loot = L["LT-1 botín"], LootRoll = L["LR-1 tiradas de grupo"],
-	DamageMeter = L["DM-1 medidor de daño"], Buffs = "BF-1 buffs", Bags = L["Skin bolsas/banco Blizzard"], Inventory = L["BG-1 bolsa propia"], Bank = L["BK-1 banco propio"], Stock = L["ST-1 objetos de alts"], Reminders = L["RM-1 recordatorios"], Threat = L["TH-1 amenaza (Forever)"], Fishing = L["Pesca doble clic (Forever)"], Mythic = L["MK-1 temporizador M+"], Skyriding = L["VG-1 vigor (vuelo dinámico)"], RaidCDs = L["BR-1 rez / ansia"], QoL = L["Correo alts · compra · repartir"], Character = L["CP-1 panel de personaje"], Ammo = L["AM-1 munición (Forever)"], Drawer = "DR-1 drawer",
+	DamageMeter = L["DM-1 medidor de daño"], Buffs = "BF-1 buffs", Bags = L["Skin bolsas/banco Blizzard"], Inventory = L["BG-1 bolsa propia"], Bank = L["BK-1 banco propio"], Stock = L["ST-1 objetos de alts"], Reminders = L["RM-1 recordatorios"], Threat = L["TH-1 amenaza (Forever)"], Fishing = L["Pesca doble clic (Forever)"], Mythic = L["MK-1 temporizador M+"], Skyriding = L["VG-1 vigor (vuelo dinámico)"], RaidCDs = L["BR-1 rez / ansia"], QoL = L["Comodidades (correo, avisos, SS-1, RG-1, DA-1…)"], Character = L["CP-1 panel de personaje"], Ammo = L["AM-1 munición (Forever)"], Drawer = "DR-1 drawer",
 	Consumables = L["CN-1 consumibles"], Markers = L["TM-1 marcas de objetivo"], Meter = L["DM-1 medidor propio"], Tooltip = "TT-1 tooltips",
 	Swing = L["SW-1 golpe / disparo automático (Forever)"], Uprank = L["Subir rangos en las barras (Forever)"],
 	Gather = L["Recolección en el tooltip (Forever)"], LootFeed = L["FD-1 botín y oro por hora"],
@@ -6756,6 +6973,64 @@ end
 -- con tus hechizos de ahora, la fila elegida y los ajustes de CD-1. Qué
 -- hechizos van en cada fila lo decide el gestor de Blizzard.
 ---------------------------------------------------------------------------
+-- Botón seguro FUERA de HUB-1 (2026-12-22). Un hijo seguro vuelve protegida
+-- toda la ventana y abrirla en combate da ADDON_ACTION_BLOCKED
+-- (HardwareUI_Config:Show). Este cuelga de UIParent y se coloca encima de su
+-- botón solo fuera de combate y mientras el botón se ve entero en la página;
+-- al entrar en combate se esconde (en PLAYER_REGEN_DISABLED todavía se puede).
+function CF:FloatSecure(owner, macrotext)
+	local s = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+	s:SetFrameStrata("FULLSCREEN_DIALOG")
+	s:RegisterForClicks("AnyUp")
+	s:Hide()
+	local function Setup()
+		s:SetAttribute("useOnKeyDown", false)
+		s:SetAttribute("type", "macro")
+		s:SetAttribute("macrotext", macrotext)
+		s.ready = true
+	end
+	local ev = CreateFrame("Frame")
+	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+	ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+	ev:SetScript("OnEvent", function(_, e)
+		if e == "PLAYER_REGEN_DISABLED" then
+			if s:IsShown() then s:Hide() end
+		elseif not s.ready then
+			Setup()
+		end
+	end)
+	if not InCombatLockdown() then Setup() end
+	s:HookScript("PreClick", function() HUI:Sound("click") end)
+	s:SetScript("OnEnter", function() local fn = owner:GetScript("OnEnter") if fn then fn(owner) end end)
+	s:SetScript("OnLeave", function() local fn = owner:GetScript("OnLeave") if fn then fn(owner) end end)
+	-- el recorte de la página (marco con desplazamiento) que contiene el botón
+	local clip = owner:GetParent()
+	while clip and not clip.GetVerticalScroll do clip = clip:GetParent() end
+	local function Off() if s:IsShown() and not InCombatLockdown() then s:Hide() end end
+	local watch = CreateFrame("Frame", nil, owner)
+	watch:SetScript("OnHide", Off)
+	watch:SetScript("OnUpdate", function()
+		if InCombatLockdown() or not s.ready then return end
+		local l, b, w, h = owner:GetRect()
+		if not l then return Off() end
+		local es = owner:GetEffectiveScale()
+		local x1, y1, x2, y2 = l * es, b * es, (l + w) * es, (b + h) * es
+		if clip then
+			local cl, cb, cw, ch = clip:GetRect()
+			local ce = clip:GetEffectiveScale()
+			if not cl or x1 < cl * ce - 1 or y1 < cb * ce - 1 or x2 > (cl + cw) * ce + 1 or y2 > (cb + ch) * ce + 1 then
+				return Off()
+			end
+		end
+		local us = UIParent:GetEffectiveScale()
+		s:ClearAllPoints()
+		s:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x1 / us, y1 / us)
+		s:SetSize(w * es / us, h * es / us)
+		if not s:IsShown() then s:Show() end
+	end)
+	return s
+end
+
 function CF:BuildCD1(d)
 	local CDm = HUI.modules.Cooldowns
 	if not (CDm and CDm.ROWS and CDm.holders) then
@@ -6812,84 +7087,133 @@ function CF:BuildCD1(d)
 		end)
 	gm:SetPoint("TOPLEFT", d, "TOPLEFT", 150, y)
 	self.cdRows[#self.cdRows + 1] = gm
-	local ob = Button(d, L["ABRIR EL GESTOR DE BLIZZARD"], 240, 20, function() end)
+	-- (solo llega este clic si el botón seguro no está encima: en combate)
+	local ob = Button(d, L["ABRIR EL GESTOR DE BLIZZARD"], 240, 20, function() HUI:Print(L["No disponible en combate."]) end)
 	ob:SetPoint("TOPLEFT", 400, y)
-	HUI:SecureOverlay(ob, CDm.OPEN_MACRO)
+	CF:FloatSecure(ob, CDm.OPEN_MACRO)
 	y = y - 34
 
-	-- Derecha: la fila elegida
+	-- Derecha: la fila elegida, en tres bloques (DÓNDE VA · ICONOS · CUÁNDO SE VE)
 	local right = ColCard(d, L["FILA ELEGIDA"], COL_RX, 0, COL_RW, 10)
 	local ry = -24
 	self.cdTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
 	self.cdTitle:SetPoint("TOPLEFT", COL_RX, ry)
 	ry = ry - 22
+	-- aviso en rojo: gestor apagado o fila oculta en el Modo edición
+	self.cdWarn = Label(d, "", 8, { 1, 0.42, 0.42 })
+	self.cdWarn:SetPoint("TOPLEFT", COL_RX, ry)
+	self.cdWarn:SetWidth(COL_RW)
+	self.cdWarn:SetJustifyH("LEFT")
+	self.cdWarn:SetWordWrap(true)
+	self.cdWarnY = ry
 	self.cdBarsNote = Label(d, L["Las barras las coloca el Modo edición de Blizzard; CD-1 solo las viste con el estilo."], 8)
-	self.cdBarsNote:SetPoint("TOPLEFT", COL_RX, ry)
 	self.cdBarsNote:SetWidth(COL_RW)
 	self.cdBarsNote:SetJustifyH("LEFT")
 	self.cdBarsNote:SetWordWrap(true)
+	-- (todo lo de abajo se ancla a este marco: baja si hay aviso)
+	local body = CreateFrame("Frame", nil, d)
+	body:SetSize(COL_RW, 1)
+	body:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
+	self.cdBody = body
+	self.cdBarsNote:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+	local by = 0
 	self.cdCtl = {}
 	local function Ctl(f) self.cdCtl[#self.cdCtl + 1] = f return f end
-	Ctl(Label(d, L["CD-1 LA COLOCA"])):SetPoint("TOPLEFT", COL_RX, ry - 4)
+	local function Sub(text)
+		by = by - 4
+		Ctl(HUI:TacFont(Label(d, text, 9, C.accent), 11)):SetPoint("TOPLEFT", body, "TOPLEFT", 0, by)
+		by = by - 20
+	end
+	local function Sl(text, k, lo, hi, get, set)
+		Ctl(Label(d, text)):SetPoint("TOPLEFT", body, "TOPLEFT", 0, by)
+		local s = Slider(d, COL_RW, lo, hi, 1,
+			get or function() return CDm:Opt(CF.cdSel, k) or lo end,
+			set or function(v) CDm:SetOpt(CF.cdSel, k, math.floor(v + 0.5)) CF:RefreshCD1() end, "%d")
+		s:SetPoint("TOPLEFT", body, "TOPLEFT", 0, by - 14)
+		Ctl(s)
+		self.cdSliders[#self.cdSliders + 1] = s
+		by = by - 40
+	end
+	local function Ch(text, k, items, get, set)
+		Ctl(Label(d, text)):SetPoint("TOPLEFT", body, "TOPLEFT", 0, by)
+		local w = math.floor((COL_RW - 4 * (#items - 1)) / #items) - 2
+		local c = Choice(d, items, w,
+			get or function() return CDm:Opt(CF.cdSel, k) end,
+			set or function(v) CDm:SetOpt(CF.cdSel, k, v) CF:RefreshCD1() end)
+		c:SetPoint("TOPLEFT", body, "TOPLEFT", 0, by - 14)
+		Ctl(c.track)
+		self.cdRows[#self.cdRows + 1] = c
+		by = by - 42
+	end
+
+	Sub(L["DÓNDE VA"])
+	Ctl(Label(d, L["CD-1 LA COLOCA"])):SetPoint("TOPLEFT", body, "TOPLEFT", 0, by - 4)
 	local mg = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
 		function() return CDm:Opt(CF.cdSel, "managed") end,
 		function(v) CDm:SetOpt(CF.cdSel, "managed", v) if not v then CF:NeedReload() end CF:RefreshCD1() end)
-	mg:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + 150, ry)
+	mg:SetPoint("TOPLEFT", body, "TOPLEFT", 150, by)
 	Ctl(mg.buttons[1])
 	self.cdRows[#self.cdRows + 1] = mg
-	ry = ry - 30
-	local function Sl(text, k, lo, hi)
-		Ctl(Label(d, text)):SetPoint("TOPLEFT", COL_RX, ry)
-		local s = Slider(d, COL_RW, lo, hi, 1,
-			function() return CDm:Opt(CF.cdSel, k) or lo end,
-			function(v) CDm:SetOpt(CF.cdSel, k, math.floor(v + 0.5)) CF:RefreshCD1() end, "%d")
-		s:SetPoint("TOPLEFT", COL_RX, ry - 14)
-		Ctl(s)
-		self.cdSliders[#self.cdSliders + 1] = s
-		ry = ry - 40
-	end
+	by = by - 30
+	Ch(L["SITIO"], nil, { { "CIRCLE", L["EN EL CÍRCULO"] }, { "FREE", L["SUELTA (MOVE)"] } },
+		function() return CDm:Site(CF.cdSel) end,
+		function(v) CDm:SetSite(CF.cdSel, v) CF:RefreshCD1() end)
+	Ch(L["DIRECCIÓN"], "dir", { { "H", L["HORIZONTAL"] }, { "V", L["VERTICAL"] } })
+	Ch(L["CRECE DESDE"], "grow", { { "CENTER", L["EL CENTRO"] }, { "LEFT", L["IZQ. / ARRIBA"] }, { "RIGHT", L["DER. / ABAJO"] } })
+
+	Sub(L["ICONOS"])
 	Sl(L["TAMAÑO"], "size", 20, 80)
 	Sl(L["SEPARACIÓN"], "gap", 0, 20)
 	Sl(L["POR FILA"], "perRow", 1, 20)
 	Sl(L["LETRA DEL TIEMPO"], "font", 8, 28)
-	local function Ch(text, k, items)
-		Ctl(Label(d, text)):SetPoint("TOPLEFT", COL_RX, ry)
-		local w = math.floor((COL_RW - 4 * (#items - 1)) / #items) - 2
-		local c = Choice(d, items, w,
-			function() return CDm:Opt(CF.cdSel, k) end,
-			function(v) CDm:SetOpt(CF.cdSel, k, v) CF:RefreshCD1() end)
-		c:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry - 14)
-		Ctl(c.track)
-		self.cdRows[#self.cdRows + 1] = c
-		ry = ry - 42
-	end
+	Sl(L["LETRA DE CARGAS"], "chargeFont", 8, 28,
+		function() return CDm:ChargeSize(CF.cdSel) end,
+		function(v) CDm:SetOpt(CF.cdSel, "chargeFont", math.floor(v + 0.5)) CF:RefreshCD1() end)
+	Ch(L["FORMA (AL RECARGAR)"], "shape", { { "STYLE", L["COMO STYLE"] }, { "SQUARE", L["CUADRADA"] }, { "ROUND", L["REDONDA"] } },
+		nil, function(v)
+			if v ~= CDm:Opt(CF.cdSel, "shape") then CDm:SetOpt(CF.cdSel, "shape", v) CF:NeedReload() end
+			CF:RefreshCD1()
+		end)
+
+	Sub(L["CUÁNDO SE VE"])
 	Ch(L["MOSTRAR"], "vis", { { "ALWAYS", L["SIEMPRE"] }, { "COMBAT", L["EN COMBATE"] }, { "ENEMY", L["CON ENEMIGO"] } })
-	Ch(L["CRECE DESDE"], "grow", { { "CENTER", L["EL CENTRO"] }, { "LEFT", L["IZQUIERDA"] }, { "RIGHT", L["DERECHA"] } })
+	Sl(L["FUERA DE COMBATE (OPACIDAD %)"], "ooc", 0, 100)
 	Ch(L["FUERA DE ALCANCE"], "range", { { "TINT", L["TINTE ROJO"] }, { "NONE", L["NADA"] } })
 	Ch(L["SIN RECURSO"], "mana", { { "TINT", L["APAGADO AZUL"] }, { "NONE", L["NADA"] } })
 	Ch(L["TIEMPO"], "time", { { "SEC", L["SEGUNDOS"] }, { "TENTHS", L["DÉCIMAS < 3 S"] }, { "NONE", L["SIN TIEMPO"] } })
-	right:SetHeight(10 - ry + 4)
+	by = by - 4
+	local cp = Ctl(Button(d, L["COPIAR ESTA FILA A LAS DEMÁS"], COL_RW, 20, function()
+		if CDm:CopyRow(CF.cdSel) then CF:NeedReload() end
+		HUI:Print(L["CD-1: las demás filas copian los ajustes de esta (el sitio no cambia)."])
+		CF:RefreshCD1()
+	end))
+	cp:SetPoint("TOPLEFT", body, "TOPLEFT", 0, by)
+	by = by - 28
+	self.cdBodyH = -by
+	-- (alto de la tarjeta con el aviso más largo posible: dos líneas)
+	local WARN_H = 30
+	right:SetHeight(-ry + self.cdBodyH + WARN_H + 4)
+	ry = ry - self.cdBodyH - WARN_H
 
 	-- Debajo: CD-1 entero
 	ry = ry - 22
 	local card2 = ColCard(d, "CD-1", COL_RX, ry, COL_RW, 10)
 	local top2 = ry
 	ry = ry - 24
-	Label(d, L["COLOCACIÓN"]):SetPoint("TOPLEFT", COL_RX, ry)
-	local pl = Choice(d, { { "CIRCLE", L["EN EL CÍRCULO"] }, { "FREE", L["LIBRE (MOVE UI)"] } }, 142,
-		function() return CDm:Place() end,
-		function(v) CDm:SetPlace(v) end)
-	pl:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry - 14)
-	self.cdRows[#self.cdRows + 1] = pl
-	ry = ry - 40
-	local ph = Label(d, L["Arrastra una fila en MOVE UI y queda libre; EN EL CÍRCULO las vuelve a colocar."], 8)
+	local all = Button(d, L["TODAS AL CÍRCULO"], COL_RW, 20, function()
+		CDm:SetPlace("CIRCLE")
+		CF:RefreshCD1()
+	end)
+	all:SetPoint("TOPLEFT", COL_RX, ry)
+	ry = ry - 26
+	local ph = Label(d, L["Arrastra una fila en MOVE UI y queda suelta; TODAS AL CÍRCULO las vuelve a colocar."], 8)
 	ph:SetPoint("TOPLEFT", COL_RX, ry)
 	ph:SetWidth(COL_RW)
 	ph:SetJustifyH("LEFT")
 	ph:SetWordWrap(true)
 	ry = ry - 26
 	Label(d, L["ESTILO (AL RECARGAR)"]):SetPoint("TOPLEFT", COL_RX, ry)
-	local lk = Choice(d, { { "STYLE", L["COMO STYLE"] }, { "MINIMAL", "MINIMAL" }, { "TACTICAL", L["TÁCTICO"] } }, 94,
+	local lk = Choice(d, { { "STYLE", L["COMO STYLE"] }, { "MINIMAL", "ZEN" }, { "TACTICAL", L["TÁCTICO"] } }, 94,
 		function() return (HUI.db.cooldowns and HUI.db.cooldowns.look) or "STYLE" end,
 		function(v)
 			HUI.db.cooldowns = HUI.db.cooldowns or {}
@@ -6924,7 +7248,11 @@ function CF:PaintCD1Preview()
 		local ln = self.cdLanes[r.key]
 		local on = r.key == self.cdSel
 		for _, l in ipairs(ln.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.line)) end
-		ln.name:SetTextColor(unpack(on and C.accent or C.dim))
+		local warned = CDm:Warn(r.key)
+		local site = (not r.bars) and (CDm:Docked(r.key) and L["EN EL CÍRCULO"] or L["SUELTA"]) or L["EDIT MODE"]
+		ln.name:SetText(r.label .. "  ·  " .. site)
+		if warned then ln.name:SetTextColor(1, 0.42, 0.42)
+		else ln.name:SetTextColor(unpack(on and C.accent or C.dim)) end
 		if not r.bars then
 			local icons = CDm:PreviewIcons(r.key)
 			local sz = math.min(ln:GetHeight() - 8, math.floor((CDm:Opt(r.key, "size") or 36) * 0.9))
@@ -6969,6 +7297,11 @@ function CF:RefreshCD1()
 	for _, rr in ipairs(CDm.ROWS) do if rr.key == self.cdSel then r = rr end end
 	self.cdTitle:SetText(r and r.label or "")
 	local bars = r and r.bars
+	local warn = r and CDm:Warn(r.key)
+	self.cdWarn:SetText(warn or "")
+	self.cdWarn:SetShown(warn and true or false)
+	local wh = warn and (math.ceil(self.cdWarn:GetStringHeight()) + 8) or 0
+	self.cdBody:SetPoint("TOPLEFT", self.cdBody:GetParent(), "TOPLEFT", COL_RX, self.cdWarnY - wh)
 	self.cdBarsNote:SetShown(bars and true or false)
 	for _, f in ipairs(self.cdCtl) do f:SetShown(not bars) end
 	for _, c in ipairs(self.cdRows) do c:Refresh() end
@@ -6981,16 +7314,17 @@ end
 ---------------------------------------------------------------------------
 local SECTIONS = {
 	{ "GENERAL", "settings" }, { "STYLE", "palette" }, { "CHAT", "message_circle" }, { "OBJECTIVES", "scroll_text" }, { "UNIT FRAMES", "square_user" },
-	{ "BARS", "layout_grid" }, { "CD-1", "clock" }, { "CONSUMABLES", "heart_pulse" }, { "MOUNTS", "tac_mount" }, { "NAMEPLATES", "map_pin" }, { "BAGS", "backpack" }, { "KEYBINDS", "keyboard" }, { "CLICK CAST", "swords" }, { "MODULES", "layers" }, { "UTILITIES", "sparkles" }, { "PROFILES", "user" },
+	{ "BARS", "layout_grid" }, { "CD-1", "clock" }, { "CONSUMABLES", "heart_pulse" }, { "MOUNTS", "tac_mount" }, { "NAMEPLATES", "map_pin" }, { "BAGS", "backpack" }, { "PANELS", "move" }, { "KEYBINDS", "keyboard" }, { "CLICK CAST", "swords" }, { "MODULES", "layers" }, { "AUTOMATION", "rotate_ccw" }, { "UTILITIES", "sparkles" }, { "PROFILES", "user" },
+	{ "TOOLTIP", "message_circle" },
 	{ "HELP", "book_open" },
 }
 
 -- Barra lateral agrupada (clic en el grupo = su primera página)
 local NAV_GROUPS = {
-	{ L["INTERFAZ"], { "GENERAL", "STYLE", "CHAT", "OBJECTIVES", "PROFILES" } },
-	{ "FRAMES", { "UNIT FRAMES", "NAMEPLATES", "BAGS" } },
+	{ L["INTERFAZ"], { "GENERAL", "STYLE", "TOOLTIP", "CHAT", "OBJECTIVES", "PROFILES" } },
+	{ "FRAMES", { "UNIT FRAMES", "NAMEPLATES", "BAGS", "PANELS" } },
 	{ L["BARRAS Y TECLAS"], { "BARS", "CD-1", "CONSUMABLES", "MOUNTS", "KEYBINDS", "CLICK CAST" } },
-	{ "EXTRAS", { "MODULES", "UTILITIES", "HELP" } },
+	{ "EXTRAS", { "AUTOMATION", "UTILITIES", "MODULES", "HELP" } },
 }
 -- CL-1 (panel de clase) solo existe en Forever: su diseñador, tras BARS
 if HUI.IS_FOREVER then
@@ -7000,7 +7334,7 @@ end
 -- MK-1 (Mítica+) solo existe en Retail
 if not HUI.IS_FOREVER then
 	table.insert(SECTIONS, #SECTIONS, { "MYTHIC+", "trophy" })
-	table.insert(NAV_GROUPS[4][2], 3, "MYTHIC+")
+	table.insert(NAV_GROUPS[4][2], 3, "MYTHIC+") -- AUTOMATION · UTILITIES · MYTHIC+ · MODULES · HELP
 end
 
 local BUILDERS = {
@@ -7008,20 +7342,27 @@ local BUILDERS = {
 	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
 	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel", CIRCLE = "BuildCircle",
-	["CD-1"] = "BuildCD1",
+	["CD-1"] = "BuildCD1", TOOLTIP = "BuildTooltip", AUTOMATION = "BuildAuto", PANELS = "BuildPanels",
 }
 function CF:BuildCircle(p) self:BuildCircleDesigner(p) end
 
 function CF:Build()
 	Palette()
 	-- MINIMAL: el diseñador del círculo central, en su propia página tras UNIT FRAMES
-	if HUI.isMinimal and not CF.circleSection then
+	if HUI.hasCircle and not CF.circleSection then
 		CF.circleSection = true
 		for i, sdef in ipairs(SECTIONS) do
 			if sdef[1] == "UNIT FRAMES" then table.insert(SECTIONS, i + 1, { "CIRCLE", "circle_dot" }) break end
 		end
 		for i, key in ipairs(NAV_GROUPS[2][2]) do
 			if key == "UNIT FRAMES" then table.insert(NAV_GROUPS[2][2], i + 1, "CIRCLE") break end
+		end
+	end
+	-- ZEN y POP: sin CX-1 no hay tecla MOUNT, así que MOUNTS no sale
+	if HUI.noConsole then
+		for i = #SECTIONS, 1, -1 do if SECTIONS[i][1] == "MOUNTS" then table.remove(SECTIONS, i) end end
+		for _, g in ipairs(NAV_GROUPS) do
+			for i = #g[2], 1, -1 do if g[2][i] == "MOUNTS" then table.remove(g[2], i) end end
 		end
 	end
 	-- Placas propias apagadas (se usan las de MF Nameplates): sin su página
@@ -7510,15 +7851,13 @@ local function PreviewMinimal(box)
 	cast:SetText("DIVINE TOLL")
 end
 
+-- ZEN (MINIMAL) y POP (ALEGRE). TÁCTICO y ESTELAR, congelados (2026-12-22):
+-- sus vistas previas siguen aquí por si vuelven; basta con añadirlos a la lista.
 local LOOKS = {
-	{ key = "TACTICAL", title = "TÁCTICO", preview = PreviewTactical,
-	  desc = "Paneles de hardware: esquinas rectas, LEDs cuadrados, retratos en rombo y letra técnica. Sobrio y compacto." },
-	{ key = "ALEGRE", title = "ALEGRE", preview = PreviewAlegre,
-	  desc = "Colores vivos: barras en cápsula con brillo, retratos redondos con anillo de clase, esquinas suaves y letra Nunito." },
-	{ key = "ESTELAR", title = "ESTELAR", preview = PreviewEstelar,
-	  desc = "Holográfico: azul marino con contornos cian, esquinas cortadas, títulos ámbar, retratos redondos con aro de oro o plata para élites y raros." },
-	{ key = "MINIMAL", title = "MINIMAL", preview = PreviewMinimal,
+	{ key = "MINIMAL", title = "ZEN", preview = PreviewMinimal,
 	  desc = "Moderno y limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y un círculo central entre tu marco y el del objetivo que muestra lo que lanzas." },
+	{ key = "ALEGRE", title = "POP", preview = PreviewAlegre,
+	  desc = "Colores vivos: barras en cápsula con brillo, retratos redondos con anillo de clase, esquinas suaves y letra Nunito." },
 }
 
 function CF:BuildLookPicker()
@@ -7544,7 +7883,7 @@ function CF:BuildLookPicker()
 
 	ov.cards = {}
 	local CWD, CHT, GAP = 400, 400, 28
-	-- cuatro estilos: las tarjetas se ajustan al ancho de la ventana
+	-- las tarjetas se ajustan al ancho de la ventana
 	local fw = f:GetWidth() or 0
 	if fw > 0 then CWD = math.max(300, math.min(400, math.floor((fw - 60 - GAP * (#LOOKS - 1)) / #LOOKS))) end
 	for i, lk in ipairs(LOOKS) do
@@ -7590,7 +7929,7 @@ function CF:BuildLookPicker()
 	end
 
 	local go = Button(ov, L["CONTINUAR"], 180, 34, function()
-		local changed = HUI:SetLook(ov.sel or "TACTICAL")
+		local changed = HUI:SetLook(ov.sel or "MINIMAL")
 		if not changed then ov:Hide() end
 	end)
 	go:SetPoint("TOP", ov, "TOP", 98, -140 - CHT - 30)
@@ -7612,7 +7951,9 @@ end
 function CF:ShowLookPicker()
 	local ov = self.lookPicker
 	if not ov then return end
-	ov.sel = HUI.db.style.look or ov.sel or "TACTICAL"
+	ov.sel = HUI.db.style.look or ov.sel or "MINIMAL"
+	-- un estilo congelado no tiene tarjeta: se propone ZEN
+	if ov.sel ~= "MINIMAL" and ov.sel ~= "ALEGRE" then ov.sel = "MINIMAL" end
 	if self.frame and not self.frame:IsShown() then HUI:ToggleConfig() end
 	ov:Show()
 	self:RefreshLookPicker()
@@ -7707,6 +8048,9 @@ function CF:Select(name)
 	elseif name == "CONSUMABLES" then self:RefreshConsumables()
 	elseif name == "MOUNTS" then self:RefreshMounts()
 	elseif name == "UTILITIES" then self:RefreshUtilities()
+	elseif name == "AUTOMATION" then self:RefreshAuto()
+	elseif name == "TOOLTIP" then self:RefreshTooltip()
+	elseif name == "PANELS" then self:RefreshPanels()
 	elseif name == "NAMEPLATES" then self:RefreshPlates()
 	elseif name == "BAGS" then self:RefreshBags()
 	elseif name == "KEYBINDS" then self:RefreshKeybinds()
@@ -7729,6 +8073,8 @@ function HUI:ToggleConfig(section)
 	if not f then return end
 	if f:IsShown() and not section then f:Hide() return end
 	if HardwareUI_Drawer and HardwareUI_Drawer:IsShown() then HardwareUI_Drawer:Hide() end
+	-- Red de seguridad: si algo seguro quedara dentro, en combate no se abre
+	if InCombatLockdown() and f:IsProtected() then return HUI:Print(L["No disponible en combate."]) end
 	f:Show()
 	f:Raise()
 	HUI:Sound("open")
@@ -7746,7 +8092,9 @@ local PAGE_BY_KEY = {
 	consumables = "CONSUMABLES",
 	unitframes = "UNIT FRAMES", ufplayer = "UNIT FRAMES", uftarget = "UNIT FRAMES", ufcircle = "CIRCLE", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
 	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES", unitfocus = "UNIT FRAMES",
-	databar = "GENERAL", meter = "GENERAL", tooltip = "GENERAL", mythic = "MYTHIC+", cxmap = "BARS",
+	databar = "GENERAL", meter = "UTILITIES", meter2 = "UTILITIES", tooltip = "TOOLTIP", mythic = "MYTHIC+", cxmap = "BARS",
+	lootroll = "UTILITIES", mirrortimer = "UTILITIES", friendtoast = "UTILITIES",
+	qolstats = "UTILITIES", qolrange = "UTILITIES", qoldeaths = "UTILITIES",
 }
 -- Paneles sin soporte movible (los registra su módulo por nombre)
 local PAGE_BY_NAME = { HardwareUI_Chat = "CHAT", HardwareUI_Inventory = "BAGS", HardwareUI_Bank = "BAGS" }

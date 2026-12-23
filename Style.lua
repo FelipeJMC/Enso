@@ -250,6 +250,10 @@ function HUI:ApplyStyle(live)
 		self.isAlegre = self.look == "ALEGRE"
 		self.isEstelar = self.look == "ESTELAR"
 		self.isMinimal = self.look == "MINIMAL"
+		-- ZEN y POP (2026-12-22): sin CX-1; barras 1 y 2 en sus paneles, APPS en el minimapa
+		self.noConsole = self.isMinimal or self.isAlegre
+		-- 2026-12-22: el círculo central va en ZEN y en POP (POP: diseño ANILLO)
+		self.hasCircle = self.isMinimal or self.isAlegre
 		-- ALEGRE, ESTELAR y MINIMAL: sin códigos (CX-1, IP-1...); se ve el nombre del panel
 		self.noCodes = self.isAlegre or self.isEstelar or self.isMinimal
 		self.uiTheme = "TACTICAL"
@@ -294,7 +298,8 @@ HUI.LOOK_PRESETS = {
 	MINIMAL = { theme = "SLATE", accent = "CYAN", font = "BARLOW", barTex = "FLAT", health = "CLASS" },
 }
 local LOOKS = { TACTICAL = true, ALEGRE = true, ESTELAR = true, MINIMAL = true }
-function HUI:LookKey(v) return LOOKS[v or ""] and v or "TACTICAL" end
+-- Sin estilo elegido: ZEN (MINIMAL) es el de fábrica desde el 2026-12-22
+function HUI:LookKey(v) return LOOKS[v or ""] and v or "MINIMAL" end
 -- PERFILES POR ESTILO (2026-12-10): cada estilo guarda su propia copia de
 -- la configuración visual y de colocación (marcos y sus diseñadores,
 -- posiciones, barras, paneles...), así cambiar algo en ALEGRE no toca
@@ -332,7 +337,9 @@ end
 -- todo el perfil (estilo incluido) con el nombre «Personaje - Clase - Spec -
 -- Estilo - fecha». Se guardan en la cuenta (sirven para cualquier personaje);
 -- se eligen en la lista y CARGAR los aplica (recarga la interfaz).
-local LOOK_NAME = { TACTICAL = "TÁCTICO", ALEGRE = "ALEGRE", ESTELAR = "ESTELAR", MINIMAL = "MINIMAL" }
+-- 2026-12-22: MINIMAL se ve como ZEN y ALEGRE como POP (las claves internas no cambian);
+-- TÁCTICO y ESTELAR quedan congelados: su código sigue, pero ya no se ofrecen
+local LOOK_NAME = { TACTICAL = "TÁCTICO", ALEGRE = "POP", ESTELAR = "ESTELAR", MINIMAL = "ZEN" }
 -- Nombre de la spec. Retail: la de la API. Forever: la API da una sola spec
 -- con el nombre de la clase y los talentos clásicos son grupos de un árbol
 -- de rasgos (C_Traits): la spec es el grupo con más puntos (sin puntos: nil)

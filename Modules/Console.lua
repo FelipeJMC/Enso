@@ -63,7 +63,7 @@ local LAYOUTS = {
 local MAP_GAP, MAP_TOP = 14, 42
 function HUI:ConsoleLayout()
 	-- MINIMAL: siempre SIN CX-1 (una vez hecho el paso que conserva posiciones)
-	if self.isMinimal and self.db and self.db.console and self.db.console.noneAuto then return "NONE" end
+	if self.noConsole and self.db and self.db.console and self.db.console.noneAuto then return "NONE" end
 	local k = self.db and self.db.console and self.db.console.layout
 	return LAYOUTS[k] and k or "CLASSIC"
 end
@@ -983,8 +983,9 @@ function Console:ApplyLayout()
 		k:SetShown(not off)
 		if k.huiLabel then k.huiLabel:SetShown(not off) end
 	end
-	-- Solo APPS: la tecla va DENTRO del minimapa (esquina inferior derecha),
-	-- pequeña, sin nombre y sobre un círculo oscuro (2026-12-22)
+	-- Solo APPS: la tecla va DENTRO del minimapa (esquina inferior izquierda;
+	-- el botón de la expansión pasa a la derecha), pequeña, sin nombre y sobre
+	-- un círculo oscuro (2026-12-22)
 	local apps = K.apps
 	local inMap = off and LY ~= nil and not LY.thin and self.mapHole
 	-- SIN CX-1: la tecla vive en el hueco del mapa (la consola está oculta)
@@ -1003,7 +1004,7 @@ function Console:ApplyLayout()
 		apps.huiMapBack:SetSize(sz + 4, sz + 4)
 		apps.huiMapBack:Show()
 		apps.huiLabel:Hide()
-		Place(apps, "BOTTOMRIGHT", self.mapHole, "BOTTOMRIGHT", -5, 5)
+		Place(apps, "BOTTOMLEFT", self.mapHole, "BOTTOMLEFT", 5, 5)
 		apps:SetFrameStrata(Minimap:GetFrameStrata() == "BACKGROUND" and "LOW" or Minimap:GetFrameStrata())
 		apps:SetFrameLevel(Minimap:GetFrameLevel() + 20)
 	elseif apps.huiMapBack then
@@ -1185,7 +1186,7 @@ function Console:GoNone(quiet)
 
 	HUI.db.console = HUI.db.console or {}
 	HUI.db.console.layout = "NONE"
-	if HUI.isMinimal then HUI.db.console.noneAuto = true end -- MINIMAL: ya para siempre
+	if HUI.noConsole then HUI.db.console.noneAuto = true end -- ZEN y POP: ya para siempre
 	self:ApplyLayout()
 	local ab = HUI.modules.ActionBars
 	if ab and ab.ApplyFree then ab:ApplyFree() end
@@ -1725,7 +1726,7 @@ function Console:Enable()
 	if self.OnBuilt then self:OnBuilt() end
 	-- MINIMAL: SIN CX-1 es su diseño de serie. Una vez, se pasa conservando
 	-- dónde está cada cosa (luego cada uno elige en HUB-1 > BARS)
-	if HUI.isMinimal and not HUI.db.console.noneAuto then
+	if HUI.noConsole and not HUI.db.console.noneAuto then
 		local ev = CreateFrame("Frame")
 		ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 		ev:SetScript("OnEvent", function(f)

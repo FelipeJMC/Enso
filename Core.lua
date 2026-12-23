@@ -696,6 +696,12 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		if self.isMinimal and self.ApplyMinimalStd then self:ApplyMinimalStd() end
 		-- MINIMAL (2026-12-22): sin el panel de clase (CL-1); las barras lo sustituyen.
 		-- Una vez: MODULES lo vuelve a encender
+		-- ZEN (2026-12-22): sin CL-1 la munición no se veía; AM-1 se enciende una vez
+		if self.isMinimal and not self.db.minAmmoOn then
+			self.db.minAmmoOn = true
+			self.db.ammo = self.db.ammo or {}
+			self.db.ammo.enabled = true
+		end
 		if self.isMinimal and not self.db.minClassOff then
 			self.db.minClassOff = true
 			self.db.classpanel = self.db.classpanel or {}
@@ -709,7 +715,13 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 			if mod.Enable and (not cfg or cfg.enabled ~= false) then
 				-- Un módulo que falle NO debe impedir que carguen los demás.
 				-- El error se sigue mostrando (BugSack) gracias a geterrorhandler.
-				local ok = xpcall(mod.Enable, geterrorhandler(), mod)
+				-- (y queda guardado en db.debug.moduleErrors para revisarlo fuera del juego)
+				local ok = xpcall(mod.Enable, function(err)
+					self.db.debug = self.db.debug or {}
+					self.db.debug.moduleErrors = self.db.debug.moduleErrors or {}
+					self.db.debug.moduleErrors[name] = date("%Y-%m-%d %H:%M") .. " · " .. tostring(err) .. "\n" .. (debugstack(2, 12, 0) or "")
+					return geterrorhandler()(err)
+				end, mod)
 				if not ok then
 					self.failed = self.failed or {}
 					table.insert(self.failed, name)

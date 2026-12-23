@@ -128,7 +128,8 @@ function NV:Common()
 	local ind = cluster and cluster.IndicatorFrame
 	Pin(ind, function(f) f:SetPoint("TOPLEFT", mm, "TOPLEFT", 2, -2) end)
 	Pin(cluster and cluster.InstanceDifficulty, function(f) f:SetPoint("TOPRIGHT", mm, "TOPRIGHT", -2, -2) end)
-	Pin(ExpansionLandingPageMinimapButton, function(f) f:SetPoint("BOTTOMLEFT", mm, "BOTTOMLEFT", 2, 2) end)
+	-- (abajo a la derecha: la esquina izquierda es de la tecla APPS)
+	Pin(ExpansionLandingPageMinimapButton, function(f) f:SetPoint("BOTTOMRIGHT", mm, "BOTTOMRIGHT", -2, 2) end)
 	if ExpansionLandingPageMinimapButton then ExpansionLandingPageMinimapButton:SetScale(0.7) end
 
 	-- "APPS": el compartimento de Blizzard se oculta; nuestra tecla APPS abre
@@ -261,18 +262,30 @@ function NV:SetDocked(on)
 	end
 	-- APPS: en NV-1 o en CX-1; MB-1 se abre junto a la que se ve
 	if self.appsKeyNV then self.appsKeyNV:SetShown(not on) end
-	if self.bin then
-		self.bin:ClearAllPoints()
-		if on and cx.appsKey then
-			self.bin:SetPoint("BOTTOMRIGHT", cx.appsKey, "TOPRIGHT", 0, 8)
-		else
-			self.bin:SetPoint("TOPRIGHT", self.panel, "TOPLEFT", -6, 0)
-		end
-	end
+	self.binOnCX = on
+	self:AnchorBin()
 	self:UpdateZone()
 	RefreshZoom()
 end
 
+
+-- MB-1 se abre junto a la tecla APPS que se ve: hacia abajo si la tecla está
+-- en la mitad de arriba de la pantalla (el minimapa arriba), si no hacia arriba
+function NV:AnchorBin()
+	local bin = self.bin
+	if not bin then return end
+	local cx = HUI.modules.Console
+	local key = self.binOnCX and cx and cx.appsKey
+	bin:ClearAllPoints()
+	if key and key:IsVisible() then
+		local _, cy = key:GetCenter()
+		local up = not cy or (cy * key:GetEffectiveScale() < UIParent:GetHeight() * UIParent:GetEffectiveScale() / 2)
+		if up then bin:SetPoint("BOTTOMLEFT", key, "TOPLEFT", 0, 8)
+		else bin:SetPoint("TOPLEFT", key, "BOTTOMLEFT", 0, -8) end
+	else
+		bin:SetPoint("TOPRIGHT", self.panel, "TOPLEFT", -6, 0)
+	end
+end
 
 ---------------------------------------------------------------------------
 -- MB-1 · APPS: todos los accesos de addons en un solo panel
@@ -282,7 +295,8 @@ end
 --   3) botones sueltos alrededor del minimapa que no sean de LDB
 -- Los iconos LibDBIcon de un objeto ya listado se esconden (sin duplicados).
 ---------------------------------------------------------------------------
-local ROW_W, ROW_H = 200, 22
+-- Cuadrícula de iconos (2026-12-22): el nombre sale al pasar el ratón
+local CELL, CGAP, ICON, MAXCOLS = 34, 4, 26, 6
 -- Prefijos de piezas de Blizzard (y nuestras) que NO son botones de addons
 local EXCLUDE = { "Minimap", "MiniMap", "GameTime", "TimeManager", "QueueStatus", "ExpansionLandingPage",
 	"AddonCompartment", "HardwareUI", "Garrison", "MinimapCluster" }
@@ -314,10 +328,18 @@ local function GetLDB()
 	return LibStub and LibStub("LibDataBroker-1.1", true)
 end
 
--- Fila: [icono] NOMBRE
+-- Nombre del acceso si su addon no enseña tooltip propio
+local function NameTip(owner, name)
+	if GameTooltip:IsShown() and GameTooltip:GetOwner() == owner then return end
+	GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+	GameTooltip:SetText(tostring(name or "?"), 1, 1, 1)
+	GameTooltip:Show()
+end
+
+-- Casilla: solo el icono
 function NV:CreateRow()
 	local r = CreateFrame("Button", nil, self.bin)
-	r:SetSize(ROW_W, ROW_H)
+	r:SetSize(CELL, CELL)
 	r:RegisterForClicks("AnyUp")
 	local hl = r:CreateTexture(nil, "HIGHLIGHT")
 	hl:SetAllPoints()
@@ -330,12 +352,8 @@ function NV:CreateRow()
 	r.hl:SetVertexColor(C.ink[1], C.ink[2], C.ink[3], 0.08)
 	r.hl:Hide()
 	r.icon = r:CreateTexture(nil, "ARTWORK")
-	r.icon:SetSize(16, 16)
-	r.icon:SetPoint("LEFT", 4, 0)
-	r.text = HUI:CreateText(r, 9, C.text, true)
-	r.text:SetPoint("LEFT", r.icon, "RIGHT", 7, 0)
-	r.text:SetPoint("RIGHT", -4, 0)
-	r.text:SetJustifyH("LEFT")
+	r.icon:SetSize(ICON, ICON)
+	r.icon:SetPoint("CENTER")
 	r:SetScript("OnClick", function(self, button)
 		HUI:Sound("click")
 		local e = self.entry
@@ -347,6 +365,7 @@ function NV:CreateRow()
 	r:SetScript("OnEnter", function(self)
 		local e = self.entry
 		if e and e.enter then pcall(e.enter, self) end
+		NameTip(self, self.name)
 	end)
 	r:SetScript("OnLeave", function(self)
 		local e = self.entry
@@ -454,13 +473,15 @@ function NV:LayoutBin()
 	table.sort(items, function(x, y) return Norm(x.name) < Norm(y.name) end)
 
 	self.rows = self.rows or {}
+	local cols = math.min(MAXCOLS, math.max(4, #items))
 	for i, it in ipairs(items) do
 		local r = self.rows[i] or self:CreateRow()
 		self.rows[i] = r
 		r.entry = it.entry
-		r.text:SetText(tostring(it.name or "?"):upper())
+		r.name = it.name
+		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
 		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", self.bin, "TOPLEFT", 8, -26 - (i - 1) * ROW_H)
+		r:SetPoint("TOPLEFT", self.bin, "TOPLEFT", 8 + col * (CELL + CGAP), -26 - row * (CELL + CGAP))
 		r:Show()
 		r.hl:Hide()
 		r.icon:SetShown(it.entry ~= nil)
@@ -469,20 +490,23 @@ function NV:LayoutBin()
 		local btn = it.btn
 		if btn then
 			btn.huiRow = r
+			btn.huiAppTip = it.name
 			btn:SetParent(self.bin)
 			btn:ClearAllPoints()
-			btn:SetSize(16, 16)
+			btn:SetSize(ICON, ICON)
 			btn:SetPoint("CENTER", r.icon, "CENTER")
 			btn:SetFrameStrata(self.bin:GetFrameStrata())
 			btn:SetFrameLevel(r:GetFrameLevel() + 2)
-			btn:SetHitRectInsets(-4, -(ROW_W - 24), -3, -3)
+			local pad = (CELL - ICON) / 2
+			btn:SetHitRectInsets(-pad, -pad, -pad, -pad)
 			btn:Show()
 		end
 	end
 	for i = #items + 1, #self.rows do self.rows[i]:Hide() end
 	self.binBusy = false
 
-	self.bin:SetSize(ROW_W + 16, math.max(60, 26 + #items * ROW_H + 10))
+	local rows = math.max(1, math.ceil(#items / cols))
+	self.bin:SetSize(16 + cols * (CELL + CGAP) - CGAP, math.max(60, 26 + rows * (CELL + CGAP) - CGAP + 10))
 	self.binCount:SetText(#items > 0 and #items or "")
 	if self.binCountCX then self.binCountCX:SetText(#items > 0 and #items or "") end
 	self.binEmpty:SetShown(#items == 0)
@@ -516,7 +540,11 @@ function NV:AdoptButton(btn)
 	if btn.RegisterForDrag then btn:RegisterForDrag() end
 	local hlTex = btn.GetHighlightTexture and btn:GetHighlightTexture()
 	if hlTex then hlTex:SetAlpha(0) end
-	btn:HookScript("OnEnter", function(b) if b.huiRow and b.huiRow.hl then b.huiRow.hl:Show() end end)
+	btn:HookScript("OnEnter", function(b)
+		if b.huiRow and b.huiRow.hl then b.huiRow.hl:Show() end
+		-- (tras el tooltip del propio addon: si no puso ninguno, su nombre)
+		if b.huiAppTip and b:GetParent() == NV.bin then NameTip(b, b.huiAppTip) end
+	end)
 	btn:HookScript("OnLeave", function(b) if b.huiRow and b.huiRow.hl then b.huiRow.hl:Hide() end end)
 	-- La librería intenta recolocarlos alrededor del mapa: los devolvemos al panel
 	hooksecurefunc(btn, "SetPoint", function() if not NV.binBusy then NV:QueueBin() end end)

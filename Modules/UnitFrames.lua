@@ -203,7 +203,7 @@ local function MinCircleGap()
 end
 local function GroupW(gap)
 	gap = gap or Opt("gap") or GROUP_GAP
-	if HUI.isMinimal then gap = math.max(gap, MinCircleGap()) end
+	if HUI.hasCircle then gap = math.max(gap, MinCircleGap()) end
 	return FrameW("player") + FrameW("target") + gap
 end
 UF.UnitDim = UnitDim
@@ -3248,7 +3248,7 @@ function UF:Build()
 	self.target.holder:SetPoint("TOPRIGHT", group, "TOPRIGHT", 0, 0)
 	RegisterUnitWatch(self.target)
 	self:CreateConnector()
-	if HUI.isMinimal then self:CreateCircle() end
+	if HUI.hasCircle then self:CreateCircle() end
 	if Opt("tot") ~= false then self:CreateToT() end
 	if Opt("pet") ~= false then self:CreatePet() end
 	if Opt("focus") ~= false then self:CreateFocus() end
@@ -3399,7 +3399,7 @@ local function Readable(v) return v ~= nil and not IsSecretC(v) end
 local SKYWARD = 372610
 
 local CIRCLE_DEF = { size = 140, pips = true, gcd = true, threat = true, pet = true, tcast = true, center = true,
-	targetHP = true, enemies = true, petHP = true, below = true, halo = true, warnAt = 90, sound = true,
+	targetHP = true, enemies = true, petHP = true, below = true, halo = true, mail = true, warnAt = 90, sound = true,
 	tank = "AUTO", keepTH = false, idleIcon = "CLASS", iconPack = "STYLE" }
 UF.CIRCLE_DEF = CIRCLE_DEF
 function HUI:CircleCfg()
@@ -3536,6 +3536,22 @@ local function FaceTex(c, layer, sub, file, col, a)
 	t:SetVertexColor(col[1], col[2], col[3], a or 1)
 	return t
 end
+-- POP (2026-12-22, diseño ANILLO): carril grueso y oscuro (tres capas del
+-- aro), disco grande del color de pantalla y el lanzamiento en el acento.
+-- El carril «normal» (blanco tenue) pasa a ser el gris de POP, lleno.
+function UF.CTrack(c, r, g, b, a)
+	if c.pop and r == 1 and g == 1 and b == 1 then
+		local t = C.bgHi or { 0.150, 0.157, 0.220 }
+		r, g, b, a = t[1], t[2], t[3], 1
+	end
+	c.track:SetVertexColor(r, g, b, a)
+	if c.track2 then
+		c.track2:SetVertexColor(r, g, b, a)
+		c.track3:SetVertexColor(r, g, b, a)
+	end
+end
+function UF.CastCol(c) return c.pop and C.accent or CAST_COL end
+UF.POP_FR = { 1, 0.955, 0.91 } -- (en UF: el archivo está al tope de locales)
 local function FaceArc(c, level, col, a)
 	local cd = CreateFrame("Cooldown", nil, c, "CooldownFrameTemplate")
 	cd:SetPoint("CENTER")
@@ -3589,10 +3605,20 @@ function UF:CircleFace(parent, level, name)
 	c.thTrack:Hide()
 	c.disc = FaceTex(c, "BORDER", 0, MDISC, { 0.05, 0.055, 0.07 }, 0.86)
 	c.edge = FaceTex(c, "BORDER", 1, MRING, { 1, 1, 1 }, 0.45)
+	c.pop = HUI.isAlegre or nil
+	if c.pop then
+		c.track2 = FaceTex(c, "BACKGROUND", 1, MRING, { 1, 1, 1 }, 1)
+		c.track3 = FaceTex(c, "BACKGROUND", 1, MRING, { 1, 1, 1 }, 1)
+		UF.CTrack(c, 1, 1, 1, 0.16)
+		local scr = C.screen or { 0.070, 0.072, 0.100 }
+		c.disc:SetVertexColor(scr[1], scr[2], scr[3], 0.94)
+		c.edge:SetAlpha(0)
+		c.thTrack:SetDrawLayer("BORDER", 2) -- (encima del disco grande)
+	end
 	c.gcd = FaceArc(c, 1, { 1, 1, 1 }, 0.55)
 	c.arc = FaceArc(c, 2, CAST_COL)
 	c.sGcd = NewSegRing(c, { 1 }, 0)
-	c.sArc = NewSegRing(c, { 1, 0.962 }, 1) -- (dos capas: más grueso)
+	c.sArc = NewSegRing(c, c.pop and UF.POP_FR or { 1, 0.962 }, 1) -- (dos capas: más grueso; POP: tres)
 	c.sTh = NewSegRing(c, { 0.855 }, 2)
 	c.sPet = NewSegRing(c, { 0.78 }, 3)
 	c.sT = NewSegRing(c, { 0.70, 0.674 }, 4)
@@ -3621,6 +3647,11 @@ function UF:CircleFace(parent, level, name)
 	c.tgt:Hide()
 	c.time = HUI:CreateText(top, 12, C.text, true)
 	c.label = HUI:CreateText(top, 12, C.text, true)
+	-- POP: el nombre del hechizo dentro del disco, bajo el tiempo grande
+	c.pname = HUI:CreateText(top, 10, C.dim, true)
+	c.pname:SetWordWrap(false)
+	c.pname:SetJustifyH("CENTER")
+	c.pname:Hide()
 	c.kick = HUI:CreateText(top, 11, { KICK_COL[1], KICK_COL[2], KICK_COL[3], 1 }, true)
 	c.kick:Hide()
 	c.lb = FaceBadge(c, TH_CRIT)
@@ -3638,9 +3669,13 @@ function UF:CircleLayout(c, S)
 	c:SetSize(S, S)
 	c.halo:SetSize(S + 12, S + 12)
 	c.track:SetSize(S, S)
+	if c.track2 then
+		c.track2:SetSize(S * UF.POP_FR[2], S * UF.POP_FR[2])
+		c.track3:SetSize(S * UF.POP_FR[3], S * UF.POP_FR[3])
+	end
 	local thS = math.floor(S * 0.855)
 	c.thTrack:SetSize(thS, thS)
-	local disc = math.floor(S * 0.61)
+	local disc = math.floor(S * (c.pop and 0.84 or 0.61))
 	c.disc:SetSize(disc, disc)
 	c.edge:SetSize(disc, disc)
 	local function Sz(cd, f)
@@ -3662,6 +3697,9 @@ function UF:CircleLayout(c, S)
 	c.time:SetPoint("CENTER", 0, -math.floor(S * 0.19))
 	c.label:ClearAllPoints()
 	c.label:SetPoint("TOP", c, "BOTTOM", 0, -4)
+	c.pname:ClearAllPoints()
+	c.pname:SetPoint("CENTER", 0, -math.floor(S * 0.17))
+	c.pname:SetWidth(math.floor(S * 0.62))
 	c.kick:ClearAllPoints()
 	c.kick:SetPoint("BOTTOM", c, "TOP", 0, 14)
 	c.lb:ClearAllPoints()
@@ -3689,6 +3727,28 @@ local function Icon(c, tex, desat, big)
 	c.icon:SetDesaturated(desat and true or false)
 	c.icon:SetAlpha(desat and 0.6 or 1)
 	c.icon:Show()
+end
+
+-- POP lanzando (diseño ANILLO): sin icono, el tiempo grande al centro y el
+-- nombre debajo, dentro del disco. name = nil: todo a su sitio normal.
+function UF.PopCast(c, name)
+	if not c.pop then return false end
+	local S = c.S or 140
+	c.time:ClearAllPoints()
+	if name then
+		c.icon:Hide()
+		c.glyph:Hide()
+		HUI:SetFont(c.time, math.floor(S * 0.16), true)
+		c.time:SetPoint("CENTER", 0, math.floor(S * 0.02))
+		c.pname:SetText(name)
+		c.pname:Show()
+	else
+		HUI:SetFont(c.time, 12, true)
+		c.time:SetPoint("CENTER", 0, -math.floor(S * 0.19))
+		c.pname:SetText("")
+		c.pname:Hide()
+	end
+	return true
 end
 
 -- En reposo: icono de clase del estilo elegido en HUB-1 > CIRCLE (COMO STYLE =
@@ -4016,7 +4076,8 @@ function UF:CreateCircle()
 	for _, e in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }) do ev:RegisterUnitEvent(e, "player") end
 	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_DISABLED",
 		"PLAYER_REGEN_ENABLED", "PLAYER_UPDATE_RESTING", "PLAYER_MOUNT_DISPLAY_CHANGED", "SPELL_UPDATE_COOLDOWN",
-		"PLAYER_SPECIALIZATION_CHANGED", "RUNE_POWER_UPDATE", "UPDATE_SHAPESHIFT_FORM")
+		"PLAYER_SPECIALIZATION_CHANGED", "RUNE_POWER_UPDATE", "UPDATE_SHAPESHIFT_FORM", "UPDATE_PENDING_MAIL",
+		"MAIL_INBOX_UPDATE", "MAIL_CLOSED")
 	ev:SetScript("OnEvent", function(_, event, unit)
 		local what = HUI.CAST_EVENTS[event]
 		if what then
@@ -4071,7 +4132,7 @@ function UF:CircleArcs()
 	local st = c.st
 	local now = GetTime()
 	if st.casting and st.segCast then
-		SetSegRing(c.sArc, Frac(now, st.cs, st.ce, st.channel), st.channel and CHAN_COL or CAST_COL)
+		SetSegRing(c.sArc, Frac(now, st.cs, st.ce, st.channel), st.channel and CHAN_COL or UF.CastCol(c))
 	else
 		SetSegRing(c.sArc, 0)
 	end
@@ -4127,7 +4188,7 @@ function UF:CircleCast()
 		return
 	end
 	st.segCast = nil
-	local col = channel and CHAN_COL or CAST_COL
+	local col = channel and CHAN_COL or UF.CastCol(c)
 	c.arc:SetSwipeColor(col[1], col[2], col[3], 1)
 	c.arc:SetReverse(not channel) -- lanzar: el aro se llena · canalizar: se vacía
 	st.dur = nil
@@ -4253,6 +4314,8 @@ function UF:CircleMode()
 	if st.low then return "low" end
 	if IsMounted and IsMounted() then return "mount" end
 	if InCombatLockdown() or SafeBool(UnitAffectingCombat, "player") then return "combat" end
+	-- correo nuevo (el icono del minimapa ya no está): manda sobre descansar
+	if CC().mail and HasNewMail and HasNewMail() then return "mail" end
 	if IsResting and IsResting() then return "rest" end
 	return "idle"
 end
@@ -4267,19 +4330,23 @@ function UF:CircleUpdate()
 	c.mark:Hide()
 	c.kick:Hide()
 	c.big:Hide()
+	UF.PopCast(c, nil)
 	c.label:SetTextColor(unpack(C.text))
-	c.track:SetVertexColor(1, 1, 1, 0.16)
+	UF.CTrack(c, 1, 1, 1, 0.16)
 	c.gcd:SetShown(mode == "combat" and CC().gcd)
 	if mode == "fail" then
 		Icon(c, st.tex, true)
 		c.mark:Show()
-		c.track:SetVertexColor(1, 0.27, 0.27, 0.9)
+		UF.CTrack(c, 1, 0.27, 0.27, 0.9)
 		c.label:SetText(L["INTERRUMPIDO"])
 		c.label:SetTextColor(1, 0.35, 0.35, 1)
 		c.time:SetText("")
 	elseif mode == "cast" or mode == "channel" then
-		Icon(c, st.tex)
-		c.label:SetText(st.name or "")
+		if UF.PopCast(c, st.name or "") then c.label:SetText("")
+		else
+			Icon(c, st.tex)
+			c.label:SetText(st.name or "")
+		end
 	elseif mode == "target" then
 		Icon(c, st.ttex)
 		c.label:SetText("")
@@ -4292,15 +4359,21 @@ function UF:CircleUpdate()
 		Glyph(c, HUI:IconPath("heart_pulse"), { 1, 0.42, 0.42 })
 		c.label:SetText(L["VIDA BAJA"])
 		c.label:SetTextColor(1, 0.42, 0.42, 1)
-		c.track:SetVertexColor(1, 0.27, 0.27, 0.9)
+		UF.CTrack(c, 1, 0.27, 0.27, 0.9)
 	elseif mode == "mount" then
 		Glyph(c, HUI:IconPath("gauge"), { 1, 1, 1 })
 		c.label:SetText("")
 	elseif mode == "combat" then
 		Glyph(c, HUI:IconPath("swords"), { 1, 1, 1 })
-		c.track:SetVertexColor(0.85, 0.36, 0.36, 0.45)
+		UF.CTrack(c, 0.85, 0.36, 0.36, 0.45)
 		c.label:SetText("")
 		self:CircleGCD()
+	elseif mode == "mail" then
+		Icon(c, [[Interface\Icons\INV_Letter_15]], false, true)
+		c.label:SetText(L["¡TIENES CORREO!"])
+		c.label:SetTextColor(unpack(C.accent))
+		UF.CTrack(c, C.accent[1], C.accent[2], C.accent[3], 0.6)
+		c.time:SetText("")
 	elseif mode == "rest" then
 		Glyph(c, HUI:IconPath("house"), { 1, 1, 1, 0.9 })
 		c.label:SetText(L["DESCANSANDO"])
@@ -4437,7 +4510,8 @@ function UF:CirclePaintSample(c, key)
 	c.glyph:Hide()
 	c.mark:Hide()
 	c.kick:Hide()
-	c.track:SetVertexColor(1, 1, 1, 0.16)
+	UF.CTrack(c, 1, 1, 1, 0.16)
+	UF.PopCast(c, nil)
 	c.time:SetText("")
 	c.label:SetText("")
 	c.label:SetTextColor(unpack(C.text))
@@ -4475,18 +4549,21 @@ function UF:CirclePaintSample(c, key)
 	else
 		mode = "cast"
 		t = { me = 55 }
-		SetSegRing(c.sArc, 0.65, CAST_COL)
+		SetSegRing(c.sArc, 0.65, UF.CastCol(c))
 		if cfg.tcast then SetSegRing(c.sT, 0.4, KICK_COL) end
-		Icon(c, SpecIcon() or 134400)
+		if UF.PopCast(c, L["Tu hechizo"]) then c.label:SetText("")
+		else
+			Icon(c, SpecIcon() or 134400)
+			c.label:SetText(L["Tu hechizo"])
+		end
 		c.time:SetText("1.2")
-		c.label:SetText(L["Tu hechizo"])
 	end
 	if t and t.tank == nil then t.tank = false end
 	self:CircleThreatView(t, d)
 	if mode == "cast" then d.thDim = true end
 	if mode == "combat" then
 		Glyph(c, HUI:IconPath("swords"), { 1, 1, 1 })
-		c.track:SetVertexColor(0.85, 0.36, 0.36, 0.45)
+		UF.CTrack(c, 0.85, 0.36, 0.36, 0.45)
 	end
 	c.st.mode = mode
 	PaintPips(c, cfg.pips and 5 or 0, 3, { 0.96, 0.77, 0.30 })
@@ -4509,7 +4586,7 @@ end
 -- Separación UF-1 ↔ UF-2 en vivo (Configuración > Unit Frames)
 UF.GAP_MIN, UF.GAP_MAX = 40, 1600
 function UF:SetGap(v)
-	v = math.floor(math.max(HUI.isMinimal and MinCircleGap() or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
+	v = math.floor(math.max(HUI.hasCircle and MinCircleGap() or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
 	HUI.db.unitframes.gap = v
 	if not self.group or InCombatLockdown() then return end
 	self.group:SetWidth(GroupW(v))
@@ -5183,7 +5260,9 @@ function UF:BlizzDebuffs()
 		if not dfHidden then dfHidden = CreateFrame("Frame") dfHidden:Hide() end
 		self.dfParent = self.dfParent or DF:GetParent()
 		DF:SetParent(dfHidden)
-		self:PrivateDebuffs(blk.c)
+		-- (que nunca tumbe UF-1 / UF-2 si el juego cambia las reglas)
+		local ok, err = pcall(self.PrivateDebuffs, self, blk.c)
+		if not ok then HUI.db.debug = HUI.db.debug or {} HUI.db.debug.privateAuras = tostring(err) end
 		return
 	end
 	-- respaldo (Forever)
@@ -5234,8 +5313,18 @@ function UF:PrivateDebuffs(host)
 			})
 		end
 	end
+	-- (Retail no deja anclar las auras privadas al contenedor de auras del
+	-- juego: «would inherit forbidden aspects». Entonces van en la pantalla,
+	-- en el mismo sitio, a la derecha del bloque)
 	h:ClearAllPoints()
-	h:SetPoint("TOPLEFT", host, "TOPRIGHT", 6, 0)
+	if not pcall(h.SetPoint, h, "TOPLEFT", host, "TOPRIGHT", 6, 0) then
+		h:ClearAllPoints()
+		local l, b, w, hh = HUI:ScreenRect(host)
+		if l then
+			local sc = HUI.RelScale(h)
+			pcall(h.SetPoint, h, "TOPLEFT", UIParent, "BOTTOMLEFT", (l + w + 6) / sc, (b + hh) / sc)
+		end
+	end
 	h:Show()
 end
 

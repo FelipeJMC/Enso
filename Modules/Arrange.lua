@@ -25,7 +25,7 @@ HUI.ARRANGE_PRESETS = {
 	{ id = "FOCUS",  label = "ENFOQUE",  tip = "Centro despejado: tu barra de lanzamiento al centro sobre las barras y UF-1/UF-2 más arriba." },
 	{ id = "COMPACT", label = "COMPACTO", tip = "Opción A: CX-1 en B · GRANDE sin hueco; tu lanzamiento y el Cooldown Manager encima, entre UF-1 y UF-2. Posturas, montura y mascota a la izquierda de CX-1." },
 	{ id = "WINGS",  label = "ALAS",     tip = "Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /hui alas guardar la vuelve a capturar." },
-	{ id = "MINIMAL", label = "MINIMAL", tip = "El estándar del estilo MINIMAL: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo; grupo a la izquierda, consumibles y medidores a la derecha. Se adapta a tu resolución." },
+	{ id = "MINIMAL", label = "ZEN", tip = "El estándar del estilo ZEN: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo; grupo a la izquierda, consumibles y medidores a la derecha. Se adapta a tu resolución." },
 }
 -- Diseño de CX-1 que pide cada distribución (se cambia antes de medir)
 local PRESET_CONSOLE = { COMPACT = "B", WINGS = "WINGS", MINIMAL = "NONE" }
@@ -1000,7 +1000,7 @@ local function ConsoleRect()
 end
 
 function HUI:SwitchConsoleLayout(v)
-	if self.isMinimal and self.db.console and self.db.console.noneAuto then return end -- MINIMAL: siempre SIN CX-1
+	if self.noConsole and self.db.console and self.db.console.noneAuto then return end -- ZEN y POP: siempre SIN CX-1
 	if v == "NONE" then -- SIN CX-1: conserva dónde está cada cosa
 		local cx = self.modules.Console
 		if cx and cx.GoNone and self:ConsoleLayout() ~= "NONE" then cx:GoNone() end
