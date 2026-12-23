@@ -20,6 +20,7 @@
 ## Índice
 
 - [Qué es](#qué-es)
+- [Cómo se ve](#cómo-se-ve)
 - [Instalación paso a paso](#instalación-paso-a-paso)
 - [Primeros pasos](#primeros-pasos)
 - [Qué incluye](#qué-incluye)
@@ -42,6 +43,24 @@ Ensō sustituye o reviste casi toda la interfaz del juego: marcos de unidad, bar
 - **Respeta lo de Blizzard.** Cuando es posible, *adopta* los botones y ventanas reales de Blizzard en lugar de imitarlos, así siguen funcionando los atajos, el arrastrar y soltar, los cooldowns y la seguridad en combate.
 - **Todo es opcional.** Cada módulo se activa o desactiva por separado en el panel de configuración.
 - **Arte propio.** Texturas, iconos tácticos, blasones de clase, dragones de rango, sonidos y logo están hechos para este proyecto.
+
+---
+
+## Cómo se ve
+
+Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de tamaño en MOVE UI, y cada panel tiene sus ajustes en el HUB.
+
+**POP**: colores vivos, esquinas redondeadas y las barras sueltas con su etiqueta.
+
+![Ensō en estilo POP, con cada panel numerado](docs/infografia-pop.jpg)
+
+**ZEN**: sin cajas en el HUD, texto blanco con borde negro y barras finas.
+
+![Ensō en estilo ZEN, con cada panel numerado](docs/infografia-zen.jpg)
+
+**El círculo central**, entre Player y Target: qué dice cada aro y cada texto, en ZEN y en POP.
+
+![Qué muestra cada parte del círculo central](docs/circulo-central.png)
 
 ---
 
@@ -323,7 +342,7 @@ No se recomienda: Ensō ya sustituye esas partes y ambos addons pelearían por l
 
 ```
 Enso/
-├── Enso.toc        Interfaz Retail 120105 y Forever 16001
+├── Enso.toc              Interfaz Retail 120105 y Forever 16001
 ├── Core.lua              Arranque, base de datos, comandos /enso
 ├── Locale.lua            Textos (español base, inglés para enUS/enGB)
 ├── Widgets.lua · Style.lua · CastBar.lua · Auras.lua · Slant.lua
@@ -331,11 +350,12 @@ Enso/
 ├── Modules/              Un archivo por módulo (UF, consola, bolsas…)
 ├── Media/                Fuentes, iconos, texturas, sonidos, logo
 ├── tools/ · Tools/       Generadores de arte (Python + SVG → TGA)
+├── docs/                 Logo e infografías del README
 └── sync_forever.sh       Copia el addon de _retail_ a _forever_
 ```
 
 - **Textos:** cada texto visible se escribe en español como `L["…"]` y lleva su traducción inglesa en `Locale.lua`.
-- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow.
+- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow. El logo sale de `tools/gen_logo_enso.py` (texturas y banner) y las infografías de `tools/gen_infografia.py POP.png ZEN.png` (capturas de 2553×1440).
 - **Comprobar sintaxis:** `luac5.1 -p archivo.lua`.
 
 ---
