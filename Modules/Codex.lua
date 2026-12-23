@@ -1,4 +1,4 @@
--- HardwareUI · CODEX (pestaña de CP-1) — guía de clase con los datos de ClassCodex
+-- Enso · CODEX (pestaña de CP-1) — guía de clase con los datos de ClassCodex
 --
 --  [GUÍA][TALENTOS][EQUIPO][MEJORAS][ABALORIOS]          [ICY VEINS][U.GG]
 --  [AUTO][GENERAL][M+][BANDA][PVP][PROFUNDIDADES]   BEAST MASTERY · PACK LEADER · M+

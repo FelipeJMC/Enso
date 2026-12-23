@@ -1,4 +1,4 @@
--- HardwareUI · VG-1 Vigor (vuelo dinámico, solo Retail)
+-- Enso · VG-1 Vigor (vuelo dinámico, solo Retail)
 --
 --  ● VG-1 VIGOR                       812%
 --  [■][■][■][■][▤][ ]     ← cargas de Ascenso celeste (la siguiente se rellena)
@@ -104,7 +104,7 @@ end
 function VG:OnLockChanged() self:Update() end
 
 function VG:Enable()
-	local p = HUI:CreatePanel("HardwareUI_Skyriding", UIParent, { code = "VG-1", title = "Vigor", width = 220, height = 58 })
+	local p = HUI:CreatePanel("Enso_Skyriding", UIParent, { code = "VG-1", title = "Vigor", width = 220, height = 58 })
 	p:SetFrameStrata("LOW")
 	self.panel = p
 	p.speed = HUI:CreateText(p, 10, C.text, true)

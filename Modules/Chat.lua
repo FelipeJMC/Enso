@@ -1,4 +1,4 @@
--- HardwareUI · CH-1 Comm
+-- Enso · CH-1 Comm
 -- Skin del chat + pestañas por defecto + avisos en pestañas.
 --
 -- El panel NO mueve el chat: se ancla alrededor de ChatFrame1. La posición
@@ -546,7 +546,7 @@ local function CleanLine(t)
 end
 
 function Chat:BuildCopyWindow()
-	local f = HUI:CreatePanel("HardwareUI_ChatCopy", UIParent, { code = "CP-1", title = "Copy", width = 560, height = 360 })
+	local f = HUI:CreatePanel("Enso_ChatCopy", UIParent, { code = "CP-1", title = "Copy", width = 560, height = 360 })
 	f:SetFrameStrata("DIALOG")
 	f:SetPoint("CENTER")
 	f:EnableMouse(true)
@@ -556,7 +556,7 @@ function Chat:BuildCopyWindow()
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
 	f:SetClampedToScreen(true)
 	f:Hide()
-	tinsert(UISpecialFrames, "HardwareUI_ChatCopy")
+	tinsert(UISpecialFrames, "Enso_ChatCopy")
 
 	local hint = HUI:CreateText(f, 8, C.dim)
 	hint:SetPoint("TOPRIGHT", -30, -8)
@@ -664,7 +664,7 @@ function Chat:AdoptSideButtons()
 		end
 	end
 	-- Botón propio: copiar el chat
-	local copy = CreateFrame("Button", "HardwareUI_ChatCopyButton", self.panel)
+	local copy = CreateFrame("Button", "Enso_ChatCopyButton", self.panel)
 	copy:SetFrameStrata(ChatFrame1:GetFrameStrata())
 	copy:SetFrameLevel(ChatFrame1:GetFrameLevel() + 5)
 	copy:SetScript("OnClick", function() HUI:Sound("click") Chat:ShowCopy() end)
@@ -1013,8 +1013,8 @@ function Chat:ResetBlizzard()
 	HUI:Print(L["CH-1: chat restablecido."])
 end
 
-StaticPopupDialogs.HARDWAREUI_CHAT_RESET = {
-	text = L["|cffff2a1aHardwareUI|r\n\n¿Restablecer el chat de Blizzard?\n\nSe borran todas las pestañas y vuelven General y Registro de combate de fábrica."],
+StaticPopupDialogs.ENSO_CHAT_RESET = {
+	text = L["|cff3fd0e0Enso|r\n\n¿Restablecer el chat de Blizzard?\n\nSe borran todas las pestañas y vuelven General y Registro de combate de fábrica."],
 	button1 = YES,
 	button2 = NO,
 	OnAccept = function() Chat:ResetBlizzard() end,
@@ -1024,8 +1024,8 @@ StaticPopupDialogs.HARDWAREUI_CHAT_RESET = {
 	preferredIndex = 3,
 }
 
-StaticPopupDialogs.HARDWAREUI_CHAT_SETUP = {
-	text = L["|cffff2a1aHardwareUI|r\n\n¿Crear las pestañas de chat |cffffffffParty, Whisper, Guild y Loot|r?\n\nEsos mensajes dejarán de salir en General y se verán en su pestaña."],
+StaticPopupDialogs.ENSO_CHAT_SETUP = {
+	text = L["|cff3fd0e0Enso|r\n\n¿Crear las pestañas de chat |cffffffffParty, Whisper, Guild y Loot|r?\n\nEsos mensajes dejarán de salir en General y se verán en su pestaña."],
 	button1 = YES,
 	button2 = NO,
 	OnAccept = function() Chat:SetupTabs() end,
@@ -1042,7 +1042,7 @@ StaticPopupDialogs.HARDWAREUI_CHAT_SETUP = {
 function Chat:Enable()
 	self.frames = {}
 
-	local panel = HUI:CreatePanel("HardwareUI_Chat", UIParent,
+	local panel = HUI:CreatePanel("Enso_Chat", UIParent,
 		{ code = "CH-1", title = "Comm", headerAlign = "RIGHT" })
 	panel:SetFrameStrata("BACKGROUND")
 	if ChatFrame1:GetFrameStrata() == "BACKGROUND" then panel:SetFrameLevel(0) end
@@ -1108,7 +1108,7 @@ function Chat:Enable()
 	end
 
 	HUI:RegisterCommand("chat", L["crear las pestañas Party / Whisper / Guild / Loot"], function()
-		StaticPopup_Show("HARDWAREUI_CHAT_SETUP")
+		StaticPopup_Show("ENSO_CHAT_SETUP")
 	end)
 
 	-- Ventanas de nuestras pestañas que hayan quedado sueltas → al panel
@@ -1118,18 +1118,18 @@ function Chat:Enable()
 	-- Esperamos unos segundos a que Blizzard termine de cargar las ventanas.
 	if not HUI.char.chatTabsDone then
 		C_Timer.After(4, function()
-			if not InCombatLockdown() then StaticPopup_Show("HARDWAREUI_CHAT_SETUP") end
+			if not InCombatLockdown() then StaticPopup_Show("ENSO_CHAT_SETUP") end
 		end)
 	end
 end
 
--- /hui chatfont: usar la fuente de la UI o la de Blizzard en los mensajes.
+-- /enso chatfont: usar la fuente de la UI o la de Blizzard en los mensajes.
 -- La de Blizzard tiene caracteres cirílicos y asiáticos (nombres rusos, coreanos...).
 HUI:RegisterCommand("chatfont", L["alternar fuente del chat UI/Blizzard"], function()
 	local cfg = HUI.db.chat
 	cfg.font = not cfg.font
 	Chat:ApplyFonts()
-	HUI:Print(L["Fuente del chat: "] .. (cfg.font and "HardwareUI (Chakra Petch)" or L["Blizzard (con cirílico/asiático)"]))
+	HUI:Print(L["Fuente del chat: "] .. (cfg.font and "Enso (Chakra Petch)" or L["Blizzard (con cirílico/asiático)"]))
 end)
 
 ---------------------------------------------------------------------------
@@ -1159,8 +1159,8 @@ local function URLFilter(_, _, msg, ...)
 	return false
 end
 
-StaticPopupDialogs.HARDWAREUI_URL = {
-	text = L["|cffff2a1aHardwareUI|r · copia el enlace con Ctrl+C"],
+StaticPopupDialogs.ENSO_URL = {
+	text = L["|cff3fd0e0Enso|r · copia el enlace con Ctrl+C"],
 	button1 = CLOSE,
 	hasEditBox = true,
 	editBoxWidth = 320,
@@ -1173,7 +1173,7 @@ StaticPopupDialogs.HARDWAREUI_URL = {
 }
 
 local function ShowURL(url)
-	StaticPopup_Show("HARDWAREUI_URL", nil, nil, url)
+	StaticPopup_Show("ENSO_URL", nil, nil, url)
 end
 
 function Chat:SetupURLs()

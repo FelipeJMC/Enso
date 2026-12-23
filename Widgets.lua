@@ -1,4 +1,4 @@
--- HardwareUI · Widgets
+-- Enso · Widgets
 -- Piezas reutilizables: fuentes, bordes de 1px, LED, paneles con cabecera "CX-1 CONSOLE".
 
 local _, ns = ...
@@ -353,7 +353,7 @@ end
 -- abajo), filo de luz, sombra suave y esquinas de radio pequeño; botones en
 -- relieve que se hunden al pulsarlos; casillas, carriles y barras hundidos.
 ---------------------------------------------------------------------------
-local TEX = [[Interface\AddOns\HardwareUI\Media\Textures\]]
+local TEX = [[Interface\AddOns\Enso\Media\Textures\]]
 -- part = "fill" / "edge": paneles con las de radio mayor, el resto pequeñas
 local function SoftFile(part, panel)
 	if HUI.isAlegre then return (panel and "round_" or "round_s_") .. part .. ".tga" end
@@ -838,7 +838,7 @@ end
 
 -- Botón SEGURO encima de otro botón nuestro, que ejecuta un macro.
 -- Para abrir ventanas de Blizzard (personaje, reputación, monedas): si las
--- abre nuestro código, toda la apertura queda "contaminada" por HardwareUI y
+-- abre nuestro código, toda la apertura queda "contaminada" por Enso y
 -- Blizzard falla al comparar valores secretos (p. ej. la vida del PlayerFrame).
 -- Con un clic seguro lo ejecuta el juego, como si pulsaras su botón.
 -- pre / post: funciones nuestras antes y después (no tocan lo de Blizzard).
@@ -1376,7 +1376,7 @@ function HUI:AutoFit(fs, maxW, minSize)
 end
 
 ---------------------------------------------------------------------------
--- Logo de HardwareUI (propuesta C · "cuña", 2026-12-01): H de barras en cuña
+-- Logo de Enso (propuesta C · "cuña", 2026-12-01): H de barras en cuña
 -- con el travesaño como barra de vida medio llena y el LED arriba. Dos capas:
 -- las barras en gris (logo_base) y el LED + relleno en blanco (logo_acc),
 -- teñidos con el color de acento (sigue a HUB-1 > STYLE). Arte propio.
@@ -1403,7 +1403,7 @@ end
 -- Un paquete = { name, credit, kind = "class"|"spec", Get(class, unit, preview)
 -- → archivo, coordenadas (4 u 8 números) [, esAtlas] }. "BLIZZARD" = cada
 -- panel con su icono de siempre. Los paquetes de otros addons se leen en vivo
--- del addon instalado (su arte no se copia ni se incluye en HardwareUI).
+-- del addon instalado (su arte no se copia ni se incluye en Enso).
 -- Para añadir más: HUI:RegisterIconPack(id, def) desde cualquier módulo.
 ---------------------------------------------------------------------------
 local ICON_PACKS, ICON_ORDER, iconHooks = {}, {}, {}

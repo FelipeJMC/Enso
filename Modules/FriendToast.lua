@@ -1,4 +1,4 @@
--- HardwareUI · FT-1 Aviso de amigos conectados (propio, no depende del de Blizzard)
+-- Enso · FT-1 Aviso de amigos conectados (propio, no depende del de Blizzard)
 --
 --   ┌──────────────────────────────────┐
 --   │ ■ FT-1  AMIGO CONECTADO           │   · amigos de Battle.net y del juego
@@ -15,7 +15,7 @@
 -- se desconectan se apaga (CVars showToastOnline/Offline y sus eventos);
 -- se devuelve como estaba al desactivar FT-1. Invitaciones y solicitudes
 -- siguen siendo de Blizzard.
--- /hui toast        prueba · /hui toast on|off   activar / desactivar
+-- /enso toast        prueba · /enso toast on|off   activar / desactivar
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -135,7 +135,7 @@ end
 
 function FT:BuildHolder()
 	if holder then return end
-	holder = CreateFrame("Frame", "HardwareUI_FriendToast", UIParent)
+	holder = CreateFrame("Frame", "Enso_FriendToast", UIParent)
 	holder:SetFrameStrata("MEDIUM")
 	SizeHolder()
 	HUI:MakeMovable(holder, "friendtoast", DefaultPos(),
@@ -468,15 +468,15 @@ function FT:Enable()
 	end)
 end
 
--- /hui toast [on|off]: prueba / activar / desactivar
-HUI:RegisterCommand("toast", L["aviso de amigos: /hui toast [on|off]"], function(arg)
+-- /enso toast [on|off]: prueba / activar / desactivar
+HUI:RegisterCommand("toast", L["aviso de amigos: /enso toast [on|off]"], function(arg)
 	HUI.db.friendtoast = HUI.db.friendtoast or {}
 	if arg == "off" or arg == "on" then
 		FT:SetOn(arg == "on")
 		if arg == "off" then return HUI:Print(L["FT-1: aviso de amigos desactivado."]) end
 		HUI:Print(L["FT-1: aviso de amigos activado."])
 	end
-	if not On() then return HUI:Print(L["FT-1 está desactivado: /hui toast on"]) end
+	if not On() then return HUI:Print(L["FT-1 está desactivado: /enso toast on"]) end
 	FT:Test()
 end)
 
@@ -491,7 +491,7 @@ function FT:IsOn() return On() end
 
 -- Aviso de prueba con tu personaje
 function FT:Test()
-	if not On() then return HUI:Print(L["FT-1 está desactivado: /hui toast on"]) end
+	if not On() then return HUI:Print(L["FT-1 está desactivado: /enso toast on"]) end
 	local _, cls = UnitClass("player")
 	local name = UnitName("player") or "?"
 	self:Show({

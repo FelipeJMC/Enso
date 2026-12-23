@@ -1,4 +1,4 @@
--- HardwareUI · AM-1 Munición (solo WoW Forever)
+-- Enso · AM-1 Munición (solo WoW Forever)
 --
 --  ● AM-1  AMMO
 --  [ico]  1,240        ← flechas/balas en las bolsas (o la pila arrojadiza)
@@ -214,7 +214,7 @@ end
 ---------------------------------------------------------------------------
 function AM:Build()
 	local AL = HUI.isAlegre or HUI.isEstelar -- ESTELAR: la misma disposición que ALEGRE
-	local f = HUI:CreatePanel("HardwareUI_Ammo", UIParent,
+	local f = HUI:CreatePanel("Enso_Ammo", UIParent,
 		{ code = "AM-1", title = "Ammo", width = AL and AL_W or W, height = AL and AL_H or H })
 	f:SetFrameStrata("LOW")
 	self.frame = f
@@ -331,7 +331,7 @@ function AM:Build()
 		end
 		GameTooltip:AddDoubleLine(L["Aviso ámbar"], "<= " .. Opt("warn", 200), 0.6, 0.6, 0.6, 1, 0.7, 0.15)
 		GameTooltip:AddDoubleLine(L["Aviso rojo"], "<= " .. Opt("alert", 50), 0.6, 0.6, 0.6, 1, 0.16, 0.1)
-		GameTooltip:AddLine(L["/hui ammo <ámbar> <rojo> para cambiarlos"], 0.6, 0.6, 0.6)
+		GameTooltip:AddLine(L["/enso ammo <ámbar> <rojo> para cambiarlos"], 0.6, 0.6, 0.6)
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", GameTooltip_Hide)
@@ -342,7 +342,7 @@ function AM:Build()
 	-- NO es hijo del panel ni se ancla a él: un hijo/ancla seguro vuelve
 	-- protegido a AM-1 y su Show/Hide quedaría bloqueado en combate. Se
 	-- coloca copiando la posición del panel (AM:SetEquip).
-	local sb = CreateFrame("Button", "HardwareUI_AmmoEquip", UIParent, "SecureActionButtonTemplate")
+	local sb = CreateFrame("Button", "Enso_AmmoEquip", UIParent, "SecureActionButtonTemplate")
 	sb:RegisterForClicks("AnyUp", "AnyDown")
 	sb:SetAttribute("type1", "macro")
 	sb:SetScript("OnEnter", function() f:GetScript("OnEnter")(f) end)
@@ -413,7 +413,7 @@ function AM:Enable()
 	if not HUI.IS_FOREVER or not CLASSES[class] then return end -- Retail no usa munición
 	HUI.db.ammo = HUI.db.ammo or {}
 	self:Build()
-	HUI:RegisterCommand("ammo", L["umbrales de aviso de munición: /hui ammo <ámbar> <rojo>"], function(args)
+	HUI:RegisterCommand("ammo", L["umbrales de aviso de munición: /enso ammo <ámbar> <rojo>"], function(args)
 		local a, b = tostring(args or ""):match("(%d+)%s+(%d+)")
 		if a then
 			HUI.db.ammo.warn, HUI.db.ammo.alert = tonumber(a), tonumber(b)
@@ -421,7 +421,7 @@ function AM:Enable()
 			AM:Update()
 			HUI:Print(string.format(L["Munición: aviso ámbar <= %s · rojo <= %s"], a, b))
 		else
-			HUI:Print(string.format(L["Uso: /hui ammo <ámbar> <rojo>  (ahora %d y %d)"], Opt("warn", 200), Opt("alert", 50)))
+			HUI:Print(string.format(L["Uso: /enso ammo <ámbar> <rojo>  (ahora %d y %d)"], Opt("warn", 200), Opt("alert", 50)))
 		end
 	end)
 end

@@ -1,4 +1,4 @@
--- HardwareUI · CP-1 Personaje  ·  CP-2 Inspección
+-- Enso · CP-1 Personaje  ·  CP-2 Inspección
 --
 --  ■ CP-1 CHARACTER                                                     [×]
 --  ELDRIGAN                          [GEAR][SETS][TITLES][CURRENCY][ALTS][BIS][REP][BLIZZ]
@@ -290,7 +290,7 @@ CP.Key = Key
 -- ALEGRE (2026-12-10): la piel de la propuesta «ALEGRE · CP-1». Textos en
 -- minúscula con mayúscula inicial, chapitas de color y tarjetas redondeadas.
 ---------------------------------------------------------------------------
-local AL_TEX = [[Interface\AddOns\HardwareUI\Media\Textures\]]
+local AL_TEX = [[Interface\AddOns\Enso\Media\Textures\]]
 local AL_LABEL = { 0.62, 0.60, 0.76, 1 }       -- rótulos (lavanda apagado)
 local AL_GOLD = { 1.00, 0.85, 0.44, 1 }
 local AL_VIOLET = { 0.64, 0.55, 1.00, 1 }
@@ -1437,7 +1437,7 @@ do -- la prioridad cambia con la spec / el héroe / el contexto
 end
 
 function CP:BuildChooser()
-	local f = CreateFrame("Frame", "HardwareUI_CharChooser", UIParent)
+	local f = CreateFrame("Frame", "Enso_CharChooser", UIParent)
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
 	f:EnableMouse(true)
@@ -1450,7 +1450,7 @@ function CP:BuildChooser()
 	f.empty:SetText(L["NADA EN LAS BOLSAS PARA ESTA CASILLA"])
 	f.rows = {}
 	f:Hide()
-	tinsert(UISpecialFrames, "HardwareUI_CharChooser")
+	tinsert(UISpecialFrames, "Enso_CharChooser")
 	-- Clic fuera = cerrar
 	f:RegisterEvent("GLOBAL_MOUSE_DOWN")
 	f:SetScript("OnEvent", function(self)
@@ -1736,7 +1736,7 @@ end
 -- Media/Backgrounds/custom.tga puesto por ti · NADA = solo el color del panel
 local BACKDROPS = { "SPACE", "CLASS", "RACE", "CUSTOM", "NONE" }
 local BACKDROP_LABEL = { SPACE = L["ESTRELLAS"], CLASS = L["CLASE"], RACE = L["RAZA"], CUSTOM = L["PROPIO"], NONE = L["NADA"] }
-local BG_PATH = [[Interface\AddOns\HardwareUI\Media\Backgrounds\]]
+local BG_PATH = [[Interface\AddOns\Enso\Media\Backgrounds\]]
 
 function CP:PaintBackdrop(view, unit)
 	if not view.bgTex then return end
@@ -1802,7 +1802,7 @@ function CP:CycleBackdrop()
 	if self.view then self:PaintBackdrop(self.view, "player") end
 	if self.iview then self:PaintBackdrop(self.iview, self.inspectUnit) end
 	if nextKey == "CUSTOM" then
-		HUI:Print(L["FONDO PROPIO: pon tu imagen en HardwareUI/Media/Backgrounds/custom.tga (TGA, p. ej. 512×1024) y reinicia el juego."])
+		HUI:Print(L["FONDO PROPIO: pon tu imagen en Enso/Media/Backgrounds/custom.tga (TGA, p. ej. 512×1024) y reinicia el juego."])
 	end
 end
 
@@ -4044,7 +4044,7 @@ end
 function CP:Build()
 	EstelarLayout()
 	MinimalLayout()
-	local f = MakeWindow("HardwareUI_Character", "CP-1", "Character", HUI.isAlegre, HUI.isAlegre)
+	local f = MakeWindow("Enso_Character", "CP-1", "Character", HUI.isAlegre, HUI.isAlegre)
 	self.frame = f
 	f:SetMovable(true)
 	f:RegisterForDrag("LeftButton")
@@ -4356,7 +4356,7 @@ end
 
 -- CP-1 tiene capas seguras (aplicar a una pieza, abrir pestañas de Blizzard):
 -- la ventana es protegida y en combate solo se abre/cierra con el botón
--- seguro de la tecla C (HardwareUI_CharacterToggle).
+-- seguro de la tecla C (Enso_CharacterToggle).
 function CP:Toggle()
 	if not self.frame then return end
 	if InCombatLockdown() and self.frame:IsProtected() then
@@ -4395,7 +4395,7 @@ end
 ---------------------------------------------------------------------------
 local keyOwner = CreateFrame("Frame")
 -- Botón SEGURO: muestra/oculta CP-1 en el entorno restringido (vale en combate)
-local toggleButton = CreateFrame("Button", "HardwareUI_CharacterToggle", UIParent, "SecureHandlerClickTemplate")
+local toggleButton = CreateFrame("Button", "Enso_CharacterToggle", UIParent, "SecureHandlerClickTemplate")
 toggleButton:SetAttribute("_onclick", [[
 	local f = self:GetFrameRef("cp")
 	if not f then return end
@@ -4415,7 +4415,7 @@ function CP:UpdateKey()
 	ClearOverrideBindings(keyOwner)
 	if not Opt("replaceKey", true) then return end
 	for _, key in ipairs({ GetBindingKey("TOGGLECHARACTER0") }) do
-		SetOverrideBindingClick(keyOwner, false, key, "HardwareUI_CharacterToggle")
+		SetOverrideBindingClick(keyOwner, false, key, "Enso_CharacterToggle")
 	end
 end
 
@@ -4425,7 +4425,7 @@ end
 function CP:BuildInspect()
 	EstelarLayout()
 	MinimalLayout()
-	local f = MakeWindow("HardwareUI_Inspect", "CP-2", "Inspect")
+	local f = MakeWindow("Enso_Inspect", "CP-2", "Inspect")
 	self.inspectFrame = f
 	self.iview = self:CreateGearView(f, "inspect")
 	if HUI.isEstelar then

@@ -1,4 +1,4 @@
--- HardwareUI · TH-1 Amenaza (solo WoW Forever)
+-- Enso · TH-1 Amenaza (solo WoW Forever)
 --
 --  ● TH-1 THREAT              Defias Thug
 --  ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬ Tanque      100%
@@ -146,7 +146,7 @@ end
 function TH:OnLockChanged() self:Update() end
 
 function TH:Enable()
-	local p = HUI:CreatePanel("HardwareUI_Threat", UIParent, { code = "TH-1", title = "Threat", width = W, height = 60 })
+	local p = HUI:CreatePanel("Enso_Threat", UIParent, { code = "TH-1", title = "Threat", width = W, height = 60 })
 	p:SetFrameStrata("LOW")
 	self.panel = p
 	p.target = HUI:CreateText(p, 9, C.dim, true)

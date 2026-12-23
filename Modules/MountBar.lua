@@ -1,4 +1,4 @@
--- HardwareUI · MT-1 Monturas de utilidad
+-- Enso · MT-1 Monturas de utilidad
 --
 --  ● MT-1 MOUNT
 --  [AH][VEN]
@@ -166,7 +166,7 @@ local function ShowTip(b)
 end
 
 local function CreateButton(parent, i)
-	local b = CreateFrame("Button", "HardwareUI_MountBar" .. i, parent, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_MountBar" .. i, parent, "SecureActionButtonTemplate")
 	b:SetSize(SIZE, SIZE)
 	b:RegisterForClicks("AnyUp")
 	b:SetAttribute("useOnKeyDown", false)
@@ -263,7 +263,7 @@ end
 
 function MT:Enable()
 	local w = #ROLES * (SIZE + GAP) - GAP + 12
-	local p = HUI:CreatePanel("HardwareUI_MountBar", UIParent, { code = "MT-1", title = "Mount", width = math.max(w, 96), height = SIZE + 30 })
+	local p = HUI:CreatePanel("Enso_MountBar", UIParent, { code = "MT-1", title = "Mount", width = math.max(w, 96), height = SIZE + 30 })
 	p:SetFrameStrata("LOW")
 	self.panel = p
 

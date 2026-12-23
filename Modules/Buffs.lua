@@ -1,4 +1,4 @@
--- HardwareUI · BF-1 Buffs del jugador (arriba a la derecha)
+-- Enso · BF-1 Buffs del jugador (arriba a la derecha)
 --
 --  [ico][ico][ico][ico] ...      ← clic derecho = cancelar
 --   59m  29m   8s  1h
@@ -39,7 +39,7 @@ end
 -- Botón
 ---------------------------------------------------------------------------
 local function CreateButton(parent, i)
-	local b = CreateFrame("Button", "HardwareUI_Buff" .. i, parent, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_Buff" .. i, parent, "SecureActionButtonTemplate")
 	b:SetSize(SIZE, SIZE)
 	b:RegisterForClicks("RightButtonUp")
 	b:SetAttribute("useOnKeyDown", false) -- actuar al soltar (ver nota en Console.lua)
@@ -106,7 +106,7 @@ function BF:Update()
 	self.stale = false
 end
 
--- /hui bf: qué sistema usa BF-1 y qué ve ahora (para revisar en combate)
+-- /enso bf: qué sistema usa BF-1 y qué ve ahora (para revisar en combate)
 function BF:Diag()
 	local secret = C_Secrets and C_Secrets.ShouldAurasBeSecret and select(2, pcall(C_Secrets.ShouldAurasBeSecret))
 	HUI:Print(string.format(L["BF-1: %s · combate %s · auras secretas %s"],
@@ -144,7 +144,7 @@ function BF:Diag()
 	end
 end
 function BF:Build()
-	local holder = CreateFrame("Frame", "HardwareUI_BuffsHolder", UIParent)
+	local holder = CreateFrame("Frame", "Enso_BuffsHolder", UIParent)
 	self.holder = holder
 	holder:SetSize(PER_ROW * (SIZE + GAP) - GAP, ROWS * (SIZE + 16) - 4)
 	HUI:MakeMovable(holder, "buffs", { "TOPRIGHT", "TOPRIGHT", -300, -8 },
@@ -198,7 +198,7 @@ function BF:Build()
 	end)
 
 	-- Forever: en combate el juego no deja leer las auras a los addons, pero
-	-- el marco de Blizzard sí. Se queda en su sitio (el layout «HardwareUI»
+	-- el marco de Blizzard sí. Se queda en su sitio (el layout «Enso»
 	-- del Edit Mode lo pone en BF-1) invisible, y en combate se cambia: el de
 	-- Blizzard a la vista (encima, recibe el ratón) y los nuestros ocultos.
 	if HUI.IS_FOREVER and BuffFrame then

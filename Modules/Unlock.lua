@@ -1,4 +1,4 @@
--- HardwareUI · UM-1 UNLOCK MODE
+-- Enso · UM-1 UNLOCK MODE
 --
 --  ● UM-1 UNLOCK MODE
 --  [GRID] [SNAP] [MAGNET] [GRID 16] [UNDO] [RESET ALL]  [A][B][C]   [ LOCK ]
@@ -96,7 +96,7 @@ end
 -- Panel de control
 ---------------------------------------------------------------------------
 function UM:BuildPanel()
-	local p = HUI:CreatePanel("HardwareUI_Unlock", UIParent, { code = "UM-1", title = "Unlock mode", width = 790, height = 124 })
+	local p = HUI:CreatePanel("Enso_Unlock", UIParent, { code = "UM-1", title = "Unlock mode", width = 790, height = 124 })
 	p:SetFrameStrata("DIALOG")
 	p:SetPoint("TOP", UIParent, "TOP", 0, -70)
 	p:EnableMouse(true)
@@ -137,7 +137,7 @@ function UM:BuildPanel()
 	end))
 	self.bUndo = Row1(Button(p, "UNDO", 54, function() HUI:Undo() end))
 	self.bReset = Row1(Button(p, "RESET ALL", 72, function()
-		StaticPopup_Show("HARDWAREUI_RESET_ALL")
+		StaticPopup_Show("ENSO_RESET_ALL")
 	end), 10)
 
 	self.bLayouts = {}
@@ -190,7 +190,7 @@ function UM:BuildPanel()
 	local px = lay
 	for _, def in ipairs(HUI.ARRANGE_PRESETS or {}) do
 		local b = Button(p, L[def.label], 66, function()
-			StaticPopup_Show("HARDWAREUI_ARRANGE", L[def.label], nil, def.id)
+			StaticPopup_Show("ENSO_ARRANGE", L[def.label], nil, def.id)
 		end)
 		b:SetPoint("LEFT", px, "RIGHT", 6, 0)
 		b:SetScript("OnEnter", function(self)
@@ -223,8 +223,8 @@ function UM:BuildPanel()
 	end)
 
 	-- Al terminar, si moviste algo: ¿alinear antes de bloquear?
-	StaticPopupDialogs.HARDWAREUI_TIDY = {
-		text = L["|cffff2a1aHardwareUI|r\n\n¿Centrar y alinear todo lo que colocaste?\n(centra lo que está cerca del centro, iguala las parejas izquierda/derecha, alinea las filas y centra el Cooldown Manager · Ctrl+Z deshace)"],
+	StaticPopupDialogs.ENSO_TIDY = {
+		text = L["|cff3fd0e0Enso|r\n\n¿Centrar y alinear todo lo que colocaste?\n(centra lo que está cerca del centro, iguala las parejas izquierda/derecha, alinea las filas y centra el Cooldown Manager · Ctrl+Z deshace)"],
 		button1 = L["ALINEAR Y TERMINAR"], button2 = L["SOLO TERMINAR"], button3 = L["SEGUIR EDITANDO"],
 		OnAccept = function() if HUI.Tidy then HUI:Tidy() end HUI:SetLocked(true) end,
 		OnCancel = function(_, _, reason) if reason ~= "timeout" then HUI:SetLocked(true) end end,
@@ -239,7 +239,7 @@ function UM:BuildPanel()
 	-- debajo si no cabe): X = su centro respecto al centro de la pantalla,
 	-- Y = su base desde abajo (unidades de la interfaz). Se escriben: Enter
 	-- aplica (Ctrl+Z deshace), Tab pasa a la otra, Esc deja como estaba.
-	local cb = CreateFrame("Frame", "HardwareUI_UnlockCoords", UIParent)
+	local cb = CreateFrame("Frame", "Enso_UnlockCoords", UIParent)
 	cb:SetFrameStrata("DIALOG")
 	cb:SetFrameLevel(200)
 	cb:SetSize(236, 30)
@@ -304,8 +304,8 @@ function UM:BuildPanel()
 	hint:SetPoint("BOTTOM", p, "BOTTOM", 0, 6)
 	hint:SetText(L["ARRASTRA · RUEDA = ESCALA · FLECHAS = MOVER (SHIFT = REJILLA) · ALT = SIN AJUSTE · CTRL+Z = DESHACER · ESC = TERMINAR"])
 
-	StaticPopupDialogs.HARDWAREUI_ARRANGE = {
-		text = L["|cffff2a1aHardwareUI|r\n\n¿Ordenar los paneles con la distribución %s?\n(se aplica al perfil activo · Ctrl+Z deshace)"],
+	StaticPopupDialogs.ENSO_ARRANGE = {
+		text = L["|cff3fd0e0Enso|r\n\n¿Ordenar los paneles con la distribución %s?\n(se aplica al perfil activo · Ctrl+Z deshace)"],
 		button1 = YES, button2 = NO,
 		OnAccept = function(_, id) HUI:Arrange(id) end,
 		timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -330,8 +330,8 @@ function UM:BuildPanel()
 		if not InCombatLockdown() then self:SetPropagateKeyboardInput(not consumed) end
 	end)
 
-	StaticPopupDialogs.HARDWAREUI_RESET_ALL = {
-		text = L["|cffff2a1aHardwareUI|r\n\n¿Restablecer posición, escala y opacidad de TODOS los paneles en este perfil?"],
+	StaticPopupDialogs.ENSO_RESET_ALL = {
+		text = L["|cff3fd0e0Enso|r\n\n¿Restablecer posición, escala y opacidad de TODOS los paneles en este perfil?"],
 		button1 = YES, button2 = NO,
 		OnAccept = function() HUI:ResetAll() end,
 		timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -342,7 +342,7 @@ end
 -- LOCK / ESC: si moviste algo, preguntar si alinear antes de bloquear
 function UM:Finish()
 	if (self.edits or 0) > 0 and not InCombatLockdown() then
-		StaticPopup_Show("HARDWAREUI_TIDY")
+		StaticPopup_Show("ENSO_TIDY")
 	else
 		HUI:SetLocked(true)
 	end

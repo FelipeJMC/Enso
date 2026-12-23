@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HardwareUI · texturas del estilo MINIMAL (arte propio, 2026-12-19)
+# Enso · texturas del estilo MINIMAL (arte propio, 2026-12-19)
 #   Minimal/ring.tga    aro fino del círculo central (256×256, grosor 7 px)
 #   Minimal/disc.tga    disco lleno con borde suave (128×128)
 import os

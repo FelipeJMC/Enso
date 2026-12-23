@@ -1,4 +1,4 @@
--- HardwareUI · Cinemáticas y cabeza parlante
+-- Enso · Cinemáticas y cabeza parlante
 --
 -- Cinemáticas (Configuración > UTILITIES):
 --   VER          como siempre

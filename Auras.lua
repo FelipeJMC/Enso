@@ -1,4 +1,4 @@
--- HardwareUI · Fila de auras reutilizable (placas, etc.)
+-- Enso · Fila de auras reutilizable (placas, etc.)
 --
 --   local row = HUI:CreateAuraRow(parent, { size = 18, max = 6, filter = "HARMFUL|PLAYER" })
 --   row:Update(unit)
@@ -28,8 +28,8 @@ local function CreateIcon(row, size)
 	b.cd:SetSwipeTexture(M.white)
 	b.cd:SetSwipeColor(0, 0, 0, 0.6)
 	b.cd:SetDrawEdge(false)
-	if b.cd.SetCountdownFont and _G.HardwareUI_CooldownFont then
-		b.cd:SetCountdownFont("HardwareUI_CooldownFont")
+	if b.cd.SetCountdownFont and _G.Enso_CooldownFont then
+		b.cd:SetCountdownFont("Enso_CooldownFont")
 	end
 	b.count = b:CreateFontString(nil, "OVERLAY")
 	b.count:SetFont(M.fontBold, math.max(8, math.floor(size * 0.5)), "OUTLINE")

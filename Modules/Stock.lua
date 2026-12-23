@@ -1,4 +1,4 @@
--- HardwareUI · ST-1 Objetos de tus personajes
+-- Enso · ST-1 Objetos de tus personajes
 --
 -- Guarda qué lleva cada personaje (bolsas, banco, equipado, correo) y el banco
 -- de banda, y lo enseña:
@@ -8,7 +8,7 @@
 --       Juan-OtroReino        Equipado 1
 --       Banda                          2
 --   · en CP-1 > ITEMS: buscador por nombre en todos tus personajes
---     (/hui buscar <texto> lo abre directamente)
+--     (/enso buscar <texto> lo abre directamente)
 --
 -- El banco y el correo solo se pueden leer con ellos abiertos: se actualizan
 -- cada vez que los visitas. Cada cliente (Retail / Forever) tiene sus datos.

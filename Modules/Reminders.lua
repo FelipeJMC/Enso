@@ -1,4 +1,4 @@
--- HardwareUI · RM-1 Recordatorios (bufos y consumibles)
+-- Enso · RM-1 Recordatorios (bufos y consumibles)
 --
 --  ● RM-1 READY
 --  [frasco][comida][runa][arma][int]
@@ -13,7 +13,7 @@
 -- solo a nivel máximo. Botones SEGUROS: se configuran fuera de combate y el
 -- panel se oculta en combate.
 --
--- /hui recordatorios instancia | siempre | off | prueba
+-- /enso recordatorios instancia | siempre | off | prueba
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -293,7 +293,7 @@ end
 -- Botones
 ---------------------------------------------------------------------------
 local function CreateButton(parent, i)
-	local b = CreateFrame("Button", "HardwareUI_Reminder" .. i, parent, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_Reminder" .. i, parent, "SecureActionButtonTemplate")
 	b:SetSize(SIZE, SIZE)
 	b:RegisterForClicks("AnyUp")
 	b:SetAttribute("useOnKeyDown", false)
@@ -380,7 +380,7 @@ end
 function RM:OnLockChanged() self:Update() end
 
 function RM:Enable()
-	local p = HUI:CreatePanel("HardwareUI_Reminders", UIParent, { code = "RM-1", title = "Ready", width = 140, height = SIZE + 42 })
+	local p = HUI:CreatePanel("Enso_Reminders", UIParent, { code = "RM-1", title = "Ready", width = 140, height = SIZE + 42 })
 	p:SetFrameStrata("MEDIUM")
 	self.panel = p
 	self.buttons = {}

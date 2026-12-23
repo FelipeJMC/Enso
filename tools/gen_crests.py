@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Blasones de clase HardwareUI v2: arte propio en SVG (320x320, centro 160,160).
+# Blasones de clase Enso v2: arte propio en SVG (320x320, centro 160,160).
 # Ventana del rombo (transparente) = semidiagonal 62; bisel hasta 80.
 import math, os, sys
 

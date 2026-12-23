@@ -1,4 +1,4 @@
--- HardwareUI · MN-1 Menu
+-- Enso · MN-1 Menu
 -- Micromenú en un panel propio. Las casillas de bolsa viven en BG-1 (fila
 -- BAGS); solo vuelven aquí si la bolsa propia BG-1 está desactivada.
 --
@@ -327,7 +327,7 @@ function Menu:Layout()
 		end
 	end
 
-	-- ⚙ Configuración de HardwareUI, al final
+	-- ⚙ Configuración de Enso, al final
 	if self.gear then
 		x = x + GROUP
 		Place(self.gear)
@@ -353,7 +353,7 @@ function Menu:Enable()
 		return
 	end
 
-	local panel = HUI:CreatePanel("HardwareUI_Menu", UIParent, { code = "MN-1", title = "Menu" })
+	local panel = HUI:CreatePanel("Enso_Menu", UIParent, { code = "MN-1", title = "Menu" })
 	panel:SetFrameStrata("MEDIUM")
 	self.panel = panel
 
@@ -393,7 +393,7 @@ function Menu:Enable()
 		if f ~= UIParent and f ~= panel and f.GetRegions then HUI:HideInPlace(f) end
 	end
 
-	-- HUB-1 ya no va aquí: tiene su tecla en CX-1 (y /hui, clic derecho en un panel)
+	-- HUB-1 ya no va aquí: tiene su tecla en CX-1 (y /enso, clic derecho en un panel)
 
 	self:Layout()
 	HUI:MakeMovable(panel, "menu", { "BOTTOMRIGHT", "BOTTOMRIGHT", -8, 8 }, { label = "MN-1  ·  MENU" })
@@ -408,7 +408,7 @@ end
 
 -- Ojo de la cola (mazmorra, M+, banda, JcJ). En retail es hijo del contenedor
 -- del micro-menú de Blizzard, que ocultamos al pasar sus botones a MN-1: el
--- ojo desaparecía con él. Va en su propio soporte movible (/hui unlock), por
+-- ojo desaparecía con él. Va en su propio soporte movible (/enso unlock), por
 -- defecto encima del extremo derecho de MN-1. Blizzard lo muestra/oculta
 -- solo al entrar o salir de una cola; si lo vuelve a anclar, vuelve aquí.
 function Menu:AdoptQueueEye()
@@ -431,7 +431,7 @@ function Menu:AdoptQueueEye()
 		f:SetAlpha(1)
 		for _, c in ipairs({ f:GetChildren() }) do Visible(c) end
 	end
-	local h = CreateFrame("Frame", "HardwareUI_Queue", UIParent)
+	local h = CreateFrame("Frame", "Enso_Queue", UIParent)
 	h:SetSize(45, 45)
 	h:SetFrameStrata("MEDIUM")
 	self.queueHolder = h

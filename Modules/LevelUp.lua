@@ -1,4 +1,4 @@
--- HardwareUI · Aviso de subida de nivel
+-- Enso · Aviso de subida de nivel
 --
 --            ◆  NIVEL
 --               31
@@ -20,7 +20,7 @@ local LU = HUI:NewModule("LevelUp")
 local IN, HOLD, OUT, DY = 0.35, 4.5, 0.9, 14
 
 function LU:Build()
-	local f = CreateFrame("Frame", "HardwareUI_LevelUp", UIParent)
+	local f = CreateFrame("Frame", "Enso_LevelUp", UIParent)
 	f:SetSize(360, 96)
 	f:SetFrameStrata("HIGH")
 	f:EnableMouse(false)

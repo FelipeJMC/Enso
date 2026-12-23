@@ -1,4 +1,4 @@
--- HardwareUI · Estilo: temas, color de acento, fuentes y escalas
+-- Enso · Estilo: temas, color de acento, fuentes y escalas
 --
 -- Se aplica al cargar el addon (ADDON_LOADED), ANTES de construir los paneles.
 -- Los colores se modifican "en el sitio" (mismas tablas) porque los módulos
@@ -10,11 +10,11 @@ local _, ns = ...
 local HUI = ns.HUI
 local L = ns.L
 
-local FONT_PATH = [[Interface\AddOns\HardwareUI\Media\Fonts\]]
+local FONT_PATH = [[Interface\AddOns\Enso\Media\Fonts\]]
 
 -- Fuente FIJA: Chakra Petch (OFL). La interfaz está diseñada con sus medidas;
 -- otras fuentes descuadraban los espacios. El tamaño de los textos sigue a la
--- escala de cada panel (HardwareUI, UF, etc.), así que crecen con la UI.
+-- escala de cada panel (Enso, UF, etc.), así que crecen con la UI.
 -- 2026-12-08: vuelve a poder elegirse entre fuentes de licencia abierta (OFL,
 -- cada una con su licencia en Media/Fonts). fit compensa la altura de las
 -- mayúsculas frente a Chakra Petch (todas son igual o más estrechas, así que
@@ -56,7 +56,7 @@ end
 --   ink    = color de contraste para brillos/resaltados
 --   screen = "pantalla" oscura tras el texto que pinta Blizzard (chat)
 -- Solo temas oscuros: los claros (WHITE, PAPER) se quitaron el 2026-11-23.
--- Desde el 2026-11-29 HardwareUI tiene UN solo aspecto: TACTICAL con el
+-- Desde el 2026-11-29 Enso tiene UN solo aspecto: TACTICAL con el
 -- acabado TÁCTIL (las demás formas y acabados se retiraron). La paleta
 -- (DARK, GRAPHITE, CARBON, GUNMETAL) y el acento siguen siendo elegibles.
 local SCREEN = { 0.075, 0.075, 0.070, 0.94 }
@@ -279,8 +279,8 @@ function HUI:ApplyStyle(live)
 	self.fontScale = (st.fontScale or 1) * self.fontFit
 
 	-- Objetos de fuente creados antes de aplicar el estilo
-	if _G.HardwareUI_CooldownFont then
-		_G.HardwareUI_CooldownFont:SetFont(font.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
+	if _G.Enso_CooldownFont then
+		_G.Enso_CooldownFont:SetFont(font.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
 	end
 end
 
@@ -539,7 +539,7 @@ function HUI:RemapColors(map, root)
 end
 
 -- Todo en vivo (antes pedía recargar)
--- Registro del último cambio (se escribe en disco al recargar; /hui style)
+-- Registro del último cambio (se escribe en disco al recargar; /enso style)
 local function Log(self, info)
 	local st = self.db.style
 	info.at, info.theme, info.accent, info.uiTheme = date("%H:%M:%S"), st.theme, st.accent, self.baseTheme or "-"
@@ -592,7 +592,7 @@ local function RegisterSharedMedia()
 		LSM:Register("font", f.name, f.regular, western)
 		if f.bold ~= f.regular then LSM:Register("font", f.name .. " Bold", f.bold, western) end
 	end
-	LSM:Register("statusbar", "HardwareUI Flat", [[Interface\Buttons\WHITE8x8]])
+	LSM:Register("statusbar", "Enso Flat", [[Interface\Buttons\WHITE8x8]])
 	HUI.lsmDone = true
 	return true
 end
@@ -671,8 +671,8 @@ function HUI:SetFontLive(key)
 		f = EnumerateFrames(f)
 	end
 	-- Objetos de fuente (temporizadores, y los del juego con LETRA GLOBAL)
-	if _G.HardwareUI_CooldownFont then
-		_G.HardwareUI_CooldownFont:SetFont(new.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
+	if _G.Enso_CooldownFont then
+		_G.Enso_CooldownFont:SetFont(new.bold, math.floor(16 * self.fontFit + 0.5), "OUTLINE")
 	end
 	for _, name in ipairs(GetFonts and GetFonts() or {}) do
 		local fo = _G[name]
@@ -757,7 +757,7 @@ do
 	f:RegisterEvent("ADDON_LOADED")
 	f:RegisterEvent("PLAYER_LOGIN")
 	f:SetScript("OnEvent", function(self, event, addon)
-		if event == "ADDON_LOADED" and addon == "HardwareUI" then
+		if event == "ADDON_LOADED" and addon == "Enso" then
 			-- Después de ApplyStyle (Core.lua lo llama en su ADDON_LOADED, que va antes)
 			C_Timer.After(0, function() HUI:ApplyGlobalFont() end)
 		end

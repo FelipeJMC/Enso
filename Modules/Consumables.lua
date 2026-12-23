@@ -1,4 +1,4 @@
--- HardwareUI · CN-1 Consumibles
+-- Enso · CN-1 Consumibles
 --
 --  ● CN-1 CONSUMABLES
 --  [poción][frasco][comida][venda][runa] ...
@@ -10,7 +10,7 @@
 -- actualiza solo al recoger, comprar o gastar objetos.
 --
 -- Clic = usar · Alt + clic derecho = ocultar ese objeto (la lista se guarda por
--- personaje; /hui consumibles reset la vacía).
+-- personaje; /enso consumibles reset la vacía).
 -- Piedras de afilar, aceites y venenos (HUB-1 > CONSUMABLES > APLICAR): al
 -- arma al momento (clic = mano principal, clic derecho = secundaria) o abrir
 -- CP-1 con las piezas válidas marcadas.
@@ -109,7 +109,7 @@ local VIS = {
 }
 
 local function CreateButton(parent, i)
-	local b = CreateFrame("Button", "HardwareUI_Consumable" .. i, parent, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_Consumable" .. i, parent, "SecureActionButtonTemplate")
 	b:SetSize(30, 30)
 	b:RegisterForClicks("AnyUp")
 	b:SetAttribute("useOnKeyDown", false)
@@ -153,7 +153,7 @@ local function CreateButton(parent, i)
 		if button == "RightButton" and IsAltKeyDown() and self.itemID then
 			HUI.char.consumableIgnore = HUI.char.consumableIgnore or {}
 			HUI.char.consumableIgnore[self.itemID] = true
-			HUI:Print(L["Ocultado de CN-1. /hui consumibles reset para volver a mostrar todo."])
+			HUI:Print(L["Ocultado de CN-1. /enso consumibles reset para volver a mostrar todo."])
 			CN:Rebuild()
 		end
 	end)
@@ -305,7 +305,7 @@ end
 
 function CN:Enable()
 	-- Fondo y cabecera en marcos propios (se apagan por separado, como EX)
-	local p = CreateFrame("Frame", "HardwareUI_Consumables", UIParent)
+	local p = CreateFrame("Frame", "Enso_Consumables", UIParent)
 	p:SetSize(160, 60)
 	p:SetFrameStrata("LOW")
 	HUI:RegisterSection(p, "CN-1", "Consumables")

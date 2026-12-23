@@ -1,4 +1,4 @@
--- HardwareUI · CLICK CAST
+-- Enso · CLICK CAST
 -- Asignar hechizos, macros o acciones (objetivo, foco, menú) a un botón del
 -- ratón o a una tecla, dentro de HUB-1 (página CLICK CAST). Mismo código en
 -- Retail y Forever.
@@ -13,7 +13,7 @@
 --          toca tus atajos guardados de Blizzard.
 --
 -- Los marcos se registran con la tabla estándar ClickCastFrames (la misma que
--- usa Clique). Si Clique está cargado, HardwareUI no aplica nada (no se pisan).
+-- usa Clique). Si Clique está cargado, Enso no aplica nada (no se pisan).
 -- Todo se aplica fuera de combate; en combate queda pendiente.
 local ADDON, ns = ...
 local HUI = ns.HUI
@@ -35,8 +35,8 @@ local function AddonLoaded(name)
 end
 CC.foreign = (AddonLoaded("Clique") or (ClickCastFrames and getmetatable(ClickCastFrames) ~= nil)) and true or false
 
-local header = CreateFrame("Frame", "HardwareUI_ClickCastHeader", UIParent, "SecureHandlerBaseTemplate")
-local globalOwner = CreateFrame("Frame", "HardwareUI_ClickCastGlobal", UIParent)
+local header = CreateFrame("Frame", "Enso_ClickCastHeader", UIParent, "SecureHandlerBaseTemplate")
+local globalOwner = CreateFrame("Frame", "Enso_ClickCastGlobal", UIParent)
 
 ---------------------------------------------------------------------------
 -- Datos guardados (por personaje: los hechizos son de la clase)

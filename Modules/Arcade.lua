@@ -1,4 +1,4 @@
--- HardwareUI · AR-1 Arcade: minijuegos para la espera de los vuelos
+-- Enso · AR-1 Arcade: minijuegos para la espera de los vuelos
 --
 --  ● AR-1 ARCADE                                   [AUTO] [×]
 --  [SERPIENTE] [PILA]
@@ -14,7 +14,7 @@
 --   en cuando, una BOMBA de una casilla que vuela un 3×3 al caer). Las filas
 --   completas desaparecen; cada 10 filas sube el nivel.
 -- · Se abre sola al despegar en un vuelo (tecla AUTO) y al aterrizar se pausa
---   y se cierra. /hui arcade la abre cuando quieras.
+--   y se cierra. /enso arcade la abre cuando quieras.
 -- · El tiempo de cada ruta se aprende: el primer vuelo se mide y en los
 --   siguientes se muestra la cuenta atrás.
 -- · Teclado: solo se "come" las teclas del juego mientras juegas; el resto
@@ -516,7 +516,7 @@ end
 function AR:UpdateETA()
 	local bar, text = self.etaBar, self.etaText
 	if not self.flying then
-		text:SetText(self.landed and GetTime() - self.landed < 3 and L["ATERRIZADO"] or L["EN TIERRA · /hui arcade"])
+		text:SetText(self.landed and GetTime() - self.landed < 3 and L["ATERRIZADO"] or L["EN TIERRA · /enso arcade"])
 		text:SetTextColor(unpack(C.dim))
 		bar:Hide()
 		return
@@ -591,7 +591,7 @@ function AR:Build()
 
 	local W = PAD + SW + 10 + SIDE_W + PAD
 	local H = HEAD_H + TABS_H + SH + 6 + ETA_H + PAD
-	local f = HUI:CreatePanel("HardwareUI_Arcade", UIParent, { code = "AR-1", title = "Arcade", width = W, height = H })
+	local f = HUI:CreatePanel("Enso_Arcade", UIParent, { code = "AR-1", title = "Arcade", width = W, height = H })
 	f:SetFrameStrata("HIGH")
 	f:SetToplevel(true)
 	f:SetClampedToScreen(true)

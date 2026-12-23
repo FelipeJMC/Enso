@@ -1,4 +1,4 @@
--- HardwareUI · CX-1 Console
+-- Enso · CX-1 Console
 --
 --  ● CX-1 CONSOLE                                        PAGE ●○○○○○ 01   LV 27 78.0%
 --  [MOUNT][HEARTH]   BANK B  [ ][ ][ ][ ][ ][ ][ ][ ][ ][ ][ ][ ]   [DRAWER][MOVE]
@@ -90,7 +90,7 @@ local IsSecret = issecretvalue or function() return false end
 -- Teclas laterales
 ---------------------------------------------------------------------------
 -- ALEGRE: color del nombre de cada tecla (el de arriba de su caramelo)
-local ALEGRE_TEX = [[Interface\AddOns\HardwareUI\Media\Textures\Alegre\]]
+local ALEGRE_TEX = [[Interface\AddOns\Enso\Media\Textures\Alegre\]]
 local ALEGRE_KEY = {
 	mount = { 0.50, 0.82, 1.00 }, hearth = { 1.00, 0.85, 0.44 }, map = { 0.53, 0.94, 0.66 },
 	bags = { 1.00, 0.72, 0.47 }, hub = { 0.64, 0.55, 1.00 }, drawer = { 1.00, 0.60, 0.84 },
@@ -106,7 +106,7 @@ local function EstelarKeyFrame(b)
 	HUI:Slice(base, "cham_s_fill.tga", 8)
 	base:SetVertexColor(0.024, 0.063, 0.11, 0.95)
 	local glow = b:CreateTexture(nil, "BORDER")
-	glow:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\Estelar\halo.tga]])
+	glow:SetTexture([[Interface\AddOns\Enso\Media\Textures\Estelar\halo.tga]])
 	glow:SetSize(KEY - 4, KEY - 4)
 	glow:SetPoint("CENTER", 0, 3)
 	glow:SetBlendMode("ADD")
@@ -144,7 +144,7 @@ end
 local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 	local b
 	if secure then
-		b = CreateFrame("Button", "HardwareUI_Key" .. label, parent, "SecureActionButtonTemplate")
+		b = CreateFrame("Button", "Enso_Key" .. label, parent, "SecureActionButtonTemplate")
 		b:RegisterForClicks("AnyUp")
 		-- Actuar al SOLTAR el clic. Si no, con "ActionButtonUseKeyDown" activo
 		-- (por defecto) el botón esperaría el clic "abajo" y nunca respondería.
@@ -196,7 +196,7 @@ local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 		local _, glow, edge = EstelarKeyFrame(b)
 		-- iconos propios de las teclas (Estelar\k_*.tga, angulares)
 		local g = b:CreateTexture(nil, "OVERLAY")
-		g:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\Estelar\k_]] .. k .. ".tga")
+		g:SetTexture([[Interface\AddOns\Enso\Media\Textures\Estelar\k_]] .. k .. ".tga")
 		g:SetSize(KEY_ICON, KEY_ICON)
 		g:SetPoint("CENTER")
 		local t = HUI:CreateText(parent, 8, { 0.62, 0.85, 0.97, 1 }, true)
@@ -240,7 +240,7 @@ local function CreateKey(parent, icon, label, onClick, tooltip, secure)
 	if HUI.isMinimal then
 		local k = icon:gsub("^tac_", "")
 		local g = b:CreateTexture(nil, "OVERLAY")
-		g:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\Estelar\k_]] .. k .. ".tga")
+		g:SetTexture([[Interface\AddOns\Enso\Media\Textures\Estelar\k_]] .. k .. ".tga")
 		g:SetSize(KEY_ICON + 4, KEY_ICON + 4)
 		g:SetPoint("CENTER")
 		local t = HUI:CreateText(parent, 9, C.text, true)
@@ -426,10 +426,10 @@ function Console:SummonMount()
 	end
 	C_MountJournal.SummonByID(id or 0)
 end
-function HardwareUI_Mount() Console:SummonMount() end
+function Enso_Mount() Console:SummonMount() end
 
 function Console:MountMacro(moving)
-	local mount = "/run HardwareUI_Mount()"
+	local mount = "/run Enso_Mount()"
 	local cast = FormCast(moving)
 	if not cast then return mount end
 	local stop = moving and "/stopmacro [nomounted]" or "/stopmacro [nomounted,indoors][nomounted,combat]"
@@ -516,7 +516,7 @@ end
 -- Construcción
 ---------------------------------------------------------------------------
 function Console:Build()
-	local panel = HUI:CreatePanel("HardwareUI_Console", UIParent, { code = "CX-1", title = "Console" })
+	local panel = HUI:CreatePanel("Enso_Console", UIParent, { code = "CX-1", title = "Console" })
 	panel:SetSize(WIDTH, HEIGHT) -- el tamaño real lo pone ApplyLayout
 	panel:SetFrameStrata("LOW")
 	self.panel = panel
@@ -649,7 +649,7 @@ function Console:Build()
 	local hub = CreateKey(left, "tac_hub", "HUB-1", function()
 		if HUI.ToggleConfig then HUI:ToggleConfig() end
 	end, function()
-		GameTooltip:AddLine(L["HardwareUI · configuración"], 1, 1, 1)
+		GameTooltip:AddLine(L["Enso · configuración"], 1, 1, 1)
 		GameTooltip:AddLine(L["Clic derecho sobre un panel = sus ajustes"], 0.6, 0.6, 0.6)
 	end)
 	local click = CreateKey(right, "tac_click", "CLICK", function()
@@ -666,7 +666,7 @@ function Console:Build()
 	local zone = HUI:TacFont(HUI:CreateText(panel, 11, C.text, true), 11)
 	zone:SetJustifyH("LEFT")
 	self.mapZone = zone
-	local hole = CreateFrame("Frame", "HardwareUI_ConsoleMap", panel)
+	local hole = CreateFrame("Frame", "Enso_ConsoleMap", panel)
 	HUI:SlotBack(hole) -- hundido mientras el mapa no esté
 	self.mapHole = hole
 
@@ -1148,7 +1148,7 @@ end
 ---------------------------------------------------------------------------
 function Console:MapDock()
 	if self.mapDock then return self.mapDock end
-	local d = CreateFrame("Frame", "HardwareUI_MapDock", UIParent)
+	local d = CreateFrame("Frame", "Enso_MapDock", UIParent)
 	d:SetFrameStrata(self.panel and self.panel:GetFrameStrata() or "LOW")
 	d:SetSize(156, 156)
 	self.mapDock = d
@@ -1564,7 +1564,7 @@ end
 local TP_SIZE, TP_GAP, TP_COLS = 32, 4, 8
 
 function Console:BuildTeleportMenu()
-	local f = HUI:CreatePanel("HardwareUI_Teleports", UIParent, { code = "TP-1", title = "Teleports", width = 300, height = 80 })
+	local f = HUI:CreatePanel("Enso_Teleports", UIParent, { code = "TP-1", title = "Teleports", width = 300, height = 80 })
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
 	f:Hide()
@@ -1582,7 +1582,7 @@ end
 function Console:TeleportButton(i)
 	local b = self.tpButtons[i]
 	if b then return b end
-	b = CreateFrame("Button", "HardwareUI_TP" .. i, self.tpFrame, "SecureActionButtonTemplate")
+	b = CreateFrame("Button", "Enso_TP" .. i, self.tpFrame, "SecureActionButtonTemplate")
 	b:SetSize(TP_SIZE, TP_SIZE)
 	b:RegisterForClicks("AnyUp")
 	b:SetAttribute("useOnKeyDown", false)

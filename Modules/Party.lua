@@ -1,4 +1,4 @@
--- HardwareUI · PF-1 Party (marcos de grupo compactos)
+-- Enso · PF-1 Party (marcos de grupo compactos)
 --
 --   25 JIBERISH       ♛ ⛨      ← nivel (amarillo si no es el tuyo)
 --   ███████████████████████     ← vida (color de clase)
@@ -622,7 +622,7 @@ local function NameW(f, W) return math.max(20, W - (f.alegre and 50 or 64)) end
 ---------------------------------------------------------------------------
 local function CreateMember(container, unit, index)
 	local W, H, HP, GAP, PW = Dims()
-	local f = CreateFrame("Button", "HardwareUI_Party_" .. unit, container, "SecureUnitButtonTemplate")
+	local f = CreateFrame("Button", "Enso_Party_" .. unit, container, "SecureUnitButtonTemplate")
 	f:SetSize(W, H)
 	f:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -(index - 1) * (H + GAP))
 	f:SetAttribute("unit", unit)
@@ -892,7 +892,7 @@ function PF:OnLockChanged(locked)
 end
 
 ---------------------------------------------------------------------------
--- Modo de prueba: /hui test party
+-- Modo de prueba: /enso test party
 -- Muestra los 5 marcos con datos ficticios. Los botones seguros apuntan a
 -- "player" mientras dura la prueba (clic = seleccionarte a ti).
 ---------------------------------------------------------------------------
@@ -943,7 +943,7 @@ function PF:SetTestMode(on)
 			PaintFake(f, d)
 			f:SetAlpha(d.far and OUT_OF_RANGE_ALPHA or 1)
 		end
-		HUI:Print(L["Prueba de grupo ACTIVADA. Escribe /hui test party otra vez para salir."])
+		HUI:Print(L["Prueba de grupo ACTIVADA. Escribe /enso test party otra vez para salir."])
 	else
 		for _, f in ipairs(self.frames) do
 			f:SetAttribute("unit", f.unit)
@@ -1085,7 +1085,7 @@ end
 function PF:Build()
 	PF.AddPortPart()
 	local W, H, _, GAP = Dims()
-	local c = CreateFrame("Frame", "HardwareUI_Party", UIParent)
+	local c = CreateFrame("Frame", "Enso_Party", UIParent)
 	c:SetSize(W, #UNITS * (H + GAP) - GAP)
 	c:SetFrameStrata("LOW")
 	self.container = c

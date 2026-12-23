@@ -1,4 +1,4 @@
--- HardwareUI · MK-1 Temporizador de Mítica+ (solo Retail)
+-- Enso · MK-1 Temporizador de Mítica+ (solo Retail)
 --
 --  ● MK-1 MYTHIC+                    +12 ARAKARA
 --  21:34 / 30:00
@@ -114,7 +114,7 @@ end
 function MK:Build()
 	self.texts = {}
 	local W = self:Cfg("width")
-	local p = HUI:CreatePanel("HardwareUI_Mythic", UIParent, { code = "MK-1", title = "Mythic+", width = W, height = 180 })
+	local p = HUI:CreatePanel("Enso_Mythic", UIParent, { code = "MK-1", title = "Mythic+", width = W, height = 180 })
 	p:SetFrameStrata("LOW")
 	self.panel = p
 	p.dungeon = self:Text(p, 9, C.text)

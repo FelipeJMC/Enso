@@ -1,4 +1,4 @@
--- HardwareUI · NV-1 Minimapa
+-- Enso · NV-1 Minimapa
 --
 --  ● NV-1  EVERSONG WOODS                 [APPS]
 --  ┌──────────────────────────────────────────┐
@@ -79,7 +79,7 @@ function NV:Build()
 	tm:SetScript("OnEvent", function(_, _, name) if name == "Blizzard_TimeManager" then HideNamed() end end)
 
 	-- Panel envolvente
-	local p = CreateFrame("Frame", "HardwareUI_Minimap", UIParent)
+	local p = CreateFrame("Frame", "Enso_Minimap", UIParent)
 	p:SetFrameStrata("BACKGROUND")
 	p:SetPoint("TOPLEFT", mm, "TOPLEFT", -PAD, PAD + HEAD_H)
 	p:SetPoint("BOTTOMRIGHT", mm, "BOTTOMRIGHT", PAD, -(PAD + FOOT_H))
@@ -299,7 +299,7 @@ end
 local CELL, CGAP, ICON, MAXCOLS = 34, 4, 26, 6
 -- Prefijos de piezas de Blizzard (y nuestras) que NO son botones de addons
 local EXCLUDE = { "Minimap", "MiniMap", "GameTime", "TimeManager", "QueueStatus", "ExpansionLandingPage",
-	"AddonCompartment", "HardwareUI", "Garrison", "MinimapCluster" }
+	"AddonCompartment", "Enso", "Garrison", "MinimapCluster" }
 
 local function IsAddonButton(child)
 	if not child:IsObjectType("Button") then return false end
@@ -574,7 +574,7 @@ end
 
 function NV:BuildButtonBin()
 	self.binButtons = {}
-	local bin = HUI:CreatePanel("HardwareUI_MinimapButtons", UIParent, { code = "MB-1", title = "Apps", width = 216, height = 70 })
+	local bin = HUI:CreatePanel("Enso_MinimapButtons", UIParent, { code = "MB-1", title = "Apps", width = 216, height = 70 })
 	bin:SetFrameStrata("DIALOG")
 	bin:SetPoint("TOPRIGHT", self.panel, "TOPLEFT", -6, 0)
 	bin:Hide()
@@ -618,7 +618,7 @@ function NV:BuildButtonBin()
 		GameTooltip:Show()
 	end)
 	key:SetScript("OnLeave", GameTooltip_Hide)
-	tinsert(UISpecialFrames, "HardwareUI_MinimapButtons") -- ESC lo cierra
+	tinsert(UISpecialFrames, "Enso_MinimapButtons") -- ESC lo cierra
 
 	-- Los addons crean sus botones a distintos tiempos: varias pasadas al entrar
 	for _, delay in ipairs({ 1, 3, 6, 12, 25 }) do

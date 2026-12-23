@@ -1,4 +1,4 @@
--- HardwareUI · Recolección en el tooltip (solo WoW Forever)
+-- Enso · Recolección en el tooltip (solo WoW Forever)
 --
 -- Hierbas y minerales: la línea "Requiere Herboristería / Minería" del juego
 -- gana la habilidad que pide el nodo, "(125)", con el color de tu

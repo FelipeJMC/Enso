@@ -1,4 +1,4 @@
--- HardwareUI · CD-1 · gestor de reutilizaciones (2026-12-22)
+-- Enso · CD-1 · gestor de reutilizaciones (2026-12-22)
 --
 -- El juego trae su gestor de reutilizaciones (Esenciales, Utilidades, Buffs
 -- seguidos y Barras seguidas). No lo sustituimos: QUÉ hechizos van en cada
@@ -25,7 +25,7 @@ local C, M = HUI.colors, HUI.media
 
 local CD = HUI:NewModule("Cooldowns")
 
-local T = [[Interface\AddOns\HardwareUI\Media\Textures\]]
+local T = [[Interface\AddOns\Enso\Media\Textures\]]
 local VIEWERS = {
 	EssentialCooldownViewer = "icon",
 	UtilityCooldownViewer   = "icon",
@@ -198,13 +198,13 @@ local fonts = {}
 local function RowFont(key)
 	local f = fonts[key]
 	if not f then
-		f = CreateFont("HardwareUI_CD1Font_" .. key)
+		f = CreateFont("Enso_CD1Font_" .. key)
 		fonts[key] = f
 	end
 	local size = CD:Opt(key, "font") or 14
 	f:SetFont(M.fontBold, HUI:FS(size), "OUTLINE")
 	f:SetTextColor(TimeColor(CD:Look()))
-	return f, "HardwareUI_CD1Font_" .. key
+	return f, "Enso_CD1Font_" .. key
 end
 
 -- Caja cuadrada hacia dentro (TÁCTICO): Blizzard resta 4 px al espaciado del
@@ -500,7 +500,7 @@ function CD:HookProcs()
 end
 
 ---------------------------------------------------------------------------
--- COLOCACIÓN: cada fila tiene su soporte (HardwareUI_CD1_<fila>). Los
+-- COLOCACIÓN: cada fila tiene su soporte (Enso_CD1_<fila>). Los
 -- iconos siguen siendo hijos del visor de Blizzard (su visibilidad la manda
 -- el juego) pero se anclan al soporte con el tamaño y la separación de CD-1.
 ---------------------------------------------------------------------------
@@ -595,7 +595,7 @@ function CD:Docked(key)
 end
 function CD:Dock(key)
 	local h = self.holders[key]
-	local circle = _G.HardwareUI_Circle
+	local circle = _G.Enso_Circle
 	local uf = (HUI.movables and HUI.movables.unitframes) or (HUI.UF and HUI.UF.group)
 	local anchor = (circle and circle:IsVisible() and circle) or uf or UIParent
 	local isC = anchor == circle
@@ -645,7 +645,7 @@ function CD:BuildHolders()
 	self.holders = {}
 	for _, r in ipairs(self.ROWS) do
 		if not r.bars then
-			local h = CreateFrame("Frame", "HardwareUI_CD1_" .. r.key, UIParent)
+			local h = CreateFrame("Frame", "Enso_CD1_" .. r.key, UIParent)
 			h:SetSize(r.perRow * (r.size + r.gap), r.size)
 			h:SetFrameStrata("LOW")
 			self.holders[r.key] = h
@@ -781,7 +781,7 @@ function CD:PreviewIcons(key)
 end
 
 ---------------------------------------------------------------------------
--- Centrado horizontal antiguo (UM-1 > ALINEAR TODO · /hui cdm centrar|off):
+-- Centrado horizontal antiguo (UM-1 > ALINEAR TODO · /enso cdm centrar|off):
 -- solo cuenta si CD-1 no coloca la fila (CD-1 la ancla a su soporte).
 ---------------------------------------------------------------------------
 local CENTERED = { "EssentialCooldownViewer", "UtilityCooldownViewer" }
@@ -855,7 +855,7 @@ function CD:Enable()
 	end)
 	HUI:SafeRegister(f, "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_TARGET_CHANGED",
 		"PLAYER_ENTERING_WORLD", "EDIT_MODE_LAYOUTS_UPDATED")
-	HUI:RegisterCommand("cdm", L["Cooldown Manager: /hui cdm centrar (centrado sobre UF-1/UF-2) · off"], function(arg)
+	HUI:RegisterCommand("cdm", L["Cooldown Manager: /enso cdm centrar (centrado sobre UF-1/UF-2) · off"], function(arg)
 		arg = (arg or ""):lower()
 		HUI.db.cdmCenter = not (arg == "off" or arg == "no")
 		if HUI.db.cdmCenter then HUI:CenterCooldowns() end
@@ -864,7 +864,7 @@ function CD:Enable()
 	C_Timer.After(1, function()
 		CD:Apply()
 		-- el círculo de MINIMAL puede aparecer o irse después: recolocar
-		local c = _G.HardwareUI_Circle
+		local c = _G.Enso_Circle
 		if c and not CD.circleHooked then
 			CD.circleHooked = true
 			local function Redock()

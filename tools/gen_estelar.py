@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HardwareUI · texturas del estilo ESTELAR (arte propio, 2026-12-10)
+# Enso · texturas del estilo ESTELAR (arte propio, 2026-12-10)
 #   cham_fill / cham_edge        paneles: esquinas arriba-izq. y abajo-der.
 #                                cortadas en diagonal (64×64, corte 16)
 #   cham_s_fill / cham_s_edge    controles: corte pequeño (32×32, corte 8)

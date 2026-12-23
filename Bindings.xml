@@ -1,12 +1,12 @@
 <Bindings>
-	<!-- Atajos de HardwareUI: aparecen en Opciones > Atajos > AddOns y en HUB-1 > KEYBINDS -->
-	<Binding name="HARDWAREUI_CONFIG" header="HARDWAREUI" category="ADDONS">HardwareUI:BindingAction("CONFIG")</Binding>
-	<Binding name="HARDWAREUI_MOVE" category="ADDONS">HardwareUI:BindingAction("MOVE")</Binding>
-	<Binding name="HARDWAREUI_DRAWER" category="ADDONS">HardwareUI:BindingAction("DRAWER")</Binding>
-	<Binding name="HARDWAREUI_APPS" category="ADDONS">HardwareUI:BindingAction("APPS")</Binding>
-	<Binding name="HARDWAREUI_CHATCOPY" category="ADDONS">HardwareUI:BindingAction("CHATCOPY")</Binding>
-	<Binding name="HARDWAREUI_TELEPORTS" category="ADDONS">HardwareUI:BindingAction("TELEPORTS")</Binding>
-	<Binding name="HARDWAREUI_QUICKBIND" category="ADDONS">HardwareUI:BindingAction("QUICKBIND")</Binding>
-	<Binding name="CLICK HardwareUI_CampButton:LeftButton" category="ADDONS"/>
-	<Binding name="CLICK HardwareUI_Quickdraw:LeftButton" category="ADDONS"/>
+	<!-- Atajos de Enso: aparecen en Opciones > Atajos > AddOns y en HUB-1 > KEYBINDS -->
+	<Binding name="ENSO_CONFIG" header="ENSO" category="ADDONS">Enso:BindingAction("CONFIG")</Binding>
+	<Binding name="ENSO_MOVE" category="ADDONS">Enso:BindingAction("MOVE")</Binding>
+	<Binding name="ENSO_DRAWER" category="ADDONS">Enso:BindingAction("DRAWER")</Binding>
+	<Binding name="ENSO_APPS" category="ADDONS">Enso:BindingAction("APPS")</Binding>
+	<Binding name="ENSO_CHATCOPY" category="ADDONS">Enso:BindingAction("CHATCOPY")</Binding>
+	<Binding name="ENSO_TELEPORTS" category="ADDONS">Enso:BindingAction("TELEPORTS")</Binding>
+	<Binding name="ENSO_QUICKBIND" category="ADDONS">Enso:BindingAction("QUICKBIND")</Binding>
+	<Binding name="CLICK Enso_CampButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK Enso_Quickdraw:LeftButton" category="ADDONS"/>
 </Bindings>

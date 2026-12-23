@@ -1,4 +1,4 @@
--- HardwareUI · Utilidades: correo a alts, compra en cantidad, repartir montones
+-- Enso · Utilidades: correo a alts, compra en cantidad, repartir montones
 --
 --  Correo     tecla ALTS junto al destinatario: lista de tus personajes
 --             (los que conoce CP-1 > ALTS) para rellenarlo con un clic.
@@ -107,7 +107,7 @@ local function BuyMany(index, qty)
 	Step()
 end
 
-StaticPopupDialogs.HARDWAREUI_BULK_BUY = {
+StaticPopupDialogs.ENSO_BULK_BUY = {
 	text = "%s",
 	button1 = PURCHASE or ACCEPT,
 	button2 = CANCEL,
@@ -129,7 +129,7 @@ StaticPopupDialogs.HARDWAREUI_BULK_BUY = {
 	end,
 	EditBoxOnEnterPressed = function(self)
 		local parent = self:GetParent()
-		StaticPopupDialogs.HARDWAREUI_BULK_BUY.OnAccept(parent, parent.data)
+		StaticPopupDialogs.ENSO_BULK_BUY.OnAccept(parent, parent.data)
 		parent:Hide()
 	end,
 	EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
@@ -149,7 +149,7 @@ function QL:BulkBuy()
 		local per = (price or 0) / math.max(1, stack or 1)
 		local text = string.format(L["VN-1 · ¿Cuántos %s quieres comprar?\n|cff8a8a87%s cada uno|r"], name,
 			per > 0 and GetMoneyString(math.ceil(per), true) or "—")
-		StaticPopup_Show("HARDWAREUI_BULK_BUY", text, nil, index)
+		StaticPopup_Show("ENSO_BULK_BUY", text, nil, index)
 	end)
 end
 
@@ -590,7 +590,7 @@ local STAT_W, STAT_ROW = 118, 14
 
 function QL:BuildStats()
 	if self.statsFrame then return self.statsFrame end
-	local f = HUI:CreatePanel("HardwareUI_Stats", UIParent, { width = STAT_W, height = 4 * STAT_ROW + 10 })
+	local f = HUI:CreatePanel("Enso_Stats", UIParent, { width = STAT_W, height = 4 * STAT_ROW + 10 })
 	f:SetFrameStrata("LOW")
 	f.rows = {}
 	f:Hide()
@@ -775,7 +775,7 @@ end
 
 function QL:BuildRange()
 	if self.rangeFrame then return self.rangeFrame end
-	local f = CreateFrame("Frame", "HardwareUI_Range", UIParent)
+	local f = CreateFrame("Frame", "Enso_Range", UIParent)
 	f:SetSize(80, 22)
 	f:SetFrameStrata("LOW")
 	local t = HUI:CreateText(f, 15, C.text, true)
@@ -827,7 +827,7 @@ local DEATH_LINES, DEATH_TIME = 3, 4
 
 function QL:BuildDeaths()
 	if self.deathFrame then return self.deathFrame end
-	local f = CreateFrame("Frame", "HardwareUI_Deaths", UIParent)
+	local f = CreateFrame("Frame", "Enso_Deaths", UIParent)
 	f:SetSize(320, 64)
 	f:SetFrameStrata("HIGH")
 	local t = HUI:CreateText(f, 18, C.text, true)

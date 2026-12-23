@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HardwareUI · genera Data/ReagentsForever.lua (materiales → profesión/clase)
+# Enso · genera Data/ReagentsForever.lua (materiales → profesión/clase)
 #
 # Fuente: tablas del cliente de WoW Forever (producto "wowf") en wago.tools:
 # SpellReagents (qué materiales pide cada hechizo/receta), SkillLineAbility
@@ -11,7 +11,7 @@ import csv, io, json, os, sys, urllib.request
 PRODUCT = "wowf"
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "Data", "ReagentsForever.lua")
-UA = {"User-Agent": "HardwareUI-reagent-generator"}
+UA = {"User-Agent": "Enso-reagent-generator"}
 
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as r:
@@ -61,7 +61,7 @@ for r in table("SpellReagents", build):
             use.setdefault(it, {}).setdefault(k, set()).add((rank.get(r["SpellID"], 0), int(r["SpellID"])))
 
 lines = [
-    "-- HardwareUI · materiales de WoW Forever → profesiones / clases que los usan",
+    "-- Enso · materiales de WoW Forever → profesiones / clases que los usan",
     f"-- GENERADO por tools/gen_reagents_forever.py (wago.tools, {PRODUCT} {build}). No editar a mano.",
     "-- Valor: { clave = { hechizo, hechizo... } } (receta o hechizo que lo pide;",
     "-- clave en mayúsculas = clase). Los nombres se leen en el juego (C_Spell).",

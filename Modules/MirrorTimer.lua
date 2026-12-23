@@ -1,4 +1,4 @@
--- HardwareUI · MR-1 Respiración / fatiga / fingir muerte (temporizadores espejo)
+-- Enso · MR-1 Respiración / fatiga / fingir muerte (temporizadores espejo)
 --
 -- Sustituye a las barras de Blizzard (MirrorTimerContainer en Retail,
 -- MirrorTimer1-3 en Forever). Va en un soporte MOVIBLE (MR-1). Hasta 3
@@ -454,7 +454,7 @@ end
 
 function MR:Enable()
 	D = DIMS[Look()]
-	local h = CreateFrame("Frame", "HardwareUI_MirrorTimer", UIParent)
+	local h = CreateFrame("Frame", "Enso_MirrorTimer", UIParent)
 	h:SetSize(D.w, D.h * MAX + D.gap * (MAX - 1))
 	h:SetFrameStrata("MEDIUM")
 	self.holder = h

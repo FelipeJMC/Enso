@@ -1,4 +1,4 @@
--- HardwareUI · CT-1 Texto de combate propio
+-- Enso · CT-1 Texto de combate propio
 --
 --        -1.240        ← daño recibido (rojo; crítico más grande)
 --      +860            ← curas recibidas (verde)
@@ -8,7 +8,7 @@
 -- Lo que te pasa a TI, junto a UF-1, en lugar del texto flotante de Blizzard
 -- (que se oculta; no se toca nada más). Usa los eventos del texto de combate
 -- del juego (COMBAT_TEXT_UPDATE): necesita "Scrolling Combat Text for Self"
--- (Retail; "Texto de combate flotante" en Forever) activo, o /hui ct on. En Midnight las cantidades son SECRETAS: solo van
+-- (Retail; "Texto de combate flotante" en Forever) activo, o /enso ct on. En Midnight las cantidades son SECRETAS: solo van
 -- a SetFormattedText / SetText.
 -- Implementación propia (idea estudiada en EllesmereUI; sin copiar código).
 
@@ -81,7 +81,7 @@ function CT:HideBlizzard()
 end
 
 function CT:Build()
-	local f = CreateFrame("Frame", "HardwareUI_CombatText", UIParent)
+	local f = CreateFrame("Frame", "Enso_CombatText", UIParent)
 	f:SetSize(140, 90)
 	f:SetFrameStrata("MEDIUM")
 	f:EnableMouse(false)
@@ -122,11 +122,11 @@ function CT:Enable()
 				CT.warned = true
 				HUI:Print(HUI.IS_FOREVER
 					and L["CT-1: activa \"Texto de combate flotante\" en las opciones del juego para ver el daño y las curas."]
-					or L["CT-1: activa \"Scrolling Combat Text for Self\" (Opciones > Combate) o escribe /hui ct on para ver el daño y las curas."])
+					or L["CT-1: activa \"Scrolling Combat Text for Self\" (Opciones > Combate) o escribe /enso ct on para ver el daño y las curas."])
 			end
 		end
 	end)
-	HUI:RegisterCommand("ct", L["CT-1: /hui ct (prueba del texto de combate) · /hui ct on (activa el texto de combate del juego, que CT-1 necesita)"], function(arg)
+	HUI:RegisterCommand("ct", L["CT-1: /enso ct (prueba del texto de combate) · /enso ct on (activa el texto de combate del juego, que CT-1 necesita)"], function(arg)
 		if arg == "on" then
 			-- La opción "Scrolling Combat Text for Self": el texto de Blizzard
 			-- sigue oculto, CT-1 solo usa sus eventos

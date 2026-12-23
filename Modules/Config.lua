@@ -1,4 +1,4 @@
--- HardwareUI · HUB-1 Configuración
+-- Enso · HUB-1 Configuración
 --
 --  ● HUB-1 SETTINGS                                              [×]
 --  ┌──────────┐ ┌─────────────────────────────────────────────────┐
@@ -10,7 +10,7 @@
 --  └──────────┘ └─────────────────────────────────────────────────┘
 --   cambios pendientes de recargar ●                    [RELOAD UI]
 --
--- Se abre con /hui, /hui config, la tecla ⚙ de MN-1, el botón APPS del
+-- Se abre con /enso, /enso config, la tecla ⚙ de MN-1, el botón APPS del
 -- minimapa o el engranaje del Drawer.
 
 local ADDON, ns = ...
@@ -439,7 +439,7 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 		rim:SetPoint("BOTTOMRIGHT", 1, -1)
 		rim:SetTexture(M.white)
 		rim:SetVertexColor(cy[1], cy[2], cy[3], 0.40)
-		knob:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\]] .. "Estelar\\thumb.tga")
+		knob:SetTexture([[Interface\AddOns\Enso\Media\Textures\]] .. "Estelar\\thumb.tga")
 		knob:SetSize(12, 16)
 		knob:ClearAllPoints()
 		knob:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 1)
@@ -1036,23 +1036,23 @@ end
 -- ATAJOS (Bindings.xml) y modo de teclas rápido de Blizzard
 ---------------------------------------------------------------------------
 local BINDINGS = {
-	{ "HARDWAREUI_CONFIG",    L["ABRIR / CERRAR HUB-1"] },
-	{ "HARDWAREUI_MOVE",      L["MODO MOVE (MOVER PANELES)"] },
-	{ "HARDWAREUI_DRAWER",    "DRAWER" },
-	{ "HARDWAREUI_APPS",      L["APPS (ADDONS DEL MINIMAPA)"] },
-	{ "HARDWAREUI_CHATCOPY",  L["COPIAR EL CHAT"] },
-	{ "HARDWAREUI_TELEPORTS", L["TELETRANSPORTES DE M+"] },
-	{ "HARDWAREUI_QUICKBIND", L["MODO TECLAS RÁPIDO"] },
-	{ "CLICK HardwareUI_Quickdraw:LeftButton", L["QUICKDRAW (MANTENER)"] },
+	{ "ENSO_CONFIG",    L["ABRIR / CERRAR HUB-1"] },
+	{ "ENSO_MOVE",      L["MODO MOVE (MOVER PANELES)"] },
+	{ "ENSO_DRAWER",    "DRAWER" },
+	{ "ENSO_APPS",      L["APPS (ADDONS DEL MINIMAPA)"] },
+	{ "ENSO_CHATCOPY",  L["COPIAR EL CHAT"] },
+	{ "ENSO_TELEPORTS", L["TELETRANSPORTES DE M+"] },
+	{ "ENSO_QUICKBIND", L["MODO TECLAS RÁPIDO"] },
+	{ "CLICK Enso_Quickdraw:LeftButton", L["QUICKDRAW (MANTENER)"] },
 }
 if HUI.IS_FOREVER then
-	BINDINGS[#BINDINGS + 1] = { "CLICK HardwareUI_CampButton:LeftButton", L["CAMPAMENTO: SIGUIENTE PASO"] }
+	BINDINGS[#BINDINGS + 1] = { "CLICK Enso_CampButton:LeftButton", L["CAMPAMENTO: SIGUIENTE PASO"] }
 	-- (en Forever abre las piedras, objetos y hechizos de viaje)
 	for _, b in ipairs(BINDINGS) do
-		if b[1] == "HARDWAREUI_TELEPORTS" then b[2] = L["VIAJE: PIEDRAS Y HECHIZOS"] end
+		if b[1] == "ENSO_TELEPORTS" then b[2] = L["VIAJE: PIEDRAS Y HECHIZOS"] end
 	end
 end
-_G.BINDING_HEADER_HARDWAREUI = "HardwareUI"
+_G.BINDING_HEADER_ENSO = "Enso"
 for _, b in ipairs(BINDINGS) do _G["BINDING_NAME_" .. b[1]] = b[2] end
 
 -- Modo de Blizzard: pasa el ratón por un botón de acción y pulsa una tecla.
@@ -1120,7 +1120,7 @@ function CF:BuildKeybinds(p)
 		end
 	end)
 	blizz:SetPoint("LEFT", quick, "RIGHT", 8, 0)
-	local bar3 = Button(p, L["BARRA 3 → BANK B"], 160, 24, function() StaticPopup_Show("HARDWAREUI_MIGRATE_BAR3") end)
+	local bar3 = Button(p, L["BARRA 3 → BANK B"], 160, 24, function() StaticPopup_Show("ENSO_MIGRATE_BAR3") end)
 	bar3:SetPoint("LEFT", blizz, "RIGHT", 8, 0)
 	bar3:SetScript("OnEnter", function(self)
 		self.bg:SetVertexColor(unpack(HB.hover))
@@ -1131,7 +1131,7 @@ function CF:BuildKeybinds(p)
 	end)
 	bar3:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or HB.ctl)) GameTooltip:Hide() end)
 
-	Section(p, L["ATAJOS DE HARDWAREUI"], -96)
+	Section(p, L["ATAJOS DE ENSO"], -96)
 	local l3 = Label(p, L["Clic en la tecla y pulsa la combinación (Mayús/Ctrl/Alt + tecla) · clic derecho = borrar · ESC = cancelar."], 8)
 	l3:SetPoint("TOPLEFT", 0, -116)
 
@@ -1207,7 +1207,7 @@ local CC_BIND_H = 28
 
 local function CCIcon(tex, icon)
 	tex:SetTexture(icon or 134400) -- interrogación
-	if type(icon) == "string" and icon:find("HardwareUI", 1, true) then
+	if type(icon) == "string" and icon:find("Enso", 1, true) then
 		tex:SetTexCoord(0, 1, 0, 1)
 		tex:SetVertexColor(unpack(C.text))
 	else
@@ -1234,7 +1234,7 @@ function CF:BuildClickCast(p)
 	local l2 = Label(p, L["4) pulsa el botón del ratón sobre el recuadro, una tecla o la rueda (con Mayús / Ctrl / Alt si quieres)."], 8)
 	l2:SetPoint("TOPLEFT", 0, -34)
 	if CC and CC.foreign then
-		local warn = Label(p, L["Clique está activo: HardwareUI no aplica sus asignaciones para no pisarlo."], 9, C.accent)
+		local warn = Label(p, L["Clique está activo: Enso no aplica sus asignaciones para no pisarlo."], 9, C.accent)
 		warn:SetPoint("TOPLEFT", CC_RIGHT, -20)
 	end
 
@@ -1639,7 +1639,7 @@ function CF:BuildGeneral(p)
 	p = subs[1]
 	local st = HUI.db.style
 	Section(p, L["ESCALA"], 0)
-	local l1 = Label(p, L["PANELES DE HARDWAREUI"])
+	local l1 = Label(p, L["PANELES DE ENSO"])
 	l1:SetPoint("TOPLEFT", 0, -24)
 	self.uiScale = Slider(p, 300, 0.3, 1.5, 0.05,
 		function() return st.uiScale or 1 end,
@@ -1842,7 +1842,7 @@ function CF:BuildStyle(p)
 	self.fontChoice2 = FontRow(f2, -250)
 	local lf = Label(p, L["Todas de licencia abierta (OFL). También en LibSharedMedia: elígelas en el menú de fuentes de Details, WeakAuras, Plater, BigWigs..."], 8)
 	lf:SetPoint("TOPLEFT", 0, -280)
-	self.globalFontChoice = Choice(p, { { false, L["SOLO HARDWAREUI"] }, { true, L["EN TODO EL JUEGO"] } }, 160,
+	self.globalFontChoice = Choice(p, { { false, L["SOLO ENSO"] }, { true, L["EN TODO EL JUEGO"] } }, 160,
 		function() return HUI.db.style.globalFont and true or false end,
 		function(v)
 			HUI.db.style.globalFont = v or nil
@@ -1860,7 +1860,7 @@ function CF:BuildStyle(p)
 end
 
 ---------------------------------------------------------------------------
--- ICONOS DE CLASE (STYLE): un solo paquete para todo HardwareUI (UF, grupo,
+-- ICONOS DE CLASE (STYLE): un solo paquete para todo Enso (UF, grupo,
 -- placas, avisos de amigos, medidor). Registro en Widgets.lua; los de otros
 -- addons (JiberishIcons...) se leen en vivo si están instalados.
 ---------------------------------------------------------------------------
@@ -1868,7 +1868,7 @@ local ICON_SAMPLE = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "MAGE",
 local ICON_COLS, ICON_CW, ICON_CH, ICON_GAP = 3, 208, 62, 8
 function CF:BuildClassIcons(p, y)
 	Section(p, L["ICONOS DE CLASE"], y) y = y - 20
-	local n = Label(p, L["Un solo estilo para todos los iconos de clase de HardwareUI. En vivo. DE CADA PANEL = el icono de siempre de cada sitio."], 8)
+	local n = Label(p, L["Un solo estilo para todos los iconos de clase de Enso. En vivo. DE CADA PANEL = el icono de siempre de cada sitio."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(CW)
 	n:SetJustifyH("LEFT")
@@ -1881,7 +1881,7 @@ function CF:BuildClassIcons(p, y)
 		local group = pk.group or false
 		if group ~= lastGroup then
 			NewRow()
-			local g = Label(p, group .. "  ·  " .. L["arte de sus autores, se lee del addon instalado (no viene en HardwareUI)"], 8)
+			local g = Label(p, group .. "  ·  " .. L["arte de sus autores, se lee del addon instalado (no viene en Enso)"], 8)
 			g:SetPoint("TOPLEFT", 0, y - 2)
 			y = y - 18
 			lastGroup = group
@@ -2347,14 +2347,14 @@ function CF:SizeDefs(kind)
 		end
 		return {
 			rows = {
-				LayoutScaleRow(L["ESCALA CAST"], "cast_" .. which, "HardwareUI_Cast_" .. which),
+				LayoutScaleRow(L["ESCALA CAST"], "cast_" .. which, "Enso_Cast_" .. which),
 				Row(L["LETRA CAST"], 0.6, 1.8, 0.05, "fontCast_" .. which, 1, UFFonts),
 				Row(L["ANCHO CAST"], 100, 500, 2, "castW_" .. which, Def(1), CastApply, "%d"),
 				Row(L["ALTO CAST"], 16, 64, 1, "castH_" .. which, Def(2), CastApply, "%d"),
 			},
 			reset = function()
 				for _, k in ipairs({ "fontCast_", "castW_", "castH_" }) do u[k .. which] = nil end
-				ClearLayoutScale("cast_" .. which, "HardwareUI_Cast_" .. which)
+				ClearLayoutScale("cast_" .. which, "Enso_Cast_" .. which)
 				UFApplySizes()
 			end,
 			buttons = { { L["VER CAST"], ToggleCastPreview, true } },
@@ -2379,21 +2379,21 @@ function CF:SizeDefs(kind)
 	if kind == "focus" then
 		return {
 			rows = {
-				LayoutScaleRow(L["ESCALA"], "unitfocus", "HardwareUI_unitfocusHolder"),
+				LayoutScaleRow(L["ESCALA"], "unitfocus", "Enso_unitfocusHolder"),
 				Row(L["LETRA"], 0.6, 1.8, 0.05, "fontFocus", 1, UFFonts),
 				Row(L["ANCHO"], 80, 300, 2, "focusW", 140, UFApplySizes, "%d"),
 				Row(L["ALTO"], 20, 90, 1, "focusH", MiniH("focus"), UFApplySizes, "%d"),
 			},
 			reset = function()
 				for _, k in ipairs({ "fontFocus", "focusW", "focusH" }) do u[k] = nil end
-				ClearLayoutScale("unitfocus", "HardwareUI_unitfocusHolder")
+				ClearLayoutScale("unitfocus", "Enso_unitfocusHolder")
 				UFApplySizes()
 			end,
 		}
 	end
 	if kind == "boss" then
-		return { rows = { LayoutScaleRow(L["ESCALA"], "bosses", "HardwareUI_Bosses") },
-			reset = function() ClearLayoutScale("bosses", "HardwareUI_Bosses") end,
+		return { rows = { LayoutScaleRow(L["ESCALA"], "bosses", "Enso_Bosses") },
+			reset = function() ClearLayoutScale("bosses", "Enso_Bosses") end,
 			buttons = { { L["VER JEFES"], function() if HUI.tests.boss then HUI.tests.boss() end end } } }
 	end
 	-- Grupo y banda: en vivo fuera de combate
@@ -2417,7 +2417,7 @@ function CF:SizeDefs(kind)
 	if kind == "party" then
 		return {
 			rows = {
-				LayoutScaleRow(L["ESCALA GRUPO"], "party", "HardwareUI_Party"),
+				LayoutScaleRow(L["ESCALA GRUPO"], "party", "Enso_Party"),
 				G(L["LETRA GRUPO"], 0.6, 1.8, 0.05, "party", "font", 1, "Party", true),
 				G(L["ANCHO GRUPO"], 80, 260, 2, "party", "width", 130, "Party"),
 				G(L["ALTO GRUPO"], 20, 60, 1, "party", "height", 32, "Party"),
@@ -2430,7 +2430,7 @@ function CF:SizeDefs(kind)
 				for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight", "pwWidth" }) do
 					if HUI.db.party then HUI.db.party[k] = nil end
 				end
-				ClearLayoutScale("party", "HardwareUI_Party")
+				ClearLayoutScale("party", "Enso_Party")
 				ApplyMod("Party")
 			end,
 			buttons = { { L["VER GRUPO"], function() if HUI.tests.party then HUI.tests.party() end end } },
@@ -2441,7 +2441,7 @@ function CF:SizeDefs(kind)
 		local tag = kind == "20" and "RD-1" or "RD-2"
 		return {
 			rows = {
-				LayoutScaleRow(L["ESCALA " .. tag], "raid" .. kind, "HardwareUI_raid" .. kind),
+				LayoutScaleRow(L["ESCALA " .. tag], "raid" .. kind, "Enso_raid" .. kind),
 				G(L["LETRA BANDA"], 0.6, 1.8, 0.05, "raid", "font", 1, "Raid", true),
 				G(L["ANCHO " .. tag], 50, 200, 2, "raid", "w" .. kind, 96, "Raid"),
 				G(L["ALTO " .. tag], 16, 64, 1, "raid", "h" .. kind, 36, "Raid"),
@@ -2452,7 +2452,7 @@ function CF:SizeDefs(kind)
 			},
 			reset = function()
 				for _, k in ipairs({ "w" .. kind, "h" .. kind, "gap" .. kind, "cgap" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
-				ClearLayoutScale("raid" .. kind, "HardwareUI_raid" .. kind)
+				ClearLayoutScale("raid" .. kind, "Enso_raid" .. kind)
 				ApplyMod("Raid")
 			end,
 			buttons = { { L["VER BANDA"], function() if HUI.tests.raid then HUI.tests.raid() end end } },
@@ -2830,11 +2830,15 @@ function CF:BuildCircleDesigner(d)
 	local cardY = ry
 	local card = ColCard(d, L["AJUSTES DEL CÍRCULO"], COL_RX, ry, COL_RW, 10)
 	ry = ry - 24
-	local function SliderRow(text, minV, maxV, step, key, fmt)
+	local function SliderRow(text, minV, maxV, step, key, fmt, sample)
 		local l = Label(d, text)
 		l:SetPoint("TOPLEFT", COL_RX, ry)
 		local s = Slider(d, COL_RW, minV, maxV, step, function() return HUI:CircleCfg()[key] end,
-			function(v) HUI:CircleCfg()[key] = v CircleApply() end, fmt)
+			function(v)
+				HUI:CircleCfg()[key] = v
+				if sample then CF.cdSample = sample end
+				CircleApply()
+			end, fmt)
 		s:SetPoint("TOPLEFT", COL_RX, ry - 14)
 		self.circSliders[#self.circSliders + 1] = s
 		ry = ry - 42
@@ -2863,12 +2867,13 @@ function CF:BuildCircleDesigner(d)
 	-- Icono en reposo: clase (con su estilo propio o el de STYLE) o spec
 	local il = Label(d, L["ICONO EN REPOSO"])
 	il:SetPoint("TOPLEFT", COL_RX, ry - 4)
-	local ic = Choice(d, { { "CLASS", L["CLASE"] }, { "SPEC", "SPEC" } }, 60,
+	local ic = Choice(d, { { "CLASS", L["CLASE"] }, { "SPEC", "SPEC" }, { "NONE", L["NADA"] } }, 54,
 		function() return HUI:CircleCfg().idleIcon end,
 		function(v) HUI:CircleCfg().idleIcon = v CF.cdSample = "idle" CircleApply() end)
-	ic:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 128, ry)
+	ic:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 170, ry)
 	self.circRows[#self.circRows + 1] = ic
 	ry = ry - 28
+	SliderRow(L["TAMAÑO DEL ICONO (%)"], 50, 150, 5, "iconSize", "%d", "idle")
 	local el = Label(d, L["ESTILO DEL ICONO"])
 	el:SetPoint("TOPLEFT", COL_RX, ry)
 	local packItems = { { "STYLE", L["COMO STYLE"] } }
@@ -3235,7 +3240,7 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 	end
 	S.selBox = SelBox(box, box:GetFrameLevel() + 70)
 	y = y - BOX_H - 10
-	local n = Label(d, L["Se aplica a los marcos de verdad fuera de combate. Para verlos sin grupo: /hui test party · raid · boss."], 8)
+	local n = Label(d, L["Se aplica a los marcos de verdad fuera de combate. Para verlos sin grupo: /enso test party · raid · boss."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(COL_L)
 	n:SetJustifyH("LEFT")
@@ -4938,7 +4943,7 @@ function CF:BuildBags(p)
 	SliderRow(L["COLUMNAS"], 6, 24, 1, "cols", 12, "%d", "Relayout")
 	SliderRow(L["ESPACIO"], 0, 10, 1, "gap", 4, "%d", "Relayout")
 	SliderRow(L["LETRA"], 0.6, 1.8, 0.05, "font", 1, "%.2f", "Relayout")
-	local n = Label(p, L["ESCALA se suma a la escala de HardwareUI (GENERAL). Casilla, columnas y espacio cambian el porte de la ventana. Fuera de combate."], 8)
+	local n = Label(p, L["ESCALA se suma a la escala de Enso (GENERAL). Casilla, columnas y espacio cambian el porte de la ventana. Fuera de combate."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
 	n:SetWidth(CW)
 	n:SetJustifyH("LEFT")
@@ -5121,7 +5126,7 @@ function CF:BuildBars(p)
 			-- Cambia el borde inferior libre: se vuelve a distribuir (Ctrl+Z deshace)
 			if HUI.Arrange then HUI:Arrange(HUI.db.arrangePreset or "CENTER") end
 		end)
-	CXRow(L["EDIT MODE DE BLIZZARD"], { { "HUI", L["LAYOUT HARDWAREUI"] }, { "OFF", L["NO TOCAR"] } }, 130,
+	CXRow(L["EDIT MODE DE BLIZZARD"], { { "HUI", L["LAYOUT ENSO"] }, { "OFF", L["NO TOCAR"] } }, 130,
 		function() return HUI.db.console.editMode == "OFF" and "OFF" or "HUI" end,
 		function(v)
 			HUI.db.console.editMode = (v == "OFF") and "OFF" or nil
@@ -5139,14 +5144,14 @@ function CF:BuildBars(p)
 	end)
 	back:SetPoint("LEFT", upd, "RIGHT", 8, 0)
 	y = y - 26
-	local en = Label(p, L["Crea un diseño de cuenta «HardwareUI» en el Edit Mode, lo activa y coloca el Cooldown Manager, la barra de encuentro, el talking head y el asiento de vehículo según los paneles (barras 1-8 a 12 iconos). Lo que muevas a mano en el Edit Mode ya no se toca. VOLVER A MI LAYOUT reactiva el que tenías."], 8)
+	local en = Label(p, L["Crea un diseño de cuenta «Enso» en el Edit Mode, lo activa y coloca el Cooldown Manager, la barra de encuentro, el talking head y el asiento de vehículo según los paneles (barras 1-8 a 12 iconos). Lo que muevas a mano en el Edit Mode ya no se toca. VOLVER A MI LAYOUT reactiva el que tenías."], 8)
 	en:SetPoint("TOPLEFT", 0, y - 2)
 	en:SetWidth(CW)
 	en:SetJustifyH("LEFT")
 	y = y - 42
 
 	Section(p, L["BARRAS DE ACCIÓN (1 A 8)"], y) y = y - 18
-	local note = Label(p, L["Barras 1 y 2 = AB-1 y AB-2 (en CX-1 o en panel propio). Barras 3 a 8 = barras extra EX-1 … EX-6. Elige una y ajústala; se aplica al momento (fuera de combate). Muévelas con /hui unlock."], 8)
+	local note = Label(p, L["Barras 1 y 2 = AB-1 y AB-2 (en CX-1 o en panel propio). Barras 3 a 8 = barras extra EX-1 … EX-6. Elige una y ajústala; se aplica al momento (fuera de combate). Muévelas con /enso unlock."], 8)
 	note:SetPoint("TOPLEFT", 0, y)
 	note:SetWidth(CW)
 	note:SetJustifyH("LEFT")
@@ -5470,7 +5475,7 @@ function CF:BuildReactiveList(p, y)
 	y = y - 36
 	S.msg = Label(p, "", 8, C.accent)
 	S.msg:SetPoint("TOPLEFT", 70, y + 2)
-	local n = Label(p, L["Nombre o id (de tu libro). Con /hui rs ves cada hechizo de tus barras y si está en gris ahora: las que se quedan en gris hasta que pasa algo son las que sirven."], 8)
+	local n = Label(p, L["Nombre o id (de tu libro). Con /enso rs ves cada hechizo de tus barras y si está en gris ahora: las que se quedan en gris hasta que pasa algo son las que sirven."], 8)
 	n:SetPoint("TOPLEFT", 0, y - 12)
 	n:SetWidth(CW)
 	n:SetJustifyH("LEFT")
@@ -5623,7 +5628,7 @@ function CF:BuildChat(p)
 		b:SetPoint("TOPLEFT", x, y)
 		x = x + 102
 	end
-	local all = Button(p, L["LAS 4 DE HARDWAREUI"], 116, 22, function()
+	local all = Button(p, L["LAS 4 DE ENSO"], 116, 22, function()
 		if CH and CH.SetupTabs then CH:SetupTabs() end
 		C_Timer.After(0.1, function() CF:RefreshChat() end)
 	end)
@@ -5738,7 +5743,7 @@ function CF:BuildChat(p)
 	y = y - 40
 
 	Section(p, L["RESTABLECER"], y) y = y - 24
-	local reset = Button(p, L["CHAT DE BLIZZARD DE FÁBRICA"], 220, 24, function() StaticPopup_Show("HARDWAREUI_CHAT_RESET") end)
+	local reset = Button(p, L["CHAT DE BLIZZARD DE FÁBRICA"], 220, 24, function() StaticPopup_Show("ENSO_CHAT_RESET") end)
 	reset:SetPoint("TOPLEFT", 0, y)
 	local rn = Label(p, L["Sirve si otro addon (como ElvUI) dejó el chat desordenado. Después usa CREAR RÁPIDO."], 8)
 	rn:SetPoint("LEFT", reset, "RIGHT", 10, 0)
@@ -5827,7 +5832,7 @@ function CF:BuildConsumables(p)
 	local YES, NO = { true, L["SÍ"] }, { false, "NO" }
 
 	Section(p, L["CN-1 CONSUMIBLES"], y) y = y - 18
-	local note = Label(p, L["Pociones, frascos, comida y vendas de tus bolsas. Se aplica al momento (fuera de combate). Muévelo con /hui unlock; Alt + clic derecho en un objeto lo oculta."], 8)
+	local note = Label(p, L["Pociones, frascos, comida y vendas de tus bolsas. Se aplica al momento (fuera de combate). Muévelo con /enso unlock; Alt + clic derecho en un objeto lo oculta."], 8)
 	note:SetPoint("TOPLEFT", 0, y)
 	note:SetWidth(CW)
 	note:SetJustifyH("LEFT")
@@ -6039,7 +6044,7 @@ end
 -- (arrastrar = girar · rueda = acercar), su tipo, descripción y origen
 local MV_W, MV_MODEL_H = 270, 250
 function CF:BuildMountPreview(p)
-	local f = HUI:CreatePanel("HardwareUI_MountPreview", self.frame, { code = "MV-1", title = "Mount", width = MV_W, height = 420 })
+	local f = HUI:CreatePanel("Enso_MountPreview", self.frame, { code = "MV-1", title = "Mount", width = MV_W, height = 420 })
 	f:SetPoint("TOPLEFT", self.frame, "TOPRIGHT", 8, 0)
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -6249,7 +6254,7 @@ function CF:BuildUtilities(p)
 	Section(p, L["LR-1 TIRADAS DE GRUPO"], y) y = y - 22
 	local lt = Label(p, L["TAMAÑO"])
 	lt:SetPoint("TOPLEFT", 0, y - 4)
-	local function LRFrame() return _G.HardwareUI_LootRoll end
+	local function LRFrame() return _G.Enso_LootRoll end
 	local sl = Slider(p, 300, 0.5, 2, 0.05,
 		function() local l = HUI.layout return (l and l.scales and l.scales.lootroll) or 1 end,
 		function(v)
@@ -6277,7 +6282,7 @@ function CF:BuildUtilities(p)
 		function() local l = HUI.layout return (l and l.scales and l.scales.mirrortimer) or 1 end,
 		function(v)
 			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-			local l, f = HUI.layout, _G.HardwareUI_MirrorTimer
+			local l, f = HUI.layout, _G.Enso_MirrorTimer
 			if not (l and f) then return end
 			l.scales.mirrortimer = math.floor(v * 100 + 0.5) / 100
 			HUI:ApplyLayout(f)
@@ -6339,12 +6344,12 @@ function CF:BuildUtilities(p)
 		function() local l = HUI.layout return (l and l.scales and l.scales.meter) or 1 end,
 		function(v)
 			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-			local l, f = HUI.layout, _G.HardwareUI_Meter
+			local l, f = HUI.layout, _G.Enso_Meter
 			if not (l and f) then return end
 			l.scales.meter = math.floor(v * 100 + 0.5) / 100
 			HUI:ApplyLayout(f)
 			-- DM-2 (sanación) con la misma escala
-			local f2 = _G.HardwareUI_Meter2
+			local f2 = _G.Enso_Meter2
 			if f2 then l.scales.meter2 = l.scales.meter HUI:ApplyLayout(f2) end
 		end), Button(p, L["VER PRUEBA"], 110, 22, function()
 			local m = DMM()
@@ -6766,7 +6771,7 @@ end
 
 local function Deserialize(str)
 	local body = str:match("^HUI1:(.+)$")
-	if not body then return nil, L["no es un perfil de HardwareUI"] end
+	if not body then return nil, L["no es un perfil de Enso"] end
 	local fn, err = loadstring("return " .. body)
 	if not fn then return nil, err end
 	setfenv(fn, {}) -- sin acceso a nada: solo datos
@@ -6825,7 +6830,7 @@ function CF:BuildProfiles(p)
 	local del = Button(p, L["BORRAR"], DEL_W, 22, function()
 		local pr = Sel()
 		if not pr then return end
-		StaticPopupDialogs.HARDWAREUI_DELETE_PROFILE = StaticPopupDialogs.HARDWAREUI_DELETE_PROFILE or {
+		StaticPopupDialogs.ENSO_DELETE_PROFILE = StaticPopupDialogs.ENSO_DELETE_PROFILE or {
 			text = L["¿Borrar el perfil «%s»?"], button1 = YES, button2 = NO,
 			OnAccept = function()
 				local list = HUI:SavedProfiles()
@@ -6838,7 +6843,7 @@ function CF:BuildProfiles(p)
 			timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 		}
 		CF.profDel = pr
-		StaticPopup_Show("HARDWAREUI_DELETE_PROFILE", pr.name)
+		StaticPopup_Show("ENSO_DELETE_PROFILE", pr.name)
 	end)
 	del:SetPoint("LEFT", load, "RIGHT", 6, 0)
 	local hint = Label(p, L["Guarda todo: estilo, marcos, posiciones y paneles. CARGAR recarga la interfaz."], 8)
@@ -6856,8 +6861,8 @@ function CF:BuildProfiles(p)
 	self:RefreshSaved()
 
 	Section(p, L["DÓNDE SE GUARDA"], -64)
-	local where = Label(p, L["Cuenta:     WTF\\Account\\<CUENTA>\\SavedVariables\\HardwareUI.lua\n"] ..
-		L["Personaje: WTF\\Account\\<CUENTA>\\<REINO>\\<PJ>\\SavedVariables\\HardwareUI.lua\n"] ..
+	local where = Label(p, L["Cuenta:     WTF\\Account\\<CUENTA>\\SavedVariables\\Enso.lua\n"] ..
+		L["Personaje: WTF\\Account\\<CUENTA>\\<REINO>\\<PJ>\\SavedVariables\\Enso.lua\n"] ..
 		L["Se escribe al recargar (/reload) o al salir del juego."], 8, C.text)
 	where:SetPoint("TOPLEFT", 0, -82)
 	where:SetJustifyH("LEFT")
@@ -6894,7 +6899,7 @@ function CF:BuildProfiles(p)
 		b:SetPoint("TOPLEFT", x, -210)
 		x = x + 34
 	end
-	local reset = Button(p, L["RESTABLECER EL ACTIVO"], 170, 20, function() StaticPopup_Show("HARDWAREUI_RESET_ALL") end)
+	local reset = Button(p, L["RESTABLECER EL ACTIVO"], 170, 20, function() StaticPopup_Show("ENSO_RESET_ALL") end)
 	reset:SetPoint("TOPLEFT", x + 16, -210)
 
 	Section(p, L["EXPORTAR / IMPORTAR (ESTILO + DISEÑO ACTIVO)"], -246)
@@ -6956,16 +6961,16 @@ function CF:BuildHelp(p)
 	-- Los "|" se doblan: el juego los lee como códigos de color.
 	local function Esc(t) return (tostring(t or ""):gsub("|", "||")) end
 	local base = {
-		{ "", "/hui", L["abrir esta configuración"] },
-		{ "unlock", "/hui unlock · lock", L["modo de edición (o la tecla MOVE)"] },
-		{ "reset", "/hui reset", L["restablecer el diseño activo"] },
-		{ "drawer", "/hui drawer [pestaña]", L["calendario, temporizador, volumen, CPU"] },
-		{ "test", "/hui test party|boss|raid", L["vistas de prueba"] },
-		{ "chat", "/hui chat", L["crear pestañas Party/Whisper/Guild/Loot"] },
-		{ "np", "/hui np", L["activar/desactivar placas de nombre"] },
-		{ "chatfont", "/hui chatfont", L["fuente del chat HUI/Blizzard"] },
-		{ "perf", "/hui perf", L["medir CPU del addon"] },
-		{ "debug", "/hui debug", L["guardar diagnóstico (luego /reload)"] },
+		{ "", "/enso", L["abrir esta configuración"] },
+		{ "unlock", "/enso unlock · lock", L["modo de edición (o la tecla MOVE)"] },
+		{ "reset", "/enso reset", L["restablecer el diseño activo"] },
+		{ "drawer", "/enso drawer [pestaña]", L["calendario, temporizador, volumen, CPU"] },
+		{ "test", "/enso test party|boss|raid", L["vistas de prueba"] },
+		{ "chat", "/enso chat", L["crear pestañas Party/Whisper/Guild/Loot"] },
+		{ "np", "/enso np", L["activar/desactivar placas de nombre"] },
+		{ "chatfont", "/enso chatfont", L["fuente del chat HUI/Blizzard"] },
+		{ "perf", "/enso perf", L["medir CPU del addon"] },
+		{ "debug", "/enso debug", L["guardar diagnóstico (luego /reload)"] },
 	}
 	local seen, rows = { lock = true }, {}
 	local npOff = HUI.db.nameplates and HUI.db.nameplates.enabled == false
@@ -6975,7 +6980,7 @@ function CF:BuildHelp(p)
 	end
 	local extra = {}
 	for cmd, def in pairs(HUI.commands or {}) do
-		if not seen[cmd] then extra[#extra + 1] = { "/hui " .. cmd, def.help or "" } end
+		if not seen[cmd] then extra[#extra + 1] = { "/enso " .. cmd, def.help or "" } end
 	end
 	table.sort(extra, function(x, y) return x[1] < y[1] end)
 	for _, e in ipairs(extra) do rows[#rows + 1] = e end
@@ -6997,7 +7002,7 @@ function CF:BuildHelp(p)
 	y = y - 16
 	Section(p, L["ACERCA DE"], y)
 	local v = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
-	local about = Label(p, "HardwareUI " .. v .. L[" · interfaz estilo hardware inspirada en SPEC-01 (MIT).\n"] ..
+	local about = Label(p, "Ensō " .. v .. L[" · antes HardwareUI · interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central (MIT).\n"] ..
 		L["Fuentes OFL (Google Fonts) · iconos Lucide (ISC)."], 9, C.text)
 	about:SetPoint("TOPLEFT", 0, y - 20)
 	about:SetWidth(CW)
@@ -7012,7 +7017,7 @@ end
 ---------------------------------------------------------------------------
 -- Botón seguro FUERA de HUB-1 (2026-12-22). Un hijo seguro vuelve protegida
 -- toda la ventana y abrirla en combate da ADDON_ACTION_BLOCKED
--- (HardwareUI_Config:Show). Este cuelga de UIParent y se coloca encima de su
+-- (Enso_Config:Show). Este cuelga de UIParent y se coloca encima de su
 -- botón solo fuera de combate y mientras el botón se ve entero en la página;
 -- al entrar en combate se esconde (en PLAYER_REGEN_DISABLED todavía se puede).
 function CF:FloatSecure(owner, macrotext)
@@ -7409,7 +7414,7 @@ function CF:Build()
 			for i = #g[2], 1, -1 do if g[2][i] == "NAMEPLATES" then table.remove(g[2], i) end end
 		end
 	end
-	local f = HUI:CreatePanel("HardwareUI_Config", UIParent, { width = W, height = H })
+	local f = HUI:CreatePanel("Enso_Config", UIParent, { width = W, height = H })
 	HUI:RegisterSection(f, "HUB-1", "SETTINGS")
 	f:SetFrameStrata("DIALOG")
 	f:SetToplevel(true)
@@ -7421,7 +7426,7 @@ function CF:Build()
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
 	f:SetClampedToScreen(true)
 	f:Hide()
-	tinsert(UISpecialFrames, "HardwareUI_Config")
+	tinsert(UISpecialFrames, "Enso_Config")
 	self.frame = f
 	-- Tamaño de la ventana: Ctrl + rueda (se guarda)
 	-- Una vez (2026-12-01): HUB-1 un 20 % más grande para leerlo mejor
@@ -7446,10 +7451,10 @@ function CF:Build()
 	f:EnableMouseWheel(true)
 	f:SetScript("OnMouseWheel", function(_, delta) if IsControlKeyDown() then ScaleWheel(delta) end end)
 
-	-- Cabecera:  HARDWAREUI / HUB-1            [MOVE UI] [DRAWER] [×]
+	-- Cabecera:  ENSO / HUB-1            [MOVE UI] [DRAWER] [×]
 	--            SECCIÓN
 	-- Logo (H en cuña) a la izquierda del título
-	-- (DUOTONO) logo · «HUB-1 HARDWAREUI» con HUB-1 del acento · buscador
+	-- (DUOTONO) logo · «HUB-1 ENSO» con HUB-1 del acento · buscador
 	-- ancho en el centro · DRAWER · MOVE UI (contorno) · RELOAD UI (principal) · ×
 	local logo = HUI:CreateLogo(f, 36)
 	logo:SetPoint("TOPLEFT", 14, -10)
@@ -7654,7 +7659,12 @@ function CF:ApplyWindowLook()
 	for _, t in ipairs(f.huiTactile or {}) do t:Hide() end
 	EdgeColor(f, HB.line)
 	local a = C.accent
-	self.title:SetText(string.format("|cff%02x%02x%02x" .. ((HUI.isEstelar and "HUB") or (HUI.isAlegre and "Hub") or "HUB-1") .. "|r  HARDWAREUI", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
+	-- 2026-12-23: sin códigos (ZEN, POP, ESTELAR) solo el nombre; TÁCTICO conserva HUB-1
+	if HUI.noCodes then
+		self.title:SetText(HUI.isAlegre and "Ensō" or "ENSŌ")
+	else
+		self.title:SetText(string.format("|cff%02x%02x%02xHUB-1|r  ENSŌ", math.floor(a[1] * 255), math.floor(a[2] * 255), math.floor(a[3] * 255)))
+	end
 	if not self.verText then
 		local GM = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 		local v = GM and GM(ADDON, "Version")
@@ -7700,7 +7710,7 @@ local function PreviewTactical(box)
 	PFont(name, M.fontBold, 14)
 	name:SetTextColor(OR[1], OR[2], OR[3])
 	name:SetPoint("TOPLEFT", box, "TOPLEFT", x0, -44)
-	name:SetText("HARDWARE  ·  80")
+	name:SetText("ENSŌ  ·  80")
 	for i = 1, 3 do
 		local led = PTex(box, "OVERLAY", nil, i == 1 and OR or (i == 2 and { 0.29, 0.85, 0.36 } or { 0.25, 0.26, 0.3 }), 7)
 		led:SetPoint("TOPRIGHT", box, "TOPRIGHT", -26 - (3 - i) * 12, -48)
@@ -7753,7 +7763,7 @@ local function PreviewAlegre(box)
 	PFont(name, NUN, 15)
 	name:SetTextColor(1, 1, 1)
 	name:SetPoint("TOPLEFT", box, "TOPLEFT", x0, -42)
-	name:SetText("Hardware")
+	name:SetText("Ensō")
 	local function Pill(y, h, col, frac)
 		local fr = CreateFrame("Frame", nil, box)
 		fr:SetSize(224, h)
@@ -7814,7 +7824,7 @@ local function PreviewEstelar(box)
 	PFont(name, RAJ, 16)
 	name:SetTextColor(0.91, 0.96, 1)
 	name:SetPoint("TOPLEFT", house, "TOPLEFT", 10, -8)
-	name:SetText("HARDWARE")
+	name:SetText("ENSŌ")
 	local cls = house:CreateFontString(nil, "OVERLAY")
 	PFont(cls, RAJ, 11)
 	cls:SetTextColor(CY[1], CY[2], CY[3])
@@ -7882,7 +7892,7 @@ local function PreviewMinimal(box)
 		v:SetPoint(dir < 0 and "BOTTOMRIGHT" or "BOTTOMLEFT", bar, dir < 0 and "TOPRIGHT" or "TOPLEFT", 0, 4)
 		v:SetText(hp)
 	end
-	Side(-1, "Hardware  80", "692K", { 0.96, 0.55, 0.73 }, 0.93)
+	Side(-1, "Ensō  80", "692K", { 0.96, 0.55, 0.73 }, 0.93)
 	Side(1, "Dummy  80", "4.5M", { 0.85, 0.36, 0.36 }, 0.64)
 	local cast = box:CreateFontString(nil, "OVERLAY")
 	cast:SetFont(BAR, 12, "OUTLINE")
@@ -8111,7 +8121,7 @@ function HUI:ToggleConfig(section)
 	local f = CF.frame
 	if not f then return end
 	if f:IsShown() and not section then f:Hide() return end
-	if HardwareUI_Drawer and HardwareUI_Drawer:IsShown() then HardwareUI_Drawer:Hide() end
+	if Enso_Drawer and Enso_Drawer:IsShown() then Enso_Drawer:Hide() end
 	-- Red de seguridad: si algo seguro quedara dentro, en combate no se abre
 	if InCombatLockdown() and f:IsProtected() then return HUI:Print(L["No disponible en combate."]) end
 	f:Show()
@@ -8136,7 +8146,7 @@ local PAGE_BY_KEY = {
 	qolstats = "UTILITIES", qolrange = "UTILITIES", qoldeaths = "UTILITIES",
 }
 -- Paneles sin soporte movible (los registra su módulo por nombre)
-local PAGE_BY_NAME = { HardwareUI_Chat = "CHAT", HardwareUI_Inventory = "BAGS", HardwareUI_Bank = "BAGS" }
+local PAGE_BY_NAME = { Enso_Chat = "CHAT", Enso_Inventory = "BAGS", Enso_Bank = "BAGS" }
 
 function CF:PageFor(f)
 	local key = f.huiKey
@@ -8178,7 +8188,7 @@ function CF:OpenFor(panel)
 end
 
 -- Botón del compartimento de addons del minimapa (## AddonCompartmentFunc)
-function HardwareUI_OnAddonCompartmentClick()
+function Enso_OnAddonCompartmentClick()
 	HUI:ToggleConfig()
 end
 
@@ -8211,7 +8221,7 @@ function CF:Enable()
 	end
 end
 
--- Botón HARDWAREUI en el menú del juego (Esc / GM-1), justo debajo de "Opciones".
+-- Botón ENSO en el menú del juego (Esc / GM-1), justo debajo de "Opciones".
 -- Blizzard rehace la lista en cada apertura (InitButtons); tras ella se añade el
 -- nuestro y se corren los siguientes un puesto.
 function CF:GameMenuButton()
@@ -8223,7 +8233,7 @@ function CF:GameMenuButton()
 			for b in menu.buttonPool:EnumerateActive() do
 				if b.layoutIndex and b:GetText() == GAMEMENU_OPTIONS then after = b.layoutIndex end
 			end
-			local btn = menu:AddButton("HardwareUI", function()
+			local btn = menu:AddButton("Enso", function()
 				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
 				HideUIPanel(menu)
 				HUI:ToggleConfig("GENERAL")

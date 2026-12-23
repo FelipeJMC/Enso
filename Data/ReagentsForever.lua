@@ -1,4 +1,4 @@
--- HardwareUI · materiales de WoW Forever → profesiones / clases que los usan
+-- Enso · materiales de WoW Forever → profesiones / clases que los usan
 -- GENERADO por tools/gen_reagents_forever.py (wago.tools, wowf 1.60.1.71037). No editar a mano.
 -- Valor: { clave = { hechizo, hechizo... } } (receta o hechizo que lo pide;
 -- clave en mayúsculas = clase). Los nombres se leen en el juego (C_Spell).

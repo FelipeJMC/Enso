@@ -1,4 +1,4 @@
--- HardwareUI · Barras de acción (dentro de CX-1) + STANCE
+-- Enso · Barras de acción (dentro de CX-1) + STANCE
 --
 -- Igual que el menú: no creamos botones nuevos, usamos los REALES de
 -- Blizzard y los colocamos en las ranuras de la consola. Así se conservan
@@ -36,7 +36,7 @@ local function Region(btn, key)
 end
 
 -- MINIMAL: cuadrado de esquinas redondeadas (icono, filo, brillo, pulsado)
-local MIN_ROUND = [[Interface\AddOns\HardwareUI\Media\Textures\round_s_fill.tga]]
+local MIN_ROUND = [[Interface\AddOns\Enso\Media\Textures\round_s_fill.tga]]
 
 -- Blizzard vuelve a poner su arte en UpdateButtonArt: lo reaplicamos después
 local function Restyle(btn)
@@ -289,7 +289,7 @@ local function SkinButton(btn, small)
 		local cy, am = C.border, C.accent
 		if icon then
 			local mk = btn:CreateMaskTexture()
-			mk:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\cham_s_fill.tga]], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mk:SetTexture([[Interface\AddOns\Enso\Media\Textures\cham_s_fill.tga]], "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 			mk:SetAllPoints(icon)
 			icon:AddMaskTexture(mk)
 		end
@@ -477,7 +477,7 @@ end
 -- STANCE: mini panel con las formas / posturas / auras
 ---------------------------------------------------------------------------
 function AB:BuildStance()
-	local panel = CreateFrame("Frame", "HardwareUI_Stance", UIParent)
+	local panel = CreateFrame("Frame", "Enso_Stance", UIParent)
 	panel:SetFrameStrata("LOW")
 	HUI:CreateBackground(panel)
 	HUI:CreateBorder(panel)
@@ -652,7 +652,7 @@ end
 local PAD, HEAD = 6, 22
 
 function AB:BuildFreeBar(def)
-	local panel = CreateFrame("Frame", "HardwareUI_Bar" .. def.n, UIParent)
+	local panel = CreateFrame("Frame", "Enso_Bar" .. def.n, UIParent)
 	panel:SetFrameStrata("LOW")
 	panel:SetSize(80, 80)
 	-- 1 y 2: barras principales (AB-1/AB-2). 3 a 8: barras extra EX-1 … EX-6
@@ -806,7 +806,7 @@ function AB:BuildPet()
 	local list = {}
 	for i = 1, (NUM_PET_ACTION_SLOTS or 10) do table.insert(list, "PetActionButton" .. i) end
 	self.pet = self:BuildGrid({
-		name = "HardwareUI_Pet", code = "PT-1", title = "PET", buttons = list,
+		name = "Enso_Pet", code = "PT-1", title = "PET", buttons = list,
 		cols = #list, size = 24, gap = 4, key = "pet", small = true,
 		default = { "BOTTOMRIGHT", "BOTTOM", 321, 176 }, -- sobre la esquina derecha de CX-1
 		-- Solo con mascota (y no en vehículos ni duelos de mascotas)
@@ -979,7 +979,7 @@ function AB:Build()
 	end)
 end
 
--- /hui debug: guarda el estado real de algunos botones en HardwareUIDB.debug
+-- /enso debug: guarda el estado real de algunos botones en EnsoDB.debug
 -- (se escribe en disco al hacer /reload, así se puede revisar fuera del juego)
 local function DescribeButton(b)
 	if not b then return "nil" end
@@ -1087,8 +1087,8 @@ local function Bar3HasStuff()
 	end
 end
 
-StaticPopupDialogs.HARDWAREUI_MIGRATE_BAR3 = {
-	text = L["|cffff2a1aHardwareUI|r\n\n¿Pasar tu |cffffffffbarra 3|r (hechizos y teclas) a |cffffffffBANK B|r de la consola?\n\nLos hechizos se intercambian: nada se pierde."],
+StaticPopupDialogs.ENSO_MIGRATE_BAR3 = {
+	text = L["|cff3fd0e0Enso|r\n\n¿Pasar tu |cffffffffbarra 3|r (hechizos y teclas) a |cffffffffBANK B|r de la consola?\n\nLos hechizos se intercambian: nada se pierde."],
 	button1 = YES,
 	button2 = NO,
 	OnAccept = function() AB:MigrateBar3() end,
@@ -1097,7 +1097,7 @@ StaticPopupDialogs.HARDWAREUI_MIGRATE_BAR3 = {
 }
 
 HUI:RegisterCommand("bar3", L["pasar la barra 3 (hechizos y teclas) a BANK B"], function()
-	StaticPopup_Show("HARDWAREUI_MIGRATE_BAR3")
+	StaticPopup_Show("ENSO_MIGRATE_BAR3")
 end)
 
 -- Ofrecerlo una vez por personaje (si la barra 3 tiene algo)
@@ -1109,7 +1109,7 @@ do
 		self:UnregisterAllEvents()
 		C_Timer.After(6, function()
 			if HUI.char and not HUI.char.bar3Migrated and not InCombatLockdown() and Bar3HasStuff() then
-				StaticPopup_Show("HARDWAREUI_MIGRATE_BAR3")
+				StaticPopup_Show("ENSO_MIGRATE_BAR3")
 			end
 		end)
 	end)
@@ -1170,14 +1170,14 @@ end
 function TM:Build()
 	local n = #TM_ORDER + 1
 	local w = n * TM_KEY + (n - 1) * TM_GAP + 12
-	local p = HUI:CreatePanel("HardwareUI_Markers", UIParent, { code = "TM-1", title = L["MARCAS"], width = w, height = TM_KEY + 30 })
+	local p = HUI:CreatePanel("Enso_Markers", UIParent, { code = "TM-1", title = L["MARCAS"], width = w, height = TM_KEY + 30 })
 	p:SetFrameStrata("MEDIUM")
 	self.panel = p
 	local world = PlaceRaidMarker ~= nil
 	self.keys = {}
 	for i = 1, n do
 		local m = TM_ORDER[i]
-		local b = CreateFrame("Button", "HardwareUI_MarkerKey" .. i, p, "SecureActionButtonTemplate")
+		local b = CreateFrame("Button", "Enso_MarkerKey" .. i, p, "SecureActionButtonTemplate")
 		SkinKey(b, TM_KEY)
 		b:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 6 + (i - 1) * (TM_KEY + TM_GAP), 6)
 		b:RegisterForClicks("AnyUp")
@@ -1627,7 +1627,7 @@ function RS:ResetList()
 	self:Reload()
 end
 
--- /hui rs: cada hechizo de las barras con usable / sin recurso (para ver
+-- /enso rs: cada hechizo de las barras con usable / sin recurso (para ver
 -- qué habilidades de Forever se quedan en gris hasta que pasa algo)
 function RS:Diag()
 	HUI:Print(L["RS-1: hechizos en las barras (usable · sin recurso · en la lista · lo dice su texto)"])

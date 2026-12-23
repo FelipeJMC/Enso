@@ -1,4 +1,4 @@
--- HardwareUI · PR-1 Profesiones
+-- Enso · PR-1 Profesiones
 --
 --  ● PR-1 PROFESSIONS
 --  [alq] [herb] [coc] [pesca]
@@ -104,7 +104,7 @@ local function CreateCell(parent, i)
 	local cell = CreateFrame("Frame", nil, parent)
 	cell:SetSize(CELL, SIZE + 22)
 
-	local b = CreateFrame("Button", "HardwareUI_Profession" .. i, cell, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_Profession" .. i, cell, "SecureActionButtonTemplate")
 	b:SetSize(SIZE, SIZE)
 	b:SetPoint("TOP")
 	b:RegisterForClicks("AnyUp")
@@ -208,7 +208,7 @@ function PR:Enable()
 		db:RebuildProfs()
 		return
 	end
-	local p = HUI:CreatePanel("HardwareUI_Professions", UIParent,
+	local p = HUI:CreatePanel("Enso_Professions", UIParent,
 		{ code = "PR-1", title = "Professions", width = 160, height = SIZE + 50 })
 	p:SetFrameStrata("LOW")
 	self.panel = p

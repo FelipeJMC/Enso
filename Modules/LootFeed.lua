@@ -1,4 +1,4 @@
--- HardwareUI · FD-1 Registro de botín
+-- Enso · FD-1 Registro de botín
 --
 --   ◆ ORO/HORA  12g 40s · SESIÓN 31g 05s     ← fila fija (opcional)
 --   [ico] Linen Cloth  x6
@@ -215,7 +215,7 @@ end
 
 ---------------------------------------------------------------------------
 function FD:Build()
-	local f = CreateFrame("Frame", "HardwareUI_LootFeed", UIParent)
+	local f = CreateFrame("Frame", "Enso_LootFeed", UIParent)
 	f:SetSize(W, ROW_H * (MAX_ROWS + 1))
 	f:SetFrameStrata("MEDIUM")
 	self.frame = f
@@ -289,7 +289,7 @@ function FD:Enable()
 			FD.money = GetMoney()
 		end
 	end)
-	HUI:RegisterCommand("loot", L["FD-1: /hui loot test · gph (oro/hora sí/no) · reset"], function(arg)
+	HUI:RegisterCommand("loot", L["FD-1: /enso loot test · gph (oro/hora sí/no) · reset"], function(arg)
 		arg = (arg or ""):lower()
 		if arg == "gph" then
 			HUI.db.lootfeed.gph = not Opt("gph", true)

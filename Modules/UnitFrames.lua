@@ -1,4 +1,4 @@
--- HardwareUI · UF-1 / UF-2 Unit Frames
+-- Enso · UF-1 / UF-2 Unit Frames
 --
 --   ● UF-1 JIBERISH            ⚠ LV 27        LV 21 ⚠       ROTTING… UF-2 ●
 --   [▣] PALADIN ·········· 93   ●──────────────●   NOT SPECIFIED ····· 43 [▣]
@@ -6,7 +6,7 @@
 --       ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬|                         |
 --
 -- Cada unit frame es un botón SEGURO (clic = seleccionar, derecho = menú)
--- dentro de un soporte invisible que es lo que se mueve con /hui unlock.
+-- dentro de un soporte invisible que es lo que se mueve con /enso unlock.
 --
 -- Midnight (12.x): UnitHealth/UnitPower son "valores secretos" para addons.
 -- Solo se pasan a StatusBar:SetValue/SetMinMaxValues y FontString:SetText/
@@ -1065,13 +1065,13 @@ end
 ---------------------------------------------------------------------------
 local function CreateUnitFrame(group, unit, code, mirror)
 	-- Soporte (invisible) dentro del grupo: el grupo es lo que se mueve
-	local holder = CreateFrame("Frame", "HardwareUI_" .. unit .. "Holder", group)
+	local holder = CreateFrame("Frame", "Enso_" .. unit .. "Holder", group)
 	Dims(unit)
 	local fh, _, fw = Metrics()
 	holder:SetSize(fw, fh)
 
 	-- Botón seguro con todo el contenido
-	local f = CreateFrame("Button", "HardwareUI_" .. unit, holder, "SecureUnitButtonTemplate")
+	local f = CreateFrame("Button", "Enso_" .. unit, holder, "SecureUnitButtonTemplate")
 	f:SetAllPoints(holder)
 	f:SetAttribute("unit", unit)
 	f:SetAttribute("type1", "target")
@@ -2012,10 +2012,10 @@ end
 -- ToT: objetivo del objetivo (mini marco a la derecha de UF-2)
 -- "targettarget" no recibe eventos UNIT_*, así que se refresca por tiempo.
 ---------------------------------------------------------------------------
--- ToT y mascota en su propio soporte movible (/hui unlock): por defecto
+-- ToT y mascota en su propio soporte movible (/enso unlock): por defecto
 -- donde estaban (junto a UF-2 / bajo UF-1) hasta que los muevas.
 function UF:Detach(t, key, label)
-	local h = CreateFrame("Frame", "HardwareUI_" .. key .. "Holder", UIParent)
+	local h = CreateFrame("Frame", "Enso_" .. key .. "Holder", UIParent)
 	h:SetFrameStrata("LOW")
 	h:SetSize(t:GetWidth(), t:GetHeight())
 	local l, top = t:GetLeft(), t:GetTop()
@@ -2035,7 +2035,7 @@ function UF:Detach(t, key, label)
 end
 
 function UF:CreateToT()
-	local t = CreateFrame("Button", "HardwareUI_targettarget", self.group, "SecureUnitButtonTemplate")
+	local t = CreateFrame("Button", "Enso_targettarget", self.group, "SecureUnitButtonTemplate")
 	t:SetSize(TOT_W, TOT_H)
 	t:SetPoint("TOPLEFT", self.target.holder, "TOPRIGHT", 8, 0)
 	self:Detach(t, "unittot", "TOT  ·  TARGET OF TARGET")
@@ -2393,7 +2393,7 @@ function UF:ApplyCastStyle()
 end
 
 function UF:CreateCastHolder(key, label, default)
-	local h = CreateFrame("Frame", "HardwareUI_Cast_" .. key, UIParent)
+	local h = CreateFrame("Frame", "Enso_Cast_" .. key, UIParent)
 	local W = UnitW(key)
 	h:SetSize(W, CAST_H)
 	-- Por encima del gestor de cooldowns y la consola (si no, puede quedar tapada)
@@ -2434,8 +2434,8 @@ local function CreateAuraButton(parent)
 	b.cd:SetSwipeColor(0, 0, 0, 0.6)
 	b.cd:SetDrawEdge(false)
 	b.cd:SetHideCountdownNumbers(false)
-	if b.cd.SetCountdownFont and _G.HardwareUI_CooldownFont then
-		b.cd:SetCountdownFont("HardwareUI_CooldownFont")
+	if b.cd.SetCountdownFont and _G.Enso_CooldownFont then
+		b.cd:SetCountdownFont("Enso_CooldownFont")
 	end
 	b.count = HUI:CreateText(b, 10, C.text, true)
 	b.count:SetFont(M.fontBold, HUI:FS(10), "OUTLINE")
@@ -2733,7 +2733,7 @@ local function UpdateMini(t)
 end
 
 function UF:CreatePet()
-	local t = CreateMini("HardwareUI_pet", "pet", self.group)
+	local t = CreateMini("Enso_pet", "pet", self.group)
 	t:SetPoint("TOPLEFT", self.player.holder, "BOTTOMLEFT", 0, -6)
 	self:Detach(t, "unitpet", "PET  ·  MASCOTA")
 	local elapsed = 0
@@ -2786,7 +2786,7 @@ end
 -- de UF-1). /focus en un objetivo (o Mayús + clic en un marco, si lo tienes).
 ---------------------------------------------------------------------------
 function UF:CreateFocus()
-	local t = CreateMini("HardwareUI_focus", "focus", self.group)
+	local t = CreateMini("Enso_focus", "focus", self.group)
 	t:SetPoint("BOTTOMLEFT", self.player.holder, "TOPLEFT", 0, 70)
 	self:Detach(t, "unitfocus", "UF-3  ·  FOCUS")
 	local elapsed = 0
@@ -2829,7 +2829,7 @@ local MAX_BOSS = 5
 
 local function CreateBoss(container, i)
 	local unit = "boss" .. i
-	local f = CreateFrame("Button", "HardwareUI_" .. unit, container, "SecureUnitButtonTemplate")
+	local f = CreateFrame("Button", "Enso_" .. unit, container, "SecureUnitButtonTemplate")
 	f:SetSize(BOSS_W, BOSS_H)
 	f:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -(i - 1) * (BOSS_H + BOSS_CAST_H + BOSS_GAP + 2))
 	f:SetAttribute("unit", unit)
@@ -2996,7 +2996,7 @@ function UF:UpdateBoss(f)
 end
 
 function UF:CreateBosses()
-	local c = CreateFrame("Frame", "HardwareUI_Bosses", UIParent)
+	local c = CreateFrame("Frame", "Enso_Bosses", UIParent)
 	c:SetSize(BOSS_W, MAX_BOSS * (BOSS_H + BOSS_CAST_H + BOSS_GAP + 2) - BOSS_GAP)
 	c:SetFrameStrata("LOW")
 	self.bossContainer = c
@@ -3028,7 +3028,7 @@ function UF:CreateBosses()
 	end)
 end
 
--- /hui test boss: 5 jefes ficticios para ver y colocar los marcos
+-- /enso test boss: 5 jefes ficticios para ver y colocar los marcos
 local BOSS_FAKE = { { "ARGUS THE UNMAKER", 88 }, { "AMAN'THUL", 76 }, { "KHAZ'GOROTH", 64 },
 	{ "NORGANNON", 52 }, { "GOLGANNETH", 40 } }
 
@@ -3070,7 +3070,7 @@ end
 
 HUI:RegisterTest("boss", function() UF:SetBossTest(not UF.bossTest) end)
 
--- /hui test cast → barras de lanzamiento de muestra durante 4 s (para ubicarlas)
+-- /enso test cast → barras de lanzamiento de muestra durante 4 s (para ubicarlas)
 HUI:RegisterTest("cast", function()
 	for _, f in ipairs({ UF.player, UF.target }) do
 		local cb = f and f.cast
@@ -3244,7 +3244,7 @@ function UF:Build()
 	H = math.max(H, hT)
 	-- Grupo movible: UF-1 · línea roja · UF-2 (+ ToT a la derecha).
 	-- Se mueven juntos para que la línea siempre quede alineada.
-	local group = CreateFrame("Frame", "HardwareUI_UnitGroup", UIParent)
+	local group = CreateFrame("Frame", "Enso_UnitGroup", UIParent)
 	group:SetSize(GroupW(), H + CP_H + 3)
 	group:SetFrameStrata("LOW")
 	self.group = group
@@ -3407,7 +3407,7 @@ local SKYWARD = 372610
 
 local CIRCLE_DEF = { size = 140, pips = true, gcd = true, threat = true, pet = true, tcast = true, center = true,
 	targetHP = true, enemies = true, petHP = true, below = true, halo = true, mail = true, warnAt = 90, sound = true,
-	tank = "AUTO", keepTH = false, idleIcon = "CLASS", iconPack = "STYLE", enabled = true }
+	tank = "AUTO", keepTH = false, idleIcon = "CLASS", iconPack = "STYLE", enabled = true, iconSize = 100 }
 UF.CIRCLE_DEF = CIRCLE_DEF
 function HUI:CircleCfg()
 	self.db.circle = self.db.circle or {}
@@ -3709,7 +3709,7 @@ function UF:CircleLayout(c, S)
 	c.label:ClearAllPoints()
 	c.label:SetPoint("TOP", c, "BOTTOM", 0, -4)
 	c.pname:ClearAllPoints()
-	c.pname:SetPoint("CENTER", 0, -math.floor(S * 0.17))
+	c.pname:SetPoint("CENTER", 0, -math.floor(S * 0.18))
 	c.pname:SetWidth(math.floor(S * 0.62))
 	c.kick:ClearAllPoints()
 	c.kick:SetPoint("BOTTOM", c, "TOP", 0, 14)
@@ -3749,8 +3749,10 @@ function UF.PopCast(c, name)
 	if name then
 		c.icon:Hide()
 		c.glyph:Hide()
-		HUI:SetFont(c.time, math.floor(S * 0.16), true)
-		c.time:SetPoint("CENTER", 0, math.floor(S * 0.02))
+		-- 2026-12-23: letra más grande (tiempo 0.16 → 0.20 S, nombre 10 → 0.085 S)
+		HUI:SetFont(c.time, math.floor(S * 0.20), true)
+		c.time:SetPoint("CENTER", 0, math.floor(S * 0.03))
+		HUI:SetFont(c.pname, math.max(10, math.floor(S * 0.085)), true)
 		c.pname:SetText(name)
 		c.pname:Show()
 	else
@@ -3772,6 +3774,9 @@ local function CirclePack()
 	end
 	return HUI:IconPack()
 end
+function UF.IdleMul()
+	return math.max(0.5, math.min(1.5, (tonumber(CC().iconSize) or 100) / 100))
+end
 local function ClassIconC(c)
 	local class = HUI:UnitClassToken("player")
 	if not class then return false end
@@ -3781,7 +3786,7 @@ local function ClassIconC(c)
 	local own = pk.group ~= nil
 	if own and not c.unmasked then c.icon:RemoveMaskTexture(c.iconMask) c.unmasked = true
 	elseif not own and c.unmasked then c.icon:AddMaskTexture(c.iconMask) c.unmasked = nil end
-	local s = math.floor((c.S or 140) * (own and 0.50 or 0.40))
+	local s = math.floor((c.S or 140) * (own and 0.50 or 0.40) * UF.IdleMul())
 	c.icon:SetSize(s, s)
 	c.icon:SetDesaturated(false)
 	c.icon:SetAlpha(1)
@@ -3789,9 +3794,20 @@ local function ClassIconC(c)
 	return true
 end
 local function IdleIcon(c)
+	-- 2026-12-23: NADA = sin icono en reposo; TAMAÑO DEL ICONO (50-150 %)
+	if CC().idleIcon == "NONE" then
+		c.icon:Hide()
+		c.glyph:Hide()
+		c.label:SetText("")
+		return
+	end
 	local icon = SpecIcon()
 	if CC().idleIcon == "SPEC" or not ClassIconC(c) then
-		if icon then Icon(c, icon, false, true) else Glyph(c, HUI:IconPath("user"), { 1, 1, 1 }) end
+		if icon then
+			Icon(c, icon, false, true)
+			local s = math.floor((c.S or 140) * 0.40 * UF.IdleMul())
+			c.icon:SetSize(s, s)
+		else Glyph(c, HUI:IconPath("user"), { 1, 1, 1 }) end
 	end
 	-- (sin el nombre de la clase / spec debajo: 2026-12-22)
 	c.label:SetText("")
@@ -4074,7 +4090,7 @@ end
 ---------------------------------------------------------------------------
 function UF:CreateCircle()
 	local g = self.group
-	local c = self:CircleFace(g, g:GetFrameLevel() + 8, "HardwareUI_Circle")
+	local c = self:CircleFace(g, g:GetFrameLevel() + 8, "Enso_Circle")
 	c:SetPoint("CENTER", g, "TOP", 0, LINE_Y or -31)
 	self.circle = c
 
@@ -4685,7 +4701,7 @@ end
 UF.FitMover = FitMover
 
 function UF:MakeMover(child, key, label, point)
-	local m = CreateFrame("Frame", "HardwareUI_" .. key, UIParent)
+	local m = CreateFrame("Frame", "Enso_" .. key, UIParent)
 	m:SetFrameStrata("LOW")
 	m:SetFrameLevel(self.group:GetFrameLevel())
 	local lvl = child:GetFrameLevel() - self.group:GetFrameLevel()
@@ -4762,9 +4778,9 @@ function UF:ResetTrio()
 	end
 end
 
--- /hui uf · dónde están UF-1, UF-2 y el círculo (diagnóstico)
--- /hui uf juntar · los tres de vuelta a su sitio de serie
-HUI:RegisterCommand("uf", L["UF-1 / UF-2 / círculo: /hui uf (dónde están) · /hui uf juntar"], function(arg)
+-- /enso uf · dónde están UF-1, UF-2 y el círculo (diagnóstico)
+-- /enso uf juntar · los tres de vuelta a su sitio de serie
+HUI:RegisterCommand("uf", L["UF-1 / UF-2 / círculo: /enso uf (dónde están) · /enso uf juntar"], function(arg)
 	if (arg or ""):lower():match("^jun") or (arg or ""):lower():match("^reset") then
 		if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
 		UF:ResetTrio()
@@ -4774,7 +4790,7 @@ HUI:RegisterCommand("uf", L["UF-1 / UF-2 / círculo: /hui uf (dónde están) · 
 	for _, line in ipairs(UF:Diag()) do HUI:Print(line) end
 end)
 
--- Foto de UF-1 / UF-2 / círculo (la usa /hui uf)
+-- Foto de UF-1 / UF-2 / círculo (la usa /enso uf)
 function UF:Diag()
 	local out = {}
 	local function N(f) return f and (f:GetName() or tostring(f)) or "nil" end

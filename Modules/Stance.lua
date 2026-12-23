@@ -1,4 +1,4 @@
--- HardwareUI · AS-1 Aspecto / forma y armas (solo WoW Forever)
+-- Enso · AS-1 Aspecto / forma y armas (solo WoW Forever)
 --
 --      ◆   ASPECT OF THE HAWK
 --     ◆◆◆  MH  Instant Poison · 24m
@@ -78,7 +78,7 @@ end
 local scan
 local function WeaponBuffs(slot)
 	if not scan then
-		scan = CreateFrame("GameTooltip", "HardwareUI_StanceScan", nil, "GameTooltipTemplate")
+		scan = CreateFrame("GameTooltip", "Enso_StanceScan", nil, "GameTooltipTemplate")
 	end
 	scan:SetOwner(WorldFrame, "ANCHOR_NONE")
 	scan:ClearLines()
@@ -86,7 +86,7 @@ local function WeaponBuffs(slot)
 	local out = {}
 	if not ok then return out end
 	for i = 2, scan:NumLines() do
-		local fs = _G["HardwareUI_StanceScanTextLeft" .. i]
+		local fs = _G["Enso_StanceScanTextLeft" .. i]
 		local txt = fs and fs:GetText()
 		if txt and not (issecretvalue and issecretvalue(txt)) then
 			local r, g, b = fs:GetTextColor()
@@ -104,7 +104,7 @@ end
 -- Panel
 ---------------------------------------------------------------------------
 function AS:Build()
-	local f = CreateFrame("Frame", "HardwareUI_Stance", UIParent)
+	local f = CreateFrame("Frame", "Enso_Stance", UIParent)
 	f:SetSize(220, P + 4)
 	f:SetFrameStrata("MEDIUM")
 	self.frame = f
@@ -182,7 +182,20 @@ function AS:Enable()
 	HUI:SafeRegister(ev, "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS",
 		"PLAYER_REGEN_ENABLED", "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED")
 	ev:RegisterUnitEvent("UNIT_AURA", "player")
-	ev:SetScript("OnEvent", function()
+	-- 2026-12-23: en combate los bufos son secretos y se quedaba el aspecto
+	-- / aura de antes. Lo que lanzas pasa a ser «lo último visto» al momento.
+	ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+	ev:SetScript("OnEvent", function(_, event, _, _, spellID)
+		if event == "UNIT_SPELLCAST_SUCCEEDED" then
+			pcall(function()
+				if not spellID or (issecretvalue and issecretvalue(spellID)) then return end
+				local n = GetName(spellID)
+				if n and BuffNames(AS.class)[n] then
+					AS.lastBuff = { GetIcon(spellID), n }
+					AS:Update()
+				end
+			end)
+		end
 		if AS.queued then return end
 		AS.queued = true
 		C_Timer.After(0.2, function() AS.queued = false AS:Update() end)
@@ -193,7 +206,7 @@ function AS:Enable()
 end
 
 ---------------------------------------------------------------------------
--- HardwareUI · CL-1 Panel de clase (solo WoW Forever) · 2026-12-12
+-- Enso · CL-1 Panel de clase (solo WoW Forever) · 2026-12-12
 --
 --  Un panel para cada clase con lo que usa todo el rato, en los 4 estilos
 --  (TÁCTICO, ALEGRE, ESTELAR, MINIMAL). Maqueta: canvas «HUB-1 moderno · propuestas»,
@@ -1956,7 +1969,7 @@ function CL:MakePanel(name, parent)
 end
 
 function CL:Build()
-	self.frame = self:MakePanel("HardwareUI_ClassPanel")
+	self.frame = self:MakePanel("Enso_ClassPanel")
 	HUI:MakeMovable(self.frame, "classpanel", { "BOTTOM", "BOTTOM", 400, 230 },
 		{ mouseOnlyUnlocked = true, label = "CL-1  ·  " .. L["PANEL DE CLASE"] })
 end

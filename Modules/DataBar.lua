@@ -1,4 +1,4 @@
--- HardwareUI · IP-1 DataBar
+-- Enso · IP-1 DataBar
 -- Barra superior: ● IP-1 | ● TIME 20:20 | ● 76 FPS 60 MS | ● FR 28 | ● GLD 1 | ● SPEC PALADIN | ● POS 49.9 77.9
 
 local _, ns = ...
@@ -500,7 +500,11 @@ local CELLS = {
 			local bind = GetBindLocation and GetBindLocation()
 			bind = (bind and bind ~= "") and bind:upper() or L["HOGAR"]
 			if left > 0 then
-				return bind .. "  " .. (left >= 60 and format("%d:%02d", floor(left / 60), floor(left % 60)) or format("%ds", floor(left))), "warn"
+				local t = left >= 60 and format("%d:%02d", floor(left / 60), floor(left % 60)) or format("%ds", floor(left))
+				-- 2026-12-23: fuera de MINIMAL (que ensancha la celda) el tiempo va en
+				-- una segunda línea: el nombre del hogar ya no se achica tanto
+				if HUI.isMinimal then return bind .. "  " .. t, "warn" end
+				return bind, "warn", t
 			end
 			return bind, "on"
 		end,
@@ -541,7 +545,18 @@ local TICKED = { time = true, perf = true, pos = true, hearth = true }
 -- Construcción
 ---------------------------------------------------------------------------
 local function UpdateCell(cell)
-	local text, state = cell.def.update()
+	local text, state, sub = cell.def.update()
+	if cell.sub then
+		-- segunda línea (HOGAR en reutilización): nombre arriba, tiempo abajo
+		local on = sub ~= nil
+		if on ~= cell.subOn then
+			cell.subOn = on
+			cell.value:ClearAllPoints()
+			cell.value:SetPoint("RIGHT", -10, on and math.floor(cell.vSize * 0.5 + 0.5) or 0)
+			cell.sub:SetShown(on)
+		end
+		cell.sub:SetText(sub or "")
+	end
 	cell.value:SetText(text)
 	cell.led:SetState(state)
 	if cell.huiXP then cell.huiXP() end
@@ -683,6 +698,15 @@ local function CreateCell(bar, def, prev)
 		cell.label:SetTextColor(col[1], col[2], col[3], 1)
 	end
 
+	-- HOGAR: el tiempo de reutilización en una línea propia, bajo el nombre
+	if def.hearth and not HUI.isMinimal then
+		local wc = (AL and AL_STATE.warn) or (ES and ES_STATE.warn) or C.accent
+		cell.sub = HUI:CreateText(cell, math.max(10, cell.vSize - 2), wc, true)
+		cell.sub:SetPoint("RIGHT", -10, -math.floor(cell.vSize * 0.55 + 0.5))
+		cell.sub:SetJustifyH("RIGHT")
+		cell.sub:Hide()
+	end
+
 	cell.labelText = cell.label:GetText() or ""
 	DataBar.FitCell(cell, def.width)
 
@@ -693,7 +717,7 @@ local function CreateCell(bar, def, prev)
 		table.insert(DataBar.secureCells, cell.secure)
 	end
 	if def.hearth then
-		local s = CreateFrame("Button", "HardwareUI_IPHearth", cell, "SecureActionButtonTemplate")
+		local s = CreateFrame("Button", "Enso_IPHearth", cell, "SecureActionButtonTemplate")
 		s:SetAllPoints(cell)
 		s:SetFrameLevel(cell:GetFrameLevel() + 5)
 		s:RegisterForClicks("AnyUp")
@@ -921,7 +945,7 @@ function DataBar:BuildProfs(bar)
 	self.profBlock = blk
 	self.profMain = {}
 	for i = 1, 2 do
-		local b = MakeProfButton(blk, "HardwareUI_IPProf" .. i, PROF_W, BAR_H, true)
+		local b = MakeProfButton(blk, "Enso_IPProf" .. i, PROF_W, BAR_H, true)
 		b:SetPoint("LEFT", blk, "LEFT", (i - 1) * PROF_W, 0)
 		local sep = HUI:CreateLine(b, nil, true)
 		sep:SetPoint("TOPLEFT", 0, -6)
@@ -941,7 +965,7 @@ function DataBar:BuildProfs(bar)
 	chev:Hide()
 	self.profChev = chev
 
-	local fly = CreateFrame("Frame", "HardwareUI_IPProfFly", UIParent)
+	local fly = CreateFrame("Frame", "Enso_IPProfFly", UIParent)
 	fly:SetFrameStrata("DIALOG")
 	fly:SetSize(FLY_W, FLY_ROW + 8)
 	HUI:CreateBackground(fly, C.bg)
@@ -950,7 +974,7 @@ function DataBar:BuildProfs(bar)
 	self.profFly = fly
 	self.profRows = {}
 	for i = 1, 4 do
-		local r = MakeProfButton(fly, "HardwareUI_IPProfS" .. i, FLY_W - 8, FLY_ROW, false)
+		local r = MakeProfButton(fly, "Enso_IPProfS" .. i, FLY_W - 8, FLY_ROW, false)
 		r:SetPoint("TOPLEFT", fly, "TOPLEFT", 4, -4 - (i - 1) * FLY_ROW)
 		r:Hide()
 		self.profRows[i] = r
@@ -1520,7 +1544,7 @@ function DataBar:Enable()
 	-- ALTO elegido en HUB-1 (se aplica al recargar)
 	local hcfg = HUI.db.databar and HUI.db.databar.h
 	if hcfg then BAR_H = math.max(26, math.min(60, hcfg)) end
-	local bar = HUI:CreatePanel("HardwareUI_DataBar", UIParent)
+	local bar = HUI:CreatePanel("Enso_DataBar", UIParent)
 	bar:SetHeight(BAR_H)
 	bar:SetFrameStrata("MEDIUM")
 	-- Abajo, el centro se calcula con el ancho de la barra: al cambiar de

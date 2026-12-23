@@ -1,4 +1,4 @@
--- HardwareUI · Subir rangos (solo WoW Forever)
+-- Enso · Subir rangos (solo WoW Forever)
 --
 -- Al aprender un rango más alto de un hechizo, cambia en las barras de acción
 -- cada rango inferior de ese hechizo por el nuevo y lo dice en el chat. La

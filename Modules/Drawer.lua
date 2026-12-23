@@ -1,15 +1,15 @@
--- HardwareUI · DR-1 Drawer (gadgets) + hub de opciones
+-- Enso · DR-1 Drawer (gadgets) + hub de opciones
 --
 --  ● DR-1 DRAWER                                              [×]
 --  [CALENDAR] [TIMER] [VOLUME] [CPU / MEM]
 --  ...contenido de la pestaña...
 --
--- Se abre con la tecla DRAWER de la consola o con /hui drawer.
+-- Se abre con la tecla DRAWER de la consola o con /enso drawer.
 --   CALENDAR: fecha, mes y recordatorios (aviso con sonido a la hora)
 --   TIMER:    cuenta atrás
 --   VOLUME:   volumen general, música y efectos
 --   CPU:      FPS, latencia, CPU y memoria de los addons
---   (los ajustes están en la ventana HUB-1: /hui o el engranaje)
+--   (los ajustes están en la ventana HUB-1: /enso o el engranaje)
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -339,7 +339,7 @@ end
 ---------------------------------------------------------------------------
 --  FPS 60                         HOME / WORLD  23 / 45 MS
 --  CPU (MEDIA RECIENTE)            MEMORY
---  HARDWAREUI        0.120 MS      HARDWAREUI        5.2 MB
+--  ENSO        0.120 MS      ENSO        5.2 MB
 --  ALL ADDONS        1.840 MS      ALL ADDONS       96.4 MB
 --  FRAME TIME        6.90 MS
 --  TOP ADDONS                      TOP ADDONS
@@ -397,7 +397,7 @@ function DR:RefreshCPU()
 	local cpu = {}
 	local P, E = C_AddOnProfiler, Enum.AddOnProfilerMetric
 	if P and E and P.IsEnabled and P.IsEnabled() then
-		table.insert(cpu, { "HARDWAREUI", string.format("%.3f MS", P.GetAddOnMetric("HardwareUI", E.RecentAverageTime)) })
+		table.insert(cpu, { "ENSO", string.format("%.3f MS", P.GetAddOnMetric("Enso", E.RecentAverageTime)) })
 		table.insert(cpu, { "ALL ADDONS", string.format("%.3f MS", P.GetOverallMetric(E.RecentAverageTime)) })
 		table.insert(cpu, { "FRAME TIME", string.format("%.2f MS", P.GetApplicationMetric(E.RecentAverageTime)) })
 		table.insert(cpu, { "", "" })
@@ -425,7 +425,7 @@ function DR:RefreshCPU()
 		end
 		table.sort(list, function(x, y) return x.kb > y.kb end)
 		local mem = {
-			{ "HARDWAREUI", Mem(GetAddOnMemoryUsage("HardwareUI") or 0) },
+			{ "ENSO", Mem(GetAddOnMemoryUsage("Enso") or 0) },
 			{ "ALL ADDONS", Mem(total) },
 			{ "", "" },
 			{ "", "" },
@@ -446,7 +446,7 @@ local EndAnim -- animación de apertura (más abajo)
 local TABS = { "CALENDAR", "TIMER", "VOLUME", "CPU" } -- los ajustes viven en HUB-1 (Config.lua)
 
 function DR:Build()
-	local f = HUI:CreatePanel("HardwareUI_Drawer", UIParent, { code = "DR-1", title = "Drawer", width = W, height = H })
+	local f = HUI:CreatePanel("Enso_Drawer", UIParent, { code = "DR-1", title = "Drawer", width = W, height = H })
 	f:SetFrameStrata("DIALOG")
 	f:SetToplevel(true)
 	f:SetPoint("CENTER")
@@ -463,7 +463,7 @@ function DR:Build()
 	f:Hide()
 	-- ESC (u otra ventana) la oculta de golpe: dejarla en su sitio
 	f:HookScript("OnHide", function(self) if DR.anim then EndAnim(self, DR.anim) end end)
-	tinsert(UISpecialFrames, "HardwareUI_Drawer") -- ESC la cierra
+	tinsert(UISpecialFrames, "Enso_Drawer") -- ESC la cierra
 	self.frame = f
 
 	local close = Button(f, "×", 18, 18, function() DR:Close() end)
@@ -589,7 +589,7 @@ function HUI:ToggleDrawer(tab)
 		return
 	end
 	-- Una ventana a la vez: abrir el Drawer cierra HUB-1 (si no, se mezclaban)
-	if HardwareUI_Config and HardwareUI_Config:IsShown() then HardwareUI_Config:Hide() end
+	if Enso_Config and Enso_Config:IsShown() then Enso_Config:Hide() end
 	DR:Animate(true)
 	f:Raise()
 	HUI:Sound("open")

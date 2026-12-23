@@ -1,4 +1,4 @@
--- HardwareUI · EX-1 (habilidad de zona + botón extra) y CB-1 (temporizador de combate)
+-- Enso · EX-1 (habilidad de zona + botón extra) y CB-1 (temporizador de combate)
 -- Son dos módulos aparte (Extras y Combat): cada uno se activa por separado en MODULES.
 
 local _, ns = ...
@@ -68,7 +68,7 @@ function EX:Place()
 end
 
 function EX:BuildExtra()
-	local h = CreateFrame("Frame", "HardwareUI_Extra", UIParent)
+	local h = CreateFrame("Frame", "Enso_Extra", UIParent)
 	h:SetSize(120, 60)
 	self.holder = h
 	HUI:MakeMovable(h, "extra", { "BOTTOM", "BOTTOM", 0, 420 },
@@ -96,7 +96,7 @@ local LINGER = 5
 local CB = HUI:NewModule("Combat")
 
 function CB:Enable()
-	local f = HUI:CreatePanel("HardwareUI_Combat", UIParent, { width = 150, height = 26 })
+	local f = HUI:CreatePanel("Enso_Combat", UIParent, { width = 150, height = 26 })
 	f:SetFrameStrata("MEDIUM")
 	local led = HUI:CreateLED(f)
 	led:SetPoint("LEFT", 8, 0)

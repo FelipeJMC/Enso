@@ -1,4 +1,4 @@
--- HardwareUI · LT-1 Botín
+-- Enso · LT-1 Botín
 --
 --  ● LT-1 LOOT                               [x]
 --  [ico] 2 Gold, 14 Silver
@@ -65,7 +65,7 @@ end
 -- Ventana
 ---------------------------------------------------------------------------
 function LT:Build()
-	local f = HUI:CreatePanel("HardwareUI_Loot", UIParent, { code = "LT-1", title = "Loot", width = W, height = 120 })
+	local f = HUI:CreatePanel("Enso_Loot", UIParent, { code = "LT-1", title = "Loot", width = W, height = 120 })
 	f:SetFrameStrata("HIGH")
 	f:Hide()
 	self.frame = f

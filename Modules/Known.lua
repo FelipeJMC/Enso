@@ -1,4 +1,4 @@
--- HardwareUI · YC-1 "Ya lo conoces" en el vendedor
+-- Enso · YC-1 "Ya lo conoces" en el vendedor
 --
 -- En la ventana del vendedor, las recetas, monturas, juguetes, mascotas y
 -- apariencias que ya aprendiste se ven con el icono teñido de verde (sin

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HardwareUI · texturas del estilo ALEGRE (arte propio, 2026-12-09)
+# Enso · texturas del estilo ALEGRE (arte propio, 2026-12-09)
 #   round_fill / round_edge      paneles: esquinas de radio 14 (64×64, corte 16)
 #   round_s_fill / round_s_edge  controles: radio 7 (32×32, corte 8)
 #   pill.tga                     máscara de cápsula para barras (256×32)

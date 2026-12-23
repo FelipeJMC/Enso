@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HardwareUI · texturas de ALEGRE v2 (arte propio, 2026-12-10)
+# Enso · texturas de ALEGRE v2 (arte propio, 2026-12-10)
 #   Alegre/tag.tga          etiqueta de cabecera: cápsula blanca con brillo
 #                           arriba y labio abajo (se tiñe con el color de la
 #                           familia del panel) · 64×32, corte 16

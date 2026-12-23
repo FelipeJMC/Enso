@@ -1,4 +1,4 @@
--- HardwareUI · Barra de lanzamiento reutilizable (UF-1, UF-2, placas)
+-- Enso · Barra de lanzamiento reutilizable (UF-1, UF-2, placas)
 --
 --  [ico] FROSTBOLT              ⛨  1.4
 --        ██████████████░░░░░░░░░░░

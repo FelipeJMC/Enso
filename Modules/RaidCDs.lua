@@ -1,4 +1,4 @@
--- HardwareUI · BR-1 Resurrecciones en combate y Ansia de sangre (solo Retail)
+-- Enso · BR-1 Resurrecciones en combate y Ansia de sangre (solo Retail)
 --
 --  ● BR-1 RAID
 --  [rebirth]  [lust]
@@ -12,7 +12,7 @@
 -- En combate algunos valores pueden venir secretos (Midnight): se usa la
 -- última hora conocida.
 --
--- Se ve en mazmorras, bandas y gestas (o siempre: /hui raid siempre).
+-- Se ve en mazmorras, bandas y gestas (o siempre: /enso raid siempre).
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -151,7 +151,7 @@ end
 function BR:OnLockChanged() self:Update() end
 
 function BR:Enable()
-	local p = HUI:CreatePanel("HardwareUI_RaidCDs", UIParent, { code = "BR-1", title = "Raid", width = 236, height = SIZE + 30 })
+	local p = HUI:CreatePanel("Enso_RaidCDs", UIParent, { code = "BR-1", title = "Raid", width = 236, height = SIZE + 30 })
 	p:SetFrameStrata("LOW")
 	self.panel = p
 	self.brez = NewIcon(p, 7)

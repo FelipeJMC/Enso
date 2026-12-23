@@ -1,4 +1,4 @@
--- HardwareUI · DM-1 Medidor de daño propio (API C_DamageMeter de Blizzard)
+-- Enso · DM-1 Medidor de daño propio (API C_DamageMeter de Blizzard)
 --
 --  ● DM-1  [DAMAGE ▾]  [CURRENT]                       [↺]
 --  [ico] 1. BRINGCOOKIES        53.3M (77.6K)
@@ -321,7 +321,7 @@ end
 -- Construcción de una ventana
 ---------------------------------------------------------------------------
 function DMM:BuildWindow(idx, state)
-	local gname = idx == 1 and "HardwareUI_Meter" or ("HardwareUI_Meter" .. idx)
+	local gname = idx == 1 and "Enso_Meter" or ("Enso_Meter" .. idx)
 	local codeKey = idx == 1 and "DM-1" or "DM-2"
 	local f = HUI:CreatePanel(gname, UIParent, { width = Dim("width"), height = HEAD + Dim("rowH") + 8 })
 	f:SetFrameStrata("LOW")

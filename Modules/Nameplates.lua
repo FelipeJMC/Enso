@@ -1,4 +1,4 @@
--- HardwareUI · Placas de nombre "nav tape"
+-- Enso · Placas de nombre "nav tape"
 --
 --              28 YD
 --   |  |  |  |  ┃  |  |  |  |  |  |      ← regla (solo en tu objetivo)
@@ -473,7 +473,7 @@ local function MakeAuraSet(f, holder, o)
 				-- El token de placa se reutiliza (nameplate3 = otro bicho): siempre
 				-- apagar, cambiar de unidad y volver a encender para que el
 				-- contenedor registre UNIT_AURA de la unidad nueva y se rellene.
-				-- Los fallos se guardan para /hui np auras.
+				-- Los fallos se guardan para /enso np auras.
 				self.unit = unit
 				local errs = {}
 				local function Try(name, fn, ...)
@@ -1793,7 +1793,7 @@ function NP:PaintPreview(f, ut, s)
 	elseif not f.on.hp then ncol = col end
 	f.name:SetTextColor(ncol[1], ncol[2], ncol[3])
 	if not f.on.hp and isPlayer and NP:Opt(ut, "name", "guild") then
-		f.guild:SetText("<HARDWARE>")
+		f.guild:SetText("<ENSŌ>")
 		f.guild:Show()
 	else
 		f.guild:Hide()
@@ -2017,7 +2017,7 @@ function NP:Enable()
 	end
 end
 
--- /hui np: activar o desactivar estas placas (vuelven las de Blizzard tras /reload)
+-- /enso np: activar o desactivar estas placas (vuelven las de Blizzard tras /reload)
 -- Placa del objetivo para los diagnósticos (busca también entre las activas:
 -- en Midnight GetNamePlateForUnit("target") puede no devolverla)
 local function TargetPlateFrame()
@@ -2028,13 +2028,13 @@ local function TargetPlateFrame()
 	local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
 	if ok and plate then
 		if plateFrames[plate] then return plateFrames[plate], plate end
-		HUI:Print(L["NP: el objetivo tiene placa pero no es de HardwareUI (¿otro addon de placas?)"])
+		HUI:Print(L["NP: el objetivo tiene placa pero no es de Enso (¿otro addon de placas?)"])
 	else
 		HUI:Print(L["NP: tu objetivo no tiene placa visible (acércate o activa las placas enemigas)"])
 	end
 end
 
--- Diagnóstico (/hui np auras): estado de los debuffs de la placa del objetivo
+-- Diagnóstico (/enso np auras): estado de los debuffs de la placa del objetivo
 function NP:AuraDiag()
 	local f, plate = TargetPlateFrame()
 	if not f then return end
@@ -2124,14 +2124,14 @@ function NP:AuraDiag()
 	end
 end
 
--- Diagnóstico (/hui np who): qué se dibuja DEBAJO de la placa del objetivo
+-- Diagnóstico (/enso np who): qué se dibuja DEBAJO de la placa del objetivo
 -- (piezas nuestras o de Blizzard que se hayan quedado visibles)
 function NP:Who()
 	local f, plate = TargetPlateFrame()
 	if not f then return end
 	local okM, fb, fl, fr = pcall(function() return f:GetBottom(), f:GetLeft(), f:GetRight() end)
 	if not okM or not fb then
-		-- Sin medidas: lo visible de la placa que NO es de HardwareUI
+		-- Sin medidas: lo visible de la placa que NO es de Enso
 		HUI:Print(L["NP who: el juego no deja medir las placas aquí (protegidas)"])
 		local n = 0
 		local function Walk(o, depth, path)
@@ -2198,7 +2198,7 @@ function NP:Who()
 	HUI:Print(string.format(L["NP who: %d piezas bajo la placa (cast visible: %s)"], n, tostring(f.cast:IsShown())))
 end
 
--- Diagnóstico (/hui np info): qué dice el juego de la unidad bajo el ratón
+-- Diagnóstico (/enso np info): qué dice el juego de la unidad bajo el ratón
 -- (o del objetivo). Para afinar qué placas son de objetos.
 function NP:UnitInfo()
 	local u = UnitExists("mouseover") and "mouseover" or UnitExists("target") and "target"

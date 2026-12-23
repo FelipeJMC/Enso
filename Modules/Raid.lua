@@ -1,4 +1,4 @@
--- HardwareUI · RD-1 Banda (hasta 20) y RD-2 Banda (21 a 40)
+-- Enso · RD-1 Banda (hasta 20) y RD-2 Banda (21 a 40)
 --
 --  ┌ MEMBER 1 ⛨ ┐ ┌ MEMBER 6 ┐ ...      columnas = grupos de banda
 --  │ ██████████ │ │ ███████░ │
@@ -324,7 +324,7 @@ end
 
 -- Soporte movible (la cabecera se ancla dentro)
 local function CreateHolder(key, label, columns, default)
-	local holder = CreateFrame("Frame", "HardwareUI_" .. key, UIParent)
+	local holder = CreateFrame("Frame", "Enso_" .. key, UIParent)
 	local w, h = Dims(key:sub(-2))
 	local gy, gx = Gaps(key:sub(-2))
 	holder:SetSize(columns * (w + gx) - gx, 5 * (h + gy) - gy)
@@ -386,9 +386,9 @@ function RD:Build()
 	self.holder40 = CreateHolder("raid40", L["RD-2  ·  RAID (21 A 40)"], 8, { "BOTTOMLEFT", "BOTTOMLEFT", 20, 300 })
 
 	-- (una banda de 5 o menos usa PF-1, como un grupo: Party.lua)
-	local h20 = CreateHeader("HardwareUI_Raid20Header", 4, "[petbattle] hide; [@raid21,exists] hide; [@raid6,exists] show; hide", "20")
+	local h20 = CreateHeader("Enso_Raid20Header", 4, "[petbattle] hide; [@raid21,exists] hide; [@raid6,exists] show; hide", "20")
 	h20:SetPoint("TOPLEFT", self.holder20, "TOPLEFT")
-	local h40 = CreateHeader("HardwareUI_Raid40Header", 8, "[petbattle] hide; [@raid21,exists] show; hide", "40")
+	local h40 = CreateHeader("Enso_Raid40Header", 8, "[petbattle] hide; [@raid21,exists] show; hide", "40")
 	h40:SetPoint("TOPLEFT", self.holder40, "TOPLEFT")
 	self.headers = { h20, h40 }
 	-- Las cabeceras cuelgan de UIParent: siguen la escala de su soporte
@@ -504,7 +504,7 @@ function RD:ApplySize()
 end
 
 ---------------------------------------------------------------------------
--- /hui test raid: vista previa con 20 miembros ficticios (marcos no seguros)
+-- /enso test raid: vista previa con 20 miembros ficticios (marcos no seguros)
 ---------------------------------------------------------------------------
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK",
 	"MONK", "DRUID", "DEMONHUNTER", "DEATHKNIGHT", "EVOKER" }
@@ -647,7 +647,7 @@ function RD:PaintDesignPreview(key)
 end
 
 ---------------------------------------------------------------------------
--- /hui raid: diagnóstico de las cabeceras de banda (chat + HUI.db.debug.raid)
+-- /enso raid: diagnóstico de las cabeceras de banda (chat + HUI.db.debug.raid)
 ---------------------------------------------------------------------------
 function RD:Debug()
 	local d = { time = date("%H:%M:%S"), inRaid = IsInRaid(), members = GetNumGroupMembers(),

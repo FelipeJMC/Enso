@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# HardwareUI · genera Media/Backgrounds/space.tga (fondo del modelo de CP-1)
+# Enso · genera Media/Backgrounds/space.tga (fondo del modelo de CP-1)
 # Arte propio: cielo nocturno con nebulosa, estrellas y un suelo de rejilla en
 # perspectiva. 512×1024 (potencia de dos), pensado para estirarse a ~3:4.
 import os, numpy as np

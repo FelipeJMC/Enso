@@ -1,6 +1,6 @@
--- HardwareUI · SK-1 Skins de ventanas de Blizzard
+-- Enso · SK-1 Skins de ventanas de Blizzard
 --
--- Aplica el aspecto de HardwareUI (fondo plano, borde de 1px, cabecera con LED
+-- Aplica el aspecto de Enso (fondo plano, borde de 1px, cabecera con LED
 -- y código, pestañas y botones planos) a:
 --   GM-1 menú del juego (GameMenuFrame)
 --   MP-1 mapa del mundo (WorldMapFrame)
@@ -240,8 +240,8 @@ local function ButtonFonts()
 		fo:SetTextColor(unpack(color))
 		return fo
 	end
-	fonts = { normal = F("HardwareUI_SkinButtonFont", P.text), hi = F("HardwareUI_SkinButtonFontHi", { 1, 1, 1, 1 }),
-		off = F("HardwareUI_SkinButtonFontOff", P.dim) }
+	fonts = { normal = F("Enso_SkinButtonFont", P.text), hi = F("Enso_SkinButtonFontHi", { 1, 1, 1, 1 }),
+		off = F("Enso_SkinButtonFontOff", P.dim) }
 	return fonts
 end
 

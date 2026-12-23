@@ -1,4 +1,4 @@
--- HardwareUI · Vendedor ancho: 20 objetos por página (dos páginas lado a lado)
+-- Enso · Vendedor ancho: 20 objetos por página (dos páginas lado a lado)
 --
 --   ┌ VENDEDOR ───────────────────────────────────────────────┐
 --   │  1   2  │ 11  12        un vendedor de 40 objetos pasa  │

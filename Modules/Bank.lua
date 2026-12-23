@@ -1,4 +1,4 @@
--- HardwareUI · BK-1 Banco propio (personaje y banda)
+-- Enso · BK-1 Banco propio (personaje y banda)
 --
 --  ● BK-1 BANK  [PERSONAJE][BANDA]          [ buscar... ] [DEP][SORT][BLIZZ][×]
 --  [TODO][tab1][tab2][tab3]...
@@ -116,7 +116,7 @@ function BK:GetButton(bag, slot)
 		holder:SetAllPoints(self.child)
 		self.holders[bag] = holder
 	end
-	b = CreateFrame("ItemButton", "HardwareUI_Bank" .. (bag < 0 and ("m" .. -bag) or bag) .. "_" .. slot, holder,
+	b = CreateFrame("ItemButton", "Enso_Bank" .. (bag < 0 and ("m" .. -bag) or bag) .. "_" .. slot, holder,
 		"ContainerFrameItemButtonTemplate")
 	b:SetID(slot)
 	INV.SkinButton(b)
@@ -398,7 +398,7 @@ end
 ---------------------------------------------------------------------------
 -- Oro de la banda
 ---------------------------------------------------------------------------
-StaticPopupDialogs.HARDWAREUI_BANK_MONEY = {
+StaticPopupDialogs.ENSO_BANK_MONEY = {
 	text = "%s",
 	button1 = ACCEPT,
 	button2 = CANCEL,
@@ -414,7 +414,7 @@ StaticPopupDialogs.HARDWAREUI_BANK_MONEY = {
 }
 
 local function AskMoney(text, fn)
-	StaticPopup_Show("HARDWAREUI_BANK_MONEY", text, nil, fn)
+	StaticPopup_Show("ENSO_BANK_MONEY", text, nil, fn)
 end
 
 ---------------------------------------------------------------------------
@@ -448,7 +448,7 @@ local function Purchased()
 	return (GetNumBankSlots()) or 0
 end
 
-StaticPopupDialogs.HARDWAREUI_BANK_BUYSLOT = {
+StaticPopupDialogs.ENSO_BANK_BUYSLOT = {
 	text = "%s",
 	button1 = PURCHASE or ACCEPT,
 	button2 = CANCEL,
@@ -515,7 +515,7 @@ function BK:BuildBagSlots(f)
 			if not self.bought then
 				local cost = GetBankSlotCost and GetBankSlotCost(Purchased())
 				if cost and PurchaseSlot then
-					StaticPopup_Show("HARDWAREUI_BANK_BUYSLOT",
+					StaticPopup_Show("ENSO_BANK_BUYSLOT",
 						L["BK-1 · ¿Comprar otra casilla de bolsa del banco por "] .. GetMoneyString(cost, true) .. "?")
 				end
 				return
@@ -568,7 +568,7 @@ function BK:Build()
 	Key = INV.HeaderKey
 	self.buttons, self.holders, self.headers, self.tabKeys = {}, {}, {}, {}
 
-	local f = HUI:CreatePanel("HardwareUI_Bank", UIParent, { code = "BK-1", title = "Bank" })
+	local f = HUI:CreatePanel("Enso_Bank", UIParent, { code = "BK-1", title = "Bank" })
 	f:SetFrameStrata("HIGH")
 	f:SetToplevel(true)
 	f:SetClampedToScreen(true)
@@ -589,7 +589,7 @@ function BK:Build()
 	end
 	f:SetScale((HUI.db.style and HUI.db.style.uiScale) or 1)
 	f:Hide()
-	tinsert(UISpecialFrames, "HardwareUI_Bank")
+	tinsert(UISpecialFrames, "Enso_Bank")
 	self.frame = f
 
 	-- Tipo de banco (junto al título)

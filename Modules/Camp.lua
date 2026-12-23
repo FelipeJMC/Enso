@@ -1,4 +1,4 @@
--- HardwareUI · CM-1 Campamento en un clic (solo WoW Forever)
+-- Enso · CM-1 Campamento en un clic (solo WoW Forever)
 --
 --  ● CM-1 CAMP
 --  [ico]  SIGUIENTE: HOGUERA EXPERTA
@@ -322,11 +322,11 @@ end
 -- Panel
 ---------------------------------------------------------------------------
 function CM:Build()
-	local p = HUI:CreatePanel("HardwareUI_Camp", UIParent, { code = "CM-1", title = "Camp", width = 250, height = SIZE + 32 })
+	local p = HUI:CreatePanel("Enso_Camp", UIParent, { code = "CM-1", title = "Camp", width = 250, height = SIZE + 32 })
 	p:SetFrameStrata("LOW")
 	self.panel = p
 
-	local b = CreateFrame("Button", "HardwareUI_CampButton", p, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_CampButton", p, "SecureActionButtonTemplate")
 	b:SetSize(SIZE, SIZE)
 	b:SetPoint("TOPLEFT", 7, -22)
 	b:RegisterForClicks("AnyUp")
@@ -402,7 +402,7 @@ end
 function CM:Enable()
 	self:Build()
 	self:Scan()
-	_G["BINDING_NAME_CLICK HardwareUI_CampButton:LeftButton"] = L["CAMPAMENTO: SIGUIENTE PASO"]
+	_G["BINDING_NAME_CLICK Enso_CampButton:LeftButton"] = L["CAMPAMENTO: SIGUIENTE PASO"]
 
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "PLAYER_REGEN_ENABLED",

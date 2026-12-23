@@ -1,4 +1,4 @@
--- HardwareUI · BG-1 Bolsas (y marco del banco)
+-- Enso · BG-1 Bolsas (y marco del banco)
 --
 -- Las bolsas siguen siendo las de Blizzard (buscar, ordenar, dinero, bolsa
 -- combinada o separadas). Solo cambiamos el aspecto:

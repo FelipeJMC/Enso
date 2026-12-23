@@ -1,4 +1,4 @@
--- HardwareUI · OT-1 Objectives
+-- Enso · OT-1 Objectives
 -- Skin del seguimiento de misiones (ObjectiveTrackerFrame, Retail 11.x/12.x).
 --
 -- El tracker contiene botones SEGUROS (objetos de misión), así que aquí somos

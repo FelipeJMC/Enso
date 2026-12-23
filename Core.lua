@@ -1,4 +1,4 @@
--- HardwareUI · Core
+-- Enso · Core
 -- Namespace, paleta, base de datos, sistema de módulos, movers y comandos.
 
 local ADDON, ns = ...
@@ -6,7 +6,7 @@ local ADDON, ns = ...
 local HUI = CreateFrame("Frame")
 ns.HUI = HUI
 local L = ns.L
-_G.HardwareUI = HUI
+_G.Enso = HUI
 
 -- WoW Forever (tipo de juego "camelot"): el MISMO motor 12.1 con contenido
 -- vanilla; su TOC es 16001 (Classic Era = 115xx, Retail = 12xxxx). Un solo
@@ -19,7 +19,7 @@ end
 ---------------------------------------------------------------------------
 -- Media y paleta
 ---------------------------------------------------------------------------
-local PATH = [[Interface\AddOns\HardwareUI\Media\]]
+local PATH = [[Interface\AddOns\Enso\Media\]]
 
 HUI.media = {
 	path       = PATH,
@@ -60,7 +60,15 @@ local function CopyDefaults(src, dst)
 end
 
 function HUI:Print(...)
-	print("|cffff2a1aHUI|r", ...)
+	-- sin códigos (ZEN, POP, ESTELAR): «CM-1: …» sale como «Camp: …»
+	if self.noCodes and ns.DecodeCodes then
+		local t = { ... }
+		for i = 1, select("#", ...) do
+			if type(t[i]) == "string" and t[i]:find("%u%-%d") then t[i] = ns.DecodeCodes(t[i]) end
+		end
+		return print("|cff3fd0e0Enso|r", unpack(t, 1, select("#", ...)))
+	end
+	print("|cff3fd0e0Enso|r", ...)
 end
 
 -- Registra eventos solo si existen en esta versión del cliente
@@ -86,7 +94,7 @@ function HUI:NewModule(name)
 end
 
 ---------------------------------------------------------------------------
--- Movers: /hui unlock para arrastrar paneles
+-- Movers: /enso unlock para arrastrar paneles
 ---------------------------------------------------------------------------
 HUI.movables = {}
 
@@ -139,7 +147,7 @@ end
 function HUI:ApplyLayout(frame)
 	local l, key = self.layout, frame.huiKey
 	if not l then return end
-	-- Escala del panel × escala global de HardwareUI (Configuración > General)
+	-- Escala del panel × escala global de Enso (Configuración > General)
 	local global = (self.db.style and self.db.style.uiScale) or 1
 	if not InCombatLockdown() then
 		local new, old = (l.scales[key] or 1) * global, frame:GetScale()
@@ -679,10 +687,10 @@ HUI:RegisterEvent("ADDON_LOADED")
 HUI:RegisterEvent("PLAYER_LOGIN")
 HUI:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
-		HardwareUIDB = CopyDefaults(defaults, HardwareUIDB or {})
-		self.db = HardwareUIDB
-		HardwareUICharDB = HardwareUICharDB or {} -- datos por personaje
-		self.char = HardwareUICharDB
+		EnsoDB = CopyDefaults(defaults, EnsoDB or {})
+		self.db = EnsoDB
+		EnsoCharDB = EnsoCharDB or {} -- datos por personaje
+		self.char = EnsoCharDB
 		self:InitLayouts()
 		-- Una vez (2026-12-09): placas de nombre propias apagadas; se usan las
 		-- de MF Nameplates. Se vuelven a encender en HUB-1 > MODULES.
@@ -729,8 +737,31 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 				end
 			end
 		end
+		C_Timer.After(3, function() HUI:MigrateBindings() end)
 	end
 end)
+
+-- 2026-12-23: HardwareUI pasó a llamarse Enso. Los atajos asignados a los
+-- comandos de antes pasan a los nuevos (una vez; fuera de combate).
+function HUI:MigrateBindings()
+	if not (GetBindingKey and SetBinding and SaveBindings) then return end
+	if InCombatLockdown() then
+		C_Timer.After(5, function() HUI:MigrateBindings() end)
+		return
+	end
+	local changed = false
+	local function Move(old, new)
+		for _, k in ipairs({ GetBindingKey(old) }) do
+			if k and GetBindingAction(k) == old and SetBinding(k, new) then changed = true end
+		end
+	end
+	for _, n in ipairs({ "CONFIG", "MOVE", "DRAWER", "APPS", "CHATCOPY", "TELEPORTS", "QUICKBIND" }) do
+		Move("HARDWARE" .. "UI_" .. n, "ENSO_" .. n)
+	end
+	Move("CLICK Hardware" .. "UI_CampButton:LeftButton", "CLICK Enso_CampButton:LeftButton")
+	Move("CLICK Hardware" .. "UI_Quickdraw:LeftButton", "CLICK Enso_Quickdraw:LeftButton")
+	if changed then SaveBindings(GetCurrentBindingSet()) end
+end
 
 ---------------------------------------------------------------------------
 -- Comandos
@@ -742,10 +773,10 @@ function HUI:RegisterCommand(cmd, help, func)
 	self.commands[cmd] = { help = help, func = func }
 end
 
--- Modos de prueba: HUI:RegisterTest("party", func) → /hui test party
+-- Modos de prueba: HUI:RegisterTest("party", func) → /enso test party
 HUI.tests = {}
 function HUI:RegisterTest(name, func) self.tests[name] = func end
-HUI:RegisterCommand("test", L["modos de prueba: /hui test <party|boss|...>"], function(arg)
+HUI:RegisterCommand("test", L["modos de prueba: /enso test <party|boss|...>"], function(arg)
 	local fn = HUI.tests[arg]
 	if fn then
 		fn()
@@ -753,7 +784,7 @@ HUI:RegisterCommand("test", L["modos de prueba: /hui test <party|boss|...>"], fu
 		local names = {}
 		for n in pairs(HUI.tests) do table.insert(names, n) end
 		table.sort(names)
-		HUI:Print(L["Uso: /hui test <"] .. table.concat(names, "|") .. ">")
+		HUI:Print(L["Uso: /enso test <"] .. table.concat(names, "|") .. ">")
 	end
 end)
 
@@ -765,8 +796,9 @@ HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
 local CMD_EN = {}
 for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end
 
-SLASH_HARDWAREUI1 = "/hui"
-SlashCmdList.HARDWAREUI = function(msg)
+SLASH_ENSO1 = "/enso"
+SLASH_ENSO2 = "/hui" -- (el comando de antes sigue valiendo)
+SlashCmdList.ENSO = function(msg)
 	msg = (msg or ""):lower():trim()
 	local cmd, rest = msg:match("^(%S*)%s*(.-)$")
 	cmd = HUI.CMD_ALIAS[cmd] or cmd
@@ -782,18 +814,18 @@ SlashCmdList.HARDWAREUI = function(msg)
 	elseif msg == "reset" then
 		HUI:ResetAll()
 	elseif msg == "" and HUI.ToggleConfig then
-		HUI:ToggleConfig() -- /hui sin nada = configuración
+		HUI:ToggleConfig() -- /enso sin nada = configuración
 	else
-		HUI:Print(L["Comandos: /hui unlock · /hui lock · /hui reset"])
+		HUI:Print(L["Comandos: /enso unlock · /enso lock · /enso reset"])
 		for c, def in pairs(HUI.commands) do
-			HUI:Print("  /hui " .. (ns.LANG == "en" and CMD_EN[c] or c) .. " — " .. def.help)
+			HUI:Print("  /enso " .. (ns.LANG == "en" and CMD_EN[c] or c) .. " — " .. def.help)
 		end
 	end
 end
 
 ---------------------------------------------------------------------------
--- /hui perf: cuánto tiempo de CPU usa HardwareUI (perfilador de Blizzard)
--- Muestra un resumen y lo guarda en HardwareUIDB.debug.perf (se escribe en
+-- /enso perf: cuánto tiempo de CPU usa Enso (perfilador de Blizzard)
+-- Muestra un resumen y lo guarda en EnsoDB.debug.perf (se escribe en
 -- disco con /reload, para poder revisarlo fuera del juego).
 ---------------------------------------------------------------------------
 HUI:RegisterCommand("perf", L["medir el uso de CPU del addon"], function()
@@ -883,7 +915,7 @@ do
 		C_Timer.After(4, function()
 			for _, name in ipairs({ "EllesmereUI", "ElvUI", "TukUI" }) do
 				if C_AddOns.IsAddOnLoaded(name) then
-					HUI:Print(L["|cffffb000Atención:|r "] .. name .. L[" está activo junto a HardwareUI. Desactívalo para evitar conflictos."])
+					HUI:Print(L["|cffffb000Atención:|r "] .. name .. L[" está activo junto a Enso. Desactívalo para evitar conflictos."])
 				end
 			end
 		end)
@@ -892,7 +924,7 @@ end
 
 -- Acciones bloqueadas («Interface action failed because of an AddOn»): el
 -- juego no las manda a BugSack. Se anotan (addon, función, combate) en
--- db.blocked (las 20 últimas) y se avisan en el chat; /hui blocked las lista
+-- db.blocked (las 20 últimas) y se avisan en el chat; /enso blocked las lista
 do
 	local w = CreateFrame("Frame")
 	w:RegisterEvent("ADDON_ACTION_BLOCKED")

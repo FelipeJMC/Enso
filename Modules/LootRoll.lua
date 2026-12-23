@@ -1,4 +1,4 @@
--- HardwareUI · LR-1 Tiradas de botín de grupo
+-- Enso · LR-1 Tiradas de botín de grupo
 --
 --  ● LR-1 GROUP LOOT
 --  [ico] Edge of the Vigil                                  BIND ON PICKUP
@@ -129,7 +129,7 @@ end
 -- Ventana (soporte movible; crece con las tiradas abiertas)
 ---------------------------------------------------------------------------
 function LR:Build()
-	local f = HUI:CreatePanel("HardwareUI_LootRoll", UIParent, { code = "LR-1", title = "Group Loot", width = W, height = HEAD_H + ROW_H + PAD })
+	local f = HUI:CreatePanel("Enso_LootRoll", UIParent, { code = "LR-1", title = "Group Loot", width = W, height = HEAD_H + ROW_H + PAD })
 	f:SetFrameStrata("HIGH")
 	f:Hide()
 	self.frame = f
@@ -299,7 +299,7 @@ function LR:Enable()
 	HUI:RegisterTest("lootroll", function() LR:Preview() end)
 end
 
--- Vista previa (/hui test lootroll): dos tiradas de muestra sin acción
+-- Vista previa (/enso test lootroll): dos tiradas de muestra sin acción
 function LR:Preview()
 	if self.previewRows then
 		for _, r in ipairs(self.previewRows) do r:Hide() end

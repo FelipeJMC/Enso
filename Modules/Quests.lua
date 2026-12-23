@@ -1,4 +1,4 @@
--- HardwareUI · QA-1 Misiones automáticas
+-- Enso · QA-1 Misiones automáticas
 --
 -- Al hablar con un PNJ:
 --   · acepta las misiones que ofrece y entrega las que ya están completas

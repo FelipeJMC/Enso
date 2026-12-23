@@ -1,4 +1,4 @@
--- HardwareUI · QD-1 Quickdraw (anillo de acciones)
+-- Enso · QD-1 Quickdraw (anillo de acciones)
 --
 --            ◆
 --        ◆       ◆
@@ -10,7 +10,7 @@
 -- Es un botón SEGURO: funciona en combate. El atajo hace clic al pulsar
 -- (abre el anillo) y al soltar (copia la acción del rombo bajo el ratón y la
 -- usa); todo en código restringido de Blizzard (SecureHandlerWrapScript).
--- Rellenar: /hui qd → anillo fijo; arrastra hechizos, objetos, macros,
+-- Rellenar: /enso qd → anillo fijo; arrastra hechizos, objetos, macros,
 -- monturas o juguetes a los rombos · clic derecho = vaciar · ESC = cerrar.
 -- Se guarda por personaje (HUI.char.quickdraw). Fuera de combate.
 -- Implementación propia (idea estudiada en EllesmereUI; sin copiar código).
@@ -57,11 +57,11 @@ end
 -- Construcción
 ---------------------------------------------------------------------------
 function QD:Build()
-	local header = CreateFrame("Frame", "HardwareUI_QuickdrawHeader", UIParent, "SecureHandlerBaseTemplate")
+	local header = CreateFrame("Frame", "Enso_QuickdrawHeader", UIParent, "SecureHandlerBaseTemplate")
 	self.header = header
 
 	-- Anillo (protegido: se muestra/oculta desde el código restringido)
-	local ring = CreateFrame("Frame", "HardwareUI_QuickdrawRing", UIParent, "SecureHandlerBaseTemplate")
+	local ring = CreateFrame("Frame", "Enso_QuickdrawRing", UIParent, "SecureHandlerBaseTemplate")
 	ring:SetSize(R * 2 + S, R * 2 + S)
 	ring:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 	ring:SetFrameStrata("DIALOG")
@@ -79,7 +79,7 @@ function QD:Build()
 	self.slots = {}
 	for i = 1, N do
 		local a = math.rad(90 - (i - 1) * 360 / N)
-		local b = CreateFrame("Button", "HardwareUI_QuickdrawSlot" .. i, ring, "SecureActionButtonTemplate")
+		local b = CreateFrame("Button", "Enso_QuickdrawSlot" .. i, ring, "SecureActionButtonTemplate")
 		b:SetSize(S, S)
 		b:SetPoint("CENTER", ring, "CENTER", math.cos(a) * R, math.sin(a) * R)
 		b:RegisterForClicks("LeftButtonUp") -- (el derecho vacía en el modo de rellenar)
@@ -111,7 +111,7 @@ function QD:Build()
 			self.border:SetVertexColor(unpack(C.border))
 			QD.center:SetText("")
 		end)
-		-- Rellenar (modo /hui qd, fuera de combate)
+		-- Rellenar (modo /enso qd, fuera de combate)
 		b:SetScript("OnReceiveDrag", function(self) QD:Drop(self.index) end)
 		b:HookScript("OnMouseUp", function(self, button)
 			if QD.editing and GetCursorInfo() then QD:Drop(self.index) return end
@@ -122,7 +122,7 @@ function QD:Build()
 	end
 
 	-- Botón del atajo: clic al pulsar (abre) y al soltar (usa el rombo apuntado)
-	local btn = CreateFrame("Button", "HardwareUI_Quickdraw", UIParent, "SecureActionButtonTemplate")
+	local btn = CreateFrame("Button", "Enso_Quickdraw", UIParent, "SecureActionButtonTemplate")
 	btn:RegisterForClicks("AnyDown", "AnyUp")
 	btn:SetAttribute("useOnKeyDown", false)
 	btn:SetAttribute("_n", N)
@@ -199,10 +199,10 @@ function QD:SetEditing(on)
 	self.hint:SetText(on and L["arrastra aquí · clic derecho: vaciar · ESC"] or "")
 	if on then
 		self.ring:Show()
-		tinsert(UISpecialFrames, "HardwareUI_QuickdrawRing")
+		tinsert(UISpecialFrames, "Enso_QuickdrawRing")
 	else
 		for i = #UISpecialFrames, 1, -1 do
-			if UISpecialFrames[i] == "HardwareUI_QuickdrawRing" then table.remove(UISpecialFrames, i) end
+			if UISpecialFrames[i] == "Enso_QuickdrawRing" then table.remove(UISpecialFrames, i) end
 		end
 		if self.ring:IsShown() then self.ring:Hide() end
 	end
@@ -211,7 +211,7 @@ end
 function QD:Enable()
 	self:Build()
 	self:Apply()
-	_G["BINDING_NAME_CLICK HardwareUI_Quickdraw:LeftButton"] = L["QUICKDRAW (MANTENER)"]
+	_G["BINDING_NAME_CLICK Enso_Quickdraw:LeftButton"] = L["QUICKDRAW (MANTENER)"]
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "UPDATE_MACROS", "GET_ITEM_INFO_RECEIVED")
 	ev:SetScript("OnEvent", function(_, event)

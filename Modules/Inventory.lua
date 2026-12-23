@@ -1,4 +1,4 @@
--- HardwareUI · BG-1 Bolsa propia (todas las bolsas en una ventana)
+-- Enso · BG-1 Bolsa propia (todas las bolsas en una ventana)
 --
 --  ● BG-1 INVENTORY        [ buscar...          ] [CAT] [SORT] [×]
 --  BAGS [mochila][b1][b2][b3][b4]  [comp.]                 [EQUIPAR 30]
@@ -332,7 +332,7 @@ end
 local function BagItemSlots(bag, slot, itemID)
 	if slotCache[itemID] then return slotCache[itemID] end
 	if not scanTip then
-		scanTip = CreateFrame("GameTooltip", "HardwareUI_BagScanTip", nil, "GameTooltipTemplate")
+		scanTip = CreateFrame("GameTooltip", "Enso_BagScanTip", nil, "GameTooltipTemplate")
 		slotsPat = SlotsPattern()
 	end
 	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
@@ -340,7 +340,7 @@ local function BagItemSlots(bag, slot, itemID)
 	local n
 	if pcall(scanTip.SetBagItem, scanTip, bag, slot) then
 		for i = 2, math.min(scanTip:NumLines() or 0, 8) do
-			local fs = _G["HardwareUI_BagScanTipTextLeft" .. i]
+			local fs = _G["Enso_BagScanTipTextLeft" .. i]
 			local t = fs and fs:GetText()
 			if t and not IsSecret(t) then
 				local m = t:match(slotsPat)
@@ -831,7 +831,7 @@ local function SkinButton(b)
 	b.huiNew = b:CreateTexture(nil, "OVERLAY", nil, 7)
 	b.huiNew:SetSize(6, 6)
 	b.huiNew:SetPoint("TOPRIGHT", -3, -3)
-	if HUI.isMinimal then b.huiNew:SetTexture([[Interface\AddOns\HardwareUI\Media\Textures\port_circle.tga]])
+	if HUI.isMinimal then b.huiNew:SetTexture([[Interface\AddOns\Enso\Media\Textures\port_circle.tga]])
 	else b.huiNew:SetTexture(M.white) end
 	b.huiNew:SetVertexColor(unpack(C.accent))
 	b.huiNew:Hide()
@@ -892,7 +892,7 @@ function INV:GetButton(bag, slot)
 		holder:SetAllPoints(self.content)
 		self.holders[bag] = holder
 	end
-	b = CreateFrame("ItemButton", "HardwareUI_Bag" .. bag .. "_" .. slot, holder, "ContainerFrameItemButtonTemplate")
+	b = CreateFrame("ItemButton", "Enso_Bag" .. bag .. "_" .. slot, holder, "ContainerFrameItemButtonTemplate")
 	b:SetID(slot)
 	SkinButton(b)
 	-- Bolsa más grande que una equipada: flecha de acento
@@ -1577,7 +1577,7 @@ function INV:LayoutSide()
 	return y + 12 + noteH
 end
 
-StaticPopupDialogs["HARDWAREUI_BAG_RENAME"] = {
+StaticPopupDialogs["ENSO_BAG_RENAME"] = {
 	text = L["Nuevo nombre para la categoría (vacío = el de siempre):"],
 	button1 = ACCEPT, button2 = CANCEL, hasEditBox = true, timeout = 0, whileDead = true, hideOnEscape = true,
 	OnShow = function(self, data)
@@ -1595,7 +1595,7 @@ StaticPopupDialogs["HARDWAREUI_BAG_RENAME"] = {
 	end,
 	EditBoxOnEnterPressed = function(self)
 		local p = self:GetParent()
-		StaticPopupDialogs.HARDWAREUI_BAG_RENAME.OnAccept(p, p.data)
+		StaticPopupDialogs.ENSO_BAG_RENAME.OnAccept(p, p.data)
 		p:Hide()
 	end,
 	EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
@@ -1606,7 +1606,7 @@ function INV:SideMenu(owner)
 	if not (MenuUtil and MenuUtil.CreateContextMenu) then return self:TogglePanel(true) end
 	MenuUtil.CreateContextMenu(owner, function(_, root)
 		root:CreateTitle(self:TopLabel(key))
-		root:CreateButton(L["Renombrar"], function() StaticPopup_Show("HARDWAREUI_BAG_RENAME", nil, nil, key) end)
+		root:CreateButton(L["Renombrar"], function() StaticPopup_Show("ENSO_BAG_RENAME", nil, nil, key) end)
 		local t = TOP_BY[key]
 		if not (t.fixed or t.noHide) then
 			root:CreateButton(L["Ocultar (sus objetos van a Varios)"], function() INV:SetTopHidden(key, true) end)
@@ -1631,7 +1631,7 @@ local PROSPECT_ORE = { [2770] = true, [2771] = true, [2772] = true, [3858] = tru
 
 local function IsLockedBox(bag, slot)
 	if not scanTip then
-		scanTip = CreateFrame("GameTooltip", "HardwareUI_BagScanTip", nil, "GameTooltipTemplate")
+		scanTip = CreateFrame("GameTooltip", "Enso_BagScanTip", nil, "GameTooltipTemplate")
 		slotsPat = SlotsPattern()
 	end
 	scanTip:SetOwner(WorldFrame, "ANCHOR_NONE")
@@ -1639,7 +1639,7 @@ local function IsLockedBox(bag, slot)
 	local locked = false
 	if pcall(scanTip.SetBagItem, scanTip, bag, slot) then
 		for i = 2, math.min(scanTip:NumLines() or 0, 6) do
-			local fs = _G["HardwareUI_BagScanTipTextLeft" .. i]
+			local fs = _G["Enso_BagScanTipTextLeft" .. i]
 			local t = fs and fs:GetText()
 			if t and not IsSecret(t) and t == (LOCKED or "Locked") then locked = true break end
 		end
@@ -1791,7 +1791,7 @@ function INV:BuildModes(f)
 	-- Botón SEGURO de las acciones rápidas
 	-- (hijo de UIParent, no de BG-1: así cerrar la bolsa en combate no
 	-- toca un marco protegido)
-	local q = CreateFrame("Button", "HardwareUI_BagQuick", UIParent, "SecureActionButtonTemplate")
+	local q = CreateFrame("Button", "Enso_BagQuick", UIParent, "SecureActionButtonTemplate")
 	q:SetFrameStrata("DIALOG")
 	q:RegisterForClicks("AnyUp")
 	q:SetAttribute("useOnKeyDown", false)
@@ -2197,7 +2197,7 @@ function INV:Build()
 	HUI.db.inventory = HUI.db.inventory or {}
 	self.buttons, self.holders, self.headers = {}, {}, {}
 
-	local f = HUI:CreatePanel("HardwareUI_Inventory", UIParent, { code = "BG-1", title = "Inventory" })
+	local f = HUI:CreatePanel("Enso_Inventory", UIParent, { code = "BG-1", title = "Inventory" })
 	f:SetFrameStrata("HIGH")
 	f:SetToplevel(true)
 	f:SetClampedToScreen(true)
@@ -2225,7 +2225,7 @@ function INV:Build()
 		for _, t in ipairs(f.huiTactile or {}) do t:SetAlpha(0) end
 	end
 	f:Hide()
-	tinsert(UISpecialFrames, "HardwareUI_Inventory")
+	tinsert(UISpecialFrames, "Enso_Inventory")
 	self.frame = f
 	self.content = CreateFrame("Frame", nil, f)
 	self.content:SetAllPoints()

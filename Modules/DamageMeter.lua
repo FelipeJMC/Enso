@@ -1,4 +1,4 @@
--- HardwareUI · DM-1 Integración con el medidor de daño de Blizzard (Midnight)
+-- Enso · DM-1 Integración con el medidor de daño de Blizzard (Midnight)
 --
 -- No lo sustituimos: le damos el aspecto de la UI.
 --   · ventanas con fondo oscuro y borde de 1px (sin la barra de cabecera)

@@ -1,4 +1,4 @@
--- HardwareUI · Pesca con doble clic (solo WoW Forever)
+-- Enso · Pesca con doble clic (solo WoW Forever)
 --
 -- Con una caña en la mano, un doble clic derecho rápido sobre el mundo lanza
 -- Pescar. Cómo: al detectar el segundo clic se ata, solo para esa pulsación,
@@ -36,7 +36,7 @@ end
 
 function FI:Enable()
 	local owner = CreateFrame("Frame")
-	local b = CreateFrame("Button", "HardwareUI_FishingButton", UIParent, "SecureActionButtonTemplate")
+	local b = CreateFrame("Button", "Enso_FishingButton", UIParent, "SecureActionButtonTemplate")
 	b:SetSize(1, 1)
 	b:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 10, -10) -- fuera de la pantalla
 	b:RegisterForClicks("AnyUp", "AnyDown")
@@ -62,7 +62,7 @@ function FI:Enable()
 		local name = FishingName()
 		if not name then return end
 		b:SetAttribute("spell", name)
-		SetOverrideBindingClick(owner, true, "BUTTON2", "HardwareUI_FishingButton")
+		SetOverrideBindingClick(owner, true, "BUTTON2", "Enso_FishingButton")
 		armed, armedAt = true, now
 		C_Timer.After(DISARM, function() if armed and GetTime() - armedAt >= DISARM - 0.05 then Disarm() end end)
 	end)

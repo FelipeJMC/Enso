@@ -1,4 +1,4 @@
--- HardwareUI · Distribuciones de paneles (modo mover, UM-1)
+-- Enso · Distribuciones de paneles (modo mover, UM-1)
 --
 -- Ordenan de una vez los paneles que tengas activos, alineados y centrados.
 -- Se miden en el momento (escala incluida), así que se adaptan a lo que esté
@@ -24,7 +24,7 @@ HUI.ARRANGE_PRESETS = {
 	{ id = "HEALER", label = "SANADOR",  tip = "Como CENTRADO, pero el grupo y la banda (hasta 20) van al centro, entre UF-1 y UF-2." },
 	{ id = "FOCUS",  label = "ENFOQUE",  tip = "Centro despejado: tu barra de lanzamiento al centro sobre las barras y UF-1/UF-2 más arriba." },
 	{ id = "COMPACT", label = "COMPACTO", tip = "Opción A: CX-1 en B · GRANDE sin hueco; tu lanzamiento y el Cooldown Manager encima, entre UF-1 y UF-2. Posturas, montura y mascota a la izquierda de CX-1." },
-	{ id = "WINGS",  label = "ALAS",     tip = "Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /hui alas guardar la vuelve a capturar." },
+	{ id = "WINGS",  label = "ALAS",     tip = "Opción B · tu plantilla: CX-1 fina (solo teclas) y cada panel donde lo dejaste, adaptado a la resolución y la escala. /enso alas guardar la vuelve a capturar." },
 	{ id = "MINIMAL", label = "ZEN", tip = "El estándar del estilo ZEN: CX-1 fina abajo, barras 1 y 2 en 6 × 2 a cada lado con las posturas en medio, UF-1 y UF-2 encima con el círculo; grupo a la izquierda, consumibles y medidores a la derecha. Se adapta a tu resolución." },
 }
 -- Diseño de CX-1 que pide cada distribución (se cambia antes de medir)
@@ -433,7 +433,7 @@ end
 -- ALAS = PLANTILLA del usuario (2026-12-19). Lo acomodó a mano en ALAS
 -- (2560×1440, escala 0.64) y se guarda tal cual: posición de cada panel (en
 -- sus unidades, como db.positions), separación UF-1/UF-2 y barras 1 y 2.
--- /hui alas guardar la vuelve a capturar (con el tamaño exacto de pantalla y
+-- /enso alas guardar la vuelve a capturar (con el tamaño exacto de pantalla y
 -- el rectángulo de cada panel); si no hay captura vale la de abajo.
 -- Al aplicarla en otra resolución o escala (UIParent de otro tamaño), cada
 -- panel conserva su relación: cerca de un borde (12 % del ancho) sigue
@@ -568,7 +568,7 @@ end
 ---------------------------------------------------------------------------
 -- ESTÁNDAR DE MINIMAL (2026-12-19): la interfaz del usuario tal como la dejó
 -- en Forever (2560×1440, UIParent 2730×1536 con escala de juego 0.5 y
--- HardwareUI al 0.95). Posiciones en unidades de UIParent; en otra
+-- Enso al 0.95). Posiciones en unidades de UIParent; en otra
 -- resolución o escala se adapta como ALAS (bordes / centro).
 local MINIMAL_STD = {
 	-- 2026-12-22: SIN CX-1, UF-1 / círculo / UF-2 sueltos, minimapa en su
@@ -791,7 +791,7 @@ do
 	end)
 end
 
-HUI:RegisterCommand("alas", L["ALAS: /hui alas (aplicar) · /hui alas guardar (tu distribución actual como plantilla)"], function(arg)
+HUI:RegisterCommand("alas", L["ALAS: /enso alas (aplicar) · /enso alas guardar (tu distribución actual como plantilla)"], function(arg)
 	arg = (arg or ""):lower()
 	if arg == "guardar" or arg == "save" then return HUI:SaveWingsTemplate() end
 	HUI:Arrange("WINGS")
@@ -831,7 +831,7 @@ function HUI:Arrange(id, quiet)
 	moved, used = {}, {}
 	local ok, err = pcall(fn, Obstacles())
 	if not ok then geterrorhandler()(err) end
-	-- Con el layout «HardwareUI» del Edit Mode: el CDM va al centro y VIGOR /
+	-- Con el layout «Enso» del Edit Mode: el CDM va al centro y VIGOR /
 	-- botón extra suben por encima de él
 	if self:EditModeSyncOn() then
 		local ok2, top = pcall(self.EditModeTargets, self, true)
@@ -949,7 +949,7 @@ function HUI:Tidy()
 end
 
 ---------------------------------------------------------------------------
--- CAMBIO DE DISEÑO DE CX-1 (HUB-1 > BARS > DISEÑO DE CX-1 · /hui cx)
+-- CAMBIO DE DISEÑO DE CX-1 (HUB-1 > BARS > DISEÑO DE CX-1 · /enso cx)
 --
 -- CLÁSICO, A y B no miden lo mismo (162 / 238 / 278 de alto) y en A / B el
 -- minimapa entra en CX-1. Al cambiar, según AL CAMBIAR DE DISEÑO:
@@ -959,7 +959,7 @@ end
 --   SOLO SUBIR · tus posiciones; lo que está encima de CX-1 sube o baja lo
 --                mismo que cambió su alto.
 --   NO TOCAR   · como antes.
--- Después: layout «HardwareUI» del Edit Mode (si está activo) y CDM centrado.
+-- Después: layout «Enso» del Edit Mode (si está activo) y CDM centrado.
 -- Un solo Ctrl+Z lo deshace (los paneles; el diseño de CX-1 se queda).
 ---------------------------------------------------------------------------
 local function CXCfg()
@@ -1104,17 +1104,17 @@ function HUI:SwitchConsoleLayout(v)
 	if cf and cf.RefreshBars then pcall(cf.RefreshBars, cf) end
 end
 
-HUI:RegisterCommand("cx", L["diseño de CX-1: /hui cx clasico | a | b"], function(arg)
+HUI:RegisterCommand("cx", L["diseño de CX-1: /enso cx clasico | a | b"], function(arg)
 	arg = (arg or ""):lower()
 	local v = (arg == "a" and "A") or (arg == "b" and "B") or ((arg == "alas" or arg == "wings") and "WINGS") or ((arg == "clasico" or arg == "clásico" or arg == "classic" or arg == "c") and "CLASSIC")
-	if not v then return HUI:Print(L["diseño de CX-1: /hui cx clasico | a | b"]) end
+	if not v then return HUI:Print(L["diseño de CX-1: /enso cx clasico | a | b"]) end
 	HUI:SwitchConsoleLayout(v)
 end)
 
 ---------------------------------------------------------------------------
--- EDIT MODE DE BLIZZARD · layout «HardwareUI» (HUB-1 > BARS)
+-- EDIT MODE DE BLIZZARD · layout «Enso» (HUB-1 > BARS)
 --
--- Un diseño de cuenta del Edit Mode que HardwareUI crea (copia del que
+-- Un diseño de cuenta del Edit Mode que Enso crea (copia del que
 -- tenías activo), activa y reescribe al cambiar de diseño de CX-1 o aplicar
 -- una distribución. Coloca lo que sigue siendo de Blizzard según los paneles:
 --   CDM UTILIDAD / ESENCIAL  · en el hueco entre UF-1 y UF-2 (o encima)
@@ -1128,12 +1128,18 @@ end)
 -- combate). Un sistema que muevas a mano en el Edit Mode pasa a ser tuyo y
 -- no se vuelve a tocar (ACTUALIZAR AHORA lo devuelve al automático).
 ---------------------------------------------------------------------------
--- Un layout por diseño de CX-1; «HardwareUI» (versión anterior) pasa a ser el de A
-local EM_LEGACY = "HardwareUI"
-local EM_NAMES = { CLASSIC = "HardwareUI Clasico", A = "HardwareUI A", B = "HardwareUI B", WINGS = "HardwareUI Alas" }
+-- Un layout por diseño de CX-1; «Enso» (versión anterior) pasa a ser el de A
+local EM_LEGACY = "Enso"
+local EM_NAMES = { CLASSIC = "Enso Clasico", A = "Enso A", B = "Enso B", WINGS = "Enso Alas" }
 EM_NAMES.NONE = EM_NAMES.WINGS -- SIN CX-1: las barras 1 y 2 en sus paneles, como ALAS
+-- 2026-12-23: HardwareUI pasó a llamarse Enso. Los diseños con el nombre de
+-- antes se renombran al sincronizar (no se crean otros: el Edit Mode tiene
+-- un máximo de diseños de cuenta)
+local EM_OLD = { ["HardwareUI"] = EM_NAMES.A, ["HardwareUI A"] = EM_NAMES.A, ["HardwareUI B"] = EM_NAMES.B,
+	["HardwareUI Clasico"] = EM_NAMES.CLASSIC, ["HardwareUI Alas"] = EM_NAMES.WINGS }
 local function IsHUILayout(name)
 	return name == EM_LEGACY or name == EM_NAMES.CLASSIC or name == EM_NAMES.A or name == EM_NAMES.B or name == EM_NAMES.WINGS
+		or (name ~= nil and EM_OLD[name] ~= nil)
 end
 HUI.IsHUILayout = IsHUILayout
 
@@ -1355,8 +1361,8 @@ function HUI:SyncEditModeLayout(force)
 	local np, presets = NumPresets()
 	local info = C_EditMode.GetLayouts and C_EditMode.GetLayouts()
 	if not (np and info and info.layouts and info.activeLayout) then return end
-	-- Un diseño propio activo (no de HardwareUI, p. ej. «HardwareUI Minimal»
-	-- hecho a mano) se respeta: solo «ACTUALIZAR AHORA» / /hui editmode lo cambia
+	-- Un diseño propio activo (no de Enso, p. ej. «Enso Minimal»
+	-- hecho a mano) se respeta: solo «ACTUALIZAR AHORA» / /enso editmode lo cambia
 	if not force and info.activeLayout > np then
 		local cur = info.layouts[info.activeLayout - np]
 		if cur and not IsHUILayout(cur.layoutName) then return end
@@ -1367,13 +1373,24 @@ function HUI:SyncEditModeLayout(force)
 	local ACCOUNT = Enum and Enum.EditModeLayoutType and Enum.EditModeLayoutType.Account or 1
 
 	local want = EM_NAMES[self:ConsoleLayout()] or EM_NAMES.A
+	do -- nombres de HardwareUI → Enso (si el nuevo aún no existe)
+		local have = {}
+		for _, l in ipairs(info.layouts) do have[l.layoutName] = true end
+		for _, l in ipairs(info.layouts) do
+			local nn = EM_OLD[l.layoutName]
+			if nn and not have[nn] then
+				have[nn] = true
+				l.layoutName = nn
+			end
+		end
+	end
 	local idx, active, legacy, anyHUI = nil, info.activeLayout, nil, nil
 	for i, l in ipairs(info.layouts) do
 		if l.layoutName == want then idx = i end
 		if l.layoutName == EM_LEGACY then legacy = i end
 		if IsHUILayout(l.layoutName) then anyHUI = anyHUI or i end
 	end
-	-- El «HardwareUI» de antes pasa a llamarse «HardwareUI A»
+	-- El «Enso» de antes pasa a llamarse «Enso A»
 	if legacy then
 		local hasA
 		for _, l in ipairs(info.layouts) do if l.layoutName == EM_NAMES.A then hasA = true end end
@@ -1390,13 +1407,13 @@ function HUI:SyncEditModeLayout(force)
 			if l.layoutType == ACCOUNT then count, lastAccount = count + 1, i end
 		end
 		if count >= max then
-			-- Sin hueco: se comparte uno de los de HardwareUI que ya existan
+			-- Sin hueco: se comparte uno de los de Enso que ya existan
 			if not anyHUI then
 				return self:Print(string.format(L["Edit Mode: ya tienes el máximo de diseños de cuenta; borra uno para crear «%s»."], want))
 			end
 			idx = anyHUI
 		else
-			-- Copia de otro de HardwareUI (conserva lo que ajustaste) o del activo
+			-- Copia de otro de Enso (conserva lo que ajustaste) o del activo
 			local base = (anyHUI and info.layouts[anyHUI])
 				or ((active <= np) and presets[active] or info.layouts[active - np])
 			if not (base and base.systems) then return end
@@ -1444,7 +1461,7 @@ function HUI:SyncEditModeLayout(force)
 	local payload = { activeLayout = active, layouts = presets }
 	for _, l in ipairs(info.layouts) do table.insert(payload.layouts, l) end
 	local ok, err = pcall(C_EditMode.SaveLayouts, payload)
-	if not ok then return self:Print(L["Edit Mode: no se pudo guardar «HardwareUI»: "] .. tostring(err)) end
+	if not ok then return self:Print(L["Edit Mode: no se pudo guardar «Enso»: "] .. tostring(err)) end
 	if active ~= idx + np then
 		-- Activar otro layout: Blizzard lo aplica con su código (copia al día)
 		pcall(C_EditMode.SetActiveLayout, idx + np)
@@ -1489,7 +1506,7 @@ function HUI:RestoreEditModeLayout()
 	end
 	if target then
 		pcall(C_EditMode.SetActiveLayout, target)
-		self:Print(L["Edit Mode: de vuelta a tu diseño. «HardwareUI» queda guardado pero sin sincronizar."])
+		self:Print(L["Edit Mode: de vuelta a tu diseño. «Enso» queda guardado pero sin sincronizar."])
 	end
 end
 
@@ -1514,7 +1531,7 @@ function HUI:LiftAboveBar()
 	return n
 end
 
--- Al entrar: si usas los layouts de HardwareUI, el activo es el del diseño de
+-- Al entrar: si usas los layouts de Enso, el activo es el del diseño de
 -- CX-1 que tiene este personaje. Y una sola vez (IP-1 pasa abajo): se olvida
 -- la memoria de posiciones de los diseños y se aplica la distribución.
 do
@@ -1557,7 +1574,7 @@ do
 	end)
 end
 
--- Aviso: si «HardwareUI» se reescribió estando activo, el Edit Mode abierto
+-- Aviso: si «Enso» se reescribió estando activo, el Edit Mode abierto
 -- muestra la copia de antes hasta recargar
 do
 	local f = CreateFrame("Frame")
@@ -1566,14 +1583,14 @@ do
 		if EditModeManagerFrame then
 			EditModeManagerFrame:HookScript("OnShow", function()
 				if HUI.emStale then
-					HUI:Print(L["Edit Mode: «HardwareUI» se actualizó; /reload para verlo aquí antes de guardar cambios."])
+					HUI:Print(L["Edit Mode: «Enso» se actualizó; /reload para verlo aquí antes de guardar cambios."])
 				end
 			end)
 		end
 	end)
 end
 
-HUI:RegisterCommand("editmode", L["layout «HardwareUI» del Edit Mode: /hui editmode actualizar | volver | off"], function(arg)
+HUI:RegisterCommand("editmode", L["layout «Enso» del Edit Mode: /enso editmode actualizar | volver | off"], function(arg)
 	arg = (arg or ""):lower()
 	if arg == "volver" or arg == "restore" then
 		HUI:RestoreEditModeLayout()
@@ -1583,6 +1600,6 @@ HUI:RegisterCommand("editmode", L["layout «HardwareUI» del Edit Mode: /hui edi
 	else
 		CXCfg().editMode = nil
 		HUI:SyncEditModeLayout(true)
-		HUI:Print(L["Edit Mode: «HardwareUI» actualizado."])
+		HUI:Print(L["Edit Mode: «Enso» actualizado."])
 	end
 end)

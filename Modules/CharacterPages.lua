@@ -1,4 +1,4 @@
--- HardwareUI · Páginas de CP-1: SETS · TITLES · CURRENCY · REP · ALTS  (CODEX va en Codex.lua)
+-- Enso · Páginas de CP-1: SETS · TITLES · CURRENCY · REP · ALTS  (CODEX va en Codex.lua)
 --
 -- Cada página se construye la primera vez que se abre. Las que dependen de
 -- una API que no exista en el cliente (Forever) no muestran su pestaña.

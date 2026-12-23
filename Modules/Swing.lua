@@ -1,4 +1,4 @@
--- HardwareUI · SW-1 Golpe / Disparo automático (solo WoW Forever)
+-- Enso · SW-1 Golpe / Disparo automático (solo WoW Forever)
 --
 --   MH  ███████████████░░░░░░▙  1.2
 --   RNG █████████░░░░░░░░░░░░▙  0.8
@@ -121,7 +121,7 @@ function SW:Layout()
 end
 
 function SW:Build()
-	local f = CreateFrame("Frame", "HardwareUI_Swing", UIParent)
+	local f = CreateFrame("Frame", "Enso_Swing", UIParent)
 	f:SetSize(W, (ROW_H + 6) * 2 + GAP)
 	f:SetFrameStrata("MEDIUM")
 	self.frame = f
@@ -215,7 +215,7 @@ function SW:Enable()
 		end
 	end)
 	for _, def in ipairs(ROWS) do pcall(C_SwingTimer.EnableRangeCheck, def.type, true) end
-	HUI:RegisterCommand("swing", L["SW-1: /hui swing test (muestra las barras unos segundos)"], function(arg)
+	HUI:RegisterCommand("swing", L["SW-1: /enso swing test (muestra las barras unos segundos)"], function(arg)
 		SW:SetPreview(true)
 		C_Timer.After(6, function() SW:SetPreview(false) SW.last = 0 end)
 	end)

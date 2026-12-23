@@ -1,4 +1,4 @@
--- HardwareUI · Teclas para diálogos
+-- Enso · Teclas para diálogos
 --
 -- Con la ventana de un PNJ abierta:
 --   ESPACIO  → el botón principal: Aceptar · Continuar · Completar misión, o en
@@ -154,7 +154,7 @@ function DK:OnKey(key)
 end
 
 function DK:Enable()
-	local kb = CreateFrame("Frame", "HardwareUI_DialogKeys", UIParent)
+	local kb = CreateFrame("Frame", "Enso_DialogKeys", UIParent)
 	kb:SetFrameStrata("DIALOG")
 	kb:EnableKeyboard(false)
 	kb:SetScript("OnKeyDown", function(self, key)

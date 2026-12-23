@@ -1,4 +1,4 @@
--- HardwareUI · TT-1 Tooltips (ideas de TipTac, código y estilo propios)
+-- Enso · TT-1 Tooltips (ideas de TipTac, código y estilo propios)
 --
 --  ┌───────────────────────────────┐   · fondo/borde de la UI (redondeado + sombra)
 --  │ BRINGCOOKIES                  │   · nombre y borde por color de clase / reacción
@@ -347,7 +347,7 @@ end
 -- debajo las recetas (o hechizos) que lo piden. Fuentes, en este orden:
 --   · Forever: base de datos del cliente (Data/ReagentsForever.lua)
 --   · recetas leídas al abrir cada profesión en cualquier personaje
---     (HardwareUIDB.reagentUse[item][profesión] = { receta, ... }, por cuenta)
+--     (EnsoDB.reagentUse[item][profesión] = { receta, ... }, por cuenta)
 --   · sin nada de lo anterior: estimación por tipo de material
 ---------------------------------------------------------------------------
 local TRADEGOODS = 7 -- Enum.ItemClass.Tradegoods
@@ -601,7 +601,7 @@ end
 -- Anclaje
 ---------------------------------------------------------------------------
 function TT:CreateAnchor()
-	local a = CreateFrame("Frame", "HardwareUI_TooltipAnchor", UIParent)
+	local a = CreateFrame("Frame", "Enso_TooltipAnchor", UIParent)
 	a:SetSize(220, 70)
 	a:SetFrameStrata("TOOLTIP")
 	HUI:MakeMovable(a, "tooltip", { "BOTTOMRIGHT", "BOTTOMRIGHT", -12, 230 },
@@ -629,7 +629,7 @@ function TT:Enable()
 	HUI.db.tooltip = HUI.db.tooltip or {}
 	-- Con TipTac activo se pelearían por los mismos tooltips
 	if C_AddOns.IsAddOnLoaded("TipTac") or C_AddOns.IsAddOnLoaded("TiptapForever") then
-		HUI:Print(L["TT-1: TipTac está activo; desactívalo para usar los tooltips de HardwareUI."])
+		HUI:Print(L["TT-1: TipTac está activo; desactívalo para usar los tooltips de Enso."])
 		return
 	end
 	self:WatchProfessions()
