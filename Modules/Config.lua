@@ -2756,7 +2756,7 @@ function CF:BuildCircleDesigner(d)
 		on:SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
 		self.circRows[#self.circRows + 1] = on
 		local on2 = Label(d, L["Sin círculo vuelve la barra de lanzamiento de UF-1 (recarga)."], 8)
-		on2:SetPoint("LEFT", on, "RIGHT", 12, 0)
+		on2:SetPoint("TOPLEFT", 160, y - 4) -- (el interruptor es una tabla, no un marco: no sirve de ancla)
 		y = y - 32
 	end
 	local PER = 4
@@ -7604,7 +7604,9 @@ function CF:Build()
 
 	for _, sdef in ipairs(SECTIONS) do
 		local page = self.pages[sdef[1]]
-		self[BUILDERS[sdef[1]]](self, page)
+		-- una página que falla no debe dejar HUB-1 a medias (sin pie ni
+		-- selección): el error se informa y las demás se construyen
+		xpcall(function() self[BUILDERS[sdef[1]]](self, page) end, geterrorhandler())
 		LayoutCards(page)
 		for _, sub in ipairs(page.subs or {}) do LayoutCards(sub) end
 		if page.subs then
@@ -8185,6 +8187,8 @@ function CF:Enable()
 	HUI:RegisterCommand("config", L["abrir la configuración"], function() HUI:ToggleConfig() end)
 	HUI:RegisterCommand("kb", L["modo de teclas rápido (asignar teclas a las barras)"], function() HUI:QuickKeybind() end)
 	HUI:RegisterCommand("click", L["click cast: hechizos y macros al ratón o teclas"], function() HUI:ToggleConfig("CLICK CAST") end)
+	-- (antes de Build: si una página fallara, el botón del menú Esc sigue)
+	self:GameMenuButton()
 	self:Build()
 	self.frame:HookScript("OnHide", function()
 		CF:StopCapture()
@@ -8194,7 +8198,6 @@ function CF:Enable()
 	local ev = CreateFrame("Frame")
 	ev:RegisterEvent("UPDATE_BINDINGS")
 	ev:SetScript("OnEvent", function() if CF.section == "KEYBINDS" then CF:RefreshKeybinds() end end)
-	self:GameMenuButton()
 	-- Primera vez: abrir HUB-1 con la pantalla de elegir estilo
 	if not HUI.db.style.look then
 		local pew = CreateFrame("Frame")
