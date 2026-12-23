@@ -147,7 +147,7 @@ local EN = {
 	["|cffff2a1a%s CRÍTICA: %d|r"] = "|cffff2a1a%s CRITICAL: %d|r",
 	["|cffffb000%s BAJA: %d|r"] = "|cffffb000%s LOW: %d|r",
 	["SIN ARMA A DISTANCIA"] = "NO RANGED WEAPON",
-	["Munición"] = "Ammo",
+	["Munición"] = "Ammo", ["Honor"] = "Honor", ["desactivada."] = "disabled.",
 	["Aviso ámbar"] = "Amber warning",
 	["Aviso rojo"] = "Red warning",
 	["/enso ammo <ámbar> <rojo> para cambiarlos"] = "/enso ammo <amber> <red> to change them",

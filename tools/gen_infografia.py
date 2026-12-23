@@ -1,10 +1,13 @@
 """Infografías del README (2026-12-23).
 
-  python3 tools/gen_infografia.py POP.png ZEN.png
+  python3 tools/gen_infografia.py docs/POP.png docs/ZEN.png
     -> docs/infografia-pop.jpg, docs/infografia-zen.jpg, docs/circulo-central.png
+       y en inglés (README.en.md): docs/infografia-pop-en.jpg,
+       docs/infografia-zen-en.jpg, docs/circulo-central-en.png
 
-POP.png / ZEN.png: capturas de 2553×1440 (UI a 0.64) con la interfaz de
-cada estilo. Las cajas de cada panel están en coordenadas de esa captura.
+docs/POP.png / docs/ZEN.png: capturas de 2553×1440 (UI a 0.64) con la
+interfaz de cada estilo (la de POP ya lleva difuminado el nombre del otro
+jugador). Las cajas de cada panel están en coordenadas de esa captura.
 Lo que no es de Ensō (guías, flechas, otros addons) no se marca, y los
 nombres de otros jugadores se difuminan.
 """
@@ -85,6 +88,86 @@ ZEN = {
         ([(2285, 268, 2558, 865)], "Objectives", "Seguimiento de misiones."),
         ([(0, 1400, 2558, 1435)], "Data bar", "Sin separadores ni rótulos largos: profesiones, rendimiento, oro, XP, hora, nivel de objeto, durabilidad, volumen, hogar y micromenú."),
     ],
+}
+
+# Inglés (2026-12-23): mismas cajas, otros textos (en el mismo orden).
+def english(spec, title, sub, texts):
+    assert len(texts) == len(spec["items"])
+    return dict(spec, title=title, sub=sub,
+                items=[(b, t, body) for (b, _, _), (t, body) in zip(spec["items"], texts)])
+
+
+POP_EN = english(POP, "Ensō · POP style",
+    "Bright colours, rounded corners, the Nunito font and the RING circle. No console: the bars stand alone with their label.", [
+    ("Player", "Portrait, health, resource, level and experience."),
+    ("Central circle", "Your cast, threat and character state. When idle, your class icon."),
+    ("Cooldowns", "The rows of Blizzard's cooldown manager, in the style's skin, next to the circle."),
+    ("Aspect", "The aspect or aura you have on (WoW Forever)."),
+    ("Pet", "Your pet's health."),
+    ("Bar 1 · Bar 2", "Action bars with their label, instead of the console."),
+    ("Pet bar", "Your pet's actions."),
+    ("Extra", "Extra bars on the sides, each with its label."),
+    ("Consumables", "Potions, food and bandages from your bags, one click away."),
+    ("Ammo", "Equipped ammo and how much is left (WoW Forever)."),
+    ("Meter", "Damage and healing meter."),
+    ("Chat", "Chat with ready-made tabs: General, Party, Whisper, Guild and Loot."),
+    ("Minimap", "Square minimap with the zone and the Apps button."),
+    ("Objectives", "Quest tracker."),
+    ("Data bar", "Professions, FPS and latency, friends, guild, gold, XP, clock, item level, durability, volume, hearthstone and micro menu."),
+])
+
+ZEN_EN = english(ZEN, "Ensō · ZEN style",
+    "Clean: no boxes on the HUD, white text with a black outline, thin bars and the central circle as the cast bar.", [
+    ("Player", "Name and level outside the bar, health as a number and percentage, thin health and resource bars."),
+    ("Central circle", "A thin ring with your cast, threat and state. When idle, your class icon."),
+    ("Cooldowns", "The rows of Blizzard's cooldown manager, free-standing next to the circle."),
+    ("Aspect", "The aspect or aura you have on (WoW Forever)."),
+    ("Pet", "Your pet's health and happiness (WoW Forever)."),
+    ("Ammo", "Ammo with no box: round icon, large number and a thin bar."),
+    ("Action bars", "Bars 1 and 2 and the pet bar, with no boxes or labels; icons with rounded corners."),
+    ("Extra", "Extra bars on the sides."),
+    ("Consumables", "Potions, food and bandages from your bags, one click away."),
+    ("Meter", "Damage and healing meter, with no box."),
+    ("Chat", "Chat with no box: just a veil under the input line."),
+    ("Minimap", "Square minimap with the Apps button."),
+    ("Objectives", "Quest tracker."),
+    ("Data bar", "No separators or long labels: professions, performance, gold, XP, clock, item level, durability, volume, hearth and micro menu."),
+])
+
+# Textos del esquema del círculo
+CIRCLE_ES = {
+    "title": "El círculo central",
+    "sub": "Entre Player y Target. Cada dato tiene su sitio; lo que no te sirva se apaga en HUB › CIRCLE.",
+    "hp": "VIDA 64%", "below": "AGGRO: TANQUE · MARGEN 18%", "on_you": "sobre ti", "pet": "mascota",
+    "notes": [
+        ("Aro exterior", "Tu lanzamiento: ámbar al lanzar, verde azulado al canalizar; blanco tenue el GCD."),
+        ("Aro de amenaza", "Sobre tu objetivo: celeste, amarillo desde el 70 %, naranja con ¡BAJA AMENAZA!, rojo si te ataca, verde si tanqueas."),
+        ("Aro interior", "El lanzamiento del enemigo: naranja; gris si no se puede cortar. ¡CORTAR! arriba cuando sí."),
+        ("Línea lila", "La amenaza de tu mascota."),
+        ("Puntos de arriba", "Recurso de clase: combo, runas, poder sagrado… y el vigor montado."),
+        ("Centro", "Tu % de amenaza (o TANQUE / AGGRO), arriba la vida del objetivo y abajo el reloj de combate."),
+        ("A los lados", "A la izquierda, cuántos enemigos te pegan; a la derecha, la vida de tu mascota."),
+        ("Debajo", "Quién tiene el aggro y tu margen; si tanqueas, quién viene segundo."),
+    ],
+    "pop": "POP · diseño ANILLO", "combat": "En combate", "casting": "Lanzando: tiempo y nombre",
+    "pop_note": "Carril grueso, disco grande y el lanzamiento en el color de acento. Lo demás funciona igual que en ZEN.",
+}
+CIRCLE_EN = {
+    "title": "The central circle",
+    "sub": "Between Player and Target. Each piece of data has its place; turn off what you don't need in HUB › CIRCLE.",
+    "hp": "HEALTH 64%", "below": "AGGRO: TANK · MARGIN 18%", "on_you": "on you", "pet": "pet",
+    "notes": [
+        ("Outer ring", "Your cast: amber when casting, teal when channelling; faint white for the GCD."),
+        ("Threat ring", "On your target: light blue, yellow from 70 %, orange with DROP THREAT!, red if it's on you, green if you're tanking."),
+        ("Inner ring", "The enemy's cast: orange; grey if it can't be interrupted. KICK! on top when it can."),
+        ("Lilac line", "Your pet's threat."),
+        ("Dots on top", "Class resource: combo, runes, holy power… and vigor when mounted."),
+        ("Centre", "Your threat % (or TANK / AGGRO), the target's health above and the combat timer below."),
+        ("On the sides", "On the left, how many enemies are hitting you; on the right, your pet's health."),
+        ("Below", "Who has aggro and your margin; if you're tanking, who is second."),
+    ],
+    "pop": "POP · RING design", "combat": "In combat", "casting": "Casting: time and name",
+    "pop_note": "Thick track, large disc and the cast in the accent colour. Everything else works as in ZEN.",
 }
 
 
@@ -199,7 +282,7 @@ def on_ring(c, r, deg):
     return c[0] + r * math.sin(a), c[1] - r * math.cos(a)
 
 
-def circle_zen(d, c, S):
+def circle_zen(d, c, S, T):
     R = S / 2
     d.ellipse([c[0] - R * 0.61, c[1] - R * 0.61, c[0] + R * 0.61, c[1] + R * 0.61], fill=(18, 23, 28))
     ring(d, c, R - 6, 5, (60, 66, 72))                           # carril
@@ -210,16 +293,16 @@ def circle_zen(d, c, S):
     arc(d, c, R * 0.70 - 4, 7, 0.40, (255, 140, 50))             # lanzamiento del enemigo
     fb = font("BarlowCondensed-SemiBold.ttf", int(S * 0.2))
     fs = font("BarlowCondensed-Medium.ttf", int(S * 0.075))
-    ctext(d, c[0], c[1] - S * 0.13, "VIDA 64%", fs, (200, 205, 210))
+    ctext(d, c[0], c[1] - S * 0.13, T["hp"], fs, (200, 205, 210))
     ctext(d, c[0], c[1] - S * 0.08, "60%", fb, (255, 255, 255))
     ctext(d, c[0], c[1] + S * 0.15, "0:42", fs, (200, 205, 210))
     for i in range(5):                                           # recurso de clase
         x = c[0] + (i - 2) * S * 0.075
         col = (245, 196, 77) if i < 3 else (70, 74, 80)
         d.ellipse([x - S * 0.022, c[1] - R - S * 0.11, x + S * 0.022, c[1] - R - S * 0.066], fill=col)
-    ctext(d, c[0], c[1] + R + S * 0.03, "AGGRO: TANQUE · MARGEN 18%", fs, (220, 225, 230))
+    ctext(d, c[0], c[1] + R + S * 0.03, T["below"], fs, (220, 225, 230))
     fbad = font("BarlowCondensed-SemiBold.ttf", int(S * 0.09))
-    for sx, txt, cap, col in ((-1, "3", "sobre ti", (255, 110, 100)), (1, "100%", "mascota", (178, 140, 255))):
+    for sx, txt, cap, col in ((-1, "3", T["on_you"], (255, 110, 100)), (1, "100%", T["pet"], (178, 140, 255))):
         x = c[0] + sx * (R + S * 0.13 + 20)
         ctext(d, x, c[1] - S * 0.07, txt, fbad, col)
         ctext(d, x, c[1] + S * 0.03, cap, fs, (190, 195, 200))
@@ -243,29 +326,29 @@ def circle_pop(d, c, S, casting):
         ctext(d, c[0], c[1] + S * 0.12, "0:42", fs, (210, 200, 230))
 
 
-def circle_sheet(out):
+def circle_sheet(out, T):
     H = 1080
     im = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(im)
-    header(im, d, "El círculo central", "Entre Player y Target. Cada dato tiene su sitio; lo que no te sirva se apaga en HUB › CIRCLE.", CYAN)
+    header(im, d, T["title"], T["sub"], CYAN)
     # panel ZEN con notas
     d.rounded_rectangle([30, 160, 1290, 1050], radius=22, fill=(20, 24, 29))
     d.text((60, 180), "ZEN", font=F_HEAD, fill=CYAN)
     c, S = (660, 600), 380
-    circle_zen(d, c, S)
+    circle_zen(d, c, S, T)
     R = S / 2
     side_x = R + S * 0.13 + 20
     notes = [
         # (punto, lado, y del texto, título, texto) · derecha: de arriba abajo
-        (on_ring(c, R - 6, 40), 1, 230, "Aro exterior", "Tu lanzamiento: ámbar al lanzar, verde azulado al canalizar; blanco tenue el GCD."),
-        (on_ring(c, R * 0.855 - 5, 80), 1, 400, "Aro de amenaza", "Sobre tu objetivo: celeste, amarillo desde el 70 %, naranja con ¡BAJA AMENAZA!, rojo si te ataca, verde si tanqueas."),
-        (on_ring(c, R * 0.70 - 4, 130), 1, 640, "Aro interior", "El lanzamiento del enemigo: naranja; gris si no se puede cortar. ¡CORTAR! arriba cuando sí."),
-        (on_ring(c, R * 0.78, 150), 1, 800, "Línea lila", "La amenaza de tu mascota."),
+        (on_ring(c, R - 6, 40), 1, 230, *T["notes"][0]),
+        (on_ring(c, R * 0.855 - 5, 80), 1, 400, *T["notes"][1]),
+        (on_ring(c, R * 0.70 - 4, 130), 1, 640, *T["notes"][2]),
+        (on_ring(c, R * 0.78, 150), 1, 800, *T["notes"][3]),
         # izquierda
-        ((c[0] - S * 0.15, c[1] - R - S * 0.088), -1, 230, "Puntos de arriba", "Recurso de clase: combo, runas, poder sagrado… y el vigor montado."),
-        ((c[0] - S * 0.16, c[1] - S * 0.02), -1, 400, "Centro", "Tu % de amenaza (o TANQUE / AGGRO), arriba la vida del objetivo y abajo el reloj de combate."),
-        ((c[0] - side_x - 40, c[1] + S * 0.02), -1, 600, "A los lados", "A la izquierda, cuántos enemigos te pegan; a la derecha, la vida de tu mascota."),
-        ((c[0] - S * 0.45, c[1] + R + S * 0.095), -1, 800, "Debajo", "Quién tiene el aggro y tu margen; si tanqueas, quién viene segundo."),
+        ((c[0] - S * 0.15, c[1] - R - S * 0.088), -1, 230, *T["notes"][4]),
+        ((c[0] - S * 0.16, c[1] - S * 0.02), -1, 400, *T["notes"][5]),
+        ((c[0] - side_x - 40, c[1] + S * 0.02), -1, 600, *T["notes"][6]),
+        ((c[0] - S * 0.45, c[1] + R + S * 0.095), -1, 800, *T["notes"][7]),
     ]
     for (px, py), side, ty, t, body in notes:
         tx = 1000 if side > 0 else 60
@@ -278,12 +361,12 @@ def circle_sheet(out):
             d.text((tx, ty + 36 + 25 * j), ln, font=F_BODY, fill=DIM)
     # panel POP
     d.rounded_rectangle([1320, 160, 1890, 1050], radius=22, fill=(42, 31, 61))
-    d.text((1350, 180), "POP · diseño ANILLO", font=F_HEAD, fill=PINK)
+    d.text((1350, 180), T["pop"], font=F_HEAD, fill=PINK)
     circle_pop(d, (1605, 400), 260, False)
-    ctext(d, 1605, 548, "En combate", F_HEAD, TEXT)
+    ctext(d, 1605, 548, T["combat"], F_HEAD, TEXT)
     circle_pop(d, (1605, 750), 260, True)
-    ctext(d, 1605, 898, "Lanzando: tiempo y nombre", F_HEAD, TEXT)
-    for j, ln in enumerate(wrap(d, "Carril grueso, disco grande y el lanzamiento en el color de acento. Lo demás funciona igual que en ZEN.", F_BODY, 500)):
+    ctext(d, 1605, 898, T["casting"], F_HEAD, TEXT)
+    for j, ln in enumerate(wrap(d, T["pop_note"], F_BODY, 500)):
         ctext(d, 1605, 950 + 25 * j, ln, F_BODY, (214, 200, 238))
     # momentos
     im.save(out, optimize=True)
@@ -297,7 +380,10 @@ def main():
     docs = os.path.join(ROOT, "docs")
     infographic(POP, sys.argv[1], os.path.join(docs, "infografia-pop.jpg"))
     infographic(ZEN, sys.argv[2], os.path.join(docs, "infografia-zen.jpg"))
-    circle_sheet(os.path.join(docs, "circulo-central.png"))
+    circle_sheet(os.path.join(docs, "circulo-central.png"), CIRCLE_ES)
+    infographic(POP_EN, sys.argv[1], os.path.join(docs, "infografia-pop-en.jpg"))
+    infographic(ZEN_EN, sys.argv[2], os.path.join(docs, "infografia-zen-en.jpg"))
+    circle_sheet(os.path.join(docs, "circulo-central-en.png"), CIRCLE_EN)
 
 
 if __name__ == "__main__":

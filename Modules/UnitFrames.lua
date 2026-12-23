@@ -3065,7 +3065,7 @@ function UF:SetBossTest(on)
 		end
 	end
 	if not on then for _, f in ipairs(self.bosses) do self:UpdateBoss(f) end end
-	HUI:Print(L["Prueba de jefes "] .. (on and L["ACTIVADA (repite el comando para salir)."] or "desactivada."))
+	HUI:Print(L["Prueba de jefes "] .. (on and L["ACTIVADA (repite el comando para salir)."] or L["desactivada."]))
 end
 
 HUI:RegisterTest("boss", function() UF:SetBossTest(not UF.bossTest) end)

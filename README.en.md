@@ -58,15 +58,15 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 
 **POP**: bright colours, rounded corners and free-standing bars with their label.
 
-![Ensō in the POP style, with every panel numbered](docs/infografia-pop.jpg)
+![Ensō in the POP style, with every panel numbered](docs/infografia-pop-en.jpg)
 
 **ZEN**: no boxes on the HUD, white text with a black outline and thin bars.
 
-![Ensō in the ZEN style, with every panel numbered](docs/infografia-zen.jpg)
+![Ensō in the ZEN style, with every panel numbered](docs/infografia-zen-en.jpg)
 
 **The central circle**, between Player and Target: what each ring and each text means, in ZEN and in POP.
 
-![What each part of the central circle shows](docs/circulo-central.png)
+![What each part of the central circle shows](docs/circulo-central-en.png)
 
 ---
 
@@ -218,7 +218,7 @@ To update later: `git pull` inside the `Enso` folder, then restart the game.
 | **Data bar** | Data bar: clock, FPS and latency, friends and guild (secure click: opens their window), gold (on Retail the cell is called **CURRENCY**: it shows your gold and, on mouseover, the gold of all your characters, crests and the season's other currencies; there's no separate emblems cell any more), **XP** (level and % with a small progress bar and rested behind it, with full detail on mouseover; only while levelling), emblems, item level, durability, volume, specialization and position (these two off by default: turn them on in the designer) and **HOME** (the hearthstone, formerly on Console: no label, your home's name acts as the label and, on cooldown, the time in amber on a second line under the name —in ZEN beside it, the cell widens—; click = use it, random or the pinned one; right click = hearthstones and teleports), plus professions and the micro menu. In ALEGRE, ESTELAR and MINIMAL it no longer has the "Data bar" label (the name shows in MOVE UI). **Designer** in HUB > GENERAL > Data bar (v2, 2026-12-22): the three lanes LEFT, CENTER and RIGHT show each cell with its icon and current value, as on the bar; drag them to change order and side, and drag them to **HIDDEN** to remove them (or right click); from HIDDEN drag them back. Hovering a cell highlights it on the real bar. Per cell: SHOW, ICON, LABEL, FORMAT (clock 24 H / 12 H / with seconds; performance FPS + MS / FPS / MS; gold full / gold only), WIDTH, SIDE and BEFORE / AFTER. The **BAR**: position, VISIBILITY (always / out of combat / on mouseover), BACKDROP (0-100), FONT (+/-), HEIGHT (on reload) and **TEMPLATES** (FULL, ESSENTIAL, MINIMAL: they only change which cells are shown). |
 | **Minimap** | Square minimap with the zone and an apps button. It remembers the active tracking (Find Minerals, Find Herbs…) and turns it back on after /reload (Forever turns it off on reload). |
 | **Menu** | Micro menu: inside Data bar when it's at the bottom; in its own panel if Data bar is at the top. |
-| **Chat** | Chat with its own look, ready-made tabs and alerts. Whispers and guild alert more: the tab is painted in the channel colour (pink / green) with the unread count and pulses 3 times, its own sound for each (with pauses so it doesn't nag, and guild silent in combat), a pop-up alert with the Friends online design (whisper if you can't see it; guild always, only when you're named or never) and your name highlighted in guild chat. Options and tests in HUB > CHAT > ALERTS. Other channels keep the small LED. |
+| **Chat** | Chat with its own look, ready-made tabs and alerts. Whispers and guild alert more: the tab is painted in the channel colour (pink / green) with the unread count and pulses 3 times, its own sound for each (with pauses so it doesn't nag, and guild silent in combat), a pop-up alert with the Friends online design (whisper if you can't see it; guild always, only when you're named or never) and your name highlighted in guild chat. Options and tests in HUB > CHAT > ALERTS: WHISPER AND GUILD. Other channels keep the small LED. |
 | **Objectives** | Quest tracker. |
 | **Tooltips** | Tooltips with class or reaction colour, guild and target. They appear on their fixed (movable) anchor; next to the cursor is optional. Over an action bar button they show its bound key (can be turned off). **TOOLTIP SIZE** in HUB > GENERAL (0.8-1.6, live). |
 | **Buffs** | Player buffs (hidden if you show them on Player). |
@@ -358,12 +358,12 @@ Enso/
 ├── Modules/              One file per module (UF, console, bags…)
 ├── Media/                Fonts, icons, textures, sounds, logo
 ├── tools/ · Tools/       Art generators (Python + SVG → TGA)
-├── docs/                 Logo and README infographics
+├── docs/                 Logo, README infographics and their screenshots
 └── sync_forever.sh       Copies the addon from _retail_ to _forever_
 ```
 
 - **Texts:** every visible text is written in Spanish as `L["…"]` and has its English translation in `Locale.lua`.
-- **Art:** crests and dragons come from `tools/gen_crests.py` (SVG) and `tools/export_crests_tga.py` (TGA), with `rsvg-convert` and Pillow. The logo comes from `tools/gen_logo_enso.py` (textures and banner) and the infographics from `tools/gen_infografia.py POP.png ZEN.png` (2553×1440 screenshots).
+- **Art:** crests and dragons come from `tools/gen_crests.py` (SVG) and `tools/export_crests_tga.py` (TGA), with `rsvg-convert` and Pillow. The logo comes from `tools/gen_logo_enso.py` (textures and banner) and the infographics, in Spanish and English, from `tools/gen_infografia.py docs/POP.png docs/ZEN.png` (the 2553×1440 screenshots are in `docs/`).
 - **Syntax check:** `luac5.1 -p file.lua`.
 
 ---

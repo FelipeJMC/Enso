@@ -7848,7 +7848,7 @@ local function PreviewEstelar(box)
 	PFont(tag, RAJ, 11)
 	tag:SetTextColor(AM[1], AM[2], AM[3])
 	tag:SetPoint("TOPLEFT", house, "BOTTOMLEFT", 10, -10)
-	tag:SetText(HUI:ShowLabel("UF-2") .. "  ·  ÉLITE")
+	tag:SetText(HUI:ShowLabel("UF-2") .. "  ·  " .. L["ÉLITE"])
 end
 
 -- Vista MINIMAL: UF juntos separados por el círculo central, barras finas,

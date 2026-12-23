@@ -564,7 +564,7 @@ function RD:TogglePreview()
 		self:ApplyFonts()
 	end
 	self.preview:SetShown(not self.preview:IsShown())
-	HUI:Print(L["Vista previa de banda "] .. (self.preview:IsShown() and L["ACTIVADA (repite para salir)."] or "desactivada."))
+	HUI:Print(L["Vista previa de banda "] .. (self.preview:IsShown() and L["ACTIVADA (repite para salir)."] or L["desactivada."]))
 end
 
 HUI:RegisterTest("raid", function() RD:TogglePreview() end)

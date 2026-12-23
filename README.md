@@ -354,12 +354,12 @@ Enso/
 ├── Modules/              Un archivo por módulo (UF, consola, bolsas…)
 ├── Media/                Fuentes, iconos, texturas, sonidos, logo
 ├── tools/ · Tools/       Generadores de arte (Python + SVG → TGA)
-├── docs/                 Logo e infografías del README
+├── docs/                 Logo, infografías del README y sus capturas
 └── sync_forever.sh       Copia el addon de _retail_ a _forever_
 ```
 
 - **Textos:** cada texto visible se escribe en español como `L["…"]` y lleva su traducción inglesa en `Locale.lua`.
-- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow. El logo sale de `tools/gen_logo_enso.py` (texturas y banner) y las infografías de `tools/gen_infografia.py POP.png ZEN.png` (capturas de 2553×1440).
+- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow. El logo sale de `tools/gen_logo_enso.py` (texturas y banner) y las infografías, en español e inglés, de `tools/gen_infografia.py docs/POP.png docs/ZEN.png` (las capturas de 2553×1440 están en `docs/`).
 - **Comprobar sintaxis:** `luac5.1 -p archivo.lua`.
 
 ---
