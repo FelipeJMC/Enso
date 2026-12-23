@@ -3,7 +3,7 @@
 ## Notes: Hardware / console style interface. Type /hui to see the commands.
 ## Notes-esES: Interfaz estilo hardware / consola. Escribe /hui para ver los comandos.
 ## Notes-esMX: Interfaz estilo hardware / consola. Escribe /hui para ver los comandos.
-## Version: 0.1.0
+## Version: 1.0.0
 ## SavedVariables: HardwareUIDB
 ## SavedVariablesPerCharacter: HardwareUICharDB
 ## AddonCompartmentFunc: HardwareUI_OnAddonCompartmentClick

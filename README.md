@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <b>Interfaz completa para World of Warcraft con estética de hardware táctico:</b><br>
-  paneles grises, bordes de 1 px, LED y códigos de panel (UF-1, CX-1, BG-1…), con un único color de acento.
+  <b>Interfaz completa para World of Warcraft con dos estilos:</b><br>
+  <b>ZEN</b> (limpio: texto con borde, barras finas y un círculo central de lanzamiento) y <b>POP</b> (colores vivos, esquinas redondeadas, letra Nunito y círculo ANILLO).
 </p>
 
 <p align="center">
-  Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
+  Versión 1.0.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
 </p>
 
 ---
@@ -47,9 +47,15 @@ HardwareUI sustituye o reviste casi toda la interfaz del juego: marcos de unidad
 - World of Warcraft **Retail** (Midnight, interfaz 12.x) y/o **WoW Forever**.
 - Nada más: no hace falta ningún gestor de addons.
 
-### Opción A · Descargar el ZIP (la más sencilla)
+### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`HardwareUI-1.0.0-beta.zip`**.
+3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`HardwareUI`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
+
+### Opción A2 · ZIP del código
+
+1. **Cierra el juego por completo**.
 2. En esta página de GitHub pulsa el botón verde **`Code`** y luego **`Download ZIP`**.
 3. **Descomprime** el archivo descargado. Obtendrás una carpeta llamada **`HardwareUI-main`**.
 4. **Cámbiale el nombre a `HardwareUI`** (exactamente así: sin `-main`, con mayúsculas en la H y en UI).
