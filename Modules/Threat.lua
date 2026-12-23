@@ -93,7 +93,7 @@ function TH:Update()
 	local p = self.panel
 	-- MINIMAL: la amenaza va en el círculo central; TH-1 solo si se pide
 	-- (HUB-1 > CIRCLE > MANTENER TH-1)
-	local cc = HUI.hasCircle and HUI.CircleCfg and HUI:CircleCfg()
+	local cc = HUI.CircleOn and HUI:CircleOn() and HUI:CircleCfg()
 	if cc and cc.threat ~= false and not cc.keepTH then
 		p:Hide()
 		return

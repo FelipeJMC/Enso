@@ -851,6 +851,8 @@ local EN = {
 	-- Forma de UF
 	-- Formas LCD / VU / TILE
 	["COBRE"] = "COPPER",
+	["Sin círculo vuelve la barra de lanzamiento de UF-1 (recarga)."] = "Without the circle the UF-1 cast bar comes back (reloads).",
+	["Se colocan en MOVE UI (arrastrar; la rueda también cambia el tamaño). La distancia sale de tus hechizos: «30-35» = entre 30 y 35 metros; verde = cuerpo a cuerpo, rojo = fuera de alcance."] = "Placed in MOVE UI (drag; the wheel also changes the size). Range comes from your spells: \"30-35\" = between 30 and 35 yards; green = melee, red = out of range.",
 	["El círculo central es de los estilos ZEN y POP: estos ajustes se ven al usarlo."] = "The center circle belongs to the ZEN and POP looks: these settings show when you use them.",
 	-- HUB reordenado (2026-12-22)
 	["ANIMACIÓN"] = "ANIMATION",

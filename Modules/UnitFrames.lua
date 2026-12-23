@@ -203,7 +203,7 @@ local function MinCircleGap()
 end
 local function GroupW(gap)
 	gap = gap or Opt("gap") or GROUP_GAP
-	if HUI.hasCircle then gap = math.max(gap, MinCircleGap()) end
+	if HUI:CircleOn() then gap = math.max(gap, MinCircleGap()) end
 	return FrameW("player") + FrameW("target") + gap
 end
 UF.UnitDim = UnitDim
@@ -3218,6 +3218,13 @@ function UF:Build()
 	local u = HUI.db.unitframes
 	-- MINIMAL: medidas de la maqueta al entrar (versión 2: también si ya
 	-- se había entrado antes); luego se ajustan a gusto en HUB-1
+	-- POP (2026-12-23): con el círculo, la barra de lanzamiento de UF-1 se
+	-- apaga una vez (el círculo hace de barra); UF-1 SÍ o quitar el círculo
+	-- la devuelven
+	if HUI.isAlegre and not u.popCircleInit then
+		u.popCircleInit = true
+		if HUI:CircleOn() then u.cast_player = false end
+	end
 	if HUI.isMinimal and u.minimalInit ~= 2 then
 		u.minimalInit = 2
 		u.gap = 240
@@ -3248,7 +3255,7 @@ function UF:Build()
 	self.target.holder:SetPoint("TOPRIGHT", group, "TOPRIGHT", 0, 0)
 	RegisterUnitWatch(self.target)
 	self:CreateConnector()
-	if HUI.hasCircle then self:CreateCircle() end
+	if HUI:CircleOn() then self:CreateCircle() end
 	if Opt("tot") ~= false then self:CreateToT() end
 	if Opt("pet") ~= false then self:CreatePet() end
 	if Opt("focus") ~= false then self:CreateFocus() end
@@ -3400,13 +3407,17 @@ local SKYWARD = 372610
 
 local CIRCLE_DEF = { size = 140, pips = true, gcd = true, threat = true, pet = true, tcast = true, center = true,
 	targetHP = true, enemies = true, petHP = true, below = true, halo = true, mail = true, warnAt = 90, sound = true,
-	tank = "AUTO", keepTH = false, idleIcon = "CLASS", iconPack = "STYLE" }
+	tank = "AUTO", keepTH = false, idleIcon = "CLASS", iconPack = "STYLE", enabled = true }
 UF.CIRCLE_DEF = CIRCLE_DEF
 function HUI:CircleCfg()
 	self.db.circle = self.db.circle or {}
 	local t = self.db.circle
 	for k, v in pairs(CIRCLE_DEF) do if t[k] == nil then t[k] = v end end
 	return t
+end
+-- ¿Hay círculo? Estilo con círculo (ZEN / POP) y no apagado en HUB-1 > CIRCLE
+function HUI:CircleOn()
+	return self.hasCircle and self:CircleCfg().enabled ~= false or false
 end
 local function CC() return HUI:CircleCfg() end
 local function CircleS() return math.floor(math.max(100, math.min(200, CC().size or 140))) end
@@ -4586,7 +4597,7 @@ end
 -- Separación UF-1 ↔ UF-2 en vivo (Configuración > Unit Frames)
 UF.GAP_MIN, UF.GAP_MAX = 40, 1600
 function UF:SetGap(v)
-	v = math.floor(math.max(HUI.hasCircle and MinCircleGap() or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
+	v = math.floor(math.max(HUI:CircleOn() and MinCircleGap() or self.GAP_MIN, math.min(self.GAP_MAX, v)) + 0.5)
 	HUI.db.unitframes.gap = v
 	if not self.group or InCombatLockdown() then return end
 	self.group:SetWidth(GroupW(v))

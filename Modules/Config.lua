@@ -2741,6 +2741,23 @@ function CF:BuildCircleDesigner(d)
 		n:SetWidth(COL_L)
 		n:SetJustifyH("LEFT")
 		y = y - 18
+	else
+		-- Encender / quitar el círculo (recarga). Quitarlo devuelve la barra
+		-- de lanzamiento de UF-1; ponerlo la apaga (UF-1 SÍ la vuelve a poner)
+		local ol = Label(d, L["CÍRCULO"])
+		ol:SetPoint("TOPLEFT", 0, y - 4)
+		local on = Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+			function() return HUI:CircleCfg().enabled ~= false end,
+			function(v)
+				HUI:CircleCfg().enabled = v
+				if HUI.db.unitframes then HUI.db.unitframes.cast_player = not v end
+				CF:NeedReload()
+			end)
+		on:SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
+		self.circRows[#self.circRows + 1] = on
+		local on2 = Label(d, L["Sin círculo vuelve la barra de lanzamiento de UF-1 (recarga)."], 8)
+		on2:SetPoint("LEFT", on, "RIGHT", 12, 0)
+		y = y - 32
 	end
 	local PER = 4
 	for i, z in ipairs(CIRCLE_ZONES) do
@@ -6380,25 +6397,45 @@ function CF:BuildUtilities(p)
 	if QM and QM.Get then
 		local function G(k) return function() return QM:Get(k) end end
 		local function S(k, reload) return function(v) QM:Set(k, v) if reload then CF:NeedReload() end end end
-		local function QRow(label, ctl, extra)
+		local function QRow(label, ctl, extra, extraX)
 			local l = Label(p, label)
 			l:SetPoint("TOPLEFT", 0, y - 4)
 			ctl:SetPoint("TOPLEFT", p, "TOPLEFT", 200, y)
 			list[#list + 1] = ctl
-			if extra then extra:SetPoint("TOPLEFT", 470, y) end
+			if extra then extra:SetPoint("TOPLEFT", extraX or 470, y) end
 			y = y - 28
 		end
 		local function QNote(t) Note(t) y = y - 10 end
-		local function YN(k, reload) return Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70, G(k), S(k, reload)) end
+		-- TAMAÑO de un panel de MOVE UI (la misma escala que la rueda y PANELS);
+		-- vale aunque el panel aún no exista (se aplica al crearse)
+		local function ScaleSlider(key)
+			return Slider(p, 170, 0.5, 2, 0.05,
+				function() local ly = HUI.layout return ly and ly.scales[key] or 1 end,
+				function(v)
+					if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+					local ly = HUI.layout
+					if not ly then return end
+					v = math.floor(v * 100 + 0.5) / 100
+					ly.scales[key] = (v ~= 1) and v or nil
+					local f = HUI.movables and HUI.movables[key]
+					if f then HUI:ApplyLayout(f) end
+				end)
+		end
 
-		Section(p, L["SS-1 ESTADÍSTICAS · RG-1 DISTANCIA · DA-1 MUERTES"], y) y = y - 22
+		-- (2026-12-23: solo los códigos en el título; sin códigos se leen
+		-- «Stats · Range · Deaths». Antes salía «Stats STATS»)
+		Section(p, "SS-1 · RG-1 · DA-1", y) y = y - 22
 		QRow(L["ESTADÍSTICAS"], Choice(p, { { "OFF", "NO" }, { "ALWAYS", L["SIEMPRE"] }, { "COMBAT", L["EN COMBATE"] } }, 110,
 			G("stats"), S("stats")))
+		QRow("   " .. L["TAMAÑO"], ScaleSlider("qolstats"))
 		QRow(L["DISTANCIA AL OBJETIVO"], Choice(p, { { "OFF", "NO" }, { "ON", L["CON OBJETIVO"] }, { "COMBAT", L["EN COMBATE"] } }, 110,
 			G("range"), S("range")))
+		QRow("   " .. L["TAMAÑO"], ScaleSlider("qolrange"))
 		QRow(L["AVISO DE MUERTE"], Choice(p, { { "OFF", "NO" }, { "PARTY", L["GRUPO"] }, { "ALL", L["GRUPO Y BANDA"] } }, 110,
-			G("deaths"), S("deaths")), Button(p, L["VER PRUEBA"], 110, 22, function() QM:DeathTest() end))
-		QNote(L["Se colocan en MOVE UI (arrastrar; la rueda cambia el tamaño). La distancia sale de tus hechizos: «30-35» = entre 30 y 35 metros; verde = cuerpo a cuerpo, rojo = fuera de alcance."])
+			G("deaths"), S("deaths")))
+		QRow("   " .. L["TAMAÑO"], ScaleSlider("qoldeaths"),
+			Button(p, L["VER PRUEBA"], 110, 22, function() QM:DeathTest() end), 390)
+		QNote(L["Se colocan en MOVE UI (arrastrar; la rueda también cambia el tamaño). La distancia sale de tus hechizos: «30-35» = entre 30 y 35 metros; verde = cuerpo a cuerpo, rojo = fuera de alcance."])
 
 	end
 	self.utilChoices = list
