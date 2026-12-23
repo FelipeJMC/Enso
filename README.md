@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <b>Español</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <b>Interfaz completa para World of Warcraft con dos estilos:</b><br>
   <b>ZEN</b> (limpio: texto con borde, barras finas y un círculo central de lanzamiento) y <b>POP</b> (colores vivos, esquinas redondeadas, letra Nunito y círculo ANILLO).
 </p>
