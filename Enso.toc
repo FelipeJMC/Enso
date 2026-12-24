@@ -1,9 +1,9 @@
-## Interface: 120105, 16001
+## Interface: 120105, 120107, 120200, 16001
 ## Title: |cff3fd0e0Enso|r
 ## Notes: Calm (ZEN) or colorful (POP) interface built around a central circle. Type /enso to see the commands.
 ## Notes-esES: Interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central. Escribe /enso para ver los comandos.
 ## Notes-esMX: Interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central. Escribe /enso para ver los comandos.
-## Version: 1.2.0
+## Version: 1.2.1
 ## SavedVariables: EnsoDB
 ## SavedVariablesPerCharacter: EnsoCharDB
 ## LoadSavedVariablesFirst: 1

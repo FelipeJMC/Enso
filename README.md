@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.2.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
+  Versión 1.2.1 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
 </p>
 
 <p align="center">
@@ -98,7 +98,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-1.2.0-beta.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-1.2.1-beta.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
