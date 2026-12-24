@@ -116,6 +116,48 @@ local function ScaleTexts(btn, w)
 	end
 end
 
+-- Cargas (ZEN / POP): la reutilización de cada carga (chargeCooldown, que
+-- Blizzard crea o saca de su reserva al empezar) también lleva tinta. La
+-- tinta va por marco, así que da igual que el marco cambie de botón.
+-- 12.x puede aplicar las reutilizaciones por ActionButton_ApplyCooldown
+-- (reutilización normal, su info, la de cargas / el botón, ...) sin pasar
+-- por StartChargeCooldown: se enganchan las dos que haya. Solo se miran
+-- marcos (nunca los tiempos, que pueden ser secretos).
+local function InkCharge(btn)
+	local cd = btn and skinned[btn] and btn.chargeCooldown
+	if cd then HUI:InkCooldown(cd) end
+end
+local function Frame(f)
+	return type(f) == "table" and not (issecretvalue and issecretvalue(f))
+end
+local function OwnerOf(f)
+	if not Frame(f) or not f.GetParent then return nil end
+	local ok, p = pcall(f.GetParent, f)
+	return ok and p or nil
+end
+function AB.HookChargeInk()
+	if AB.chargeHooked or not (HUI.isMinimal or HUI.isAlegre) then return end
+	local start, apply = type(StartChargeCooldown) == "function", type(ActionButton_ApplyCooldown) == "function"
+	if not (start or apply) then return end
+	AB.chargeHooked = true
+	if start then hooksecurefunc("StartChargeCooldown", InkCharge) end
+	if apply then
+		hooksecurefunc("ActionButton_ApplyCooldown", function(normal, _, charge)
+			-- el tercero: el botón (padre de las cargas) o el propio marco
+			if Frame(charge) then
+				if skinned[charge] then
+					InkCharge(charge)
+				else
+					local p = OwnerOf(charge)
+					if p and skinned[p] then HUI:InkCooldown(charge) end
+				end
+			end
+			-- y el botón de la reutilización normal (por si las cargas ya existen)
+			InkCharge(OwnerOf(normal))
+		end)
+	end
+end
+
 local function SkinButton(btn, small)
 	if skinned[btn] then return end
 	skinned[btn] = true
@@ -325,7 +367,15 @@ local function SkinButton(btn, small)
 
 	Restyle(btn)
 	if btn.UpdateButtonArt then hooksecurefunc(btn, "UpdateButtonArt", Restyle) end
+	-- ZEN / POP: onda al pulsar, filo de tinta en la reutilización y filo
+	-- de Enso en los procs de Retail
+	HUI:PressRipple(btn)
+	HUI:InkCooldown(btn.cooldown or _G[(btn:GetName() or "") .. "Cooldown"])
+	AB.ProcSkin(btn)
+	AB.HookChargeInk()
+	if btn.chargeCooldown then HUI:InkCooldown(btn.chargeCooldown) end
 end
+AB.SkinButton = SkinButton -- (pruebas)
 
 ---------------------------------------------------------------------------
 -- Colocación (fuera de combate)
@@ -1381,10 +1431,10 @@ end
 
 function Looks.TACTICAL(f)
 	local col = { 0.98, 0.70, 0.20 }
-	Edge(f, col, "TOPLEFT", "TOPRIGHT", true, 2)
-	Edge(f, col, "BOTTOMLEFT", "BOTTOMRIGHT", true, 2)
-	Edge(f, col, "TOPLEFT", "BOTTOMLEFT", false, 2)
-	Edge(f, col, "TOPRIGHT", "BOTTOMRIGHT", false, 2)
+	local top = Edge(f, col, "TOPLEFT", "TOPRIGHT", true, 2)
+	local bottom = Edge(f, col, "BOTTOMLEFT", "BOTTOMRIGHT", true, 2)
+	local left = Edge(f, col, "TOPLEFT", "BOTTOMLEFT", false, 2)
+	local right = Edge(f, col, "TOPRIGHT", "BOTTOMRIGHT", false, 2)
 	local wash = f:CreateTexture(nil, "OVERLAY", nil, 5)
 	wash:SetAllPoints()
 	wash:SetColorTexture(col[1], col[2], col[3], 0.12)
@@ -1393,6 +1443,8 @@ function Looks.TACTICAL(f)
 	local a = ag:CreateAnimation("Alpha")
 	a:SetFromAlpha(1) a:SetToAlpha(0.3) a:SetDuration(0.4)
 	f.anim = ag
+	-- (ZEN) se traza con sus propios lados; el velo llega al cerrar
+	if HUI.isMinimal then f.sides, f.rest = { top, right, bottom, left }, wash end
 end
 
 function Looks.ALEGRE(f)
@@ -1418,6 +1470,25 @@ function Looks.ALEGRE(f)
 	local a = ag:CreateAnimation("Alpha")
 	a:SetFromAlpha(1) a:SetToAlpha(0.6) a:SetDuration(0.35)
 	f.anim = ag
+	-- (POP) el aro es de una pieza: se trazan cuatro lados de paso y, al
+	-- cerrar, aparece el aro
+	if not HUI.isAlegre then return end
+	local function Side(p1, x1, y1, p2, x2, y2, horiz)
+		local side = f:CreateTexture(nil, "OVERLAY", nil, 6)
+		side:SetColorTexture(1.00, 0.84, 0.25, 1)
+		side:SetPoint(p1, x1, y1)
+		side:SetPoint(p2, x2, y2)
+		if horiz then side:SetHeight(2) else side:SetWidth(2) end
+		side:Hide()
+		return side
+	end
+	f.sides = {
+		Side("TOPLEFT", 3, 3, "TOPRIGHT", -3, 3, true),
+		Side("TOPRIGHT", 3, -3, "BOTTOMRIGHT", 3, 3, false),
+		Side("BOTTOMLEFT", 3, -3, "BOTTOMRIGHT", -3, -3, true),
+		Side("TOPLEFT", -3, -3, "BOTTOMLEFT", -3, 3, false),
+	}
+	f.rest, f.passing = ring, true
 end
 
 function Looks.ESTELAR(f)
@@ -1463,6 +1534,17 @@ function RS:Overlay(btn)
 	local look = (HUI.isAlegre and "ALEGRE") or (HUI.isEstelar and "ESTELAR") or "TACTICAL"
 	Looks[look](f)
 	f.anims = f.anims or { f.anim }
+	-- ZEN / POP (Retail y Forever): el filo queda quieto, sin respirar; solo
+	-- se traza al encenderse (TRAZO EN LOS PROCS)
+	if HUI.isMinimal or HUI.isAlegre then f.anims = {} end
+	if f.sides then
+		HUI:MakeStroke(f.sides)
+		-- el filo entero, como sin trazo
+		f.done = function()
+			f.rest:Show()
+			for _, side in ipairs(f.sides) do side:SetShown(not f.passing) end
+		end
+	end
 	f:Hide()
 	btn.huiReactive = f
 	return f
@@ -1474,6 +1556,82 @@ local function SetLit(btn, on)
 	f:SetShown(on)
 	for _, ag in ipairs(f.anims) do
 		if on then ag:Play() else ag:Stop() end
+	end
+	if not f.sides then return end
+	if not on then
+		HUI:StopStroke(f.sides)
+	elseif HUI:StrokeIn(f.sides, f.done) then
+		f.rest:Hide()
+	else
+		f.done()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Procs de Retail en ZEN / POP (2026-12-24): el filo de Enso (el mismo de
+-- RS-1, trazado con TRAZO EN LOS PROCS; de golpe sin él) en vez del brillo de
+-- Blizzard. Solo visual y seguro en combate: su brillo sigue ahí con alfa 0
+-- (no se oculta ni se escribe nada que Blizzard lea) y el filo es nuestro.
+-- Los enganches corren justo después de los de Blizzard, en la misma
+-- llamada: el brillo no llega a pintarse ni un fotograma.
+---------------------------------------------------------------------------
+local procBtns = setmetatable({}, { __mode = "k" })
+
+-- (marco de otro botón, si Blizzard los reparte de una reserva: se devuelve
+-- al apagarse)
+local function MuteAlert(btn)
+	local a = btn.SpellActivationAlert
+	if a and a.SetAlpha then a:SetAlpha(0) end
+	return a
+end
+
+-- Guarda el marco del brillo en el filo; si había otro (la reserva lo
+-- cambió sin apagarse) y ya no es de este botón, se le devuelve el alfa
+local function KeepAlert(btn, f, a)
+	if not (f and a) then return end
+	local old = f.alert
+	if old and not rawequal(old, a) and old.GetParent and old.SetAlpha
+		and not rawequal(old:GetParent(), btn) then
+		old:SetAlpha(1)
+	end
+	f.alert = a
+end
+
+function AB.HookProcAlerts()
+	if AB.procHooked then return end
+	local SAM = ActionButtonSpellAlertManager
+	if not (SAM and SAM.ShowAlert and SAM.HideAlert) then return end
+	AB.procHooked = true
+	-- El marco del brillo se guarda al encenderse: al apagarse, una reserva
+	-- puede haberlo soltado (campo vacío o de otro padre) antes de este gancho
+	hooksecurefunc(SAM, "ShowAlert", function(_, btn)
+		if not (btn and procBtns[btn]) then return end
+		KeepAlert(btn, btn.huiReactive, MuteAlert(btn))
+		SetLit(btn, true)
+	end)
+	hooksecurefunc(SAM, "HideAlert", function(_, btn)
+		if not (btn and procBtns[btn]) then return end
+		SetLit(btn, false)
+		local f = btn.huiReactive
+		local a = (f and f.alert) or btn.SpellActivationAlert
+		if f then f.alert = nil end
+		if a and a.GetParent and a.SetAlpha and not rawequal(a:GetParent(), btn) then a:SetAlpha(1) end
+	end)
+end
+
+-- Al vestir el botón (SkinButton). TÁCTICO / ESTELAR y Forever: nada (el
+-- brillo de Blizzard, o RS-1 en Forever).
+function AB.ProcSkin(btn)
+	if HUI.IS_FOREVER or not (HUI.isMinimal or HUI.isAlegre) or procBtns[btn] then return end
+	local ok = pcall(RS.Overlay, RS, btn)
+	if not ok then return end
+	procBtns[btn] = true
+	AB.HookProcAlerts()
+	local a = MuteAlert(btn)
+	-- vestido con el proc ya encendido
+	if a and a.IsShown and a:IsShown() then
+		KeepAlert(btn, btn.huiReactive, a)
+		SetLit(btn, true)
 	end
 end
 

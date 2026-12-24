@@ -139,7 +139,11 @@ local function Style0(b)
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(unpack(C.bgHi))
+	b.hp.bg = bg
 	HUI:InsetTrack(b.hp)
+	HUI:AddTrail(b.hp)
+	HUI:AddFlow(b.hp)
+	HUI:AddFlow(b.power)
 end
 
 -- ALEGRE (2026-12-11): ficha redondeada oscura; la vida la llena con el
@@ -173,6 +177,10 @@ local function StyleAlegre(b)
 	b.hp:GetStatusBarTexture():AddMaskTexture(m)
 	b.hp.huiInset:AddMaskTexture(m)
 	b.hpMask = m
+	b.hp.huiMaskFile, b.hp.huiMaskTo = ag.TILE, b
+	HUI:AddTrail(b.hp)
+	HUI:AddFlow(b.hp)
+	HUI:AddFlow(b.power)
 
 	local tx = CreateFrame("Frame", nil, b)
 	tx:SetAllPoints()
@@ -222,8 +230,9 @@ function RD:AddDispel(b)
 		growLeft = true, debuff = true })
 	if b.dispel then
 		b.dispel:SetPoint("TOPRIGHT", b, "TOPRIGHT", -4, b.alegre and -4 or -16)
-		-- (ALEGRE: arriba a la derecha, por encima del final del nombre)
-		if b.alegre then b.dispel:SetFrameLevel(b:GetFrameLevel() + 8) end
+		-- (ALEGRE: arriba a la derecha, por encima del final del nombre). En
+		-- los dos, por encima de la vida: el rastro la sube y el agua va encima
+		b.dispel:SetFrameLevel(b:GetFrameLevel() + 8)
 		local u = b:GetAttribute("unit")
 		if u then pcall(b.dispel.SetUnit, b.dispel, u) pcall(b.dispel.SetEnabled, b.dispel, true) end
 		ApplyGD(b)
@@ -262,6 +271,7 @@ local function UpdateMember(b)
 	if b.level and GD() then GD():PaintLevel(b.level, u, b.alegre) end
 	b.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(b.hp, UnitHealth(u), u)
+	HUI:UpdateFlowLow(b.hp, u)
 	HUI:UpdatePrediction(b.hp, u)
 
 	local dead = HUI:SafeBool(UnitIsDeadOrGhost, u)

@@ -425,6 +425,7 @@ local FAKE_DEBUFFS = {
 function GD:FakeDispel(parent, size, growLeft)
 	local d = CreateFrame("Frame", nil, parent)
 	d:SetSize(3 * (size + 3) - 3, size)
+	d:SetFrameLevel(parent:GetFrameLevel() + 8) -- (como los de verdad: sobre la vida)
 	for i, fd in ipairs(FAKE_DEBUFFS) do
 		local b = CreateFrame("Frame", nil, d)
 		b:SetSize(size, size)
@@ -646,7 +647,12 @@ local function CreateMember(container, unit, index)
 	-- (ALEGRE: a la izquierda del retrato, creciendo hacia fuera)
 	f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
 		size = 18, max = 3, perLine = 3, debuff = true, growLeft = f.alegre or nil })
-	if f.dispel then PF.PlaceDispel(f) end
+	if f.dispel then
+		PF.PlaceDispel(f)
+		-- por encima de la vida (el rastro la sube y el agua va encima): el
+		-- diseñador puede llevar los disipables sobre la barra
+		f.dispel:SetFrameLevel(f:GetFrameLevel() + 8)
+	end
 
 	if unit == "player" then
 		-- Tú: solo mientras estés en grupo
@@ -738,8 +744,12 @@ function PF.SkinAlegre(f, W, H, HP, PW)
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(0.078, 0.082, 0.118, 1)
+	f.hp.bg = bg
 	HUI:InsetTrack(f.hp)
+	HUI:AddTrail(f.hp)
 	HUI:AttachPrediction(f.hp)
+	HUI:AddFlow(f.hp)
+	HUI:AddFlow(f.power)
 
 	-- Textos dentro de la barra, por encima del relleno y las predicciones
 	local tx = CreateFrame("Frame", nil, f.hp)
@@ -796,10 +806,14 @@ function PF.Skin(f, W, H, HP, PW)
 	bg:SetAllPoints()
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(unpack(C.bgHi))
+	f.hp.bg = bg
 	HUI:InsetTrack(f.hp)
+	HUI:AddTrail(f.hp)
 
 	-- Sanación entrante y absorciones
 	HUI:AttachPrediction(f.hp)
+	HUI:AddFlow(f.hp)
+	HUI:AddFlow(f.power)
 	PartyPort(f, H)
 	-- MINIMAL: sin caja; barras sobre un fondo negro translúcido y el texto
 	-- blanco con borde negro (lo pone SetFont)
@@ -821,6 +835,7 @@ function PF:UpdateHealth(f)
 	if not UnitExists(u) then return end
 	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(f.hp, UnitHealth(u), u)
+	HUI:UpdateFlowLow(f.hp, u)
 	HUI:UpdatePrediction(f.hp, u)
 
 	local dead = HUI:SafeBool(UnitIsDeadOrGhost, u)

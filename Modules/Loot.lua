@@ -98,6 +98,7 @@ function LT:Build()
 
 	self.rows = {}
 	HUI:MakeMovable(f, "loot", { "RIGHT", "RIGHT", -360, 60 }, { label = "LT-1  ·  LOOT WINDOW" })
+	HUI:FadeOnShow(f)
 end
 
 function LT:Fill()

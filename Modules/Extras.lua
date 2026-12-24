@@ -41,6 +41,8 @@ local function SkinAbilityButton(b)
 	if hk then hk:SetFont(M.fontBold, HUI:FS(9), "OUTLINE") hk:ClearAllPoints() hk:SetPoint("TOPLEFT", 3, -3) end
 	local count = b.Count
 	if count then count:SetFont(M.fontBold, HUI:FS(12), "OUTLINE") end
+	HUI:PressRipple(b)
+	HUI:InkCooldown(b.cooldown or b.Cooldown)
 end
 
 local function SkinZoneButtons()

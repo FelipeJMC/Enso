@@ -291,7 +291,7 @@ end
 -- TÁCTICO deja todo como estaba. Recarga la interfaz (las formas se crean
 -- al cargar).
 ---------------------------------------------------------------------------
-local LOOK_KEYS = { "theme", "accent", "font", "barTex", "health" }
+local LOOK_KEYS = { "theme", "accent", "font", "barTex", "health", "anim" }
 HUI.LOOK_PRESETS = {
 	ALEGRE = { theme = "INDIGO", accent = "VIOLET", font = "NUNITO", barTex = "GLOSS", health = "CLASS" },
 	ESTELAR = { theme = "NAVY", accent = "AMBER", font = "RAJDHANI", barTex = "SOFT", health = "RED" },

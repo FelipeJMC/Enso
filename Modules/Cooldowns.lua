@@ -284,6 +284,72 @@ local function WatchTint(icon, key)
 	end)
 end
 
+-- ZEN / POP: cuatro lados para trazar el filo de proc, que acaban como el
+-- filo final: con la forma del estilo, el propio filo hace de máscara y cada
+-- lado (media casilla de ancho) descubre su mitad, así al cerrar ya está
+-- entero; recortado (ESTELAR) las líneas no llegan a las esquinas cortadas;
+-- cuadrado, con el alfa del filo final (0.35).
+CD.PROC_SQUARE_ALPHA = 0.35
+CD.PROC_SLICE_INSET = 4
+local function ProcSides(item, target, sh, color)
+	if not (HUI.isMinimal or HUI.isAlegre) then return end
+	local mask
+	if sh and not sh.slice then
+		mask = item:CreateMaskTexture()
+		mask:SetTexture(T .. sh.edge, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+		mask:SetAllPoints(item)
+	end
+	local area = sh and item or target
+	local alpha = sh and 1 or CD.PROC_SQUARE_ALPHA
+	local k = (sh and sh.slice) and CD.PROC_SLICE_INSET or 0
+	local function Side(p1, x1, y1, p2, x2, y2)
+		local t = item:CreateTexture(nil, "OVERLAY", nil, 6)
+		t:SetColorTexture(color[1], color[2], color[3], alpha)
+		t:SetPoint(p1, area, p1, x1, y1)
+		t:SetPoint(p2, area, p2, x2, y2)
+		if mask then t:AddMaskTexture(mask) end
+		t:Hide()
+		return t
+	end
+	local sides = {
+		Side("TOPLEFT", k, 0, "TOPRIGHT", -k, 0), Side("TOPRIGHT", 0, -k, "BOTTOMRIGHT", 0, k),
+		Side("BOTTOMLEFT", k, 0, "BOTTOMRIGHT", -k, 0), Side("TOPLEFT", 0, -k, "BOTTOMLEFT", 0, k),
+	}
+	sides.masked = mask ~= nil
+	HUI:MakeStroke(sides)
+	return sides
+end
+
+local function HideSides(D)
+	for _, t in ipairs(D.sides) do t:Hide() end
+end
+
+-- Proc encendido: trazado (ZEN / POP) o de golpe
+local function ShowProc(item, D)
+	if D.ring:IsShown() then return end
+	if D.sides then
+		if HUI:Stroking(D.sides) then return end
+		-- con máscara, cada lado es media casilla: entre los cuatro descubren
+		-- el filo entero, esquinas redondeadas incluidas
+		local th = D.sides.masked and math.max(3, item:GetWidth() * 0.5) or 2
+		D.sides[1]:SetHeight(th)
+		D.sides[2]:SetWidth(th)
+		D.sides[3]:SetHeight(th)
+		D.sides[4]:SetWidth(th)
+		if HUI:StrokeIn(D.sides, D.done) then return end
+		HideSides(D)
+	end
+	D.ring:Show()
+end
+
+local function HideProc(D)
+	if D.sides then
+		HUI:StopStroke(D.sides)
+		HideSides(D)
+	end
+	D.ring:Hide()
+end
+
 ---------------------------------------------------------------------------
 -- Iconos (Esenciales, Utilidades, Buffs seguidos)
 ---------------------------------------------------------------------------
@@ -341,6 +407,7 @@ local function SkinIcon(item, key)
 		else pcall(cd.SetSwipeTexture, cd, M.white) end
 		pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.72)
 		ApplyTime(cd, key)
+		HUI:InkCooldown(cd) -- ZEN / POP: filo de tinta en el barrido
 	end
 
 	-- Proc / activo: filo del color de la piel, sin brillo
@@ -359,6 +426,10 @@ local function SkinIcon(item, key)
 	ring:SetVertexColor(pc[1], pc[2], pc[3], 1)
 	ring:Hide()
 	D.ring = ring
+	D.sides = ProcSides(item, target, sh, pc)
+	if D.sides then
+		D.done = function() HideSides(D) ring:Show() end
+	end
 
 	-- Cargas y acumulaciones: abajo a la derecha
 	local size = CD:ChargeSize(key)
@@ -486,14 +557,14 @@ function CD:HookProcs()
 	hooksecurefunc(SAM, "ShowAlert", function(_, f)
 		local D = f and data[f]
 		if not (D and D.ring) then return end
-		D.ring:Show()
+		ShowProc(f, D)
 		local a = f.SpellActivationAlert
 		if a and a.SetAlpha then D.alert = a a:SetAlpha(0) end
 	end)
 	hooksecurefunc(SAM, "HideAlert", function(_, f)
 		local D = f and data[f]
 		if not D then return end
-		if D.ring then D.ring:Hide() end
+		if D.ring then HideProc(D) end
 		-- (el brillo vuelve a la reserva de Blizzard: sin nuestro alfa)
 		if D.alert then D.alert:SetAlpha(1) D.alert = nil end
 	end)
@@ -590,11 +661,57 @@ end
 -- Sin círculo, bajo UF-1/UF-2 como antes (buffs encima). Una fila
 -- arrastrada en MOVE UI queda LIBRE (rows[key].free) y las que se apoyan
 -- en ella la siguen.
+-- RECURSOS (Modules/Resources.lua): su soporte «res» va entre el ancla y la
+-- primera fila (TOP) o bajo la última (BOTTOM); si no tiene nada, se salta.
 function CD:Docked(key)
 	return self:Place() == "CIRCLE" and not self:Opt(key, "free")
 end
+
+-- Orden de la pila (puro): pares { fila, en qué se apoya } de arriba abajo;
+-- "ANCHOR" = el círculo (o UF-1/UF-2 con offCircle)
+function CD:DockChain(resPos, hasUti, hasEss, offCircle)
+	local rows = {}
+	local first, second = "uti", "ess"
+	if offCircle then first, second = "ess", "uti" end
+	local has = { uti = hasUti, ess = hasEss }
+	if has[first] then rows[#rows + 1] = first end
+	if has[second] then rows[#rows + 1] = second end
+	if resPos == "TOP" then table.insert(rows, 1, "res")
+	elseif resPos == "BOTTOM" then rows[#rows + 1] = "res" end
+	local out, prev = {}, "ANCHOR"
+	for _, k in ipairs(rows) do
+		out[#out + 1] = { k, prev }
+		prev = k
+	end
+	return out
+end
+
+-- f cuelga (directa o indirectamente) de target por sus anclajes
+local function DependsOn(f, target)
+	local seen = {}
+	local function walk(x)
+		if seen[x] then return false end
+		seen[x] = true
+		local ok, n = pcall(x.GetNumPoints, x)
+		if not ok or type(n) ~= "number" then return false end
+		for i = 1, n do
+			local _, rel = x:GetPoint(i)
+			if rel == target then return true end
+			if type(rel) == "table" and rel.GetNumPoints and walk(rel) then return true end
+		end
+		return false
+	end
+	return walk(f)
+end
+
+function CD:Holder(key)
+	if key == "res" then return self.resHolder end
+	return self.holders and self.holders[key]
+end
+
 function CD:Dock(key)
-	local h = self.holders[key]
+	local h = self:Holder(key)
+	if not h then return end
 	local circle = _G.Enso_Circle
 	local uf = (HUI.movables and HUI.movables.unitframes) or (HUI.UF and HUI.UF.group)
 	local anchor = (circle and circle:IsVisible() and circle) or uf or UIParent
@@ -602,23 +719,78 @@ function CD:Dock(key)
 	local H = self.holders
 	local function On(k) return H[k] and self:Opt(k, "managed") end
 	h:ClearAllPoints()
-	if isC then
-		if key == "uti" then
-			h:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
-		elseif key == "ess" then
-			if On("uti") then h:SetPoint("TOP", H.uti, "BOTTOM", 0, -6)
-			else h:SetPoint("TOP", anchor, "BOTTOM", 0, -12) end
-		else
-			h:SetPoint("BOTTOM", anchor, "TOP", 0, 16)
-		end
-	elseif key == "ess" then
-		h:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
-	elseif key == "uti" then
-		if On("ess") then h:SetPoint("TOP", H.ess, "BOTTOM", 0, -6)
-		else h:SetPoint("TOP", anchor, "BOTTOM", 0, -12) end
-	else
-		h:SetPoint("BOTTOM", anchor, "TOP", 0, 12)
+	if key == "buff" then
+		h:SetPoint("BOTTOM", anchor, "TOP", 0, isC and 16 or 12)
+		return
 	end
+	local RS = HUI.RS
+	local resPos = RS and RS.ResPos and RS:ResPos() or nil
+	local list = self:DockChain(resPos, On("uti"), On("ess"), not isC)
+	-- RECURSOS ARRIBA con la fila de debajo suelta (estándar de ZEN): encima
+	-- de esa fila y anclado a ella (la sigue si se arrastra), no bajo el
+	-- círculo, donde quedaría encima de las filas
+	if key == "res" and resPos == "TOP" then
+		for _, e in ipairs(list) do
+			local row = e[2] == "res" and self.holders[e[1]]
+			-- (si la fila aún cuelga de los recursos, no: sería un ciclo)
+			if row and not self:Docked(e[1]) and not DependsOn(row, h) then
+				h:SetPoint("BOTTOM", row, "TOP", 0, 6)
+				return
+			end
+		end
+	end
+	for _, e in ipairs(list) do
+		if e[1] == key then
+			local to = e[2] ~= "ANCHOR" and self:Holder(e[2])
+			-- Lo de arriba aún cuelga de esta fila (orden de antes): la fila
+			-- vuelve a la pila con los recursos colgando de ella, o el círculo
+			-- reaparece y invierte el orden (sin él, utilidades cuelga de
+			-- esenciales). Pasa ya bajo el ancla, sin ciclo; su propio Dock
+			-- (después, en Redock) la deja en su sitio. Una fila suelta no se
+			-- mueve: esta va bajo el ancla.
+			if to and DependsOn(to, h) then
+				if to == self.resHolder or self:Docked(e[2]) then
+					to:ClearAllPoints()
+					to:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
+				else
+					to = nil
+				end
+			end
+			if to then h:SetPoint("TOP", to, "BOTTOM", 0, -6)
+			else h:SetPoint("TOP", anchor, "BOTTOM", 0, -12) end
+			return
+		end
+	end
+	h:SetPoint("TOP", anchor, "BOTTOM", 0, -12)
+end
+
+-- Volver a colocar todo lo que va en la pila (filas colocadas y recursos).
+-- Soportes propios (sin plantilla segura): valen en combate; si alguno
+-- quedara protegido, al salir de combate.
+function CD:Redock()
+	if not self.holders then return end
+	if InCombatLockdown() then
+		for _, k in ipairs({ "ess", "uti", "buff", "res" }) do
+			local h = self:Holder(k)
+			if h and h.IsProtected and h:IsProtected() then
+				self.pendingRedock = true
+				return
+			end
+		end
+	end
+	for _, k in ipairs({ "ess", "uti", "buff" }) do
+		if self.holders[k] and self:Docked(k) then self:Dock(k) end
+	end
+	local RS = HUI.RS
+	if self.resHolder and RS and RS.HasCD and RS:HasCD() then self:Dock("res") end
+end
+
+-- Ancho de la fila de esenciales (el de nuestro soporte) para RECURSOS;
+-- en VERTICAL ese ancho es el grosor de la columna: nil (ancho propio)
+function CD:RowsWidth()
+	if self:Opt("ess", "dir") == "V" then return nil end
+	local h = self.holders and self.holders.ess
+	return h and h:GetWidth() or nil
 end
 
 -- Arrastrar una fila colocada en el círculo la suelta: queda donde está
@@ -637,7 +809,14 @@ function CD:Undock(key)
 		h:ClearAllPoints()
 		h:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l / s, b / s)
 		HUI.db.positions[h.huiKey] = { "BOTTOMLEFT", "BOTTOMLEFT", l / s, b / s }
+	else
+		-- sin rectángulo: a su sitio suelto (guardado o de serie), sin el
+		-- anclaje de la pila (los recursos van a apoyarse en ella)
+		h:ClearAllPoints()
+		HUI:RestorePosition(h)
 	end
+	-- (RECURSOS ARRIBA pasa a apoyarse en la fila suelta y la sigue)
+	self:Redock()
 end
 
 function CD:BuildHolders()
@@ -655,6 +834,17 @@ function CD:BuildHolders()
 			h.huiUndock = function() CD:Undock(key) end
 		end
 	end
+	-- RECURSOS: soporte no movible que sigue a la pila (lo llena Resources)
+	local rh = CreateFrame("Frame", "Enso_CD1_res", UIParent)
+	rh:SetSize(232, 1)
+	rh:SetFrameStrata("LOW")
+	rh:Hide()
+	self.resHolder = rh
+	-- con ANCHO = FILAS las barras siguen a la fila de esenciales
+	self.holders.ess:HookScript("OnSizeChanged", function()
+		local RS = HUI.RS
+		if RS and RS.OnRowsSized then RS:OnRowsSized() end
+	end)
 	self:ApplyPlace()
 end
 
@@ -671,6 +861,8 @@ function CD:ApplyPlace()
 			end
 		end
 	end
+	-- RECURSOS: con las filas recién sueltas o colocadas
+	self:Redock()
 end
 
 -- COLOCACIÓN elegida en HUB-1: EN EL CÍRCULO vuelve a colocar todas las filas
@@ -751,11 +943,7 @@ function CD:Apply(key)
 			self:Queue(r.key)
 		end
 	end
-	if self.holders then
-		for _, k in ipairs({ "ess", "uti", "buff" }) do
-			if self.holders[k] and self:Docked(k) then self:Dock(k) end
-		end
-	end
+	self:Redock()
 	self:ApplyVis()
 end
 
@@ -767,6 +955,13 @@ function CD:Reset()
 	end
 	self:ApplyPlace()
 	self:Apply()
+	-- RECURSOS (ZEN y POP) también, a los de serie
+	local RS = HUI.RS
+	if RS and RS.Cfg and RS:Active() then
+		db.res = nil
+		RS:Cfg()
+		RS:Apply()
+	end
 end
 
 -- Iconos de la fila ahora (para la vista previa de HUB-1)
@@ -845,6 +1040,10 @@ function CD:Enable()
 			return
 		end
 		if event == "PLAYER_REGEN_ENABLED" and CD.pendingCenter then HUI:CenterCooldowns() end
+		if event == "PLAYER_REGEN_ENABLED" and CD.pendingRedock then
+			CD.pendingRedock = nil
+			CD:Redock()
+		end
 		if event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED" then
 			C_Timer.After(0.5, function()
 				HUI:CenterCooldowns()
@@ -869,9 +1068,7 @@ function CD:Enable()
 			CD.circleHooked = true
 			local function Redock()
 				if not CD.holders or InCombatLockdown() then return end
-				for _, k in ipairs({ "ess", "uti", "buff" }) do
-					if CD.holders[k] and CD:Docked(k) then CD:Dock(k) end
-				end
+				CD:Redock()
 			end
 			c:HookScript("OnShow", Redock)
 			c:HookScript("OnHide", Redock)

@@ -267,6 +267,8 @@ local function Create()
 	HUI:CreateBackground(t)
 	HUI:CreateBorder(t)
 	Builders[look](t)
+	t:Hide() -- recién creado está visible: sin esto el primero no haría OnShow
+	HUI:FadeOnShow(t)
 	t.name:SetPoint("RIGHT", t, "RIGHT", -22, 0)
 	t.name:SetJustifyH("LEFT")
 	t.info:SetPoint("RIGHT", t, "RIGHT", -10, 0)

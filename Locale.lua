@@ -96,6 +96,16 @@ local LOC = GetLocale and GetLocale() or "esES"
 ns.LANG = (LOC == "enUS" or LOC == "enGB") and "en" or "es"
 
 local EN = {
+	-- STYLE > ANIMACIONES (agua y tinta)
+	["ANIMACIONES"] = "ANIMATIONS", ["VIDA QUE FLUYE"] = "FLOWING HEALTH", ["RASTRO DE DAÑO"] = "DAMAGE TRAIL",
+	["PINCELADA DEL CÍRCULO"] = "CIRCLE BRUSHSTROKE", ["PUNTA DE PINCEL"] = "BRUSH TIP", ["FUNDIDOS"] = "FADES",
+	["GOTAS DE RECURSO"] = "RESOURCE DROPS", ["ONDA AL PULSAR"] = "PRESS RIPPLE",
+	["TINTA EN LAS REUTILIZACIONES"] = "INK ON COOLDOWNS", ["TRAZO EN LOS PROCS"] = "STROKE ON PROCS",
+	["INTENSIDAD"] = "INTENSITY", ["LENTA"] = "SLOW",
+	["Agua y tinta en los paneles de este estilo. En vivo."] = "Water and ink on this style's panels. Live.",
+	-- Recursos en Cooldowns
+	["Poder"] = "Power",
+	["Enso: el poder y el recurso de clase ahora van con Cooldowns. Para devolverlos a Player: HUB › Cooldowns › RECURSOS."] = "Enso: power and class resource now sit with Cooldowns. To move them back to Player: HUB › Cooldowns › RESOURCES.",
 	-- Modo mover: imán y distribuciones
 	["IMÁN"] = "MAGNET",
 	["DISTRIBUCIÓN"] = "LAYOUT",
@@ -2098,6 +2108,16 @@ local EN = {
 	["%d casillas · en una casilla vacía"] = "%d slots · into an empty slot",
 	["No hay hueco fuera de esa bolsa para sacar la nueva antes del cambio."] = "No free slot outside that bag to move the new one out before the swap.",
 	["No se pudo mover la bolsa; inténtalo otra vez."] = "Couldn't move the bag; try again.",
+	-- HUB › Cooldowns › RECURSOS
+	["RECURSOS"] = "RESOURCES",
+	["ENCIMA"] = "ABOVE",
+	["DEBAJO"] = "BELOW",
+	["NÚMERO"] = "NUMBER",
+	["COMO LAS FILAS"] = "LIKE THE ROWS",
+	["ANCHO PROPIO"] = "CUSTOM WIDTH",
+	["ALTO DEL PODER"] = "POWER HEIGHT",
+	["ALTO DEL RECURSO DE CLASE"] = "CLASS RESOURCE HEIGHT",
+	["Los puntos solo se ven con el círculo central activado."] = "The points only show with the center circle turned on.",
 }
 
 if ns.LANG == "en" then DICT = EN end

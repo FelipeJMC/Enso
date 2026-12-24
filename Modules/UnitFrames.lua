@@ -161,6 +161,43 @@ local CLASS_POWER = {
 }
 local SPEC_ONLY = { MAGE = 62, MONK = 269 }
 
+-- Qué recurso de clase tiene el personaje ahora (lo comparten la barra de
+-- Player, los puntos del círculo y Modules/Resources.lua):
+--   "RUNES", Enum.PowerType.Runes, 6       caballero de la muerte
+--   "POINTS", ptype, max[, classic]        puntos (combo, chi, esencia...)
+--   nil                                    sin recurso de clase
+-- max puede ser SECRETO (se devuelve tal cual: no comparar ni operar).
+-- classic (solo Forever): los puntos de combo son del OBJETIVO
+-- (GetComboPoints("player", "target")); si el juego no da un máximo, 5.
+function UF.ClassResource()
+	local _, class = UnitClass("player")
+	if class == "DEATHKNIGHT" then return "RUNES", Enum.PowerType.Runes, 6 end
+	local key = CLASS_POWER[class]
+	local ptype = key and Enum.PowerType[key]
+	local show = ptype ~= nil
+	if show and SPEC_ONLY[class] then
+		local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+		local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
+		local idx = GetSpec and GetSpec()
+		show = idx and GetInfo and GetInfo(idx) == SPEC_ONLY[class]
+	end
+	if show and class == "DRUID" then
+		show = UnitPowerType("player") == Enum.PowerType.Energy
+	end
+	local max = show and UnitPowerMax("player", ptype)
+	if show then
+		local ok, has = pcall(function() return max > 0 end)
+		show = (not ok) or has -- (máximo secreto: se muestra)
+	end
+	local classic = HUI.IS_FOREVER and ptype == Enum.PowerType.ComboPoints and GetComboPoints and true or nil
+	if classic and not show and (class == "ROGUE" or (class == "DRUID"
+		and UnitPowerType("player") == Enum.PowerType.Energy)) then
+		show, max = true, 5
+	end
+	if not show then return nil end
+	return "POINTS", ptype, max, classic
+end
+
 ---------------------------------------------------------------------------
 -- Piel visual de un marco para una forma (se crea al usarla por primera vez)
 ---------------------------------------------------------------------------
@@ -396,6 +433,9 @@ local function BuildSkinMin(f)
 	sk.power:SetPoint("TOPRIGHT", sk, "TOPRIGHT", 0, -pwTop)
 	sk.hpOuter = Outline(sk, sk.hp)
 	sk.powerOuter = Outline(sk, sk.power)
+	HUI:AddTrail(sk.hp)
+	HUI:AddFlow(sk.hp)
+	HUI:AddFlow(sk.power)
 	sk.label = HUI:CreateText(sk, 10, C.dim)
 	sk.label:SetPoint("TOP" .. side, sk, "TOP" .. side, 0, -txTop)
 	sk.pwText = HUI:CreateText(sk, 10, C.dim, true)
@@ -408,8 +448,18 @@ local function BuildSkinMin(f)
 	sk.code:SetPoint("TOPLEFT")
 	sk.code:SetText("")
 	sk.huiBorder = {}
+	-- PODER fuera de Player (sk.powerShift, ver UF:ApplyResSkin): lo de
+	-- debajo sube lo que ocupaba la barra
+	local pwGap = MPw() + 3
+	sk.placeBelow = function()
+		local y = txTop - (sk.powerShift and pwGap or 0)
+		sk.label:ClearAllPoints()
+		sk.label:SetPoint("TOP" .. side, sk, "TOP" .. side, 0, -y)
+		sk.label.huiPts = nil -- (ApplyTextOffsets vuelve a leer su sitio)
+		-- (el texto del poder no se mueve: sin barra va oculto, ApplyResSkin)
+	end
 	sk.placeCP = function(cp)
-		local y = txTop + 14
+		local y = txTop + 14 - (sk.powerShift and pwGap or 0)
 		cp:SetPoint("TOPLEFT", sk, "TOPLEFT", 0, -y)
 		cp:SetPoint("TOPRIGHT", sk, "TOPRIGHT", 0, -y)
 	end
@@ -499,6 +549,8 @@ local function WedgeSlot(sk, flip, x, top, w, h, color)
 	if bar.bg then bar.bg:AddMaskTexture(bm) end
 	if bar.huiInset then bar.huiInset:AddMaskTexture(bm) end
 	bar.wedgeMask = bm
+	bar.wedgeInk = ink -- (fondo oscuro: se oculta con la barra, ver ApplyResSkin)
+	bar.huiMaskFile = TEX .. maskFile
 	if bar.huiOutline then bar.huiOutline:SetAlpha(0) end -- ya tiene su marco
 	if flip then bar:SetReverseFill(true) end
 	return bar, outer
@@ -619,7 +671,10 @@ local function BuildSkinB(f)
 	sk.power, outer2 = WedgeSlot(sk, flip, B_X, pwTop, pwW - 6, pwH)
 	sk.powerOuter = outer2
 	sk.huiBorder = { sk.hpOuter, outer2 }
+	HUI:AddTrail(sk.hp)
 	HUI:AttachPrediction(sk.hp, flip) -- sanación entrante y absorciones
+	HUI:AddFlow(sk.hp)
+	HUI:AddFlow(sk.power)
 
 	-- ■ [UF-1] NOMBRE (sobre la vida, empezando junto al rombo)
 	sk.led = HUI:CreateLED(sk)
@@ -713,10 +768,27 @@ local function BuildSkinB(f)
 		sk.xpZone = hz
 	end
 	local cpX = B_X + 6 + 54 + 22
+	-- POP, PODER fuera de Player (sk.powerShift): nivel, experiencia y
+	-- recurso de clase suben lo que ocupaba la barra
+	local pwGap = pwH + 9 -- (lvTop - pwTop en BMetrics: BPw() + 6 + 3)
+	local function Up() return sk.powerShift and pwGap or 0 end
 	sk.placeCP = function(cp)
 		local w = math.max(40, pwW - cpX + B_X - 4)
-		cp:SetPoint("TOP" .. side, sk, "TOP" .. side, cpX * dir, -(lvTop + 6))
+		cp:SetPoint("TOP" .. side, sk, "TOP" .. side, cpX * dir, -(lvTop + 6 - Up()))
 		cp:SetWidth(w)
+	end
+	if HUI.isAlegre then
+		sk.placeBelow = function()
+			lv:ClearAllPoints()
+			lv:SetPoint("TOP" .. side, sk, "TOP" .. side, (B_X + 6) * dir, -(lvTop - Up()))
+			lv.huiPts = nil -- (ApplyTextOffsets vuelve a leer su sitio)
+			for _, b in ipairs({ sk.xpRest or false, sk.xp or false }) do
+				if b then
+					b:ClearAllPoints()
+					b:SetPoint("TOP" .. side, sk, "TOP" .. side, (B_X + 6) * dir, -(lvTop + 19 - Up()))
+				end
+			end
+		end
 	end
 
 	-- Rombo: anillo oscuro · borde · fondo teñido · retrato / icono · gema
@@ -1197,6 +1269,57 @@ function UF:ApplyShape(f)
 		sk.placeCP(f.cp)
 	end
 	self:ApplyDesign(f)
+	if f == self.player then self:ApplyResSkin(f) end
+end
+
+-- RECURSOS (Modules/Resources.lua, ZEN y POP): sitio de PODER y de RECURSO
+-- DE CLASE; nil = como siempre (otros estilos)
+local function ResSite(kind)
+	local s = HUI.ResSite and HUI:ResSite(kind)
+	return type(s) == "string" and s or nil
+end
+
+-- PODER fuera de Player: se ocultan su barra, su filo y su texto y lo de
+-- debajo sube. Ocultar vale en combate (marcos sin plantilla segura, como
+-- cp); recolocar, al salir de combate.
+function UF:ApplyResSkin(f)
+	local sk = f and f.skins and f.skins[f.shape]
+	if not (sk and sk.placeBelow) then return end
+	local s = ResSite("power")
+	local off = (s ~= nil and s ~= "PLAYER") and true or false
+	if (sk.powerOff or false) ~= off then
+		sk.powerOff = off
+		local ink = sk.power and sk.power.wedgeInk
+		for _, r in ipairs({ sk.power or false, sk.powerOuter or false, ink or false, sk.pwText or false }) do
+			if r then r:SetShown(not off) end
+		end
+	end
+	if (sk.powerShift or false) ~= off then
+		if InCombatLockdown() then
+			self.pendingRes = true
+			return
+		end
+		sk.powerShift = off
+		sk.placeBelow()
+		if f.cp then
+			f.cp:ClearAllPoints()
+			sk.placeCP(f.cp)
+		end
+		self:ApplyTextOffsets(f)
+	end
+end
+
+-- Lo llama Resources (RS:Apply) cuando cambia algún sitio
+function UF:ApplyResSites()
+	if not self.player then return end
+	self:ApplyResSkin(self.player)
+	if self.player.cp then self:UpdateClassPower() end
+	self:CirclePips()
+end
+
+function UF:OnRegenRes()
+	self.pendingRes = false
+	self:ApplyResSites()
 end
 
 -- Medidas en vivo (ANCHO, ALTO VIDA, ALTO PODER): se descartan las pieles de
@@ -1209,7 +1332,10 @@ function UF:Rebuild()
 		return HUI:Print(L["Se aplicará al salir de combate."])
 	end
 	for _, f in ipairs({ self.player, self.target }) do
-		for _, sk in pairs(f.skins) do sk:Hide() end
+		for _, sk in pairs(f.skins) do
+			sk:Hide()
+			HUI:ReleaseAnim(sk) -- su agua y su rastro, fuera de los registros
+		end
 		wipe(f.skins)
 	end
 	if self.group then self.group:SetWidth(GroupW()) end
@@ -1401,6 +1527,7 @@ function UF:UpdateHealth(f)
 	HUI:UpdatePrediction(f.hp, u)
 	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(f.hp, UnitHealth(u), u)
+	HUI:UpdateFlowLow(f.hp, u)
 	if SafeBool(UnitIsDeadOrGhost, u) then
 		f.hpText:SetText("DEAD")
 		f.hpText:SetTextColor(unpack(C.accent))
@@ -1634,6 +1761,7 @@ local RUNE_COLORS = {
 	[251] = { 0.35, 0.65, 1 },   -- Escarcha
 	[252] = { 0.4, 0.8, 0.3 },   -- Profano
 }
+UF.RUNE_COLORS = RUNE_COLORS -- (también Modules/Resources.lua)
 
 function UF:CreateRunes()
 	local cp = self.player.cp
@@ -1687,50 +1815,28 @@ end
 
 function UF:UpdateClassPower()
 	local cp = self.player.cp
-	local _, class = UnitClass("player")
 	-- Configuración > Unit Frames > RECURSO DE CLASE desactivado
-	if Opt("classPower") == false then
+	-- (o el recurso de clase va en Cooldowns / el círculo: RECURSOS)
+	local site = ResSite("class")
+	if Opt("classPower") == false or (site and site ~= "PLAYER") then
 		cp:Hide()
 		if self.runes then self.runes:Hide() end
 		return
 	end
+	local kind, ptype, max, classicCombo = UF.ClassResource()
 	-- Caballero de la Muerte: runas en lugar de la barra segmentada
-	if class == "DEATHKNIGHT" then
+	if kind == "RUNES" then
 		if not self.runes then self:CreateRunes() end
 		self.player.cp:Hide()
 		self:UpdateRunes()
 		return
 	end
-	local key = CLASS_POWER[class]
-	local ptype = key and Enum.PowerType[key]
-
-	local show = ptype ~= nil
-	if show and SPEC_ONLY[class] then
-		local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
-		local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
-		local idx = GetSpec and GetSpec()
-		show = idx and GetInfo and GetInfo(idx) == SPEC_ONLY[class]
-	end
-	if show and class == "DRUID" then
-		show = UnitPowerType("player") == Enum.PowerType.Energy
-	end
-	local max = show and UnitPowerMax("player", ptype)
-	if show then
-		local ok, has = pcall(function() return max > 0 end)
-		show = (not ok) or has
-	end
-
-	-- Forever: los puntos de combo son del OBJETIVO (estilo clásico)
-	local classicCombo = HUI.IS_FOREVER and ptype == Enum.PowerType.ComboPoints and GetComboPoints
-	if classicCombo and not show and (class == "ROGUE" or (class == "DRUID"
-		and UnitPowerType("player") == Enum.PowerType.Energy)) then
-		show, max = true, 5
-	end
-
-	cp:SetShown(show and true or false)
+	local show = kind == "POINTS"
+	cp:SetShown(show)
 	if not show then return end
 	cp:SetMinMaxValues(0, max)
 	local val
+	-- Forever: los puntos de combo son del OBJETIVO (estilo clásico)
 	if classicCombo then
 		val = GetComboPoints("player", "target") or 0
 	else
@@ -1763,6 +1869,7 @@ end
 -- ALEGRE: cargas en bolitas doradas. Cada bolita es una barra de un punto
 -- (mín. i-1, máx. i) con el mismo valor: vale aunque el valor sea secreto.
 local PIP_ON = { 0.96, 0.77, 0.26 }
+UF.PIP_ON = PIP_ON
 function UF:ClassPips(cp, n, val)
 	cp.pips = cp.pips or {}
 	local fill = cp:GetStatusBarTexture()
@@ -1910,6 +2017,8 @@ local function BuildMiniSkinB(t)
 	local top = math.max(10, math.floor(h * 0.42))
 	local hpH = math.max(4, h - top - 6)
 	sk.hp = WedgeSlot(sk, flip, x0, top, math.max(24, w - x0 - 6), hpH, HEALTH)
+	if t.unit == "focus" then HUI:AddTrail(sk.hp) end -- ToT y mascota, sin rastro
+	HUI:AddFlow(sk.hp)
 	sk.led = HUI:CreateLED(sk)
 	sk.led:SetPoint(side, sk, "TOP" .. side, (x0 + 6) * dir, -top / 2)
 	sk.hpText = HUI:TacFont(HUI:CreateText(sk, 11, C.text), 12)
@@ -1962,6 +2071,8 @@ local function BuildMiniSkinMin(t)
 	sk.hp:SetPoint("BOTTOMRIGHT", sk, "BOTTOMRIGHT", 0, 4)
 	Outline(sk, sk.hp)
 	if flip then sk.hp:SetReverseFill(true) end
+	if t.unit == "focus" then HUI:AddTrail(sk.hp) end -- ToT y mascota, sin rastro
+	HUI:AddFlow(sk.hp)
 	return sk
 end
 
@@ -1978,6 +2089,7 @@ function UF:ApplyMiniShape(t)
 	-- se vuelve a hacer
 	if sk and shape == "DIAMOND" and (sk.builtW ~= t:GetWidth() or sk.builtH ~= t:GetHeight()) then
 		sk:Hide()
+		HUI:ReleaseAnim(sk)
 		sk, t.skins[shape] = nil, nil
 	end
 	if not sk then
@@ -2727,6 +2839,7 @@ local function UpdateMini(t)
 	t.name:SetText(SafeUpper(UnitName(u)))
 	t.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(t.hp, UnitHealth(u), u)
+	HUI:UpdateFlowLow(t.hp, u) -- foco, ToT y mascota
 	if SafeBool(UnitIsDeadOrGhost, u) then t.hpText:SetText("DEAD") else SetHealthText(t.hpText, u) end
 	MiniPower(t, u)
 	t.led:SetState(ReactionState(u))
@@ -2880,6 +2993,8 @@ function UF.SkinBoss(f, i)
 	if HUI.isAlegre then UF.AlegreBoss(f, i)
 	elseif HUI.isEstelar then UF.EstelarBoss(f, i)
 	elseif HUI.isMinimal then UF.MinimalBoss(f, i) end
+	HUI:AddTrail(f.hp)
+	HUI:AddFlow(f.hp)
 end
 
 -- ESTELAR: sin LED ni código (como el resto del estilo); nombre en cian
@@ -2980,6 +3095,7 @@ function UF:UpdateBoss(f)
 	f.name:SetText(SafeUpper(UnitName(u)))
 	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(f.hp, UnitHealth(u), u)
+	HUI:UpdateFlowLow(f.hp, u)
 	if f.port then
 		SetPortraitTexture(f.portFace, u)
 		local st = ReactionState(u)
@@ -3278,6 +3394,7 @@ function UF:Build()
 		if UF.pendingShape then UF.pendingShape = false UF:SetShape() end
 		if UF.pendingRebuild then UF.pendingRebuild = false UF:Rebuild() end
 		if UF.pendingParts then UF.pendingParts = false UF:ApplyParts() end
+		if UF.pendingRes then UF:OnRegenRes() end
 	end)
 
 	-- Cambio de tema/acento en vivo (HUB-1 > STYLE): línea y colores de vida
@@ -3475,12 +3592,14 @@ end
 -- (Técnica de cuñas conocida; código propio.)
 local WHITE_C, GREY_C = { 1, 1, 1 }, { 0.55, 0.55, 0.58 }
 local HALF_PI = math.pi / 2
-local function NewSegRing(c, fracs, sub)
+-- agua y tinta del círculo (una sola local: el archivo va justo de locales)
+local Ink = { RING_R = 0.961 } -- centro del trazo de ring.tga, en radios de la textura
+local function NewSegRing(c, fracs, sub, layer)
 	local r = { fracs = fracs, q = {}, S = 140 }
 	for li = 1, #fracs do
 		r.q[li] = {}
 		for k = 1, 4 do
-			local t = c:CreateTexture(nil, "ARTWORK", nil, sub or 0)
+			local t = c:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
 			t:SetTexture(MRING, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 			if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
 			if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
@@ -3559,6 +3678,12 @@ function UF.CTrack(c, r, g, b, a)
 	if c.track2 then
 		c.track2:SetVertexColor(r, g, b, a)
 		c.track3:SetVertexColor(r, g, b, a)
+	end
+	-- (el trazado al entrar en combate dibuja el carril con este color)
+	local tc = c.trackCol
+	if tc then
+		tc[1], tc[2], tc[3], c.trackA = r, g, b, a
+		c.sTrack.f = nil
 	end
 end
 function UF.CastCol(c) return c.pop and C.accent or CAST_COL end
@@ -3639,27 +3764,36 @@ function UF:CircleFace(parent, level, name)
 	top:SetAllPoints()
 	top:SetFrameLevel(c:GetFrameLevel() + 10)
 	c.top = top
-	c.icon = top:CreateTexture(nil, "ARTWORK")
+	-- el centro (icono, símbolo y textos del disco) en su propio marco: se
+	-- funde al cambiar de modo sin arrastrar puntos, insignias ni rótulos
+	local mid = CreateFrame("Frame", nil, top)
+	mid:SetAllPoints()
+	-- por encima de los puntos y las insignias (hijos de top, un nivel más):
+	-- el orden del centro no queda al azar. Los rótulos de top quedan debajo
+	-- como hasta ahora.
+	mid:SetFrameLevel(top:GetFrameLevel() + 2)
+	c.mid = mid
+	c.icon = mid:CreateTexture(nil, "ARTWORK")
 	c.icon:SetPoint("CENTER")
-	local mk = top:CreateMaskTexture()
+	local mk = mid:CreateMaskTexture()
 	mk:SetTexture(M.circleMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	mk:SetAllPoints(c.icon)
 	c.icon:AddMaskTexture(mk)
 	c.iconMask = mk
 	-- (sin aro alrededor: el icono va limpio, recortado y redondo; 2026-12-22)
-	c.glyph = top:CreateTexture(nil, "ARTWORK", nil, 2)
+	c.glyph = mid:CreateTexture(nil, "ARTWORK", nil, 2)
 	c.glyph:SetPoint("CENTER")
-	c.mark = HUI:CreateIcon(top, "triangle_alert", 30, { 1, 0.35, 0.35, 1 }, "OVERLAY")
+	c.mark = HUI:CreateIcon(mid, "triangle_alert", 30, { 1, 0.35, 0.35, 1 }, "OVERLAY")
 	c.mark:SetPoint("CENTER")
 	c.mark:Hide()
-	c.big = HUI:CreateText(top, 20, C.text, true)
+	c.big = HUI:CreateText(mid, 20, C.text, true)
 	c.big:Hide()
-	c.tgt = HUI:CreateText(top, 9, C.dim, true)
+	c.tgt = HUI:CreateText(mid, 9, C.dim, true)
 	c.tgt:Hide()
-	c.time = HUI:CreateText(top, 12, C.text, true)
+	c.time = HUI:CreateText(mid, 12, C.text, true)
 	c.label = HUI:CreateText(top, 12, C.text, true)
 	-- POP: el nombre del hechizo dentro del disco, bajo el tiempo grande
-	c.pname = HUI:CreateText(top, 10, C.dim, true)
+	c.pname = HUI:CreateText(mid, 10, C.dim, true)
 	c.pname:SetWordWrap(false)
 	c.pname:SetJustifyH("CENTER")
 	c.pname:Hide()
@@ -3695,6 +3829,19 @@ function UF:CircleLayout(c, S)
 	end
 	Sz(c.gcd, 1) Sz(c.arc, 1) Sz(c.tarc, 0.70) Sz(c.tlock, 0.70)
 	for _, r in ipairs({ c.sGcd, c.sArc, c.sTh, c.sPet, c.sT }) do LayoutSegRing(c, r, S) end
+	-- agua y tinta (solo el círculo en vivo): ensō, punta y carril que se traza
+	if c.sTrack then
+		LayoutSegRing(c, c.sTrack, S)
+		if c.enso then c.enso:SetSize(S, S) end
+		local tip = math.floor(S * 0.12 + 0.5)
+		c.tip:SetSize(tip, tip)
+		-- radio del trazo del lanzamiento: el del aro en ring.tga (0.961) por
+		-- el tamaño medio de sus capas
+		local fr, sum = c.sArc.fracs, 0
+		for _, v in ipairs(fr) do sum = sum + v end
+		c.tipR = S / 2 * Ink.RING_R * sum / #fr
+		c.tipF = nil
+	end
 	-- Una sola columna dentro del disco (2026-12-22): rótulo arriba, icono
 	-- al centro y el valor abajo, con aire entre ellos (antes el tiempo
 	-- pisaba el icono y el rótulo lo rozaba)
@@ -3827,13 +3974,34 @@ local function Pip(c, i)
 	bg:SetPoint("BOTTOMRIGHT", 1, -1)
 	bg:SetVertexColor(0, 0, 0, 0.85)
 	p.bg = bg
+	-- gota: el relleno cae a su sitio (15 px desde arriba) mientras crece
+	local fill = p:GetStatusBarTexture()
+	local g = fill:CreateAnimationGroup()
+	local up = g:CreateAnimation("Translation")
+	up:SetOffset(0, 15) up:SetDuration(0) up:SetOrder(1)
+	local down = g:CreateAnimation("Translation")
+	down:SetOffset(0, -15) down:SetDuration(0.45) down:SetOrder(2) down:SetSmoothing("OUT")
+	local grow = g:CreateAnimation("Scale")
+	grow:SetDuration(0.45) grow:SetOrder(2) grow:SetSmoothing("OUT")
+	if grow.SetScaleFrom then grow:SetScaleFrom(0.3, 0.3) grow:SetScaleTo(1, 1)
+	elseif grow.SetFromScale then grow:SetFromScale(0.3, 0.3) grow:SetToScale(1, 1)
+	else grow:SetDuration(0) end
+	p.drop = g
 	c.pips[i] = p
 	return p
 end
+-- val legible y el mismo número de puntos que la vez anterior: los que
+-- pasan de apagado a encendido caen (GOTAS DE RECURSO). Secreto: sin gota,
+-- y la vez siguiente tampoco (no hay con qué comparar).
 local function PaintPips(c, n, val, col, span)
 	n = math.min(n or 0, 10)
 	local R = (c.S or 140) / 2 + 8
 	span = span or math.min(150, 18 * math.max(n - 1, 1))
+	local readable = not IsSecretC(val)
+	if readable then val = val or 0 end
+	local prev = c.pipN == n and c.pipVal or nil
+	c.pipN, c.pipVal = n, readable and val or nil
+	local drops = readable and prev and val > prev and HUI:Anim("drops")
 	for i = 1, n do
 		local p = Pip(c, i)
 		local ang = math.rad(90 + span / 2 - (n > 1 and span * (i - 1) / (n - 1) or span / 2))
@@ -3843,6 +4011,10 @@ local function PaintPips(c, n, val, col, span)
 		p:SetMinMaxValues(i - 1, i)
 		p:SetValue(val or 0)
 		p:Show()
+		if drops and i > prev and i <= val then
+			p.drop:Stop()
+			p.drop:Play()
+		end
 	end
 	for i = n + 1, #c.pips do c.pips[i]:Hide() end
 end
@@ -3855,7 +4027,13 @@ end
 function UF:CirclePaint(c, d, mode)
 	local cfg = CC()
 	local combat = mode == "combat"
-	SetSegRing(c.sTh, cfg.threat and d.thF, d.thCol, d.thDim and 0.5 or 1)
+	-- (thF siempre es un número legible: CircleThreat descarta los secretos;
+	-- mientras se traza el aro, CircleArcs lo sigue pintando con su fracción)
+	local st = c.st
+	st.thF, st.thCol, st.thA = cfg.threat and d.thF or nil, d.thCol, d.thDim and 0.5 or 1
+	local thF = st.thF
+	if thF and st.drawT and not c.pop then thF = thF * UF.DrawEase(st, GetTime()) end
+	SetSegRing(c.sTh, thF, st.thCol, st.thA)
 	c.thTrack:SetShown((cfg.threat and d.inCombat) and true or false)
 	SetSegRing(c.sPet, cfg.threat and cfg.pet and d.petF, PET_COL)
 	-- centro: % de amenaza (en combate, sin otra cosa que mostrar)
@@ -4086,6 +4264,160 @@ function UF:CircleData()
 end
 
 ---------------------------------------------------------------------------
+-- Agua y tinta en el círculo (HUB-1 > STYLE > ANIMACIONES)
+--   ensō ......... ZEN en reposo: aro de pincel que gira (32 s) en lugar del
+--                  aro guía · PINCELADA
+--   trazado ...... al entrar en combate el carril (y en ZEN el aro de
+--                  amenaza) se dibuja de 0 a lleno en 0,6 s · PINCELADA
+--   punta ........ gota en la punta del lanzamiento propio · PUNTA DE PINCEL
+--   fundido/onda . el centro al cambiar de modo; un aro al recibir daño ·
+--                  FUNDIDOS
+--   gotas ........ los puntos que se llenan caen (PaintPips) · GOTAS
+-- Todo se crea aquí una vez; con su interruptor apagado no hay nada visible
+-- ni animándose.
+---------------------------------------------------------------------------
+Ink.DRAW_T = 0.6
+-- 0 → 1 en Ink.DRAW_T s desde st.drawT, con salida suave: 1 - (1 - x)^3
+function UF.DrawEase(st, now)
+	local t0 = st.drawT
+	if not t0 then return 1 end
+	local x = (now - t0) / Ink.DRAW_T
+	if x >= 1 then return 1 end
+	if x <= 0 then return 0 end
+	x = 1 - x
+	return 1 - x * x * x
+end
+
+-- El aro guía se ve salvo mientras lo sustituyen el ensō o el trazado
+function Ink.TrackVis(c)
+	local on = not (c.st.drawT or c.ensoOn)
+	c.track:SetShown(on)
+	if c.track2 then
+		c.track2:SetShown(on)
+		c.track3:SetShown(on)
+	end
+end
+
+function Ink.EndDraw(c)
+	local st = c.st
+	st.drawT = nil
+	SetSegRing(c.sTrack, 0)
+	Ink.TrackVis(c)
+	SetSegRing(c.sTh, st.thF, st.thCol, st.thA)
+end
+
+-- Ensō: solo ZEN y en reposo. Se aplica al cambiar (no cada evento);
+-- force = ajustes cambiados (intensidad)
+function Ink.EnsoSync(c, force)
+	local e = c.enso
+	if not e then return end
+	local want = (c.st.mode == "idle" and HUI:Anim("brush")) and true or false
+	if want == (c.ensoOn or false) and not force then return end
+	c.ensoOn = want or nil
+	if want then
+		e:SetVertexColor(1, 1, 1, HUI:AnimLevel().surf)
+		e:Show()
+		if not e.spin:IsPlaying() then e.spin:Play() end
+	else
+		e.spin:Stop()
+		e:Hide()
+	end
+	Ink.TrackVis(c)
+end
+
+-- Gota en la punta del lanzamiento (f legible: solo con tiempos legibles)
+function Ink.TipAt(c, f, col)
+	local tip = c.tip
+	if not (f > 0.002 and f < 0.998 and HUI:Anim("tip")) then
+		if c.tipOn then tip:Hide() c.tipOn = nil end
+		return
+	end
+	if c.tipF ~= f then
+		c.tipF = f
+		local a, R = f * 2 * math.pi, c.tipR
+		tip:ClearAllPoints()
+		tip:SetPoint("CENTER", c, "CENTER", R * math.sin(a), R * math.cos(a))
+	end
+	if c.tipCol ~= col then
+		c.tipCol = col
+		tip:SetVertexColor(col[1], col[2], col[3], 1)
+	end
+	if not c.tipOn then tip:Show() c.tipOn = true end
+end
+
+function UF:CircleInk(c)
+	local A = HUI.media.agua
+	-- carril que se traza: las capas del aro guía (POP: las tres del ANILLO)
+	c.trackCol, c.trackA = { 1, 1, 1 }, 0.16
+	c.sTrack = NewSegRing(c, c.pop and UF.POP_FR or { 1 }, 1, "BACKGROUND")
+	UF.CTrack(c, 1, 1, 1, 0.16)
+	if not c.pop then
+		local e = c:CreateTexture(nil, "BACKGROUND", nil, 1)
+		e:SetTexture(A.enso)
+		e:SetPoint("CENTER")
+		e:Hide()
+		local spin = e:CreateAnimationGroup()
+		spin:SetLooping("REPEAT")
+		local rot = spin:CreateAnimation("Rotation")
+		rot:SetDegrees(-360) -- en el sentido del reloj
+		rot:SetDuration(32)
+		e.spin = spin
+		c.enso = e
+	end
+	-- encima de los arcos (nivel 2 del Cooldown del lanzamiento) y bajo el centro
+	local tipF = CreateFrame("Frame", nil, c)
+	tipF:SetAllPoints()
+	tipF:SetFrameLevel(c:GetFrameLevel() + 7)
+	c.tip = tipF:CreateTexture(nil, "OVERLAY")
+	c.tip:SetTexture(A.drop)
+	c.tip:SetPoint("CENTER")
+	c.tip:Hide()
+	HUI:MakeRipple(c)
+	HUI:MakeFade(c.mid)
+	self:CircleLayout(c, c.S or CircleS())
+	-- onda al recibir daño: UNIT_COMBAT del jugador, si el cliente lo da. La
+	-- cifra no se lee nunca; la acción, solo si es legible (secreta: onda igual)
+	if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("UNIT_COMBAT") then
+		pcall(c.RegisterUnitEvent, c, "UNIT_COMBAT", "player")
+	end
+	c:SetScript("OnEvent", function(_, event, _, action)
+		if event ~= "UNIT_COMBAT" then return end
+		if not IsSecretC(action) and action ~= "WOUND" then return end
+		if not UF.RippleDue(c, GetTime()) then return end
+		HUI:PlayRipple(c, c.S or 140)
+	end)
+	HUI:OnAnimChanged(function()
+		Ink.EnsoSync(c, true)
+		if c.st.drawT and not HUI:Anim("brush") then Ink.EndDraw(c) end
+		if c.tipOn and not HUI:Anim("tip") then c.tip:Hide() c.tipOn = nil end
+		-- gotas a medio caer: se paran con su interruptor (o el general)
+		if not HUI:Anim("drops") then
+			for _, p in ipairs(c.pips) do p.drop:Stop() end
+		end
+	end)
+end
+
+-- Onda al recibir daño: como mucho una cada 1,5 s (no distrae en combate).
+-- (sin locales nuevos a nivel de archivo: el archivo va al límite de 200)
+function UF.RippleDue(c, now)
+	if c.rippleAt and now - c.rippleAt < 1.5 then return false end
+	c.rippleAt = now
+	return true
+end
+
+-- Fundido del centro al cambiar de modo: al entrar en combate y entre
+-- reposo / descanso / montura y combate, sí; entre modos de combate
+-- (lanzar, canalizar, objetivo, interrumpido, vida baja) con el combate en
+-- marcha, no (distrae)
+UF.FIGHT_MODES = { combat = true, cast = true, channel = true, target = true, fail = true, low = true }
+function UF.CircleFades(was, mode, fight, wasFight)
+	if not was or was == mode then return false end
+	local fm = UF.FIGHT_MODES
+	if fight and wasFight and fm[was] and fm[mode] then return false end
+	return true
+end
+
+---------------------------------------------------------------------------
 -- El círculo en vivo
 ---------------------------------------------------------------------------
 function UF:CreateCircle()
@@ -4093,6 +4425,7 @@ function UF:CreateCircle()
 	local c = self:CircleFace(g, g:GetFrameLevel() + 8, "Enso_Circle")
 	c:SetPoint("CENTER", g, "TOP", 0, LINE_Y or -31)
 	self.circle = c
+	self:CircleInk(c)
 
 	local ev = CreateFrame("Frame")
 	for e in pairs(HUI.CAST_EVENTS) do
@@ -4159,9 +4492,22 @@ function UF:CircleArcs()
 	local st = c.st
 	local now = GetTime()
 	if st.casting and st.segCast then
-		SetSegRing(c.sArc, Frac(now, st.cs, st.ce, st.channel), st.channel and CHAN_COL or UF.CastCol(c))
+		local f, col = Frac(now, st.cs, st.ce, st.channel), st.channel and CHAN_COL or UF.CastCol(c)
+		SetSegRing(c.sArc, f, col)
+		Ink.TipAt(c, f, col)
 	else
 		SetSegRing(c.sArc, 0)
+		if c.tipOn then c.tip:Hide() c.tipOn = nil end
+	end
+	-- trazado al entrar en combate (fracciones legibles: el carril es fijo y
+	-- la amenaza no se pinta con secretos)
+	if st.drawT then
+		local e = UF.DrawEase(st, now)
+		if e >= 1 then Ink.EndDraw(c)
+		else
+			SetSegRing(c.sTrack, e, c.trackCol, c.trackA)
+			if not c.pop then SetSegRing(c.sTh, st.thF and st.thF * e, st.thCol, st.thA) end
+		end
 	end
 	if st.tcast and st.tSeg then
 		SetSegRing(c.sT, Frac(now, st.ts, st.te, st.tchan), st.tGrey and GREY_C or KICK_COL)
@@ -4177,6 +4523,9 @@ end
 
 -- Tamaño o piezas cambiados en HUB-1: al momento
 function UF:CircleApply()
+	-- PUNTOS DE CLASE apagados / encendidos: RECURSO DE CLASE = CÍRCULO pasa a
+	-- Player o vuelve (RECURSOS)
+	if HUI.RS and HUI.RS.Refresh then HUI.RS:Refresh() end
 	local c = self.circle
 	if c then
 		self:CircleLayout(c, CircleS())
@@ -4307,8 +4656,11 @@ function UF:CirclePips()
 	if not c then return end
 	if c.st.mode == "mount" then return end -- montado: el vigor (CircleTick)
 	if not CC().pips then return PaintPips(c, 0) end
-	local _, class = UnitClass("player")
-	if class == "DEATHKNIGHT" then
+	-- ZEN / POP: solo con RECURSO DE CLASE = CIRCLE (RECURSOS)
+	local site = ResSite("class")
+	if site and site ~= "CIRCLE" then return PaintPips(c, 0) end
+	local kind, ptype, max, classic = UF.ClassResource()
+	if kind == "RUNES" then
 		local ready = 0
 		for i = 1, 6 do
 			local ok, _, _, r = pcall(GetRuneCooldown, i)
@@ -4316,19 +4668,12 @@ function UF:CirclePips()
 		end
 		return PaintPips(c, 6, ready, { 0.85, 0.25, 0.25 })
 	end
-	local key = CLASS_POWER[class]
-	local ptype = key and Enum.PowerType[key]
-	local show = ptype ~= nil
-	if show and SPEC_ONLY[class] then
-		local GetSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
-		local GetInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
-		local idx = GetSpec and GetSpec()
-		show = idx and GetInfo and GetInfo(idx) == SPEC_ONLY[class]
-	end
-	if show and class == "DRUID" then show = UnitPowerType("player") == Enum.PowerType.Energy end
-	local okM, max = pcall(function() return show and (UnitPowerMax("player", ptype) + 0) or 0 end)
-	if not show or not okM or max < 1 then return PaintPips(c, 0) end
-	PaintPips(c, max, UnitPower("player", ptype), { 0.96, 0.77, 0.30 })
+	-- (el círculo no sigue el combo clásico de Forever: el máximo y el valor
+	-- son los del jugador; con máximo secreto, sin puntos)
+	if classic then max = UnitPowerMax("player", ptype) end
+	local okM, n = pcall(function() return kind and (max + 0) or 0 end)
+	if not okM or n < 1 then return PaintPips(c, 0) end
+	PaintPips(c, n, UnitPower("player", ptype), { 0.96, 0.77, 0.30 })
 end
 
 -- Estado que manda (ver la cabecera de la sección)
@@ -4354,6 +4699,19 @@ function UF:CircleUpdate()
 	local mode = self:CircleMode()
 	local was = st.mode
 	st.mode = mode
+	-- al entrar en combate (no a cada cambio de modo: lanzar en combate no
+	-- vuelve a trazar) los aros se trazan
+	local fight = (InCombatLockdown() or SafeBool(UnitAffectingCombat, "player")) and true or false
+	local wasFight = st.fight
+	if fight and not st.fight and c.sTrack and HUI:Anim("brush") then
+		st.drawT = GetTime()
+		c.sTrack.f, c.sTh.f = nil, nil
+		Ink.TrackVis(c)
+	end
+	st.fight = fight
+	Ink.EnsoSync(c)
+	if UF.CircleFades(was, mode, fight, wasFight) then HUI:FadeIn(c.mid) end
+	if (was == "mount") ~= (mode == "mount") then c.pipN = nil end -- (vigor ↔ recurso: sin gotas)
 	c.mark:Hide()
 	c.kick:Hide()
 	c.big:Hide()
@@ -5057,7 +5415,10 @@ function UF:PaintPreview(f, unit)
 	f.unit, f.designUnit, f.mirror = unit, unit, unit == "target"
 	f.code_text = unit == "target" and "UF-2" or "UF-1"
 	if f.builtKey ~= key then
-		for _, old in pairs(f.skins) do old:Hide() end
+		for _, old in pairs(f.skins) do
+			old:Hide()
+			HUI:ReleaseAnim(old)
+		end
 		wipe(f.skins)
 		-- (MINIMAL: la misma piel que en pantalla)
 		f.skins[shape] = (shape == "DIAMOND" and BuildSkinB or shape == "MINIMAL" and BuildSkinMin or BuildSkin)(f)

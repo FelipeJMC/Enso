@@ -544,6 +544,13 @@ local TICKED = { time = true, perf = true, pos = true, hearth = true }
 ---------------------------------------------------------------------------
 -- Construcción
 ---------------------------------------------------------------------------
+-- FPS, latencia y hora cambian solas: fundido corto. FPS / latencia, solo al
+-- cambiar de nivel (bien / aviso / alerta); la hora, al cambiar el texto y
+-- como mucho cada FLASH_GAP s (con segundos parpadeaba sin parar)
+local FLASH_GAP = 10
+local FLASHED = { time = true, perf = true }
+local FLASH = { alpha = 0.4, scale = 1, dur = 0.25 }
+
 local function UpdateCell(cell)
 	local text, state, sub = cell.def.update()
 	if cell.sub then
@@ -558,6 +565,24 @@ local function UpdateCell(cell)
 		cell.sub:SetText(sub or "")
 	end
 	cell.value:SetText(text)
+	-- (texto y nivel nuestros, nunca secretos; la primera vez no cuenta)
+	if FLASHED[cell.def.key] then
+		local perf = cell.def.key == "perf"
+		local seen = text
+		if perf then seen = state end
+		if seen ~= cell.flashSeen then
+			if cell.flashSeen then
+				local now = not perf and GetTime()
+				if perf then
+					HUI:FadeIn(cell.value, FLASH)
+				elseif not cell.flashT or now - cell.flashT >= FLASH_GAP then
+					cell.flashT = now
+					HUI:FadeIn(cell.value, FLASH)
+				end
+			end
+			cell.flashSeen = seen
+		end
+	end
 	cell.led:SetState(state)
 	if cell.huiXP then cell.huiXP() end
 	if cell.minUsed then DataBar.GrowCell(cell) end
@@ -572,6 +597,7 @@ local function UpdateCell(cell)
 	-- Valor en rojo cuando el estado es de alerta (acento SPEC)
 	cell.value:SetTextColor(unpack(state == "alert" and C.accent or C.text))
 end
+DataBar.UpdateCell = UpdateCell -- (pruebas)
 
 -- Ancho de una celda (HUB-1 > GENERAL > IP-1 lo cambia). Con fuentes anchas
 -- etiqueta y valor se pisaban: la etiqueta se achica a un 40% de la celda
@@ -644,6 +670,7 @@ local function CreateCell(bar, def, prev)
 	cell.value = HUI:CreateText(cell, cell.vSize, C.text, true)
 	cell.value:SetPoint("RIGHT", -10, 0)
 	cell.value:SetJustifyH("RIGHT")
+	if FLASHED[def.key] then HUI:MakeFade(cell.value, FLASH) end
 
 	-- MINIMAL: sin LED ni separadores; icono de línea blanco, rótulo tenue
 	-- y valor blanco con borde negro
@@ -786,6 +813,7 @@ local function CreateCell(bar, def, prev)
 		fill:SetMinMaxValues(0, 1)
 		fill:SetAllPoints(rest)
 		fill:SetFrameLevel(rest:GetFrameLevel() + 1)
+		HUI:AddFlow(fill, { slow = true })
 		cell.value:ClearAllPoints()
 		cell.value:SetPoint("RIGHT", track, "LEFT", -6, 0)
 		cell.huiXP = function()
@@ -873,6 +901,7 @@ local function MakeProfButton(parent, name, w, h, main)
 	b.fill:SetPoint("TOPLEFT", track, "TOPLEFT")
 	b.fill:SetPoint("BOTTOMLEFT", track, "BOTTOMLEFT")
 	b.fill:SetTexture(M.white)
+	HUI:AddFlow(b.fill, { slow = true })
 	if AL then
 		-- ALEGRE: icono redondo (ESTELAR: cuadrado), carril oscuro algo más grueso
 		if HUI.isAlegre then

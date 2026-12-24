@@ -839,6 +839,7 @@ function QL:BuildDeaths()
 	f:Hide()
 	self.deathFrame = f
 	HUI:MakeMovable(f, "qoldeaths", { "TOP", "TOP", 0, -230 }, { mouseOnlyUnlocked = true, label = "DA-1  ·  DEATHS" })
+	HUI:FadeOnShow(f)
 	f:SetScript("OnUpdate", function(self)
 		if not HUI.db.locked then return end
 		local left = (self.hideAt or 0) - GetTime()

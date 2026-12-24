@@ -135,6 +135,7 @@ function LR:Build()
 	self.frame = f
 	self.rows, self.active = {}, {}
 	HUI:MakeMovable(f, "lootroll", { "TOP", "TOP", 0, -220 }, { label = "LR-1  ·  GROUP LOOT" })
+	HUI:FadeOnShow(f)
 end
 
 local function Info(rollID)

@@ -58,12 +58,27 @@ end
 local ANIMATED = { GameTooltip = true, ItemRefTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true,
 	ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true, FriendsTooltip = true }
 local ANIM_T, ANIM_DY = 0.14, 6
+-- ZEN / POP con FUNDIDOS: algo más lento y además crece de 0,96 a 1
+local FADE_T, FADE_SCALE = 0.22, 0.96
 
 -- Algunas ventanas (la casa de subastas, p. ej.) rehacen el tooltip a cada
 -- rato: SetOwner lo oculta y vuelve a mostrarlo. Si reaparece al momento
 -- (o pasas de una fila a otra) no se anima otra vez: el fundido repetido
 -- parpadeaba
 local function NoteHide(tt) tt.huiHideT = GetTime() end
+
+-- El mismo grupo para las dos entradas: solo cambian la duración y la escala
+-- (sin FUNDIDOS la escala va de 1 a 1: como siempre)
+local function Tune(tt, fade)
+	if tt.huiFadeOn == fade then return end
+	tt.huiFadeOn = fade
+	local p = tt.huiAnimParts
+	p.alpha:SetDuration(fade and FADE_T or ANIM_T)
+	p.move:SetDuration(fade and FADE_T or ANIM_T)
+	local s, from = p.scale, fade and FADE_SCALE or 1
+	s:SetDuration(fade and FADE_T or ANIM_T)
+	HUI.ScaleFromTo(s, from, 1)
+end
 
 local function Animate(tt)
 	if Opt("anim") == false or tt.huiAnim == false then return end
@@ -84,14 +99,29 @@ local function Animate(tt)
 			a1:SetFromAlpha(0) a1:SetToAlpha(1) a1:SetDuration(ANIM_T) a1:SetOrder(2) a1:SetSmoothing("OUT")
 			local t1 = g:CreateAnimation("Translation")
 			t1:SetOffset(0, ANIM_DY) t1:SetDuration(ANIM_T) t1:SetOrder(2) t1:SetSmoothing("OUT")
+			-- la escala (solo con FUNDIDOS) crece desde abajo, por donde sube
+			local s = g:CreateAnimation("Scale")
+			s:SetOrder(2) s:SetSmoothing("OUT") s:SetOrigin("BOTTOM", 0, 0)
+			tt.huiAnimParts = { alpha = a1, move = t1, scale = s }
 			return g
 		end)
 		tt.huiAnim = ok and ag or false
 		if not tt.huiAnim then return end
 	end
 	tt.huiAnim:Stop()
+	Tune(tt, HUI:Anim("fade"))
 	tt.huiAnim:Play()
 end
+TT.Animate = Animate -- (pruebas)
+
+-- Apagar FUNDIDOS a media entrada: se corta y queda entero
+HUI:OnAnimChanged(function()
+	if HUI:Anim("fade") then return end
+	for name in pairs(ANIMATED) do
+		local tt = _G[name]
+		if tt and tt.huiAnim and tt.huiFadeOn then tt.huiAnim:Stop() end
+	end
+end)
 
 -- ESTELAR (tablero EstelarPaneles2): título en ámbar y rótulos en cian
 -- apagado. Solo se tocan los blancos del título (no los colores de calidad

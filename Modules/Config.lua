@@ -1856,7 +1856,76 @@ function CF:BuildStyle(p)
 	lg:SetWordWrap(true)
 	lg:SetJustifyH("LEFT")
 
-	self:BuildFrameColors(p, self:BuildClassIcons(p, -368))
+	self:BuildFrameColors(p, self:BuildClassIcons(p, self:BuildAnims(p, -368)))
+end
+
+---------------------------------------------------------------------------
+-- ANIMACIONES (STYLE, solo ZEN y POP): los efectos de agua y tinta (Anim.lua).
+-- Se lee y escribe siempre por HUI:AnimCfg(), que es la tabla del estilo
+-- puesto. Todo en vivo.
+---------------------------------------------------------------------------
+local ANIM_ROWS = {
+	{ "flow", L["VIDA QUE FLUYE"] }, { "trail", L["RASTRO DE DAÑO"] },
+	{ "brush", L["PINCELADA DEL CÍRCULO"] }, { "tip", L["PUNTA DE PINCEL"] },
+	{ "fade", L["FUNDIDOS"] }, { "drops", L["GOTAS DE RECURSO"] },
+	{ "press", L["ONDA AL PULSAR"] }, { "ink", L["TINTA EN LAS REUTILIZACIONES"] },
+	{ "proc", L["TRAZO EN LOS PROCS"] },
+}
+-- Devuelve dónde empieza la sección siguiente (en otros estilos, la misma y)
+function CF:BuildAnims(p, y)
+	if not (HUI.isMinimal or HUI.isAlegre) then return y end
+	self.animRows, self.animChildren = {}, {}
+	Section(p, L["ANIMACIONES"], y) y = y - 22
+	local yesNo = { { true, L["SÍ"] }, { false, "NO" } }
+	local function Row(x, yy, key, text, items, w, child)
+		local off = items == yesNo and 210 or 90
+		local l = Label(p, text)
+		l:SetPoint("TOPLEFT", x, yy - 4)
+		-- La etiqueta acaba antes de su control (en inglés o con letra grande)
+		l:SetWidth(off - 8)
+		l:SetJustifyH("LEFT")
+		l:SetWordWrap(false)
+		HUI:FitText(l, off - 8, 6)
+		local get = function() return HUI:AnimCfg()[key] end
+		local set = function(v)
+			HUI:AnimCfg()[key] = v
+			HUI:AnimChanged()
+			CF:RefreshAnims()
+		end
+		-- items = { min, max }: deslizador (INTENSIDAD 1-5)
+		local c = items.slider and Slider(p, 220, items[1], items[2], 1, get, set, "%d")
+			or Choice(p, items, w, get, set)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", x + off, yy)
+		self.animRows[#self.animRows + 1] = c
+		if child then self.animChildren[#self.animChildren + 1] = { label = l, row = c } end
+	end
+	Row(0, y, "on", L["ANIMACIONES"], yesNo, 70)
+	y = y - 28
+	for i, r in ipairs(ANIM_ROWS) do
+		local col = (i - 1) % 2
+		Row(col * 330, y - math.floor((i - 1) / 2) * 26, r[1], r[2], yesNo, 70, true)
+	end
+	y = y - math.ceil(#ANIM_ROWS / 2) * 26 - 6
+	Row(0, y, "level", L["INTENSIDAD"], { 1, 5, slider = true }, nil, true)
+	Row(330, y, "speed", L["VELOCIDAD"], { { "LENTA", L["LENTA"] }, { "NORMAL", L["NORMAL"] } }, 80, true)
+	y = y - 28
+	local n = Label(p, L["Agua y tinta en los paneles de este estilo. En vivo."], 8)
+	n:SetPoint("TOPLEFT", 0, y)
+	self:RefreshAnims()
+	return y - 34
+end
+
+function CF:RefreshAnims()
+	if not self.animRows then return end
+	for _, c in ipairs(self.animRows) do c:Refresh() end
+	-- Con el general apagado, el resto se ve atenuado
+	local a = HUI:AnimCfg().on and 1 or 0.4
+	for _, ch in ipairs(self.animChildren) do
+		ch.label:SetAlpha(a)
+		if ch.row.track then ch.row.track:SetAlpha(a)
+		elseif ch.row.buttons then for _, b in ipairs(ch.row.buttons) do b:SetAlpha(a) end
+		else ch.row:SetAlpha(a) end -- deslizador
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -2072,6 +2141,7 @@ end
 function CF:RefreshStyle()
 	self:RefreshFrameColors()
 	self:RefreshClassIcons()
+	self:RefreshAnims()
 	self.themeChoice:Refresh()
 	self.shadowChoice:Refresh()
 	self.globalFontChoice:Refresh()
@@ -7084,13 +7154,18 @@ function CF:BuildCD1(d)
 	self.cdRows, self.cdSliders = {}, {}
 	local left = ColCard(d, L["CD-1 · FILAS"], 0, 0, COL_L, 10)
 	local y = -24
-	local BOX_H = 250
+	-- RECURSOS (solo ZEN y POP): su franja en la vista previa (encima de la
+	-- primera fila o bajo la pila, según POSICIÓN) y su bloque debajo
+	local RS = HUI.RS
+	local hasRes = (RS and RS.frame and RS:Active()) and true or false
+	local BOX_H = hasRes and 310 or 250
 	local box = PreviewBox(d, COL_L, BOX_H)
 	box:SetPoint("TOPLEFT", 0, y)
 	self.cdBox = box
 	-- Una franja por fila (clic = elegirla) con sus casillas
 	self.cdLanes = {}
 	local LANE = { ess = { 40, 56 }, uti = { 108, 44 }, buff = { 164, 40 }, bars = { 214, 26 } }
+	self.cdLaneDef = LANE
 	for _, r in ipairs(CDm.ROWS) do
 		local ln = CreateFrame("Button", nil, box)
 		ln:SetPoint("TOPLEFT", 10, -LANE[r.key][1] + 16)
@@ -7108,6 +7183,7 @@ function CF:BuildCD1(d)
 		ln:SetScript("OnClick", function() HUI:Sound("click") CF.cdSel = r.key CF:RefreshCD1() end)
 		self.cdLanes[r.key] = ln
 	end
+	self.cdResLane = hasRes and self:BuildCD1ResLane(box) or nil
 	y = y - BOX_H - 10
 	local n = Label(d, L["Qué hechizos van en cada fila lo decide el gestor de reutilizaciones de Blizzard (Modo edición > Gestor de reutilizaciones). CD-1 no repite esa lista: toma sus iconos, los viste con el estilo y los coloca. Clic en una franja para elegir la fila."], 8)
 	n:SetPoint("TOPLEFT", 0, y)
@@ -7272,7 +7348,14 @@ function CF:BuildCD1(d)
 	rs:SetPoint("TOPLEFT", COL_RX, ry)
 	ry = ry - 28
 	card2:SetHeight(top2 - ry + 10)
-	left:SetHeight(math.max(10 - y, 10 - ry))
+	if hasRes then
+		-- el bloque RECURSOS va bajo las filas; los dos recuadros de la
+		-- izquierda acaban a la altura de la columna derecha
+		left:SetHeight(10 - y)
+		self:BuildCD1Res(d, y - 20, ry)
+	else
+		left:SetHeight(math.max(10 - y, 10 - ry))
+	end
 	-- La vista previa sigue a tus hechizos (cada segundo, solo con la página a la vista)
 	local acc = 0
 	box:SetScript("OnUpdate", function(_, dt)
@@ -7286,6 +7369,7 @@ end
 function CF:PaintCD1Preview()
 	local CDm = HUI.modules.Cooldowns
 	if not (CDm and self.cdLanes) then return end
+	local essW -- ancho de los iconos de esenciales (ANCHO = COMO LAS FILAS)
 	for _, r in ipairs(CDm.ROWS) do
 		local ln = self.cdLanes[r.key]
 		local on = r.key == self.cdSel
@@ -7301,6 +7385,7 @@ function CF:PaintCD1Preview()
 			local gap = math.max(1, math.floor((CDm:Opt(r.key, "gap") or 4) * 0.9))
 			local count = #icons > 0 and #icons or math.min(CDm:Opt(r.key, "perRow") or 8, 8)
 			local total = count * (sz + gap) - gap
+			if r.key == "ess" then essW = total end
 			local x0 = math.floor((ln:GetWidth() - total) / 2)
 			for i = 1, math.max(count, #ln.tiles) do
 				local t = ln.tiles[i]
@@ -7330,6 +7415,7 @@ function CF:PaintCD1Preview()
 			end
 		end
 	end
+	self:PaintCD1Res(essW)
 end
 
 function CF:RefreshCD1()
@@ -7348,7 +7434,182 @@ function CF:RefreshCD1()
 	for _, f in ipairs(self.cdCtl) do f:SetShown(not bars) end
 	for _, c in ipairs(self.cdRows) do c:Refresh() end
 	for _, s in ipairs(self.cdSliders) do s:Refresh() end
+	self:RefreshCD1Res()
 	self:PaintCD1Preview()
+end
+
+---------------------------------------------------------------------------
+-- RECURSOS (HUB › Cooldowns, solo ZEN y POP): sitio y aspecto de PODER y
+-- RECURSO DE CLASE (Modules/Resources.lua). Se lee y escribe por RS:Cfg();
+-- RS:Apply() lo recoloca y repinta en vivo (lo protegido, al salir de
+-- combate).
+---------------------------------------------------------------------------
+local function ResSet(k, v)
+	HUI.RS:Cfg()[k] = v
+	HUI.RS:Apply()
+	CF:RefreshCD1()
+end
+
+-- Franja de la vista previa: barra de poder y segmentos de muestra
+function CF:BuildCD1ResLane(box)
+	local ln = CreateFrame("Frame", nil, box)
+	ln:SetHeight(52) -- (caben los dos altos al máximo: 20 + 4 + 20)
+	ln.bg = ln:CreateTexture(nil, "BACKGROUND")
+	ln.bg:SetAllPoints()
+	ln.bg:SetTexture(M.white)
+	ln.bg:SetVertexColor(0, 0, 0, 0.25)
+	BD(ln)
+	ln.name = HUI:CreateText(ln, 8, C.dim, true)
+	ln.name:SetPoint("LEFT", 8, 0)
+	ln.name:SetText(L["RECURSOS"])
+	local function Tex(layer, sub)
+		local t = ln:CreateTexture(nil, layer, nil, sub)
+		t:SetTexture(M.white)
+		return t
+	end
+	ln.pBg, ln.pFill = Tex("ARTWORK", 0), Tex("ARTWORK", 1)
+	ln.segs = {}
+	for i = 1, 10 do ln.segs[i] = Tex("ARTWORK", 1) end
+	ln.text = HUI:CreateText(ln, 8, C.text, true)
+	ln.text:SetPoint("CENTER", ln.pBg, "CENTER", 0, 0)
+	return ln
+end
+
+-- essW: ancho de los iconos de esenciales en la vista previa
+function CF:PaintCD1Res(essW)
+	local ln = self.cdResLane
+	if not ln then return end
+	local box, cfg = self.cdBox, HUI.RS:Cfg()
+	-- Las franjas: RECURSOS arriba del todo o tras las utilidades
+	local top = cfg.pos ~= "BOTTOM"
+	for key, def in pairs(self.cdLaneDef) do
+		local row = self.cdLanes[key]
+		if row then
+			local shift = (top or key == "buff" or key == "bars") and 60 or 0
+			local y = -def[1] + 16 - shift
+			row:SetPoint("TOPLEFT", box, "TOPLEFT", 10, y)
+			row:SetPoint("TOPRIGHT", box, "TOPRIGHT", -10, y)
+		end
+	end
+	local ly = top and -24 or -144
+	ln:ClearAllPoints()
+	ln:SetPoint("TOPLEFT", box, "TOPLEFT", 10, ly)
+	ln:SetPoint("TOPRIGHT", box, "TOPRIGHT", -10, ly)
+
+	local w = essW or 232
+	if cfg.width == "OWN" then w = math.max(40, math.min(460, (tonumber(cfg.w) or 232) * 0.9)) end
+	local hp = math.max(2, tonumber(cfg.hp) or 10)
+	local hc = math.max(2, tonumber(cfg.hc) or 6)
+	local uf = HUI.UF
+	local kind, _, max
+	if uf and uf.ClassResource then kind, _, max = uf.ClassResource() end
+	local n = 0
+	if kind == "RUNES" then
+		n = 6
+	elseif kind == "POINTS" then
+		n = 5
+		if not (issecretvalue and issecretvalue(max)) then n = math.min(max, 10) end
+	end
+	local x = math.floor((ln:GetWidth() - w) / 2)
+	local y = -math.floor((ln:GetHeight() - hp - (n > 0 and hc + 4 or 0)) / 2)
+
+	-- Lo que no se dibuja en Cooldowns se ve atenuado
+	local function Put(t, dx, dy, tw, th, r, g, b, a)
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", ln, "TOPLEFT", x + dx, y + dy)
+		t:SetSize(math.max(1, tw), th)
+		t:SetVertexColor(r, g, b, a)
+		t:Show()
+	end
+	-- (el sitio resuelto: con el gestor de Blizzard apagado, CD es Player)
+	local RS = HUI.RS
+	local pa = RS:Site("power") == "CD" and 1 or 0.3
+	local ptype, token = UnitPowerType("player")
+	local pc = (token and PowerBarColor[token]) or PowerBarColor[ptype] or { r = 0.3, g = 0.5, b = 1 }
+	if HUI.db.style and HUI.db.style.health == "MONO" then pc = { r = 0.62, g = 0.62, b = 0.62 } end
+	Put(ln.pBg, 0, 0, w, hp, 0, 0, 0, 0.6 * pa)
+	Put(ln.pFill, 0, 0, w * 0.75, hp, pc.r, pc.g, pc.b, pa)
+	ln.text:SetText(cfg.text == "NONE" and "" or cfg.text == "PCT" and "75%" or "75")
+	ln.text:SetAlpha(pa)
+
+	local ca = RS:Site("class") == "CD" and 1 or 0.3
+	-- los colores de las barras de verdad (RS:UpdateClass)
+	local cc = RS:ClassColor(kind)
+	local gap = HUI.isAlegre and 3 or 2
+	local sw = (w - (n - 1) * gap) / math.max(1, n)
+	for i, s in ipairs(ln.segs) do
+		if i <= n then
+			local on = i <= math.ceil(n * 0.6)
+			Put(s, (i - 1) * (sw + gap), -(hp + 4), sw, hc, on and cc[1] or 0, on and cc[2] or 0, on and cc[3] or 0, (on and 1 or 0.6) * ca)
+		else
+			s:Hide()
+		end
+	end
+end
+
+-- Bloque de ajustes: dos columnas bajo CD-1 · FILAS. bottom: hasta dónde
+-- llega la columna derecha (el recuadro llega hasta ahí)
+function CF:BuildCD1Res(d, y, bottom)
+	local RS = HUI.RS
+	local card = ColCard(d, L["RECURSOS"], 0, y, COL_L, 10)
+	local W = math.floor((COL_L - 30) / 2)
+	local function Sl(x, yy, text, k, lo, hi)
+		local l = Label(d, text)
+		l:SetPoint("TOPLEFT", x, yy)
+		local s = Slider(d, W, lo, hi, 1,
+			function() return RS:Cfg()[k] end,
+			function(v) ResSet(k, math.floor(v + 0.5)) end, "%d")
+		s:SetPoint("TOPLEFT", d, "TOPLEFT", x, yy - 14)
+		self.cdSliders[#self.cdSliders + 1] = s
+		return l, s
+	end
+	local function Ch(x, yy, text, k, items)
+		Label(d, text):SetPoint("TOPLEFT", x, yy)
+		local w = math.floor((W - 4 * (#items - 1)) / #items) - 2
+		local c = Choice(d, items, w, function() return RS:Cfg()[k] end, function(v) ResSet(k, v) end)
+		c:SetPoint("TOPLEFT", d, "TOPLEFT", x, yy - 14)
+		self.cdRows[#self.cdRows + 1] = c
+	end
+
+	-- Izquierda: dónde va y cómo (ANCHO PROPIO al final: oculto no deja hueco)
+	local a = y - 24
+	Ch(0, a, L["PODER"], "power", { { "CD", "COOLDOWNS" }, { "PLAYER", "PLAYER" }, { "FREE", L["SUELTA"] } })
+	a = a - 42
+	Ch(0, a, L["RECURSO DE CLASE"], "class", { { "CD", "COOLDOWNS" }, { "CIRCLE", L["CÍRCULO"] }, { "PLAYER", "PLAYER" } })
+	a = a - 40
+	self.cdResHint = Label(d, L["Los puntos solo se ven con el círculo central activado."], 8)
+	self.cdResHint:SetPoint("TOPLEFT", 0, a)
+	a = a - 16
+	Ch(0, a, L["POSICIÓN"], "pos", { { "TOP", L["ENCIMA"] }, { "BOTTOM", L["DEBAJO"] } })
+	a = a - 42
+	Ch(0, a, L["TEXTO"], "text", { { "NUM", L["NÚMERO"] }, { "PCT", "%" }, { "NONE", L["NADA"] } })
+	a = a - 42
+	Ch(0, a, L["ANCHO"], "width", { { "ROWS", L["COMO LAS FILAS"] }, { "OWN", L["PROPIO"] } })
+	a = a - 42
+	self.cdResW = { Sl(0, a, L["ANCHO PROPIO"], "w", 80, 500) }
+	a = a - 40
+
+	-- Derecha: altos y cuándo se ve (como las filas)
+	local x, b = W + 30, y - 24
+	Sl(x, b, L["ALTO DEL PODER"], "hp", 4, 20)
+	b = b - 40
+	Sl(x, b, L["ALTO DEL RECURSO DE CLASE"], "hc", 4, 20)
+	b = b - 44
+	HUI:TacFont(Label(d, L["CUÁNDO SE VE"], 9, C.accent), 11):SetPoint("TOPLEFT", x, b)
+	b = b - 20
+	Ch(x, b, L["MOSTRAR"], "vis", { { "ALWAYS", L["SIEMPRE"] }, { "COMBAT", L["EN COMBATE"] }, { "ENEMY", L["CON ENEMIGO"] } })
+	b = b - 42
+	Sl(x, b, L["FUERA DE COMBATE (OPACIDAD %)"], "ooc", 0, 100)
+	b = b - 40
+
+	card:SetHeight(y + 10 - math.min(a, b, bottom))
+end
+
+function CF:RefreshCD1Res()
+	if not self.cdResLane then return end
+	local cfg = HUI.RS:Cfg()
+	self.cdResHint:SetShown(cfg.class == "CIRCLE")
+	for _, f in ipairs(self.cdResW) do f:SetShown(cfg.width == "OWN") end
 end
 
 ---------------------------------------------------------------------------

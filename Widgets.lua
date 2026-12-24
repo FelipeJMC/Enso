@@ -129,6 +129,7 @@ function HUI:PillBar(bar)
 	m:SetTexture(PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	m:SetAllPoints(bar)
 	bar.huiPill = m
+	bar.huiMaskFile = PILL -- para las capas que se ponen encima (AddFlow)
 	-- Borde negro: en el padre, por detrás, 1 px más grande que la barra
 	local p = bar:GetParent()
 	if p and p.CreateTexture and p.CreateMaskTexture then
@@ -167,6 +168,7 @@ local ROUND_PILL = M.path .. [[Textures\pill.tga]]
 function HUI:RoundPill(bar)
 	if not bar.huiPill then self:PillBar(bar) end
 	if bar.huiPill then bar.huiPill:SetTexture(ROUND_PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
+	bar.huiMaskFile = ROUND_PILL
 	if bar.huiOutlineMask then bar.huiOutlineMask:SetTexture(ROUND_PILL, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE") end
 end
 function HUI:IsTexBar(bar) return texBars[bar] and true or false end
@@ -324,14 +326,20 @@ local SMOOTH = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Expon
 local INSTANT = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate
 
 function HUI:SetBar(bar, value, unit)
-	if not SMOOTH or (self.db.style and self.db.style.smooth == false) then return bar:SetValue(value) end
-	local mode = SMOOTH
+	local isNew = false
 	if unit then
 		local g = UnitGUID(unit)
 		if g and issecretvalue and issecretvalue(g) then g = nil end
-		if g ~= bar.huiGUID then bar.huiGUID = g mode = INSTANT end
+		if g ~= bar.huiGUID then bar.huiGUID = g isNew = true end
 	end
-	bar:SetValue(value, mode)
+	local mode
+	if SMOOTH and not (self.db.style and self.db.style.smooth == false) then
+		mode = isNew and INSTANT or SMOOTH
+	end
+	bar.huiSetting = true -- para el rastro: este SetValue es nuestro
+	if mode then bar:SetValue(value, mode) else bar:SetValue(value) end
+	bar.huiSetting = false
+	if bar.huiTrail then self:TrailValue(bar, value, unit, isNew) end
 end
 
 function HUI:CreateLine(parent, color, vertical)

@@ -651,9 +651,22 @@ function HUI:MinimalPetSpot()
 	if top then self:PlaceFrame(f, "BOTTOM", 0, top + 6) end
 end
 
+-- Con las filas de Cooldowns sueltas, RECURSOS ENCIMA chocaría con el
+-- círculo: POSICIÓN = DEBAJO (como la migración, RS.FreeRows)
+function HUI:MinimalResBelow()
+	local RS = self.RS
+	local cdb = self.db and self.db.cooldowns
+	if not (RS and RS.frame and RS.FreeRows and RS:Active() and cdb) then return end
+	local res = cdb.res
+	if type(res) ~= "table" or res.pos ~= "TOP" or not RS.FreeRows(cdb) then return end
+	res.pos = "BOTTOM"
+	RS:Apply()
+end
+
 function PRESETS.MINIMAL()
 	ApplyTemplate(MINIMAL_STD, true)
 	HUI:MinimalPetSpot()
+	HUI:MinimalResBelow()
 end
 
 -- Ajustes del estándar (tamaños de paneles, marcos y barras): se escriben al
@@ -708,6 +721,10 @@ function HUI:ApplyMinimalStd()
 		db[sec] = db[sec] or {}
 		for k, v in pairs(S[sec]) do db[sec][k] = Copy(v) end
 	end
+	-- filas sueltas: RECURSOS ENCIMA chocaría con el círculo (antes de crear
+	-- los módulos: sin Apply; la distribución a mano, MinimalResBelow)
+	local r = db.cooldowns and db.cooldowns.res
+	if type(r) == "table" and r.pos == "TOP" then r.pos = "BOTTOM" end
 	db.actionbars = db.actionbars or {}
 	db.actionbars.bars = db.actionbars.bars or {}
 	for key, c in pairs(S.bars) do
