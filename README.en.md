@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Version 1.1.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · MIT License
+  Version 1.2.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · MIT License
 </p>
 
 <p align="center">
@@ -23,6 +23,7 @@
 
 ## Contents
 
+- [What's new in 1.2](#whats-new-in-12)
 - [What's new in 1.1](#whats-new-in-11)
 - [What it is](#what-it-is)
 - [What it looks like](#what-it-looks-like)
@@ -37,9 +38,16 @@
 - [For developers](#for-developers)
 - [Credits and licences](#credits-and-licences)
 
-> The addon's code and texts are written in Spanish. With the game client in English (enUS / enGB) every text is shown in English; in any other language it stays in Spanish. The labels in this README are the ones you see in the English client.
+> **Language:** with the game client in Spanish (Spain or Mexico, esES / esMX) Ensō is shown in Spanish; with any other language, in English. You can change it by hand in the first step of the installer (saved for the whole account). The labels in this README are the ones you see in English.
 
 ---
+
+## What's new in 1.2
+
+- **First-run installer.** Six steps: language, style, screen and scale (1920×1080, 2560×1440, 4K, 21:9 or your own), role, game settings and done. Open it again with `/enso install` or the **INSTALLER** button in HUB.
+- **Layouts by role.** DPS / Tank uses profile A and Healer profile B, with an automatic switch when you change specialization (it waits until combat ends).
+- **RESTORE PREVIOUS LAYOUT.** Before applying, the installer keeps a copy of your layout; this button brings it back (it asks for confirmation).
+- **Language follows the client.** Spanish with the game client in Spanish (esES / esMX); English with any other. You can change it in the installer.
 
 ## What's new in 1.1
 
@@ -90,7 +98,7 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 ### Option A · Release ZIP (the easiest)
 
 1. **Close the game completely** (logging out to character select is not enough).
-2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-1.1.0-beta.zip`**.
+2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-1.2.0-beta.zip`**.
 3. **Unzip** the file into your game's `Interface/AddOns` folder (how to find it: step 5 of Option A2). It already contains the **`Enso`** folder with the right name; check that it ends up like step 6 of Option A2.
 
 ### Option A2 · Source ZIP
@@ -134,15 +142,35 @@ To update later: `git pull` inside the `Enso` folder, then restart the game.
 
 ## Getting started
 
+The first time you log in (no style chosen yet, and out of combat) the **installer** opens on its own. It has 6 steps and applies nothing until the end (only its own window changes live):
+
+1. **Welcome:** language (Automatic, Español or English).
+2. **Style:** ZEN or POP.
+3. **Screen:** 1920 × 1080 (most common), 2560 × 1440, 4K, ultrawide 21:9 or, if yours isn't listed, a card with its size. It shows the recommended game scale; you can adjust it along with the panel size.
+4. **Role:** DPS / Tank or Healer, and whether to **switch automatically when you change specialization**. The installer prepares both layouts, DPS / Tank (profile A) and Healer (profile B): the healer arrangement, with the group in the centre, is put there by the installer; profile B doesn't come with it out of the box.
+5. **Settings:** checkboxes for the game options Ensō needs or improves (on WoW Forever the cooldown manager one is not shown).
+6. **Done:** summary and **RELOAD THE INTERFACE**, which applies everything.
+
+If you'd rather not use it, **Skip installer (keep the defaults)** closes it: on a first run it leaves you on the ZEN style and it no longer opens on its own. Open it whenever you like with **`/enso install`**.
+
+Open it again with **`/enso install`** or the **INSTALLER** button in the HUB header. If you were already using Ensō, before applying it saves a copy of layout profiles A and B, the scale, the style and the active profile; **RESTORE PREVIOUS LAYOUT** (next to INSTALLER and on the installer's last step, only when there is a copy) asks for confirmation, puts it back and reloads. Only the latest copy is kept. The copy doesn't undo game settings or the language.
+
 1. Type **`/enso`** in chat to open **HUB**, the settings panel. It is a wide window that fits itself to your screen (Ctrl + mouse wheel makes it bigger or smaller), in a flat **DUOTONE** style: search box at the top, pages with an icon on the left, the selected item in the accent colour and section titles in violet; the UNIT FRAMES and NAMEPLATES designers use tabs, with a large preview on the left and the selected piece on the right. The preview fits itself: it measures everything visible (including pieces moved outside the frame and auras), centres it and enlarges it as much as fits; while you drag, it waits until you let go. In every designer each piece moves on its own: moving one doesn't drag the ones next to it. HUB only shows what is useful in your style and client: in ALEGRE and ESTELAR the UF STYLE and the CREST don't appear (ALEGRE also hides the RANK DRAGON and the ELITE piece; ESTELAR calls it RANK RING), FRAME GLOW only appears in ESTELAR, the 3rd row of Console only with layouts A and B, and MODULES doesn't list what does nothing in that client (ammo, auto shot, aspect, gathering and rank upgrades only on Forever; Mount only on Retail). Portrait size and position are set in the PORTRAIT piece of the designer; Meter is turned on in MODULES, and the test views in SHOW PARTY / SHOW RAID / SHOW BOSSES.
    It also opens from the minimap addon button (addon compartment) or with its key binding.
-2. The first time, HUB opens on its own with the **CHOOSE YOUR STYLE** screen: **ZEN** (modern and clean: no boxes on the HUD, white text with a black outline, thin bars and a central circle that doubles as the cast bar; it is the default) or **POP** (bright colours, no panel codes, colour labels by family, capsule bars with a sheen, round portraits with a class ring and the Nunito font, no Console —Bar 1 / Bar 2 stand alone with their label— and the RING central circle). **TÁCTICO** and **ESTELAR** have been frozen since 2026-12-22: their code is still in the addon, but they are no longer offered. Switch whenever you like with the **STYLE** button in the header (reloads the UI). Each style has **its own profile**: colours, font and bars, and also the frames with their designers, positions and each panel's settings, so what you change in one doesn't touch the others; data (gold, alts, marked mounts…) is shared. The first time you enter a style it starts from what you had. In **HUB > PROFILES**, **SAVE PROFILE** saves a copy of everything (style, frames, positions and panels) named "Character - Class - Spec - Style - date" (on Forever the spec is the talent tree with the most points); saved profiles are picked from the drop-down list and **LOAD** applies them right away (reloads the UI). **DELETE** asks for confirmation. They are stored account-wide, so they work for any character.
+2. You pick the style in the installer: **ZEN** (modern and clean: no boxes on the HUD, white text with a black outline, thin bars and a central circle that doubles as the cast bar; it is the default) or **POP** (bright colours, no panel codes, colour labels by family, capsule bars with a sheen, round portraits with a class ring and the Nunito font, no Console —Bar 1 / Bar 2 stand alone with their label— and the RING central circle). **TÁCTICO** and **ESTELAR** have been frozen since 2026-12-22: their code is still in the addon, but they are no longer offered. Switch whenever you like with the **STYLE** button in the header (reloads the UI). Each style has **its own profile**: colours, font and bars, and also the frames with their designers, positions and each panel's settings, so what you change in one doesn't touch the others; data (gold, alts, marked mounts…) is shared. The first time you enter a style it starts from what you had. In **HUB > PROFILES**, **SAVE PROFILE** saves a copy of everything (style, frames, positions and panels) named "Character - Class - Spec - Style - date" (on Forever the spec is the talent tree with the most points); saved profiles are picked from the drop-down list and **LOAD** applies them right away (reloads the UI). **DELETE** asks for confirmation. They are stored account-wide, so they work for any character.
 3. In **STYLE** pick the palette, accent colour, scale and font.
 4. In **MODULES** turn on or off the modules you want to use.
 5. To **move panels** type **`/enso unlock`** (or press **MOVE** on the console). **Unlock mode** appears, with a grid, snapping, undo and ready-made layouts (CENTERED, HEALER, FOCUS, **COMPACT** and **WINGS**). COMPACT sets Console to B · LARGE with your cast and the Cooldown Manager above it, between Player and Target; WINGS leaves a slim Console and places each panel according to **your template** (the one you arranged by hand; `/enso alas save` captures it again, `/enso alas` applies it). At another resolution or scale each panel keeps its relationship: stuck to its edge if it was close to one, or at its distance from the centre (compressed if the screen is narrower). When you're done press **LOCK**.
 6. The action bars must be set to **12 buttons** in Blizzard's **Edit Mode**. With **HUB › BARS › BLIZZARD EDIT MODE = ENSO LAYOUT** (on by default) Ensō creates Edit Mode layouts **"Enso Clasico / A / B"** (one per Console layout) that already set them to 12 and place the Cooldown Manager and other Blizzard pieces next to your panels. If you prefer your own layout, set each bar to 12 by hand and choose **LEAVE AS IS**.
 
 > 💡 Some options need `/reload`. File changes (addon updates, new textures) need a **full game restart**.
+
+### Layouts by role
+
+- **DPS / Tank** uses layout profile **A** and **Healer** uses **B**, with larger, more central party frames and slightly smaller Cooldowns rows. Profile **C** is never touched.
+- With automatic switching, changing specialization puts the matching profile in place; in combat it waits until combat ends. Turn it on in the installer or in **HUB > PROFILES**, next to PROFILE A / B / C (**Switch layout when you change specialization**).
+- On WoW Forever, a tank specialization (Protection) also shows the Threat panel, if its module is on.
+- **`/enso template save`** saves the current arrangement as the template for the active profile's role (A or B) and your resolution base (1080 or 1440); the installer will use it instead of the built-in one. **`/enso template export`** prints the saved template in chat, to share it or attach it to a bug report.
 
 ---
 
@@ -283,6 +311,8 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 | Command | What it does |
 |---|---|
 | `/enso` · `/enso config` | Open HUB (settings) |
+| `/enso install` | Open the installer |
+| `/enso template save` · `export` | Save your arrangement as the role template · print it in chat |
 | `/enso unlock` · `/enso lock` · `/enso reset` | Move panels · lock them · reset positions |
 | `/enso kb` | Quick mode to bind keys to the bars |
 | `/enso click` | Set up *click cast* |
@@ -379,12 +409,12 @@ It isn't recommended: Ensō already replaces those parts and both addons would f
 Enso/
 ├── Enso.toc              Retail 120105 and Forever 16001 interface
 ├── Core.lua              Startup, database, /enso commands
-├── Locale.lua            Texts (Spanish base, English for enUS/enGB)
+├── Locale.lua            Texts (Spanish base and English; Spanish on esES/esMX, English otherwise)
 ├── Widgets.lua · Style.lua · CastBar.lua · Auras.lua · Slant.lua
 ├── Data/                 Forever reagent data
 ├── Modules/              One file per module (UF, console, bags…)
 ├── Media/                Fonts, icons, textures, sounds, logo
-├── tools/ · Tools/       Art generators (Python + SVG → TGA)
+├── tools/                Art generators (Python + SVG → TGA)
 ├── docs/                 Logo, README infographics and their screenshots
 └── sync_forever.sh       Copies the addon from _retail_ to _forever_
 ```

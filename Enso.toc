@@ -3,9 +3,10 @@
 ## Notes: Calm (ZEN) or colorful (POP) interface built around a central circle. Type /enso to see the commands.
 ## Notes-esES: Interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central. Escribe /enso para ver los comandos.
 ## Notes-esMX: Interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central. Escribe /enso para ver los comandos.
-## Version: 1.1.0
+## Version: 1.2.0
 ## SavedVariables: EnsoDB
 ## SavedVariablesPerCharacter: EnsoCharDB
+## LoadSavedVariablesFirst: 1
 ## AddonCompartmentFunc: Enso_OnAddonCompartmentClick
 ## IconTexture: Interface\AddOns\Enso\Media\logo_icon.tga
 
@@ -15,6 +16,7 @@ Data\ReagentsForever.lua
 Widgets.lua
 Style.lua
 Anim.lua
+Setup.lua
 CastBar.lua
 Auras.lua
 Slant.lua
@@ -78,5 +80,6 @@ Modules\Quickdraw.lua
 Modules\CombatText.lua
 Modules\ClickCast.lua
 Modules\Config.lua
+Modules\Installer.lua
 Modules\Arrange.lua
 Modules\Unlock.lua

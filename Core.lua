@@ -474,7 +474,7 @@ function HUI:ApplyAllLayouts()
 	for _, f in pairs(self.movables) do self:ApplyLayout(f) end
 end
 
-function HUI:SetLayout(name)
+function HUI:SetLayout(name, quiet)
 	if InCombatLockdown() or not self.db.layouts[name] then return end
 	if self.char and self.char.perCharacter then self.char.layout = name else self.db.layout = name end
 	self.layoutName = name
@@ -483,7 +483,7 @@ function HUI:SetLayout(name)
 	wipe(self.undo)
 	for _, f in pairs(self.movables) do self:RestorePosition(f) end
 	self:NotifyUnlockUI()
-	self:Print(L["Perfil de diseño: "] .. name)
+	if not quiet then self:Print(L["Perfil de diseño: "] .. name) end
 end
 
 ---------------------------------------------------------------------------
@@ -689,6 +689,7 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		EnsoDB = CopyDefaults(defaults, EnsoDB or {})
 		self.db = EnsoDB
+		ns.SetLang(self.db.lang) -- idioma elegido a mano (nil = el del cliente)
 		EnsoCharDB = EnsoCharDB or {} -- datos por personaje
 		self.char = EnsoCharDB
 		self:InitLayouts()
@@ -791,7 +792,7 @@ end)
 -- Nombres en inglés de los comandos (funcionan siempre; la ayuda los usa en
 -- clientes en inglés). Los argumentos instance / always / test también valen.
 HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
-	bank = "banco", reminders = "recordatorios", camp = "campamento" }
+	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla" }
 HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
 local CMD_EN = {}
 for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.1.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
+  Versión 1.2.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
 </p>
 
 <p align="center">
@@ -23,6 +23,7 @@
 
 ## Índice
 
+- [Novedades en 1.2](#novedades-en-12)
 - [Novedades en 1.1](#novedades-en-11)
 - [Qué es](#qué-es)
 - [Cómo se ve](#cómo-se-ve)
@@ -37,7 +38,16 @@
 - [Para desarrolladores](#para-desarrolladores)
 - [Créditos y licencias](#créditos-y-licencias)
 
+> **Idioma:** con el cliente del juego en español (España o México, esES / esMX) Ensō sale en español; con cualquier otro idioma, en inglés. Se puede cambiar a mano en el primer paso del instalador (se guarda para toda la cuenta).
+
 ---
+
+## Novedades en 1.2
+
+- **Instalador de primera entrada.** Seis pasos: idioma, estilo, pantalla y escala (1920×1080, 2560×1440, 4K, 21:9 o la tuya), rol, ajustes del juego y listo. Se vuelve a abrir con `/enso install` o con el botón **INSTALADOR** de HUB.
+- **Diseños por rol.** DPS / Tanque usa el perfil A y Sanador el B, con cambio automático al cambiar de especialización (espera a salir de combate).
+- **RESTAURAR DISEÑO ANTERIOR.** Antes de aplicar, el instalador guarda una copia de tu diseño; este botón la devuelve (pide confirmación).
+- **Idioma según el cliente.** Español con el cliente en español (esES / esMX); inglés con cualquier otro. Se cambia en el instalador.
 
 ## Novedades en 1.1
 
@@ -88,7 +98,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-1.1.0-beta.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-1.2.0-beta.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -132,15 +142,35 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `Enso`, y reinici
 
 ## Primeros pasos
 
+La primera vez que entras (sin estilo elegido y fuera de combate) se abre solo el **instalador**. Tiene 6 pasos y no aplica nada hasta el final (solo la ventana cambia en vivo):
+
+1. **Bienvenida:** idioma (Automático, Español o English).
+2. **Estilo:** ZEN o POP.
+3. **Pantalla:** 1920 × 1080 (la más usada), 2560 × 1440, 4K, ultrapanorámica 21:9 o, si la tuya no está, una tarjeta con su medida. Muestra la escala del juego recomendada; puedes ajustarla junto con el tamaño de los paneles.
+4. **Rol:** DPS / Tanque o Sanador, y si quieres **cambiar solo al cambiar de especialización**. El instalador prepara los dos diseños, DPS / Tanque (perfil A) y Sanador (perfil B): la colocación de sanador, con el grupo en el centro, la pone el instalador, no viene de serie en el perfil B.
+5. **Ajustes:** casillas con las opciones del juego que Ensō necesita o mejora (en WoW Forever no sale la del gestor de reutilizaciones).
+6. **Listo:** resumen y **RECARGAR LA INTERFAZ**, que lo aplica todo.
+
+Si prefieres no usarlo, **Saltar instalador (queda lo de serie)** lo cierra: la primera vez deja el estilo ZEN y ya no vuelve a abrirse solo. Con **`/enso install`** lo abres cuando quieras.
+
+Puedes volver a abrirlo con **`/enso install`** o con el botón **INSTALADOR** de la cabecera de HUB. Si ya usabas Ensō, antes de aplicar guarda una copia de los perfiles de diseño A y B, la escala, el estilo y el perfil activo; **RESTAURAR DISEÑO ANTERIOR** (junto a INSTALADOR y en el último paso del instalador, solo si hay copia) pide confirmación, la repone y recarga. Se guarda solo la última copia. La copia no deshace los ajustes del juego ni el idioma.
+
 1. Escribe **`/enso`** en el chat para abrir **HUB**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica), de estilo plano **DUOTONO**: buscador arriba, páginas con icono a la izquierda, lo elegido en el color de acento y los títulos de sección en violeta; los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha. La vista previa se ajusta sola: mide todo lo que se ve (también lo movido fuera del marco y las auras), lo centra y lo agranda lo que quepa; al arrastrar espera a que sueltes. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella. HUB solo enseña lo que sirve en tu estilo y en tu cliente: en ALEGRE y ESTELAR no salen el ESTILO de UF ni el BLASÓN (ALEGRE tampoco el dragón de rango ni la pieza ÉLITE; ESTELAR lo llama ARO DE RANGO), el BRILLO DEL MARCO solo sale en ESTELAR, la 3.ª fila de Console solo con los diseños A y B, y MODULES no lista lo que no hace nada en ese cliente (munición, golpe automático, aspecto, recolección y subir rangos solo en Forever; Mount solo en Retail). El tamaño y la posición del retrato van en la pieza RETRATO del diseñador; Meter se enciende en MODULES y las vistas de prueba en VER GRUPO / VER BANDA / VER JEFES.
    También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
-2. La primera vez HUB se abre solo con la pantalla **ELIGE TU ESTILO**: **ZEN** (moderno y limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y un círculo central que hace de barra de lanzamiento; es el de fábrica) o **POP** (colores vivos, sin códigos de panel, etiquetas de color por familia, barras en cápsula con brillo, retratos redondos con aro de clase y letra Nunito, sin Console —barras Bar 1 / Bar 2 sueltas con su etiqueta— y círculo central ANILLO). **TÁCTICO** y **ESTELAR** están congelados desde el 2026-12-22: su código sigue en el addon, pero ya no se ofrecen. Se cambia cuando quieras con el botón **ESTILO** de la cabecera (recarga la interfaz). Cada estilo tiene **su propio perfil**: colores, fuente y barras, y también los marcos con sus diseñadores, las posiciones y los ajustes de cada panel, así lo que cambies en uno no toca a los otros; los datos (oro, alts, monturas marcadas…) son comunes. La primera vez que entras en un estilo parte de lo que tenías. En **HUB > PROFILES**, **GUARDAR PERFIL** guarda una copia de todo (estilo, marcos, posiciones y paneles) con el nombre «Personaje - Clase - Spec - Estilo - fecha» (en Forever la spec es la rama de talentos con más puntos); los guardados se eligen en la lista desplegable y **CARGAR** los aplica al momento (recarga la interfaz). **BORRAR** pide confirmación. Se guardan en la cuenta, así sirven para cualquier personaje.
+2. El estilo se elige en el instalador: **ZEN** (moderno y limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y un círculo central que hace de barra de lanzamiento; es el de fábrica) o **POP** (colores vivos, sin códigos de panel, etiquetas de color por familia, barras en cápsula con brillo, retratos redondos con aro de clase y letra Nunito, sin Console —barras Bar 1 / Bar 2 sueltas con su etiqueta— y círculo central ANILLO). **TÁCTICO** y **ESTELAR** están congelados desde el 2026-12-22: su código sigue en el addon, pero ya no se ofrecen. Se cambia cuando quieras con el botón **ESTILO** de la cabecera (recarga la interfaz). Cada estilo tiene **su propio perfil**: colores, fuente y barras, y también los marcos con sus diseñadores, las posiciones y los ajustes de cada panel, así lo que cambies en uno no toca a los otros; los datos (oro, alts, monturas marcadas…) son comunes. La primera vez que entras en un estilo parte de lo que tenías. En **HUB > PROFILES**, **GUARDAR PERFIL** guarda una copia de todo (estilo, marcos, posiciones y paneles) con el nombre «Personaje - Clase - Spec - Estilo - fecha» (en Forever la spec es la rama de talentos con más puntos); los guardados se eligen en la lista desplegable y **CARGAR** los aplica al momento (recarga la interfaz). **BORRAR** pide confirmación. Se guardan en la cuenta, así sirven para cualquier personaje.
 3. En **STYLE** elige paleta, color de acento, escala y fuente.
 4. En **MODULES** activa o desactiva los módulos que quieras usar.
 5. Para **mover paneles** escribe **`/enso unlock`** (o pulsa **MOVE** en la consola). Aparece **Unlock mode**, con rejilla, imán, deshacer y distribuciones listas (CENTRADA, SANADOR, FOCO, **COMPACTO** y **ALAS**). COMPACTO pone Console en B · GRANDE con tu lanzamiento y el Cooldown Manager encima, entre Player y Target; ALAS deja Console fina y pone cada panel según **tu plantilla** (la que acomodaste a mano; `/enso alas guardar` la vuelve a capturar, `/enso alas` la aplica). En otra resolución o escala cada panel conserva su relación: pegado a su borde si estaba cerca de uno, o a su distancia del centro (comprimida si la pantalla es más estrecha). Al terminar pulsa **LOCK**.
 6. Las barras de acción deben estar en **12 botones** en el **Edit Mode** de Blizzard. Con **HUB › BARS › EDIT MODE DE BLIZZARD = LAYOUT ENSO** (activo por defecto) Ensō crea diseños de Edit Mode **«Enso Clasico / A / B»** (uno por diseño de Console) que ya las ponen a 12 y coloca el Cooldown Manager y demás piezas de Blizzard junto a tus paneles. Si prefieres tu propio diseño, pon cada barra a 12 a mano y elige **NO TOCAR**.
 
 > 💡 Algunas opciones piden `/reload`. Cambios de archivos (actualizaciones del addon, texturas nuevas) requieren **reiniciar el juego** por completo.
+
+### Diseños por rol
+
+- **DPS / Tanque** usa el perfil de diseño **A** y **Sanador** el **B**, con los marcos de grupo más grandes y centrados y las filas de Cooldowns algo más pequeñas. El perfil **C** no se toca.
+- Con el cambio automático, al cambiar de especialización se pone el perfil que toca; en combate espera a que termine. Se activa en el instalador o en **HUB > PROFILES**, junto a PERFIL A / B / C (**Cambiar de diseño al cambiar de especialización**).
+- En WoW Forever, además, con especialización de tanque (Protección) se muestra el panel Threat, si su módulo está activado.
+- **`/enso plantilla guardar`** guarda la distribución actual como plantilla del rol del perfil activo (A o B) para tu base de resolución (1080 o 1440); el instalador la usará en vez de la de serie. **`/enso plantilla exportar`** escribe en el chat la plantilla guardada, para compartirla o adjuntarla a un aviso de error.
 
 ---
 
@@ -281,6 +311,8 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 | Comando | Qué hace |
 |---|---|
 | `/enso` · `/enso config` | Abrir HUB (configuración) |
+| `/enso install` | Abrir el instalador |
+| `/enso plantilla guardar` · `exportar` | Guardar tu distribución como plantilla del rol · escribirla en el chat |
 | `/enso unlock` · `/enso lock` · `/enso reset` | Mover paneles · fijarlos · restablecer posiciones |
 | `/enso kb` | Modo rápido para asignar teclas a las barras |
 | `/enso click` | Configurar *click cast* |
@@ -375,12 +407,12 @@ No se recomienda: Ensō ya sustituye esas partes y ambos addons pelearían por l
 Enso/
 ├── Enso.toc              Interfaz Retail 120105 y Forever 16001
 ├── Core.lua              Arranque, base de datos, comandos /enso
-├── Locale.lua            Textos (español base, inglés para enUS/enGB)
+├── Locale.lua            Textos (base en español e inglés; español con esES/esMX, inglés en el resto)
 ├── Widgets.lua · Style.lua · CastBar.lua · Auras.lua · Slant.lua
 ├── Data/                 Datos de reactivos de Forever
 ├── Modules/              Un archivo por módulo (UF, consola, bolsas…)
 ├── Media/                Fuentes, iconos, texturas, sonidos, logo
-├── tools/ · Tools/       Generadores de arte (Python + SVG → TGA)
+├── tools/                Generadores de arte (Python + SVG → TGA)
 ├── docs/                 Logo, infografías del README y sus capturas
 └── sync_forever.sh       Copia el addon de _retail_ a _forever_
 ```

@@ -1,11 +1,16 @@
 -- Enso · Idioma
 --
--- El código está escrito en español. Si el cliente de WoW está en inglés
--- (enUS / enGB) los textos se muestran en inglés; en cualquier otro idioma se
--- quedan en español. Uso en los módulos: local L = ns.L ... L["Texto"].
+-- El código está escrito en español. Con el cliente de WoW en esES / esMX los
+-- textos se muestran en español; en cualquier otro idioma, en inglés.
+-- Uso en los módulos: local L = ns.L ... L["Texto"].
 -- Un texto sin traducción se muestra tal cual (la clave es el texto español).
--- Se decide al cargar (GetLocale), antes que cualquier módulo: muchos textos
--- se leen en tablas al cargar cada archivo.
+-- La elección manual está en EnsoDB.lang (nil = automático, "es", "en"); el
+-- automático es el del cliente (ns.AUTO_LANG). El TOC lleva
+-- «## LoadSavedVariablesFirst: 1», así EnsoDB ya existe al ejecutar este
+-- archivo (antes que los módulos) y los textos que se leen en tablas al
+-- cargar salen en el idioma elegido. Core.lua repite ns.SetLang en
+-- ADDON_LOADED por si un cliente ignora la directiva. ns.SetLang cambia en
+-- vivo solo los textos que se pidan después; lo ya construido, con /reload.
 
 local _, ns = ...
 
@@ -14,7 +19,7 @@ local _, ns = ...
 -- (ns.PANEL_NAMES, más abajo). Los códigos siguen por dentro (búsqueda,
 -- posiciones guardadas): solo cambia lo que se muestra. ESTELAR igual desde
 -- 2026-12-10 (HUI.noCodes); TÁCTICO, con códigos como siempre.
-local DICT -- textos en inglés (solo con el cliente en inglés)
+local DICT -- textos en inglés (nil = en español)
 local decoded = {}
 local L = setmetatable({}, { __index = function(_, k)
 	local v = DICT and DICT[k] or k
@@ -92,8 +97,10 @@ function ns.DecodeCodes(s)
 	end))
 end
 
-local LOC = GetLocale and GetLocale() or "esES"
-ns.LANG = (LOC == "enUS" or LOC == "enGB") and "en" or "es"
+function ns.LangFor(locale)
+	return (locale == "esES" or locale == "esMX") and "es" or "en"
+end
+ns.AUTO_LANG = ns.LangFor(GetLocale and GetLocale() or "esES")
 
 local EN = {
 	-- STYLE > ANIMACIONES (agua y tinta)
@@ -124,6 +131,13 @@ local EN = {
 
 	["Nada que deshacer."] = "Nothing to undo.",
 	["No disponible en combate."] = "Not available in combat.",
+	["DPS / Tanque"] = "DPS / Tank",
+	["Sanador"] = "Healer",
+	["Plantilla guardada: %s · base %s."] = "Template saved: %s · base %s.",
+	["plantillas por rol: /enso plantilla guardar · /enso plantilla exportar"] = "role templates: /enso template save · /enso template export",
+	["El perfil C no tiene rol: usa el A (DPS / Tanque) o el B (Sanador)."] = "Profile C has no role: use A (DPS / Tank) or B (Healer).",
+	["Sin plantilla guardada de %s · base %s: usa /enso plantilla guardar."] = "No saved template for %s · base %s: use /enso template save.",
+	["Copia esas líneas con el botón de copiar el chat."] = "Copy those lines with the chat copy button.",
 	["Perfil "] = "Profile ",
 	[" restablecido."] = " reset.",
 	["Perfil de diseño: "] = "Layout profile: ",
@@ -2118,6 +2132,108 @@ local EN = {
 	["ALTO DEL PODER"] = "POWER HEIGHT",
 	["ALTO DEL RECURSO DE CLASE"] = "CLASS RESOURCE HEIGHT",
 	["Los puntos solo se ven con el círculo central activado."] = "The points only show with the center circle turned on.",
+	-- Cambio de diseño por especialización
+	["Cambiar de diseño al cambiar de especialización"] = "Switch layout when you change specialization",
+	["DPS / Tanque usa el perfil A y Sanador el B"] = "DPS / Tank uses profile A and Healer uses B",
+	-- Instalador · paso Pantalla
+	["La más usada"] = "Most common", ["Ultrapanorámica 21:9"] = "Ultrawide 21:9",
+	-- Instalador · ventana
+	["Instalador"] = "Installer",
+	["INSTALADOR"] = "INSTALLER",
+	["RESTAURAR DISEÑO ANTERIOR"] = "RESTORE PREVIOUS LAYOUT",
+	["abrir el instalador"] = "open the installer",
+	["Instalador terminado. Diseño activo: %s. Ajustes del juego aplicados: %d."] = "Installer finished. Active layout: %s. Game settings applied: %d.",
+	["Tu diseño anterior está guardado: RESTAURAR DISEÑO ANTERIOR, en la configuración."] = "Your previous layout is saved: RESTORE PREVIOUS LAYOUT, in the settings.",
+	["Bienvenida"] = "Welcome",
+	["Estilo"] = "Style",
+	["Pantalla"] = "Screen",
+	["Rol"] = "Role",
+	["Ajustes"] = "Settings",
+	["Listo"] = "Done",
+	["Saltar instalador (queda lo de serie)"] = "Skip installer (keep the defaults)",
+	["ATRÁS"] = "BACK",
+	["EMPEZAR"] = "START",
+	["RECARGAR LA INTERFAZ"] = "RELOAD THE INTERFACE",
+	["¿Saltar el instalador?"] = "Skip the installer?",
+	["Todo queda como viene de serie. Puedes volver cuando quieras con /enso install."] = "Everything stays at its defaults. You can come back any time with /enso install.",
+	["SALTAR"] = "SKIP",
+	["SEGUIR"] = "KEEP GOING",
+	["Bienvenido a Enso"] = "Welcome to Enso",
+	["En seis pasos dejamos tu interfaz lista: idioma, estilo, pantalla, rol y ajustes del juego. Nada se aplica hasta el final y puedes volver a abrir esto cuando quieras con /enso install."] = "Six steps to get your interface ready: language, style, screen, role and game settings. Nothing is applied until the end, and you can open this again any time with /enso install.",
+	["Idioma"] = "Language",
+	["Automático"] = "Automatic",
+	["Se detecta del cliente del juego: con el juego en español (España o México) sale en español; en inglés y cualquier otro idioma, en inglés."] = "Detected from your game client: with the game in Spanish (Spain or Mexico) you get Spanish; with English or any other language, English.",
+	["Juego: %s"] = "Game: %s",
+	["Personaje: %s"] = "Character: %s",
+	["sin especialización"] = "no specialization",
+	["Elige tu estilo"] = "Choose your style",
+	["El instalador cambia contigo para que veas cómo queda. Cada estilo guarda su propia configuración."] = "The installer changes with you so you can see how it looks. Each style keeps its own settings.",
+	["Tu pantalla"] = "Your screen",
+	["Detectada: %s. Elige otra si juegas en ventana o con otro monitor."] = "Detected: %s. Pick another one if you play windowed or on another monitor.",
+	["detectada"] = "detected",
+	["Vista del diseño %s en %s"] = "Preview of the %s layout on %s",
+	["Escala del juego"] = "Game scale",
+	["Recomendada: %s · %s"] = "Recommended: %s · %s",
+	["Recomendada: %s"] = "Recommended: %s",
+	["nítida al píxel"] = "pixel-sharp",
+	["doble nitidez"] = "twice as sharp",
+	["Tamaño de los paneles de Enso"] = "Enso panel size",
+	["Cada píxel de la interfaz es un píxel de tu pantalla: bordes y letras nítidos. Es la base del diseño."] = "Every interface pixel is a pixel on your screen: sharp edges and text. It is the base of the design.",
+	["Más espacio: los paneles quedan más pequeños y separados. Por debajo de 0,64 Enso ajusta la escala por ti, Blizzard no deja bajar tanto."] = "More room: panels end up smaller and further apart. Below 0.64 Enso sets the scale for you, since Blizzard doesn't go that low.",
+	["Se ve del mismo tamaño que en 1080p, pero cada línea usa dos píxeles: el mismo diseño, el doble de fino. Si quieres más espacio, baja a 0,53."] = "It looks the same size as 1080p, but every line uses two pixels: the same design, twice as fine. If you want more room, go down to 0.53.",
+	["Los paneles de combate se juntan al centro para no girar la cabeza; chat, medidor y misiones van a los lados."] = "Combat panels gather in the center so you don't have to turn your head; chat, meter and quests go to the sides.",
+	["Tu pantalla no está en la lista: la escala recomendada sale de su alto, para que cada píxel de la interfaz sea uno de tu pantalla."] = "Your screen isn't on the list: the recommended scale comes from its height, so every interface pixel is one of your screen's pixels.",
+	["Minimapa"] = "Minimap",
+	["Misiones"] = "Quests",
+	["Medidor"] = "Meter",
+	["Barras"] = "Bars",
+	["Grupo / banda"] = "Party / raid",
+	["Grupo"] = "Party",
+	["Cooldowns + recursos"] = "Cooldowns + resources",
+	["Amenaza"] = "Threat",
+	["¿Qué haces en grupo?"] = "What do you do in a group?",
+	["Cada rol trae su propio diseño. Lo puedes retocar después con /enso unlock."] = "Each role brings its own layout. You can fine-tune it later with /enso unlock.",
+	["Cooldowns y recursos al centro sobre el círculo, grupo a la izquierda. Al tanquear, la amenaza se ve en el círculo."] = "Cooldowns and resources in the center above the circle, party on the left. When you tank, threat shows on the circle.",
+	["Cooldowns y recursos al centro sobre el círculo, grupo a la izquierda. Al tanquear aparece la lista de amenaza junto al objetivo (línea discontinua)."] = "Cooldowns and resources in the center above the circle, party on the left. When you tank, the threat list appears next to the target (dashed line).",
+	["Grupo y banda grandes en el centro, bajo el círculo, donde ya miras. Disipar resaltado y click cast listo."] = "Large party and raid frames in the center, under the circle, where you are already looking. Dispel highlight and click casting ready.",
+	["Cambiar solo al cambiar de especialización"] = "Switch automatically when you change specialization",
+	["Siempre el diseño elegido arriba."] = "Always the layout chosen above.",
+	["Al cambiar de talentos, el árbol con más puntos decide el diseño, fuera de combate."] = "When your talents change, the tree with the most points picks the layout, out of combat.",
+	["Al cambiar de especialización se pone el diseño que le toca, fuera de combate."] = "When you change specialization, its layout is put in place, out of combat.",
+	["Ajustes del juego"] = "Game settings",
+	["Opciones de Blizzard que Enso necesita o mejora. Quita las que no quieras tocar."] = "Blizzard options Enso needs or improves. Untick the ones you don't want touched.",
+	["Todo listo"] = "All set",
+	["Paneles de Enso"] = "Enso panels",
+	["Diseño"] = "Layout",
+	["%s · escala %s"] = "%s · scale %s",
+	["cambia con la especialización"] = "switches with specialization",
+	["%d de %d aplicados"] = "%d of %d applied",
+	["Se recarga la interfaz una vez. Después: /enso abre la configuración y /enso install vuelve a este asistente."] = "The interface reloads once. After that: /enso opens the settings and /enso install brings back this assistant.",
+	-- Instalador · paso Ajustes
+	["Barras de Blizzard: activar y 12 iconos"] = "Blizzard bars: enable and 12 icons",
+	["En el Edit Mode, las barras que usa Enso encendidas y con los 12 botones. Sin esto faltan botones."] = "In Edit Mode, the bars Enso uses turned on and with all 12 buttons. Without this, buttons are missing.",
+	["No se pudo aplicar el ajuste: %s."] = "Could not apply the setting: %s.",
+	["No se pudieron aplicar los ajustes del juego."] = "Could not apply the game settings.",
+	["No se pudieron colocar los diseños: se volverá a intentar la próxima vez que entres."] = "Could not place the layouts: it will be tried again the next time you log in.",
+	["|cff3fd0e0Enso|r\n\n¿Restaurar el diseño guardado el %s? Se pierden los cambios de diseño hechos desde entonces y se recarga la interfaz."] = "|cff3fd0e0Enso|r\n\nRestore the layout saved on %s? Layout changes made since then are lost and the interface reloads.",
+	["RESTAURAR"] = "RESTORE",
+	["CANCELAR"] = "CANCEL",
+	["Barras: actívalas en Opciones › Barras de acción y, en el Edit Mode, ponlas con 12 iconos."] = "Bars: turn them on in Options › Action Bars and, in Edit Mode, set them to 12 icons.",
+	["Gestor de reutilizaciones de Blizzard"] = "Blizzard Cooldown Manager",
+	["Lo necesitan Cooldowns y Recursos. Si lo apagas, los recursos vuelven al marco del jugador."] = "Cooldowns and Resources need it. If you turn it off, resources go back to the player frame.",
+	["Preparar el chat"] = "Set up the chat",
+	["Pestañas General, Registro de combate y Botín, y nombres con colores de clase."] = "General, Combat Log and Loot tabs, and class-colored names.",
+	["Botín"] = "Loot",
+	["Animaciones agua y tinta"] = "Water and ink animations",
+	["Intensidad 3 de 5 y velocidad lenta. Se ajustan o se apagan en Estilo › Animaciones."] = "Intensity 3 of 5 and slow speed. Adjust or turn them off in Style › Animations.",
+	["Opciones de combate recomendadas"] = "Recommended combat options",
+	["Placas de nombre con colores de clase y, con el texto de combate de Enso, sin el texto flotante de Blizzard."] = "Class-colored nameplates and, with Enso's combat text, no Blizzard floating text.",
 }
 
-if ns.LANG == "en" then DICT = EN end
+-- "es" / "en" a mano; nil (o cualquier otra cosa) = el del cliente
+function ns.SetLang(lang)
+	if lang ~= "es" and lang ~= "en" then lang = ns.AUTO_LANG end
+	ns.LANG = lang
+	DICT = lang == "en" and EN or nil
+end
+ns.SetLang(type(EnsoDB) == "table" and EnsoDB.lang or nil)

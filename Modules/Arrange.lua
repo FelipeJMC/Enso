@@ -756,6 +756,15 @@ do
 		f:UnregisterAllEvents()
 		C_Timer.After(4, function()
 			if not (HUI.isMinimal and HUI.db and HUI.movables) then return end
+			-- recién salido del instalador: manda la plantilla de rol
+			if HUI.db.installPending then
+				HUI.db.minimalArranged, HUI.db.minimalPetSpot = 3, 1
+				return
+			end
+			-- primera entrada: el instalador está abierto y aún no se eligió nada
+			-- (si no, la copia de «tu diseño anterior» guardaría este de serie).
+			-- Se coloca al saltarlo (IN.onSkip) o en la próxima entrada.
+			if not HUI.db.style.look and not HUI.db.installDone then return end
 			-- (una vez) PT-1 que quedó tapada por las barras 1 y 2
 			if HUI.db.minimalArranged == 3 and HUI.db.minimalPetSpot ~= 1 then
 				local function Pet()
@@ -775,6 +784,146 @@ do
 			Go()
 		end)
 	end)
+end
+
+---------------------------------------------------------------------------
+-- PLANTILLAS POR ROL (instalador): DPS / Tanque (perfil A) y Sanador (B),
+-- base 1080 o 1440. Mismo formato que ApplyTemplate, con x / y SIEMPRE en
+-- unidades de UIParent (las capturadas también: /enso plantilla exportar las
+-- imprime para pegarlas aquí). `scales` (panel → escala) es opcional.
+-- Un hueco se deriva: de la otra base y, para
+-- Sanador, de la de DPS con el grupo desplazado al centro.
+---------------------------------------------------------------------------
+HUI.ROLE_TEMPLATES = {
+	DPS = { ["1440"] = MINIMAL_STD, ["1080"] = nil },
+	HEAL = { ["1440"] = nil, ["1080"] = nil },
+}
+local ROLE_NAMES = { DPS = "DPS / Tanque", HEAL = "Sanador" }
+local CD_ROWS = { "cd1ess", "cd1uti", "cd1buff" }
+
+local function CurrentBase() return HUI.TemplateBase(UIParent:GetHeight()) end
+
+local function CapturedTemplate(role, base)
+	local t = HUI.db.roleTemplates
+	return t and t[role] and t[role][base]
+end
+
+-- plantilla, y si hay que desplazar el grupo (Sanador sin plantilla propia)
+function HUI:PickRoleTemplate(role, base)
+	local set = self.ROLE_TEMPLATES[role] or {}
+	local t = CapturedTemplate(role, base) or set[base] or set[base == "1080" and "1440" or "1080"]
+	if t then return t, false end
+	if role == "DPS" then return MINIMAL_STD, false end
+	return (self:PickRoleTemplate("DPS", base)), true
+end
+
+local function Bounds(key)
+	local f = Get(key)
+	if not f then return end
+	local l, b, w, h = HUI:ScreenRect(f)
+	if l then return l, b, l + w, b + h end
+end
+
+-- Mueve en horizontal un panel ya colocado
+local function Shift(key, dx)
+	local l, b = Bounds(key)
+	if l then Place(key, "BOTTOMLEFT", l + dx, b) end
+end
+
+-- Sanador: grupo y banda de hasta 20 al centro encima de las barras; el
+-- círculo y los Cooldowns suben lo que haga falta, y Player / Target se abren.
+-- Solo mueve posiciones (la separación común de Player / Target no se toca).
+local function HealerShift()
+	local group = { "party", "raid20" }
+	local gw, gh = Size(group)
+	if gw == 0 then return end
+	local gl, gr = W / 2 - gw / 2, W / 2 + gw / 2
+	local y = BOT
+	for _, k in ipairs({ "console", "bar1", "bar2", "bar3", "bar5", "stance", "aspect", "pet" }) do
+		local l, b, r, t = Bounds(k)
+		if l and l < gr and r > gl and b < H / 2 then y = math.max(y, t + GAP) end
+	end
+	Slot(group, "BOTTOM", 0, y)
+	local top = y + gh + GAP
+	local _, cb, _, ct = Bounds("ufcircle")
+	if cb then
+		if cb < top then
+			local _, h = Place("ufcircle", "BOTTOM", 0, top)
+			ct = top + h
+		end
+		top = ct + GAP
+	end
+	Stack({ "cd1ess", "cd1uti", "cd1buff", "cast_player", "extra", "skyriding" }, "BOTTOM", 0, top, 1)
+	-- Player y Target (y lo que cuelga de cada uno) a los lados del grupo
+	local _, _, pr = Bounds("ufplayer")
+	if pr and pr > gl - GAP then
+		for _, k in ipairs({ "ufplayer", "unitpet" }) do Shift(k, gl - GAP - pr) end
+	end
+	local tl = Bounds("uftarget")
+	if tl and tl < gr + GAP then
+		for _, k in ipairs({ "uftarget", "cast_target", "unittot" }) do Shift(k, gr + GAP - tl) end
+	end
+end
+
+-- Con el layout «Enso» del Edit Mode: el CDM va al centro y VIGOR / botón
+-- extra suben por encima de él
+local function LiftExtras()
+	if not HUI:EditModeSyncOn() then return end
+	local ok, top = pcall(HUI.EditModeTargets, HUI, true)
+	if ok and top and top.top then Stack({ "skyriding", "extra" }, "BOTTOM", 0, top.top + GAP, 1) end
+end
+
+-- Coloca los paneles del perfil activo con la plantilla de ese rol
+function HUI:ApplyRoleTemplate(role)
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	W, H = UIParent:GetWidth(), UIParent:GetHeight()
+	BOT = EDGE + self:BottomInset()
+	local T, shift = self:PickRoleTemplate(role, CurrentBase())
+	local all = {}
+	for _, f in pairs(self.movables) do all[#all + 1] = f end
+	self:CaptureUndoBatch(all)
+	moved, used = {}, {}
+	-- antes de medir: las escalas de la plantilla y, si se desplaza el grupo,
+	-- este más grande y los Cooldowns más pequeños
+	local scales = Copy(T.scales or {})
+	if shift then
+		scales.party = 1.4
+		-- la banda, como el grupo
+		for _, k in ipairs({ "raid20", "raid40" }) do
+			if self.movables[k] or self.layout.scales[k] then scales[k] = 1.4 end
+		end
+		for _, k in ipairs(CD_ROWS) do scales[k] = 0.85 end
+	end
+	for k, s in pairs(scales) do
+		self.layout.scales[k] = s
+		if self.movables[k] then self:ApplyLayout(self.movables[k]) end
+	end
+	ApplyTemplate(T, true)
+	if T == MINIMAL_STD then
+		self:MinimalPetSpot()
+		self:MinimalResBelow()
+	end
+	if shift then HealerShift() else LiftExtras() end
+	for _, f in ipairs(moved) do self:ApplyLayout(f) end
+	self:NotifyUnlockUI()
+end
+
+-- Los dos diseños de una vez, dejando activo el del rol elegido
+function HUI:ApplyRoleTemplates(activeRole)
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	for _, role in ipairs({ "DPS", "HEAL" }) do
+		if role == "HEAL" then
+			-- el Sanador parte de los tamaños y ocultos de DPS
+			local a, b = self.db.layouts.A, self.db.layouts.B
+			-- (y de sus posiciones: la plantilla no coloca todos los paneles)
+			b.scales, b.alphas, b.hidden = Copy(a.scales), Copy(a.alphas), Copy(a.hidden)
+			b.positions = Copy(a.positions)
+		end
+		self:SetLayout(self.LAYOUT_FOR_ROLE[role], true)
+		self:ApplyRoleTemplate(role)
+	end
+	self:SetLayout(self.LAYOUT_FOR_ROLE[activeRole] or "A", true)
+	if self:EditModeSyncOn() then self:SyncEditModeLayout() end
 end
 
 -- ALAS: las barras 1 y 2 en sus paneles como en la plantilla (si no, 6 × 2
@@ -814,6 +963,84 @@ HUI:RegisterCommand("alas", L["ALAS: /enso alas (aplicar) · /enso alas guardar 
 	HUI:Arrange("WINGS")
 end)
 
+-- La distribución actual como plantilla (x / y en unidades de UIParent)
+local function Capture()
+	local t = { W = UIParent:GetWidth(), H = UIParent:GetHeight(), bot = EDGE + HUI:BottomInset(),
+		gap = HUI.db.unitframes.gap, scales = Copy(HUI.layout.scales), frames = {} }
+	for key, f in pairs(HUI.movables) do
+		local pos = HUI.db.positions[key]
+		if not f.huiDock and type(pos) == "table" and pos[1] and pos[1] == pos[2] and pos[3] and pos[4] then
+			local s = HUI.RelScale(f)
+			local e = { pos[1], pos[3] * s, pos[4] * s }
+			local l, b, w, h = HUI:ScreenRect(f)
+			if l then e[4], e[5], e[6], e[7] = l, b, w, h end
+			t.frames[key] = e
+		end
+	end
+	return t
+end
+
+function HUI:SaveRoleTemplate(role)
+	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
+	local base = CurrentBase()
+	self.db.roleTemplates = self.db.roleTemplates or {}
+	self.db.roleTemplates[role] = self.db.roleTemplates[role] or {}
+	self.db.roleTemplates[role][base] = Capture()
+	self:Print(string.format(L["Plantilla guardada: %s · base %s."], L[ROLE_NAMES[role]], base))
+end
+
+local function Num(v) return (string.format("%.2f", v):gsub("%.?0+$", "")) end
+
+-- Texto Lua de la plantilla del rol (base actual), pegable en ROLE_TEMPLATES
+function HUI:ExportRoleTemplate(role)
+	local T = self:PickRoleTemplate(role, CurrentBase())
+	local keys = {}
+	for key in pairs(T.frames) do keys[#keys + 1] = key end
+	table.sort(keys)
+	local out = { "{", string.format("\tW = %s, H = %s, bot = %s, gap = %s,",
+		Num(T.W), Num(T.H), Num(T.bot), Num(T.gap)), "\tframes = {" }
+	for _, key in ipairs(keys) do
+		local e, v = T.frames[key], {}
+		for i = 2, #e do v[#v + 1] = Num(e[i]) end
+		out[#out + 1] = string.format("\t\t[%q] = { %q, %s },", key, e[1], table.concat(v, ", "))
+	end
+	out[#out + 1] = "\t},"
+	if T.scales then
+		local names = {}
+		for key in pairs(T.scales) do names[#names + 1] = key end
+		table.sort(names)
+		out[#out + 1] = "\tscales = {"
+		for _, key in ipairs(names) do
+			out[#out + 1] = string.format("\t\t[%q] = %s,", key, Num(T.scales[key]))
+		end
+		out[#out + 1] = "\t},"
+	end
+	out[#out + 1] = "}"
+	return table.concat(out, "\n")
+end
+
+HUI:RegisterCommand("plantilla", L["plantillas por rol: /enso plantilla guardar · /enso plantilla exportar"], function(arg)
+	arg = (arg or ""):lower()
+	local save = arg == "guardar" or arg == "save"
+	if not save and arg ~= "exportar" and arg ~= "export" then
+		return HUI:Print(L["plantillas por rol: /enso plantilla guardar · /enso plantilla exportar"])
+	end
+	local role
+	for r, name in pairs(HUI.LAYOUT_FOR_ROLE) do
+		if name == HUI.layoutName then role = r end
+	end
+	if not role then return HUI:Print(L["El perfil C no tiene rol: usa el A (DPS / Tanque) o el B (Sanador)."]) end
+	if save then return HUI:SaveRoleTemplate(role) end
+	local base = CurrentBase()
+	if not CapturedTemplate(role, base) then
+		return HUI:Print(string.format(L["Sin plantilla guardada de %s · base %s: usa /enso plantilla guardar."],
+			L[ROLE_NAMES[role]], base))
+	end
+	-- sin el prefijo de Enso, para que las líneas se puedan pegar tal cual
+	for line in HUI:ExportRoleTemplate(role):gmatch("[^\n]+") do print(line) end
+	HUI:Print(L["Copia esas líneas con el botón de copiar el chat."])
+end)
+
 -- quiet: desde el cambio de diseño de CX-1 (ese ya guardó el deshacer y avisa)
 function HUI:Arrange(id, quiet)
 	local fn = PRESETS[id]
@@ -848,13 +1075,8 @@ function HUI:Arrange(id, quiet)
 	moved, used = {}, {}
 	local ok, err = pcall(fn, Obstacles())
 	if not ok then geterrorhandler()(err) end
-	-- Con el layout «Enso» del Edit Mode: el CDM va al centro y VIGOR /
-	-- botón extra suben por encima de él
-	if self:EditModeSyncOn() then
-		local ok2, top = pcall(self.EditModeTargets, self, true)
-		-- (ALAS es tu plantilla: vigor y botón extra se quedan donde los pusiste)
-		if ok2 and top and top.top and id ~= "WINGS" then Stack({ "skyriding", "extra" }, "BOTTOM", 0, top.top + GAP, 1) end
-	end
+	-- (ALAS es tu plantilla: vigor y botón extra se quedan donde los pusiste)
+	if id ~= "WINGS" then LiftExtras() end
 	for _, f in ipairs(moved) do self:ApplyLayout(f) end
 	if quiet then return end
 	self:Sound("toggle")

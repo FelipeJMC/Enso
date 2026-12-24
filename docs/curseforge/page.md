@@ -1,0 +1,120 @@
+# CurseForge page — draft
+
+Copy each block into the CurseForge form. Rule from CurseForge: the name in English, and English before Spanish in summary and description.
+
+## Project name
+
+Enso UI
+
+(Options: "Enso UI", "Ensō UI", "Enso". "Enso" alone is a common word and harder to find in search.)
+
+## Summary (one line)
+
+A complete World of Warcraft interface in two styles, calm ZEN or colourful POP, built around a central cast circle, with a first-run installer.
+
+## Logo
+
+docs/curseforge/avatar-400.png (400×400 PNG)
+
+## Class / categories
+
+- Class: Addons
+- Main category: Unit Frames
+- Additional (up to 4): Action Bars, Bags & Inventory, Chat & Communication, Map & Minimap
+
+## Game versions
+
+Retail 12.x (Midnight) and WoW Forever. Release type: Beta.
+
+## License
+
+MIT
+
+## Links
+
+- Source: https://github.com/FelipeJMC/Enso
+- Issues: https://github.com/FelipeJMC/Enso/issues
+
+## Description
+
+---
+
+**A complete interface for World of Warcraft, in two styles.**
+
+- **ZEN**: clean. Outlined text, thin bars and a central cast circle.
+- **POP**: bright colours, rounded corners, the Nunito font and the RING circle.
+
+Ensō replaces or reskins almost the whole game interface: unit frames, action bars, bags, bank, chat, minimap, tooltips, party and raid, character, loot and more. Everything is built around a **central circle** between Player and Target that shows your cast, threat and character state. The name comes from the *ensō*, the Zen circle drawn in a single brushstroke.
+
+**First-run installer**
+On your first login a short installer sets everything up in six steps:
+1. Language
+2. Style
+3. Screen and scale (1920×1080, 2560×1440, 4K, 21:9 ultrawide or your own)
+4. Role
+5. Game settings
+6. Done
+
+Before applying anything it keeps a copy of your current layout, and **RESTORE PREVIOUS LAYOUT** brings it back. Open it again any time with `/enso install`.
+
+**Layouts by role**
+- **DPS / Tank** has its own layout.
+- **Healer** has its own layout, with larger, more central party frames.
+- Ensō can switch between the two when you change specialization. In combat, it waits until combat ends.
+
+**Highlights**
+- One addon, no dependencies.
+- The same code on Retail and WoW Forever.
+- Uses Blizzard's own buttons and windows where possible, so key bindings, drag and drop and combat security keep working.
+- Every module can be turned on or off.
+- Water-and-ink animations, each one optional, with no glows or pulsing.
+- Original art: textures, icons, class crests, sounds and logo.
+- English and Spanish. It follows your game client, and you can change it in the installer.
+
+**Commands**
+- `/enso` opens the settings (HUB).
+- `/enso install` opens the installer.
+- `/enso help` lists every command.
+
+**Feedback**
+Bug reports and ideas are welcome in the comments or on GitHub: https://github.com/FelipeJMC/Enso/issues
+
+---
+
+**Una interfaz completa para World of Warcraft, en dos estilos.**
+
+- **ZEN**: limpia. Texto con contorno, barras finas y un círculo central de lanzamiento.
+- **POP**: colores vivos, esquinas redondeadas, la fuente Nunito y el círculo RING.
+
+Ensō reemplaza o reviste casi toda la interfaz: marcos de unidad, barras de acción, bolsas, banco, chat, minimapa, tooltips, grupo y banda, personaje, botín y más. Todo gira en torno a un **círculo central** entre Player y Target, que muestra tu lanzamiento, la amenaza y el estado del personaje.
+
+**Instalador de primera entrada**
+La primera vez que entras, un instalador corto lo deja todo listo en seis pasos:
+1. Idioma
+2. Estilo
+3. Pantalla y escala (1920×1080, 2560×1440, 4K, ultrapanorámica 21:9 o la tuya)
+4. Rol
+5. Ajustes del juego
+6. Listo
+
+Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISEÑO ANTERIOR** la devuelve. Se vuelve a abrir con `/enso install`.
+
+**Diseños por rol**
+- **DPS / Tanque** tiene su propio diseño.
+- **Sanador** tiene su propio diseño, con los marcos de grupo más grandes y centrados.
+- Ensō puede cambiar entre los dos al cambiar de especialización. En combate, espera a que termine.
+
+**Idioma:** español con el cliente en español (esES / esMX); inglés con cualquier otro. Se cambia en el instalador.
+
+---
+
+<sub>Ensō is a fan project, not affiliated with Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment, Inc.</sub>
+
+## Changelog for the first CurseForge file
+
+**1.2.0 (beta)**
+- New first-run installer: language, style, screen and scale, role, game settings. Reopen with `/enso install`.
+- Layouts by role: DPS / Tank and Healer, with an optional automatic switch on specialization change.
+- RESTORE PREVIOUS LAYOUT brings back your layout from before the installer.
+- Language follows the game client: Spanish for esES / esMX, English for every other client; it can be changed in the installer.
+- `/enso template save|export` (or `/enso plantilla guardar|exportar`) to capture your arrangement as the template for your role.

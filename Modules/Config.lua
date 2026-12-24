@@ -6945,6 +6945,24 @@ function CF:BuildProfiles(p)
 	self.layoutChoice = Choice(p, names, 90, function() return HUI.layoutName end,
 		function(v) HUI:SetLayout(v) end)
 	self.layoutChoice:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -156)
+	self.roleAuto = Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+		function() return HUI.db.roleAuto and true or false end,
+		function(v)
+			HUI.db.roleAuto = v and true or false
+			HUI:CheckRoleLayout()
+			self.layoutChoice:Refresh()
+		end)
+	self.roleAuto:SetPoint("TOPLEFT", p, "TOPLEFT", 330, -156)
+	local auto = Label(p, L["Cambiar de diseño al cambiar de especialización"], 8, C.text)
+	auto:SetPoint("TOPLEFT", 384, -160)
+	auto:SetWidth(CW - 384)
+	auto:SetJustifyH("LEFT")
+	auto:SetWordWrap(true)
+	local autoHint = Label(p, L["DPS / Tanque usa el perfil A y Sanador el B"], 8)
+	autoHint:SetPoint("TOPLEFT", 384, -184)
+	autoHint:SetWidth(CW - 384)
+	autoHint:SetJustifyH("LEFT")
+	autoHint:SetWordWrap(true)
 	self.perChar = Choice(p, { { true, L["POR PERSONAJE"] }, { false, L["COMPARTIDO (CUENTA)"] } }, 150,
 		function() return HUI.char.perCharacter and true or false end,
 		function(v)
@@ -7018,6 +7036,7 @@ end
 function CF:RefreshProfiles()
 	if self.RefreshSaved then self:RefreshSaved() end
 	self.layoutChoice:Refresh()
+	self.roleAuto:Refresh()
 	self.perChar:Refresh()
 end
 
@@ -7742,6 +7761,21 @@ function CF:Build()
 	local lookB = Button(f, L["ESTILO"], 80, 30, function() CF:ShowLookPicker() end)
 	lookB:SetPoint("RIGHT", drawer, "LEFT", -6, 0)
 	self.lookButton = lookB
+	-- INSTALADOR y, si hay copia, RESTAURAR DISEÑO ANTERIOR
+	local installB = Button(f, L["INSTALADOR"], 106, 30, function()
+		local IN = HUI.modules.Installer
+		if not (IN and IN.Open) then return CF:ShowLookPicker() end
+		f:Hide()
+		IN:Open()
+	end)
+	installB:SetPoint("RIGHT", lookB, "LEFT", -6, 0)
+	self.installButton = installB
+	local restoreB = Button(f, L["RESTAURAR DISEÑO ANTERIOR"], 204, 30, function()
+		local IN = HUI.modules.Installer
+		if IN and IN.Restore then IN:Restore() end
+	end)
+	restoreB:SetPoint("RIGHT", installB, "LEFT", -6, 0)
+	self.restoreButton = restoreB
 	local hl = f:CreateTexture(nil, "BORDER")
 	hl:SetTexture(M.white)
 	hl:SetHeight(1)
@@ -7760,8 +7794,16 @@ function CF:Build()
 
 	local search = CreateFrame("EditBox", nil, f)
 	search:SetHeight(30)
-	search:SetPoint("LEFT", f, "TOPLEFT", 320, -27)
-	search:SetPoint("RIGHT", self.lookButton, "LEFT", -12, 0)
+	-- el buscador llega hasta el primer botón visible
+	local function FitHeader()
+		local backup = HUI.db.installBackup ~= nil
+		restoreB:SetShown(backup)
+		search:ClearAllPoints()
+		search:SetPoint("LEFT", f, "TOPLEFT", 320, -27)
+		search:SetPoint("RIGHT", backup and restoreB or installB, "LEFT", -12, 0)
+	end
+	f:HookScript("OnShow", FitHeader)
+	FitHeader()
 	search:SetAutoFocus(false)
 	search:SetFont(M.font, HUI:FS(10), "")
 	search:SetTextColor(unpack(C.text))
@@ -7935,11 +7977,12 @@ function CF:ApplyWindowLook()
 	self.reloadButton:SetPrimary()
 	self.moveButton:SetOutline()
 	if self.lookButton then self.lookButton:SetOutline() end
+	if self.installButton then self.installButton:SetOutline() self.restoreButton:SetOutline() end
 end
 
 ---------------------------------------------------------------------------
--- Elegir ESTILO (TÁCTICO / ALEGRE): pantalla sobre HUB-1. Sale sola la
--- primera vez (style.look sin elegir) y con el botón ESTILO de la cabecera.
+-- Elegir ESTILO (TÁCTICO / ALEGRE): pantalla sobre HUB-1. Sale con el
+-- botón ESTILO de la cabecera (la primera entrada abre el instalador).
 -- Las vistas previas se dibujan con texturas (no dependen del estilo actual).
 ---------------------------------------------------------------------------
 local TEXP = M.path .. [[Textures\]]
@@ -8161,6 +8204,9 @@ local function PreviewMinimal(box)
 	cast:SetText("DIVINE TOLL")
 end
 
+-- (el instalador, Modules/Installer.lua, reutiliza las de ZEN y POP)
+CF.LOOK_PREVIEWS = { MINIMAL = PreviewMinimal, ALEGRE = PreviewAlegre }
+
 -- ZEN (MINIMAL) y POP (ALEGRE). TÁCTICO y ESTELAR, congelados (2026-12-22):
 -- sus vistas previas siguen aquí por si vuelven; basta con añadirlos a la lista.
 local LOOKS = {
@@ -8253,8 +8299,14 @@ function CF:BuildLookPicker()
 	note:SetPoint("TOP", ov, "TOP", 0, -140 - CHT - 80)
 	note:SetText(L["Al cambiar de estilo se recarga la interfaz. Tus colores, fuente y barras de cada estilo se guardan por separado."])
 
+	-- primera entrada (sin estilo): el instalador en vez de la configuración
 	f:HookScript("OnShow", function()
-		if not HUI.db.style.look then CF:ShowLookPicker() end
+		if HUI.db.style.look then return end
+		-- sin el instalador (no cargó), el selector de estilo de siempre
+		local IN = HUI.modules.Installer
+		if not (IN and IN.Open) then return CF:ShowLookPicker() end
+		f:Hide()
+		IN:Open()
 	end)
 end
 
@@ -8469,17 +8521,6 @@ function CF:Enable()
 	local ev = CreateFrame("Frame")
 	ev:RegisterEvent("UPDATE_BINDINGS")
 	ev:SetScript("OnEvent", function() if CF.section == "KEYBINDS" then CF:RefreshKeybinds() end end)
-	-- Primera vez: abrir HUB-1 con la pantalla de elegir estilo
-	if not HUI.db.style.look then
-		local pew = CreateFrame("Frame")
-		pew:RegisterEvent("PLAYER_ENTERING_WORLD")
-		pew:SetScript("OnEvent", function(self)
-			self:UnregisterAllEvents()
-			C_Timer.After(2.5, function()
-				if not HUI.db.style.look and not InCombatLockdown() then CF:ShowLookPicker() end
-			end)
-		end)
-	end
 end
 
 -- Botón ENSO en el menú del juego (Esc / GM-1), justo debajo de "Opciones".
