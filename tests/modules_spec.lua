@@ -599,3 +599,41 @@ test("Stance TÁCTICO: sin onda ni tinta", function()
 	eq(b.huiRipple, nil, "sin onda")
 	eq(rawget(b.cd, "SetEdgeTexture"), nil, "sin tinta")
 end)
+
+---------------------------------------------------------------------------
+-- Teclas para diálogos: el teclado nunca queda atrapado en combate
+---------------------------------------------------------------------------
+test("diálogos: si empieza un combate con la ventana del PNJ abierta, el teclado no queda atrapado", function()
+	local gossip = stub.CreateFrame("Frame")
+	gossip.IsVisible = function(s) return s.shown end
+	gossip.shown = false
+	local quest = stub.CreateFrame("Frame")
+	quest.IsVisible, quest.shown = gossip.IsVisible, false
+	local HUI, env, modules = new({ files = { "Modules/DialogKeys.lua" },
+		globals = { GossipFrame = gossip, QuestFrame = quest } })
+	function HUI:SafeRegister(f, ...) for i = 1, select("#", ...) do f:RegisterEvent((select(i, ...))) end end
+	local combat = false
+	env.InCombatLockdown = function() return combat end
+	local made = {}
+	env.CreateFrame = function(...) local f = stub.CreateFrame(...) made[#made + 1] = f return f end
+	local DK = modules.DialogKeys
+	DK:Enable()
+	local kb = DK.kb
+	local ev = made[#made]
+	-- en WoW, cambiar la propagación en combate está prohibido
+	function kb:EnableKeyboard(v) self.kbd = v end
+	function kb:SetPropagateKeyboardInput(v) assert(not combat, "propagación en combate") self.prop = v end
+	-- se abre el diálogo y se pulsa «1» (lo usa Enso: no pasa al juego)
+	gossip.shown = true
+	gossip.scripts.OnShow(gossip)
+	eq(kb.kbd, true, "teclado con el diálogo abierto")
+	DK.OnKey = function() return true end
+	kb.scripts.OnKeyDown(kb, "1")
+	eq(kb.prop, false, "la tecla usada no pasa")
+	-- el PNJ ataca: entra el combate y se cierra la ventana ya en combate
+	if ev.events and ev.events.PLAYER_REGEN_DISABLED then ev.scripts.OnEvent(ev, "PLAYER_REGEN_DISABLED") end
+	combat = true
+	gossip.shown = false
+	gossip.scripts.OnHide(gossip)
+	eq(not kb.kbd or kb.prop == true, true, "las teclas llegan al juego durante el combate")
+end)

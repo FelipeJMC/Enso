@@ -164,8 +164,11 @@ function DK:Enable()
 		if not InCombatLockdown() then self:SetPropagateKeyboardInput(not handled) end
 	end)
 	self.kb = kb
-	local function Sync()
-		local open = Shown(QuestFrame) or Shown(GossipFrame)
+	-- Al entrar en combate (último momento en que se puede tocar) se suelta el
+	-- teclado: si la ventana se cerraba ya en combate, la última tecla usada
+	-- dejaba la propagación apagada y el juego no recibía ninguna hasta salir.
+	local function Sync(_, event)
+		local open = event ~= "PLAYER_REGEN_DISABLED" and (Shown(QuestFrame) or Shown(GossipFrame))
 		if not InCombatLockdown() then
 			kb:EnableKeyboard(open and true or false)
 			kb:SetPropagateKeyboardInput(true)
@@ -180,6 +183,6 @@ function DK:Enable()
 	end
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE",
-		"GOSSIP_CLOSED", "QUEST_FINISHED", "PLAYER_REGEN_ENABLED")
+		"GOSSIP_CLOSED", "QUEST_FINISHED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED")
 	ev:SetScript("OnEvent", Sync)
 end
