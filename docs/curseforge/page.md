@@ -80,6 +80,10 @@ Before applying anything it keeps a copy of your current layout, and **RESTORE P
 - **Healer** has its own layout, with larger, more central party frames.
 - Ensō can switch between the two when you change specialization. In combat, it waits until combat ends.
 
+### Auction house upgrades (WoW Forever)
+
+A tab inside the auction house lists the items that upgrade your character, with their net cost and whether your gold covers them after setting aside training and your mount. It opens and scans by itself when you arrive, with no 15-minute wait. Click an item to open Blizzard's buy view, where you confirm: Ensō never buys on its own. It also adds a tooltip line and a column in the search. `/enso upgrades`.
+
 ### Highlights
 
 - One addon, no dependencies.
@@ -133,6 +137,10 @@ Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISE�
 - **DPS / Tanque** tiene su propio diseño.
 - **Sanador** tiene su propio diseño, con los marcos de grupo más grandes y centrados.
 - Ensō puede cambiar entre los dos al cambiar de especialización. En combate, espera a que termine.
+
+### Mejoras en la subasta (WoW Forever)
+
+Una pestaña dentro de la casa de subastas lista las piezas que mejoran a tu personaje, con su costo neto y si te alcanza el oro después de apartar el entrenador y la montura. Se abre y escanea sola al llegar, sin la espera de 15 minutos. Clic en una pieza abre la vista de compra de Blizzard, donde confirmas tú: Ensō nunca compra solo. También añade una línea en el tooltip y una columna en la búsqueda. `/enso mejoras`.
 
 **Idioma:** español con el cliente en español (esES / esMX); inglés con cualquier otro. Se cambia en el instalador.
 

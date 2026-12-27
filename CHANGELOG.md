@@ -1,3 +1,11 @@
+**1.3.0 (beta)**
+
+- New on WoW Forever, auction house upgrades: a tab inside the auction house lists the items that upgrade your character, with price, gain, score and net cost, and warns if a purchase would leave you short for training or your mount. It opens and scans by itself when you arrive (no 15-minute wait) and retries if another addon interrupts the scan. Click an item to open Blizzard's buy view, where you confirm; Ensō never buys on its own. Sort by price or upgrade; the window grows and can be resized from the corner; tooltip line and search column; works alongside Auctionator. Items above your level are hidden by default (option in HUB › UPGRADES). `/enso upgrades`.
+
+---
+
+- Nuevo en WoW Forever, mejoras en la subasta: una pestaña dentro de la casa de subastas lista las piezas que mejoran a tu personaje, con precio, ganancia, puntuación y costo neto, y avisa si una compra te deja sin oro para el entrenador o la montura. Se abre y escanea sola al llegar (sin la espera de 15 minutos) y reintenta si otro addon corta el escaneo. Clic en una pieza abre la vista de compra de Blizzard, donde confirmas tú; Ensō nunca compra solo. Ordena por precio o mejora; la ventana crece y se redimensiona desde la esquina; línea en el tooltip y columna en la búsqueda; convive con Auctionator. Lo de niveles más altos que el tuyo queda oculto de serie (opción en HUB › UPGRADES). `/enso mejoras`.
+
 **1.2.2 (beta)**
 
 - Dialog keys: if combat started with an NPC window open and the window closed during combat, the keyboard stayed blocked until combat ended (only the mouse worked). The keyboard is now released when combat starts.
