@@ -1012,6 +1012,9 @@ function IN:InitState()
 	end
 	local opts = {}
 	for _, o in ipairs(HUI:VisibleGameOpts()) do opts[o.key] = true end
+	-- placas: marcadas de serie; con otro addon de placas, no; y si ya eligió, lo suyo
+	local by = IN.PlatesBlocker()
+	opts.plates = db.plates ~= nil and (db.plates.enabled == true or ns.PlateCore.FirstRun(db, first, by) ~= nil)
 	local lang = db.lang
 	if lang ~= "es" and lang ~= "en" then lang = nil end
 	local role
@@ -1181,6 +1184,12 @@ local function OutOfCombat(fn)
 	end)
 end
 
+-- Otro addon de placas activo (su nombre) o nil
+function IN.PlatesBlocker()
+	local PL = HUI.modules.Plates
+	return PL and PL:Blocker()
+end
+
 -- RECARGAR LA INTERFAZ: guarda lo elegido; los diseños y los ajustes del
 -- juego se aplican tras recargar (db.installPending)
 function IN.onFinish(state)
@@ -1201,6 +1210,11 @@ function IN.onFinish(state)
 	local opts = {}
 	for k, v in pairs(state.opts) do opts[k] = v end
 	db.installPending = { role = state.role, opts = opts }
+	-- las placas arrancan al recargar: se deciden ya
+	if db.plates and opts.plates ~= nil then
+		db.plates.enabled = opts.plates
+		if opts.plates or not IN.PlatesBlocker() then db.plates.asked = true end
+	end
 	db.installDone = IN.VERSION
 	IN:Close()
 	ReloadUI()
@@ -1213,6 +1227,7 @@ function IN.onSkip()
 	local seen = HUI:LookKey(HUI.look) -- el que ya se ve
 	HUI:SetLook("MINIMAL", true)
 	db.installDone = IN.VERSION
+	if db.plates and ns.PlateCore.FirstRun(db, true, IN.PlatesBlocker()) == "ON" then HUI.modules.Plates:TurnOn() end
 	if seen ~= "MINIMAL" then return ReloadUI() end
 	-- ZEN esperó al instalador para colocar su distribución de serie (Arrange.lua);
 	-- en combate queda para la próxima entrada

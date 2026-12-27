@@ -243,6 +243,9 @@ HUI.GAME_OPTS = {
 		desc = "Intensidad 3 de 5 y velocidad lenta. Se ajustan o se apagan en Estilo › Animaciones." },
 	{ key = "combat", title = "Opciones de combate recomendadas",
 		desc = "Placas de nombre con colores de clase y, con el texto de combate de Enso, sin el texto flotante de Blizzard." },
+	-- (se decide en IN.onFinish, antes de recargar; aquí solo se cuenta)
+	{ key = "plates", title = "Placas de nombre de Enso",
+		desc = "Ya diseñadas para tu estilo. Si usas otro addon de placas, déjalas sin marcar." },
 }
 
 function HUI:VisibleGameOpts()
@@ -378,6 +381,8 @@ function ActionFor.combat(self)
 	SetVar("nameplateUseClassColorForFriendlyPlayerUnitNames", "1")
 	return true
 end
+
+function ActionFor.plates(self) return self.db.plates ~= nil and self.db.plates.enabled == true end
 
 -- opts[clave] = true aplica; false o ausente no toca (anim = false apaga)
 function HUI:ApplyGameOpts(opts)

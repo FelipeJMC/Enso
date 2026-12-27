@@ -442,10 +442,10 @@ end
 
 test("instalador: ajustes del juego visibles según el juego", function()
 	local HUI = game()
-	eq(keys(HUI.GAME_OPTS), "bars,cdm,chat,anim,combat", "lista")
-	eq(keys(HUI:VisibleGameOpts()), "bars,cdm,chat,anim,combat", "Retail")
+	eq(keys(HUI.GAME_OPTS), "bars,cdm,chat,anim,combat,plates", "lista")
+	eq(keys(HUI:VisibleGameOpts()), "bars,cdm,chat,anim,combat,plates", "Retail")
 	HUI = game({ forever = true })
-	eq(keys(HUI:VisibleGameOpts()), "bars,chat,anim,combat", "Forever")
+	eq(keys(HUI:VisibleGameOpts()), "bars,chat,anim,combat,plates", "Forever")
 end)
 
 test("instalador: los ajustes del juego tienen texto en inglés", function()

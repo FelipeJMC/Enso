@@ -29,6 +29,7 @@ local function new(opts)
 	env.GetLocale = function() return opts.locale or "esES" end
 	env.EnsoDB = opts.db or { style = {} }
 	env.EnsoDB.style = env.EnsoDB.style or {}
+	env.EnsoDB.plates = env.EnsoDB.plates or { enabled = false }
 	env.GetPhysicalScreenSize = function() return opts.w or 1920, opts.h or 1080 end
 	env.GetBuildInfo = function() return "12.0.5" end
 	env.UnitClass = function() return "Paladín", "PALADIN" end
@@ -89,6 +90,9 @@ local function new(opts)
 		MINIMAL = function(stage) HUI.previews.MINIMAL = stage end,
 		ALEGRE = function(stage) HUI.previews.ALEGRE = stage end,
 	} }
+	HUI.modules.Plates = { Blocker = function() end, TurnOn = function()
+		HUI.db.plates.enabled, HUI.db.plates.asked = true, true
+	end }
 	HUI.printed, HUI.commands = {}, {}
 	function HUI:Print(s) self.printed[#self.printed + 1] = s end
 	function HUI:RegisterCommand(cmd, help, func) self.commands[cmd] = { help = help, func = func } end
@@ -108,6 +112,7 @@ local function new(opts)
 		self.gameScale = v
 		return true
 	end
+	load("Modules/PlateCore.lua")
 	load("Setup.lua")
 	load("Modules/Installer.lua")
 	HUI.realApplyGameOpts = HUI.ApplyGameOpts
@@ -321,7 +326,7 @@ test("instalador: una casilla por ajuste visible, todas marcadas", function()
 	eq(IN.state.opts[IN.optChecks[1].key], false, "desmarcada")
 	local F = new({ forever = true })
 	F:Open()
-	eq(#F.optChecks, 4, "Forever sin el gestor de reutilizaciones")
+	eq(#F.optChecks, 5, "Forever sin el gestor de reutilizaciones")
 	for _, c in ipairs(F.optChecks) do assert(c.key ~= "cdm", "cdm en Forever") end
 end)
 
@@ -368,7 +373,7 @@ test("instalador: resumen del paso Listo", function()
 	IN:Go(6)
 	local p = IN.pages[6]
 	assert(findText(p, "ZEN"), "estilo")
-	assert(findText(p, "4 de 5 aplicados"), "ajustes")
+	assert(findText(p, "5 de 6 aplicados"), "ajustes")
 	assert(findText(p, "DPS / Tanque · cambia con la especialización"), "diseño")
 end)
 
@@ -765,4 +770,65 @@ end)
 test("instalador: Config no depende de que el módulo del instalador cargue", function()
 	local src = assert(io.open(stub.root .. "Modules/Config.lua")):read("*a")
 	assert(not src:find("HUI.modules.Installer:", 1, true), "llamada sin proteger")
+end)
+
+---------------------------------------------------------------------------
+-- Placas de nombre (2026-12-27): una casilla más, que se decide al terminar
+---------------------------------------------------------------------------
+local function withPlates(o)
+	o = o or {}
+	local db = o.db or { style = {} }
+	db.plates = o.plates or { enabled = false }
+	local IN, HUI, env = new({ db = db })
+	local PL = { Blocker = function() return o.blocker end }
+	function PL:TurnOn() db.plates.enabled, db.plates.asked, self.live = true, true, true end
+	HUI.modules.Plates = PL
+	return IN, HUI, env, PL
+end
+
+test("instalador: placas marcadas; con otro addon, sin marcar", function()
+	local IN = withPlates()
+	IN:Open()
+	eq(IN.state.opts.plates, true, "de serie")
+	local B = withPlates({ blocker = "Plater" })
+	B:Open()
+	eq(B.state.opts.plates, false, "tiene otras")
+	-- al volver a abrirlo manda lo que ya eligió
+	local C = withPlates({ plates = { enabled = false, asked = true }, db = { style = { look = "MINIMAL" }, installDone = 1 } })
+	C:Open()
+	eq(C.state.opts.plates, false, "las apagó")
+	local D = withPlates({ plates = { enabled = true, asked = true }, blocker = "Plater" })
+	D:Open()
+	eq(D.state.opts.plates, true, "las tenía encendidas")
+end)
+test("instalador: las placas quedan decididas antes de recargar", function()
+	local IN, HUI = withPlates()
+	IN:Open()
+	IN.onFinish(IN.state)
+	eq(HUI.db.plates.enabled, true, "encendidas") eq(HUI.db.plates.asked, true, "no se pregunta")
+	local N, H2 = withPlates()
+	N:Open()
+	N:FlipOpt("plates")
+	N.onFinish(N.state)
+	eq(H2.db.plates.enabled, false, "apagadas") eq(H2.db.plates.asked, true, "no se pregunta")
+	local B, H3 = withPlates({ blocker = "Plater" })
+	B:Open()
+	B.onFinish(B.state)
+	eq(H3.db.plates.asked, nil, "tiene otras: se le preguntará si las quita")
+end)
+test("instalador: saltarlo deja las placas encendidas, salvo con otro addon", function()
+	local IN, HUI, _, PL = withPlates()
+	IN:Open()
+	IN.onSkip()
+	eq(HUI.db.plates.enabled, true, "de serie") eq(PL.live, true, "sin recargar")
+	local B, H2 = withPlates({ blocker = "Plater" })
+	B:Open()
+	B.onSkip()
+	eq(H2.db.plates.enabled, false, "tiene otras")
+end)
+test("instalador: la casilla de placas cuenta como aplicada tras recargar", function()
+	local _, HUI = withPlates({ plates = { enabled = true } })
+	local r = HUI:realApplyGameOpts({ plates = true })
+	eq(r.applied[1], "plates", "contada")
+	eq(#r.notes, 0, "sin avisos")
 end)

@@ -657,8 +657,9 @@ local defaults = {
 		cast = true, auras = true, tot = true, pet = true, classPower = true },
 	console = { enabled = true },
 	actionbars = { enabled = true },
-	nameplates = { enabled = true, scale = 1, targetScale = 1.1, arrows = true, arrowStyle = "CHEVRON", arrowColor = "WHITE", arrowAnim = true,
-		dimOthers = false, aggro = true, style = "DIAMOND", execPct = 20, fadeRange = true },
+	-- placas (Modules/Plates.lua); looks = cambios del usuario por estilo. Apagadas
+	-- aquí: las enciende el instalador o la pregunta a quien ya usaba Enso
+	plates = { enabled = false, scale = 1, looks = {} },
 	party = { enabled = true, hideBlizzard = true },
 	cooldowns = { enabled = true },
 	extras = { enabled = true },
@@ -694,12 +695,6 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		EnsoCharDB = EnsoCharDB or {} -- datos por personaje
 		self.char = EnsoCharDB
 		self:InitLayouts()
-		-- Una vez (2026-12-09): placas de nombre propias apagadas; se usan las
-		-- de MF Nameplates. Se vuelven a encender en HUB-1 > MODULES.
-		if not self.db.npOffMF then
-			self.db.npOffMF = true
-			self.db.nameplates.enabled = false
-		end
 		self.db.style = self.db.style or {}
 		if self.ApplyStyle then self:ApplyStyle() end -- Style.lua: tema, acento, fuente
 		-- MINIMAL: ajustes del estándar antes de crear los módulos (Arrange.lua)

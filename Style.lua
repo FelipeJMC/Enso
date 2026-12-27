@@ -308,7 +308,7 @@ function HUI:LookKey(v) return LOOKS[v or ""] and v or "MINIMAL" end
 -- lo que había.
 local PROFILE_KEYS = {
 	"unitframes", "positions", "layout", "layouts", "console", "databar", "character", "meter", "ammo",
-	"consumables", "party", "raid", "actionbars", "nameplates", "menu", "objectives", "extras", "tooltip",
+	"consumables", "party", "raid", "actionbars", "menu", "objectives", "extras", "tooltip",
 	"mountbar", "inventory", "chat", "cooldowns", "camp", "threat", "swing", "timer", "raidcds", "lootfeed",
 	"friendtoast", "combat", "cdmCenter", "arrangePreset", "skins", "unlock", "configScale", "bank",
 	"professions", "reminders", "quests", "fishing", "skyriding",
@@ -405,6 +405,9 @@ function HUI:SaveNamedProfile()
 	local p = { name = self:ProfileLabel(), time = time(), style = DeepCopy(db.style), data = {} }
 	p.style.lookSaved = nil -- lo de los otros estilos no viaja en el perfil
 	for _, k in ipairs(PROFILE_KEYS) do p.data[k] = DeepCopy(db[k]) end
+	-- placas: ya separan sus cambios por estilo, por eso no van en PROFILE_KEYS
+	p.data.plates = DeepCopy(db.plates)
+	if p.data.plates then p.data.plates.before = nil end -- ajustes del juego de antes: no viajan
 	local list = self:SavedProfiles()
 	list[#list + 1] = p
 	return p, #list
@@ -423,6 +426,11 @@ function HUI:LoadNamedProfile(p)
 	for k, v in pairs(DeepCopy(p.style)) do st[k] = v end
 	st.lookSaved = saved
 	for _, k in ipairs(PROFILE_KEYS) do db[k] = DeepCopy(p.data[k]) end
+	if type(p.data.plates) == "table" then -- (los perfiles de antes de las placas no la traen)
+		local old = db.plates or {}
+		db.plates = DeepCopy(p.data.plates)
+		db.plates.before, db.plates.asked = old.before, old.asked
+	end
 	-- y pasa a ser el perfil de su estilo
 	self:SaveLookProfile(self:LookKey(st.look))
 	if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end

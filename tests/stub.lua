@@ -76,7 +76,17 @@ function W:HookScript(e, fn)
 end
 function W:SetTexture(path, h, v) self.texture, self.wrapH, self.wrapV = path, h, v end
 function W:SetHorizTile(v) self.horizTile = v end
-function W:SetVertexColor(r, g, b, a) self.alpha = a end
+function W:SetVertexColor(r, g, b, a) self.alpha, self.vc = a, { r, g, b } end
+-- booleano del juego que puede ser secreto: el juego elige
+function W:SetVertexColorFromBoolean(v, yes, no)
+	if stub.issecret(v) then self.fromBool = { v, yes, no } return end
+	local c = v and yes or no
+	self.fromBool, self.vc = nil, { c.r, c.g, c.b }
+end
+function W:SetAlphaFromBoolean(v, yes, no)
+	if stub.issecret(v) then self.alphaFromBool = { v, yes, no } return end
+	self.alphaV = v and yes or no
+end
 function W:AddMaskTexture(m) self.masks[#self.masks + 1] = m end
 function W:Show() self.shown = true end
 function W:Hide() self.shown = false end
@@ -113,11 +123,15 @@ function W:SetHeight(h) self.h = h end
 function W:GetWidth() return self.w or 0 end
 function W:GetHeight() return self.h or 0 end
 function W:SetAlpha(a) self.alphaV = a end
+function W:SetScale(v) self.scaleV = v end
+function W:GetScale() return self.scaleV or 1 end
 function W:GetAlpha() return self.alphaV or 1 end
 function W:ClearAllPoints() self.points = {} end
 function W:RegisterEvent(e) self.events = self.events or {} self.events[e] = true end
 function W:RegisterUnitEvent(e) self.events = self.events or {} self.events[e] = true end
 function W:UnregisterEvent(e) if self.events then self.events[e] = nil end end
+function W:UnregisterAllEvents() self.events = {} end
+function W:SetWordWrap(v) self.wordWrap = v end
 function W:GetMaskTexture(i) return self.masks[i] end
 function W:SetColorTexture(r, g, b, a) self.colorTex = { r, g, b, a } end
 function W:SetScaleFrom(x, y) self.scaleFrom = { x, y } end

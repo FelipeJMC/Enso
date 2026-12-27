@@ -31,7 +31,10 @@ Modules\Objectives.lua
 Modules\UnitFrames.lua
 Modules\Console.lua
 Modules\ActionBars.lua
-Modules\Nameplates.lua
+Modules\PlateCore.lua
+Modules\PlateBase.lua
+Modules\PlateParts.lua
+Modules\Plates.lua
 Modules\Party.lua
 Modules\Cooldowns.lua
 Modules\Resources.lua
@@ -86,6 +89,7 @@ Modules\AuctionScan.lua
 Modules\Upgrades.lua
 Modules\UpgradesUI.lua
 Modules\Config.lua
+Modules\PlateOptions.lua
 Modules\Installer.lua
 Modules\Arrange.lua
 Modules\Unlock.lua

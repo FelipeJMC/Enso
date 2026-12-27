@@ -4,5 +4,5 @@
 SRC="$(dirname "$0")"
 DST="$SRC/../../../../_forever_/Interface/AddOns/Enso"
 mkdir -p "$DST"
-rsync -a --delete --exclude 'sync_forever.sh' --exclude 'PROGRESO.md' --exclude '.git' --exclude '.gitignore' "$SRC/" "$DST/"
+rsync -a --delete --exclude 'sync_forever.sh' --exclude 'PROGRESO.md' --exclude '.git' --exclude '.superpowers' --exclude '.gitignore' "$SRC/" "$DST/"
 echo "Enso copiado a Forever: $DST"

@@ -747,7 +747,7 @@ local function ColCard(parent, text, x, y, w, h)
 end
 
 -- Fondo cuadriculado de las vistas previas
-local function PreviewBox(parent, w, h)
+local function PreviewBox(parent, w, h, title)
 	local box = CreateFrame("Frame", nil, parent)
 	box:SetSize(w, h)
 	box:SetClipsChildren(true)
@@ -772,7 +772,7 @@ local function PreviewBox(parent, w, h)
 	end
 	local tag = HUI:CreateText(box, 8, C.dim, true)
 	tag:SetPoint("TOPLEFT", 8, -6)
-	tag:SetText(L["VISTA PREVIA · PULSA O ARRASTRA UNA PIEZA"])
+	tag:SetText(title or L["VISTA PREVIA · PULSA O ARRASTRA UNA PIEZA"])
 	return box
 end
 
@@ -997,6 +997,16 @@ local function Cycler(parent, w, items, get, set)
 	for _, it in ipairs(items) do AddWords(parent, it[2]) end
 	f:Refresh()
 	return f
+end
+
+-- Piezas para las páginas que viven en su propio archivo (PlateOptions.lua)
+CF.ui = { Button = Button, Choice = Choice, Slider = Slider, Cycler = Cycler, Label = Label, Section = Section,
+	PreviewBox = PreviewBox, HitZone = HitZone, SelBox = SelBox, ColCard = ColCard, PageTabs = PageTabs,
+	COL_L = COL_L, COL_RX = COL_RX, COL_RW = COL_RW }
+-- Botón elegido o no (off = apagado: texto gris)
+function CF.ui.Pick(b, on, off)
+	b:SetColor(on and SEL or nil)
+	b.text:SetTextColor(unpack(on and SelText() or (off and C.dim or C.text)))
 end
 
 -- Mostrar u ocultar una fila (Choice o interruptor)
@@ -2279,10 +2289,8 @@ function CF:BuildUnits(p)
 	StyleRow(L["BARRAS DE VIDA"], { { "GREEN", L["VERDE (VIDEO)"] }, { "CLASS", L["CLASE / REACCIÓN"] },
 		{ "SAND", L["ARENA"] }, { "MONO", L["BLANCO / NARANJA"] }, { "RED", L["ROJO"] } }, 94,
 		function() return st.health end,
-		function(v) st.health = v if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end
-			local np = HUI.modules and HUI.modules.Nameplates
-			if np and np.RefreshColors then np:RefreshColors() end end)
-	local hn = Label(p, (HUI.db.nameplates and HUI.db.nameplates.enabled == false) and L["UF-1, UF-2, ToT y mascota (PNJ: reacción). BLANCO / NARANJA: blanca, naranja bajo el 30 %, recurso en gris. Grupo y banda: color de clase."] or L["UF-1, UF-2, ToT y mascota. CLASE también en las placas de jugadores (PNJ: reacción). BLANCO / NARANJA: blanca, naranja bajo el 30 %, recurso en gris. Grupo y banda: color de clase."], 8)
+		function(v) st.health = v if HUI.UF and HUI.UF.RefreshAll then HUI.UF:RefreshAll() end end)
+	local hn = Label(p, L["UF-1, UF-2, ToT y mascota (PNJ: reacción). BLANCO / NARANJA: blanca, naranja bajo el 30 %, recurso en gris. Grupo y banda: color de clase."], 8)
 	hn:SetPoint("TOPLEFT", 150, y + 2)
 	hn:SetWidth(CW - 150)
 	hn:SetWordWrap(true)
@@ -3116,7 +3124,6 @@ end
 function CF:RefreshDesigners()
 	if self.ufdChips then self:RefreshUFDesigner() end
 	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
-	if self.npChips then self:RefreshDesigner() end
 	if self.cdChips then self:RefreshCircleDesigner() end
 end
 
@@ -4445,383 +4452,6 @@ function CF:RefreshUnits()
 	for _, sl in ipairs(self.sizeSliders or {}) do sl:Refresh() end
 	self:RefreshUFDesigner()
 	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
-end
-
----------------------------------------------------------------------------
--- NAMEPLATES (placas de nombre): DISEÑADOR con vista previa + tamaño,
--- objetivo, aggro y comportamiento · todo en vivo
---
---  ESTILO  [A · ROMBO][B · BLOQUE][C · FINA]
---  [ENEMIGO PNJ][ENEMIGO JUGADOR][ALIADO JUGADOR][ALIADO PNJ]
---  (VIDA)(ROMBO)(NOMBRE)(NIVEL)(LANZAMIENTO)... ← piezas (LED = visible)
---  ┌──────────── vista previa (placa de verdad, clicable) ────────────┐
---  │                ★                                                 │
---  │         ◆ [LV 60> RAZORMANE ...   ▣▣▣                            │
---  └──────────────────────────────────────────────────────────────────┘
---  (OBJETIVO)(LANZANDO)(NO CORTABLE)...      ← estado de la muestra
---  PIEZA: MOSTRAR · TAMAÑO · DESPLAZ. X / Y · opciones de la pieza
----------------------------------------------------------------------------
-local function ApplyPlates()
-	local np = HUI.modules.Nameplates
-	if np and np.ApplySettings then np:ApplySettings() end
-	if CF.RefreshDesigner then CF:RefreshDesigner() end
-end
-
--- Hasta dónde se puede desplazar una pieza de la placa (deslizador y arrastre)
-local NP_DX, NP_DY = -150, -70
-
-local PREVIEW_STATES = {
-	{ "target", L["OBJETIVO"] }, { "cast", L["LANZANDO"] }, { "locked", L["NO CORTABLE"] }, { "quest", L["MISIÓN"] },
-	{ "shield", L["ESCUDO"] }, { "exec", L["EJECUCIÓN"] }, { "range", L["LEJOS"] }, { "marker", L["MARCA"] },
-}
-
-function CF:BuildPlates(p)
-	local np = HUI.db.nameplates
-	local NPm = HUI.modules.Nameplates
-	self.plateRows, self.plateSliders = {}, {}
-	self.npUT = self.npUT or "ENEMY_NPC"
-	self.npSel = self.npSel or "hp"
-	self.npState = self.npState or { target = true, cast = true, locked = false, quest = true, shield = true,
-		exec = false, range = false, marker = true, rank = "ELITE" }
-	local subs = PageTabs(p, { L["DISEÑADOR"], L["TAMAÑO Y OBJETIVO"], L["COMPORTAMIENTO"] })
-	-- Pestañas 2 y 3: la placa de muestra queda a la vista a la derecha
-	self:PageDock(p, { [2] = true, [3] = true }, function()
-		return { { CF.npPreview, 1.3, 0, 30 } }
-	end, function()
-		local m = HUI.modules.Nameplates
-		if m and CF.npPreview then m:PaintPreview(CF.npPreview, CF.npUT, CF.npState) end
-	end)
-	local P, y = subs[1], 0 -- pestaña y altura en curso (las ayudas los leen)
-	local function Track(c) self.plateRows[#self.plateRows + 1] = c return c end
-	local function SliderRow(label, minV, maxV, step, get, set, fmt)
-		local l = Label(P, label)
-		l:SetPoint("TOPLEFT", 0, y - 4)
-		local sl = Slider(P, 300, minV, maxV, step, get, set, fmt or "%.2f")
-		sl:SetPoint("TOPLEFT", 150, y)
-		self.plateSliders[#self.plateSliders + 1] = sl
-		y = y - 28
-		return sl, l
-	end
-	local function KeySlider(label, minV, maxV, step, key, default, fmt)
-		return SliderRow(label, minV, maxV, step,
-			function() return np[key] or default end,
-			function(v) np[key] = v ApplyPlates() end, fmt)
-	end
-	local function ChoiceRow(label, items, w, get, set)
-		local l = Label(P, label)
-		l:SetPoint("TOPLEFT", 0, y - 4)
-		local c = Track(Choice(P, items, w, get, set))
-		c:SetPoint("TOPLEFT", P, "TOPLEFT", 150, y)
-		y = y - 26
-		return c, l
-	end
-	local function Row(label, key, default, items, w)
-		return ChoiceRow(label, items or { { true, L["SÍ"] }, { false, "NO" } }, w or 70,
-			function() if np[key] == nil then return default end return np[key] end,
-			function(v) np[key] = v ApplyPlates() end)
-	end
-	local function Note(text, x, w)
-		local n = Label(P, text, 8)
-		n:SetPoint("TOPLEFT", x or 0, y)
-		n:SetWidth(w or CW)
-		n:SetJustifyH("LEFT")
-		y = y - 22
-		return n
-	end
-
-	-------------------------------------------------------------------
-	-- Pestaña 1 · DISEÑADOR: izquierda la placa, derecha la pieza elegida
-	-------------------------------------------------------------------
-	local d = P
-	local left = ColCard(d, L["DISEÑO"], 0, 0, COL_L, 506)
-	y = -24
-	local stl = Label(d, L["ESTILO"])
-	stl:SetPoint("TOPLEFT", 0, y - 4)
-	Track(Choice(d, { { "DIAMOND", L["A · ROMBO"] }, { "BLOCK", L["B · BLOQUE"] }, { "THIN", L["C · FINA"] } }, 100,
-		function() return np.style or "DIAMOND" end,
-		function(v) np.style = v ApplyPlates() end)):SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
-	y = y - 30
-	-- Tipo de unidad
-	local tabs = {}
-	for _, ut in ipairs(NPm and NPm.UTYPES or {}) do tabs[#tabs + 1] = { ut, NPm.UTYPE_LABEL[ut] } end
-	Track(Choice(d, tabs, 150, function() return CF.npUT end,
-		function(v) CF.npUT = v CF:RefreshDesigner() end)):SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
-	y = y - 32
-	-- Piezas: pulsar = elegir; el LED dice si se ve
-	self.npChips = {}
-	for i, key in ipairs(NPm and NPm.PARTS or {}) do
-		local col, row = (i - 1) % 7, math.floor((i - 1) / 7)
-		local b = Button(d, NPm.PART_LABEL[key], 85, 22, function() CF.npSel = key CF:RefreshDesigner() end)
-		b:SetPoint("TOPLEFT", col * 89, y - row * 26)
-		HUI:FitText(b.text, 70, 6)
-		b.text:ClearAllPoints()
-		b.text:SetPoint("CENTER", 4, 0)
-		b.led = HUI:CreateLED(b, 5)
-		b.led:SetPoint("LEFT", 6, 0)
-		b.key = key
-		self.npChips[#self.npChips + 1] = b
-	end
-	y = y - 26 * math.ceil(#(NPm and NPm.PARTS or {}) / 7) - 4
-
-	-- Vista previa: una placa de verdad con datos de muestra
-	local BOX_H = 230
-	local box = PreviewBox(d, COL_L, BOX_H)
-	box:SetPoint("TOPLEFT", 0, y)
-	self.npBox = box
-	if NPm and NPm.CreatePreview then
-		local pf = NPm:CreatePreview(box)
-		pf:SetScale(1.5)
-		pf:ClearAllPoints()
-		pf:SetPoint("CENTER", box, "CENTER", -10 / 1.5, -14 / 1.5)
-		self.npPreview = pf
-		-- Zonas clicables sobre cada pieza (las de después quedan encima)
-		self.npHits = {}
-		for i, key in ipairs(NPm.PARTS) do
-			self.npHits[key] = HitZone(box, pf:GetFrameLevel() + 40 + i, NPm.PART_LABEL[key], NPm.PART_DESC[key],
-				function() CF.npSel = key CF:RefreshDesigner() end, {
-					get = function() return select(3, NPm:Part(CF.npUT, key)) end,
-					set = function(dx, dy)
-						NPm:SetPart(CF.npUT, key, "dx", dx)
-						NPm:SetPart(CF.npUT, key, "dy", dy)
-						CF:RefreshDesigner() -- solo la vista previa mientras se arrastra
-					end,
-					scale = function() return pf:GetEffectiveScale() end,
-					range = { NP_DX, -NP_DX, NP_DY, -NP_DY },
-					done = ApplyPlates,
-				})
-			self.npHits[key]:SetAllPoints(pf.P[key])
-		end
-		self.npSelBox = SelBox(box, pf:GetFrameLevel() + 70)
-	end
-	y = y - BOX_H - 8
-
-	-- Estado de la muestra
-	self.npStateChips = {}
-	for i, st in ipairs(PREVIEW_STATES) do
-		local b = Button(d, st[2], 74, 22, function()
-			CF.npState[st[1]] = not CF.npState[st[1]]
-			CF:RefreshDesigner()
-		end)
-		b:SetPoint("TOPLEFT", (i - 1) * 78, y)
-		HUI:FitText(b.text, 68, 6)
-		b.key = st[1]
-		self.npStateChips[i] = b
-	end
-	y = y - 30
-	local ml = Label(d, L["MUESTRA"])
-	ml:SetPoint("TOPLEFT", 0, y - 4)
-	Track(Choice(d, { { "NORMAL", L["NORMAL"] }, { "ELITE", L["ÉLITE"] }, { "RARE", L["RARO"] },
-		{ "BOSS", L["JEFE"] }, { "NEUTRAL", L["NEUTRAL"] } }, 78,
-		function() return CF.npState.rank end,
-		function(v) CF.npState.rank = v CF:RefreshDesigner() end)):SetPoint("TOPLEFT", d, "TOPLEFT", 90, y)
-	y = y - 30
-	Note(L["La muestra solo cambia la vista previa. Lo demás se aplica al momento en las placas reales del tipo elegido."], 0, COL_L)
-
-	-- Columna derecha: la pieza elegida
-	local right = ColCard(d, L["PIEZA ELEGIDA"], COL_RX, 0, COL_RW, 300)
-	local ry = -24
-	self.npSelTitle = HUI:TacFont(Label(d, "", 12, C.accent), 14)
-	self.npSelTitle:SetPoint("TOPLEFT", COL_RX, ry)
-	self.npSelTitle:SetWidth(COL_RW)
-	self.npSelTitle:SetJustifyH("LEFT")
-	ry = ry - 20
-	self.npSelDesc = Label(d, "", 8)
-	self.npSelDesc:SetPoint("TOPLEFT", COL_RX, ry)
-	self.npSelDesc:SetWidth(COL_RW)
-	self.npSelDesc:SetJustifyH("LEFT")
-	self.npSelDesc:SetWordWrap(true)
-	ry = ry - 40
-	local function PartGet(field, default)
-		return function()
-			local show, size, dx, dy = NPm:Part(CF.npUT, CF.npSel)
-			local v = ({ show = show, size = size, dx = dx, dy = dy })[field]
-			if v == nil then return default end
-			return v
-		end
-	end
-	local function PartSet(field)
-		return function(v) NPm:SetPart(CF.npUT, CF.npSel, field, v) ApplyPlates() end
-	end
-	local shl = Label(d, L["MOSTRAR"])
-	shl:SetPoint("TOPLEFT", COL_RX, ry - 4)
-	Track(Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70, PartGet("show", true), PartSet("show")))
-		:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
-	ry = ry - 28
-	for _, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f", 1 }, { "dx", L["DESPLAZ. X"], NP_DX, -NP_DX, 1, "%d", 0 },
-		{ "dy", L["DESPLAZ. Y"], NP_DY, -NP_DY, 1, "%d", 0 } }) do
-		local l = Label(d, def[2])
-		l:SetPoint("TOPLEFT", COL_RX, ry)
-		local sl = Slider(d, COL_RW, def[3], def[4], def[5], PartGet(def[1], def[7]), PartSet(def[1]), def[6])
-		sl:SetPoint("TOPLEFT", COL_RX, ry - 14)
-		self.plateSliders[#self.plateSliders + 1] = sl
-		ry = ry - 42
-	end
-	-- Opciones de la pieza (hasta 4; se rellenan al elegir pieza)
-	self.npOpts = {}
-	for i = 1, 4 do
-		local function opt() return (NPm.PART_OPTS[CF.npSel] or {})[i] end
-		local l = Label(d, "")
-		l:SetPoint("TOPLEFT", COL_RX, ry - 4)
-		l:SetWidth(COL_RW - 56)
-		l:SetJustifyH("LEFT")
-		local c = Track(Choice(d, { { true, L["SÍ"] }, { false, "NO" } }, 70,
-			function() local o = opt() return o and NPm:Opt(CF.npUT, CF.npSel, o[1]) or false end,
-			function(v) local o = opt() if o then NPm:SetOpt(CF.npUT, CF.npSel, o[1], v) ApplyPlates() end end))
-		c:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
-		self.npOpts[i] = { row = c, label = l }
-		ry = ry - 24
-	end
-	right:SetHeight(10 - ry + 4)
-
-	-- Columna derecha, abajo: color y copia del tipo de unidad
-	ry = ry - 22
-	local typeCard = ColCard(d, L["TIPO DE UNIDAD"], COL_RX, ry, COL_RW, 10)
-	local top2 = ry
-	ry = ry - 24
-	local cbl = Label(d, L["COLOR DE BARRA"])
-	cbl:SetPoint("TOPLEFT", COL_RX, ry)
-	ry = ry - 14
-	Track(Choice(d, { { "AUTO", L["AUTO"] }, { "REACTION", L["REACCIÓN"] }, { "CLASS", L["CLASE"] },
-		{ "THREAT", L["AMENAZA"] } }, 68,
-		function() return NPm:ColorMode(CF.npUT) end,
-		function(v) NPm:SetColorMode(CF.npUT, v) ApplyPlates() end)):SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX, ry)
-	ry = ry - 32
-	local cl = Label(d, L["COPIAR ESTE DISEÑO A"])
-	cl:SetPoint("TOPLEFT", COL_RX, ry)
-	ry = ry - 14
-	self.npCopy = {}
-	for i, ut in ipairs(NPm and NPm.UTYPES or {}) do
-		local b = Button(d, NPm.UTYPE_LABEL[ut], 142, 20, function()
-			if ut == CF.npUT then return end
-			NPm:CopyDesign(CF.npUT, ut)
-			ApplyPlates()
-			HUI:Print(string.format(L["Placas: diseño de %s copiado a %s."], NPm.UTYPE_LABEL[CF.npUT], NPm.UTYPE_LABEL[ut]))
-		end)
-		b:SetPoint("TOPLEFT", COL_RX + ((i - 1) % 2) * 150, ry - math.floor((i - 1) / 2) * 24)
-		HUI:FitText(b.text, 134, 6)
-		b.ut = ut
-		self.npCopy[i] = b
-	end
-	ry = ry - 54
-	local rt = Button(d, L["RESTABLECER ESTE TIPO"], COL_RW, 20, function()
-		NPm:ResetDesign(CF.npUT)
-		ApplyPlates()
-		CF:RefreshPlates()
-	end)
-	rt:SetPoint("TOPLEFT", COL_RX, ry)
-	ry = ry - 26
-	typeCard:SetHeight(top2 - ry + 10)
-	left:SetHeight(10 - ry)
-
-	-------------------------------------------------------------------
-	-- Pestaña 2 · TAMAÑO Y OBJETIVO
-	-------------------------------------------------------------------
-	P, y = subs[2], 0
-	Section(P, L["TAMAÑO"], y) y = y - 22
-	KeySlider(L["ESCALA PLACAS"], 0.6, 2, 0.05, "scale", 1)
-	KeySlider(L["EXTRA OBJETIVO"], 1, 1.6, 0.05, "targetScale", 1.1)
-	KeySlider(L["ANCHO PLACA"], 120, 320, 2, "width", 180, "%d")
-	KeySlider(L["ALTO PLACA"], 18, 44, 1, "height", 24, "%d")
-	Note(L["EXTRA OBJETIVO = tu objetivo se ve más grande que el resto (1.00 = igual)."])
-
-	Section(P, L["OBJETIVO"], y) y = y - 22
-	Row(L["FLECHAS"], "arrows", true)
-	Row(L["ESTILO DE FLECHA"], "arrowStyle", "CHEVRON",
-		{ { "CHEVRON", ">" }, { "DOUBLE", ">>" }, { "ARROW", "-->" }, { "TRIANGLE", L["TRIÁNGULO"] } }, 70)
-	Row(L["COLOR DE FLECHA"], "arrowColor", "WHITE",
-		{ { "WHITE", L["BLANCO"] }, { "ACCENT", L["ACENTO"] }, { "YELLOW", L["AMARILLO"] },
-		  { "GREEN", L["VERDE"] }, { "CLASS", L["CLASE"] } }, 70)
-	Row(L["ANIMADA"], "arrowAnim", true)
-	Row(L["ATENUAR LAS DEMÁS"], "dimOthers", false)
-
-	Section(P, L["AGGRO"], y) y = y - 22
-	Row(L["QUIÉN TIENE EL AGGRO"], "aggro", true)
-	Note(L["Nombre a la derecha de la placa · franja izquierda con tu amenaza (tanque: verde = lo tienes)."])
-
-	-------------------------------------------------------------------
-	-- Pestaña 3 · COMPORTAMIENTO
-	-------------------------------------------------------------------
-	P, y = subs[3], 0
-	Section(P, L["COMPORTAMIENTO"], y) y = y - 22
-	Row(L["ATENUAR SI ESTÁ LEJOS"], "fadeRange", true)
-	KeySlider(L["EJECUCIÓN %"], 0, 50, 1, "execPct", 20, "%d")
-	ChoiceRow(L["APILAR PLACAS"], { { true, L["SÍ"] }, { false, "NO" } }, 70,
-		function()
-			if np.stack ~= nil then return np.stack end
-			return GetCVar and GetCVar("nameplateMotion") == "1"
-		end,
-		function(v) np.stack = v ApplyPlates() end)
-	SliderRow(L["SEPARACIÓN"], 0.3, 2, 0.05,
-		function() return np.overlapV or tonumber(GetCVar and GetCVar("nameplateOverlapV") or "") or 1.1 end,
-		function(v) np.overlapV = v ApplyPlates() end)
-	Note(L["LEJOS = fuera del alcance de tu hechizo más largo (25 yd o más). EJECUCIÓN 0 = sin raya. APILAR = una encima de otra en vez de superponerse (no en combate)."])
-	y = y - 8
-
-	Section(P, L["RESTABLECER"], y) y = y - 22
-	local reset = Button(P, L["RESTABLECER TODAS LAS PLACAS"], 220, 20, function()
-		np.scale, np.targetScale, np.arrows, np.dimOthers, np.aggro = 1, 1.1, true, false, true
-		np.width, np.height = nil, nil
-		np.arrowStyle, np.arrowColor, np.arrowAnim = "CHEVRON", "WHITE", true
-		np.style, np.execPct, np.fadeRange, np.design = "DIAMOND", 20, true, nil
-		ApplyPlates()
-		CF:RefreshPlates()
-	end)
-	reset:SetPoint("TOPLEFT", 0, y - 2)
-	y = y - 28
-	Note(L["Estilo, diseño de todos los tipos, tamaño, objetivo y comportamiento vuelven a los de serie."])
-end
-
--- Vista previa, piezas e inspector
-function CF:RefreshDesigner()
-	local NPm = HUI.modules.Nameplates
-	if not (NPm and self.npChips) then return end
-	local ut, sel = self.npUT, self.npSel
-	for _, b in ipairs(self.npChips) do
-		local show = NPm:Part(ut, b.key)
-		b.led:SetVertexColor(unpack(show and C.led or C.ledOff))
-		local on = b.key == sel
-		b:SetColor(on and SEL or nil)
-		for _, l in ipairs(b.huiBorder or {}) do l:SetVertexColor(unpack(on and C.accent or HB.edge)) end
-		b.text:SetTextColor(unpack(on and C.accent or (show and C.text or C.dim)))
-	end
-	for _, b in ipairs(self.npStateChips or {}) do
-		local on = self.npState[b.key]
-		b:SetColor(on and SEL or nil)
-		if not on then b.text:SetTextColor(unpack(C.text)) end
-	end
-	for _, b in ipairs(self.npCopy or {}) do
-		b:SetAlpha(b.ut == ut and 0.35 or 1)
-	end
-	local pf = self.npPreview
-	if pf then
-		NPm:PaintPreview(pf, ut, self.npState)
-		for key, hb in pairs(self.npHits) do hb:SetShown(pf.P[key]:IsShown()) end
-		local part = pf.P[sel]
-		local box = self.npSelBox
-		box:ClearAllPoints()
-		box:SetPoint("TOPLEFT", part, "TOPLEFT", -3, 3)
-		box:SetPoint("BOTTOMRIGHT", part, "BOTTOMRIGHT", 3, -3)
-		box.label:SetText(NPm.PART_LABEL[sel])
-		box:SetShown(part:IsShown())
-	end
-	self.npSelTitle:SetText(NPm.PART_LABEL[sel] .. "  ·  " .. NPm.UTYPE_LABEL[ut])
-	self.npSelDesc:SetText(NPm.PART_DESC[sel] or "")
-	local opts = NPm.PART_OPTS[sel] or {}
-	for i, o in ipairs(self.npOpts or {}) do
-		local def = opts[i]
-		o.label:SetText(def and def[2] or "")
-		o.label:SetShown(def and true or false)
-		if o.row.SetShown then o.row:SetShown(def and true or false) end
-		if o.row.buttons then for _, b in ipairs(o.row.buttons) do b:SetShown(def and true or false) end end
-	end
-	for _, r in ipairs(self.plateRows or {}) do r:Refresh() end
-	for _, sl in ipairs(self.plateSliders or {}) do sl:Refresh() end
-end
-
-function CF:RefreshPlates()
-	for _, r in ipairs(self.plateRows or {}) do r:Refresh() end
-	for _, sl in ipairs(self.plateSliders or {}) do sl:Refresh() end
-	self:RefreshDesigner()
 end
 
 ---------------------------------------------------------------------------
@@ -6860,7 +6490,7 @@ end
 local MODULE_NAMES = {
 	DataBar = L["IP-1 barra de datos"], Menu = L["MN-1 menú"], Chat = "CH-1 chat", Objectives = L["OT-1 misiones"],
 	UnitFrames = L["UF unit frames / jefes"], Console = L["CX-1 consola"], ActionBars = L["Barras de acción"],
-	Nameplates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = L["CD-1 reutilizaciones"],
+	Plates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = L["CD-1 reutilizaciones"],
 	Extras = L["EX-1 zona / botón extra"], Combat = L["CB-1 temporizador de combate"], Arcade = L["AR-1 arcade de vuelo"], Raid = L["RD banda"], Minimap = L["NV-1 minimapa"], Loot = L["LT-1 botín"], LootRoll = L["LR-1 tiradas de grupo"],
 	DamageMeter = L["DM-1 medidor de daño"], Buffs = "BF-1 buffs", Bags = L["Skin bolsas/banco Blizzard"], Inventory = L["BG-1 bolsa propia"], Bank = L["BK-1 banco propio"], Stock = L["ST-1 objetos de alts"], Reminders = L["RM-1 recordatorios"], Threat = L["TH-1 amenaza (Forever)"], Fishing = L["Pesca doble clic (Forever)"], Mythic = L["MK-1 temporizador M+"], Skyriding = L["VG-1 vigor (vuelo dinámico)"], RaidCDs = L["BR-1 rez / ansia"], QoL = L["Comodidades (correo, avisos, SS-1, RG-1, DA-1…)"], Character = L["CP-1 panel de personaje"], Ammo = L["AM-1 munición (Forever)"], Drawer = "DR-1 drawer",
 	Consumables = L["CN-1 consumibles"], Markers = L["TM-1 marcas de objetivo"], Meter = L["DM-1 medidor propio"], Tooltip = "TT-1 tooltips",
@@ -7194,10 +6824,9 @@ function CF:BuildHelp(p)
 		{ "debug", "/enso debug", L["guardar diagnóstico (luego /reload)"] },
 	}
 	local seen, rows = { lock = true }, {}
-	local npOff = HUI.db.nameplates and HUI.db.nameplates.enabled == false
 	for _, e in ipairs(base) do
 		seen[e[1]] = true
-		if not (e[1] == "np" and npOff) then rows[#rows + 1] = { e[2], e[3] } end
+		rows[#rows + 1] = { e[2], e[3] }
 	end
 	local extra = {}
 	for cmd, def in pairs(HUI.commands or {}) do
@@ -7796,7 +7425,7 @@ end
 
 local BUILDERS = {
 	GENERAL = "BuildGeneral", STYLE = "BuildStyle", ["UNIT FRAMES"] = "BuildUnits",
-	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlates", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
+	BARS = "BuildBars", CHAT = "BuildChat", CONSUMABLES = "BuildConsumables", MOUNTS = "BuildMounts", UTILITIES = "BuildUtilities", NAMEPLATES = "BuildPlatePage", BAGS = "BuildBags", KEYBINDS = "BuildKeybinds", ["CLICK CAST"] = "BuildClickCast", MODULES = "BuildModules",
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
 	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel", CIRCLE = "BuildCircle",
 	["CD-1"] = "BuildCD1", TOOLTIP = "BuildTooltip", AUTOMATION = "BuildAuto", PANELS = "BuildPanels",
@@ -7821,13 +7450,6 @@ function CF:Build()
 		for i = #SECTIONS, 1, -1 do if SECTIONS[i][1] == "MOUNTS" then table.remove(SECTIONS, i) end end
 		for _, g in ipairs(NAV_GROUPS) do
 			for i = #g[2], 1, -1 do if g[2][i] == "MOUNTS" then table.remove(g[2], i) end end
-		end
-	end
-	-- Placas propias apagadas (se usan las de MF Nameplates): sin su página
-	if HUI.db.nameplates and HUI.db.nameplates.enabled == false then
-		for i = #SECTIONS, 1, -1 do if SECTIONS[i][1] == "NAMEPLATES" then table.remove(SECTIONS, i) end end
-		for _, g in ipairs(NAV_GROUPS) do
-			for i = #g[2], 1, -1 do if g[2][i] == "NAMEPLATES" then table.remove(g[2], i) end end
 		end
 	end
 	local f = HUI:CreatePanel("Enso_Config", UIParent, { width = W, height = H })
@@ -8579,7 +8201,7 @@ function CF:Select(name)
 	elseif name == "AUTOMATION" then self:RefreshAuto()
 	elseif name == "TOOLTIP" then self:RefreshTooltip()
 	elseif name == "PANELS" then self:RefreshPanels()
-	elseif name == "NAMEPLATES" then self:RefreshPlates()
+	elseif name == "NAMEPLATES" then self:RefreshPlatePage()
 	elseif name == "BAGS" then self:RefreshBags()
 	elseif name == "KEYBINDS" then self:RefreshKeybinds()
 	elseif name == "CLICK CAST" then self:RefreshClickCast(true)

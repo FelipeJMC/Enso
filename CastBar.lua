@@ -24,7 +24,16 @@ local IsSecret = issecretvalue or function() return false end
 
 local HOLD = 0.9 -- segundos que se ve INTERRUPTED / FAILED
 
+-- Las placas de nombre (Modules/PlateParts.lua) construyen su propia barra y
+-- usan estos métodos; sus campos: canColor, cantColor, trackColor, stripes
 local CastBarMixin = {}
+HUI.CastBarMixin = CastBarMixin
+
+local function AlphaIf(region, notInt, whenNot, whenCan)
+	if not region.SetAlphaFromBoolean or not pcall(region.SetAlphaFromBoolean, region, notInt, whenNot, whenCan) then
+		if not IsSecret(notInt) then region:SetAlpha(notInt and whenNot or whenCan) end
+	end
+end
 
 ---------------------------------------------------------------------------
 -- Lectura del lanzamiento actual
@@ -114,13 +123,15 @@ function CastBarMixin:Refresh()
 	-- normal. En el respaldo, truco de colores invertidos (el relleno es "fondo"
 	-- y el fondo es el color) para que la parte coloreada se vaya vaciando.
 	local fill, back = self.bar:GetStatusBarTexture(), self.barBG
+	local can, cant, track = self.canColor or CAN, self.cantColor or CANT, self.trackColor or C.bgHi
 	if isChannel and not self.durObj then
-		fill:SetVertexColor(unpack(C.bgHi))
-		back:SetVertexColorFromBoolean(notInt, CANT, CAN)
+		fill:SetVertexColor(unpack(track))
+		back:SetVertexColorFromBoolean(notInt, cant, can)
 	else
-		back:SetVertexColor(unpack(C.bgHi))
-		fill:SetVertexColorFromBoolean(notInt, CANT, CAN)
+		back:SetVertexColor(unpack(track))
+		fill:SetVertexColorFromBoolean(notInt, cant, can)
 	end
+	if self.stripes then AlphaIf(self.stripes, notInt, 1, 0) end
 	self.shield:SetAlphaFromBoolean(notInt, 1, 0)
 	if self.cream then
 		if (isChannel and not self.durObj) or self.kick then self.cream:SetAlpha(0)
@@ -141,12 +152,6 @@ end
 -- "noInterrumpible" puede ser SECRETO: todo va con *FromBoolean (sin if).
 ---------------------------------------------------------------------------
 local LOCKED = CreateColor(0.30, 0.30, 0.32, 1)
-
-local function AlphaIf(region, notInt, whenNot, whenCan)
-	if not region.SetAlphaFromBoolean or not pcall(region.SetAlphaFromBoolean, region, notInt, whenNot, whenCan) then
-		if not IsSecret(notInt) then region:SetAlpha(notInt and whenNot or whenCan) end
-	end
-end
 
 function CastBarMixin:EnableKickStyle()
 	if self.kick then return end
@@ -265,6 +270,7 @@ function CastBarMixin:Stop(reason)
 	self.text:SetTextColor(unpack(C.text))
 	self.time:SetText("")
 	self.shield:SetAlpha(0)
+	if self.stripes then self.stripes:SetAlpha(0) end
 	self:HideKick()
 	self:Show()
 end

@@ -42,7 +42,7 @@ end
 local DISPEL = { Magic = { 0.2, 0.6, 1, 1 }, Curse = { 0.6, 0, 1, 1 }, Disease = { 0.6, 0.4, 0, 1 },
 	Poison = { 0, 0.6, 0, 1 }, [""] = { 1, 0.5, 0.1, 1 } }
 
-local function Apply(b, unit, aura, debuff, dispel)
+local function Apply(b, unit, aura, debuff, dispel, tint)
 	b.icon:SetTexture(aura.icon)
 	local n = aura.applications
 	if not IsSecret(n) then
@@ -59,6 +59,7 @@ local function Apply(b, unit, aura, debuff, dispel)
 	local col = debuff and C.accent or C.border
 	local dn = dispel and aura.dispelName
 	if dn and not IsSecret(dn) and DISPEL[dn] then col = DISPEL[dn] end
+	col = tint or col -- (row.tint: borde fijo, placas de nombre)
 	for _, line in ipairs(b.huiBorder) do
 		line:SetVertexColor(unpack(col))
 	end
@@ -137,7 +138,7 @@ function RowMixin:Update(unit)
 		for _, aura in ipairs(list) do
 			if shown >= self.max then break end
 			local b = self.icons[shown + 1]
-			local ok, e = pcall(Apply, b, unit, aura, self.debuff, self.dispel)
+			local ok, e = pcall(Apply, b, unit, aura, self.debuff, self.dispel, self.tint)
 			if ok then shown = shown + 1 else errs[#errs + 1] = "Apply: " .. tostring(e) end
 		end
 	end
