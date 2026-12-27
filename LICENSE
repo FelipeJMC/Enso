@@ -1,24 +1,55 @@
-MIT License
+Ensō (World of Warcraft addon)
+Copyright (c) 2026 Felipe Morales Candia. All rights reserved.
+Todos los derechos reservados.
 
-Copyright (c) 2026 Felipe Morales Candia
+English
+-------
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Ensō's source code and original art (textures, icons, class crests, sounds,
+logo, infographics and documentation) belong to the author.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+You may:
+- download Ensō and use it to play World of Warcraft;
+- read the source code on GitHub;
+- report problems and send suggestions through GitHub Issues.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+You may not, without the author's written permission:
+- copy, modify or reuse any part of the code or the art in other projects;
+- redistribute or re-upload Ensō, whole or in part, on any site;
+- sell it or present it as your own work.
 
-Third-party assets keep their own licenses: Media/Fonts (SIL OFL 1.1) and
-Media/Icons base glyphs (Lucide, ISC). See README.md.
+Exceptions. These keep their own licences, included with the files:
+- the fonts in Media/Fonts: SIL Open Font License 1.1 (the OFL files there);
+- the base icons from Lucide: ISC License (Media/Icons/LICENSE-lucide.txt).
+
+Versions 1.2.1 and earlier were published under the MIT License, and copies
+of those versions keep it. This licence applies from version 1.2.2 on.
+
+Español
+-------
+
+El código y el arte propio de Ensō (texturas, iconos, escudos de clase,
+sonidos, logo, infografías y documentación) pertenecen a su autor.
+
+Puedes:
+- descargar Ensō y usarlo para jugar World of Warcraft;
+- leer el código en GitHub;
+- avisar de problemas y enviar sugerencias en los Issues de GitHub.
+
+No puedes, sin permiso escrito del autor:
+- copiar, modificar o reutilizar ninguna parte del código ni del arte en
+  otros proyectos;
+- redistribuir o volver a subir Ensō, entero o en parte, en ningún sitio;
+- venderlo o presentarlo como trabajo tuyo.
+
+Excepciones. Conservan su propia licencia, incluida con los archivos:
+- las fuentes de Media/Fonts: SIL Open Font License 1.1 (sus archivos OFL);
+- los iconos base de Lucide: licencia ISC (Media/Icons/LICENSE-lucide.txt).
+
+Las versiones 1.2.1 y anteriores se publicaron con la licencia MIT, y las
+copias de esas versiones la conservan. Esta licencia rige desde la 1.2.2.
+
+World of Warcraft is a trademark of Blizzard Entertainment, Inc. Ensō is a
+fan project unaffiliated with Blizzard. / World of Warcraft es una marca de
+Blizzard Entertainment, Inc. Ensō es un proyecto de aficionado sin relación
+con Blizzard.

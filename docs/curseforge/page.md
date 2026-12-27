@@ -28,7 +28,7 @@ Retail 12.x (Midnight) and WoW Forever. Release type: Beta.
 
 ## License
 
-MIT
+All Rights Reserved
 
 ## Links
 

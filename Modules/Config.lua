@@ -7091,7 +7091,7 @@ function CF:BuildHelp(p)
 	y = y - 16
 	Section(p, L["ACERCA DE"], y)
 	local v = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version") or "?"
-	local about = Label(p, "Ensō " .. v .. L[" · antes HardwareUI · interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central (MIT).\n"] ..
+	local about = Label(p, "Ensō " .. v .. L[" · antes HardwareUI · interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central · todos los derechos reservados.\n"] ..
 		L["Fuentes OFL (Google Fonts) · iconos Lucide (ISC)."], 9, C.text)
 	about:SetPoint("TOPLEFT", 0, y - 20)
 	about:SetWidth(CW)

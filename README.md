@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.2.2 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Licencia MIT
+  Versión 1.2.2 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -427,7 +427,7 @@ Enso/
 
 ## Créditos y licencias
 
-- **Ensō** (código y arte propio): licencia [MIT](LICENSE) © 2026 Felipe Morales Candia.
+- **Ensō** (código y arte propio): © 2026 Felipe Morales Candia, todos los derechos reservados ([LICENSE](LICENSE)). Puedes usarlo para jugar, leer el código y enviar problemas o sugerencias en los Issues; no copiarlo, modificarlo ni volver a subirlo sin permiso. Las versiones hasta la 1.2.1 salieron con licencia MIT. Las fuentes y los iconos de Lucide de esta lista conservan su propia licencia.
 - **Chakra Petch:** © The Chakra Petch Project Authors, [SIL Open Font License 1.1](Media/Fonts/OFL.txt).
 - **JiberishIcons** (JiberishUI, LLC y sus artistas): no viene con Ensō; si lo tienes instalado, Ensō solo muestra sus iconos leyéndolos desde ese addon.
 - **Rajdhani:** © Indian Type Foundry, [SIL Open Font License 1.1](Media/Fonts/Rajdhani-OFL.txt).
