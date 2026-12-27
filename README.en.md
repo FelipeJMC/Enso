@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Version 1.3.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
+  Version 1.4.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
 </p>
 
 <p align="center">
@@ -98,7 +98,7 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 ### Option A · Release ZIP (the easiest)
 
 1. **Close the game completely** (logging out to character select is not enough).
-2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.3.0-beta.zip`**.
+2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.4.0-beta.zip`**.
 3. **Unzip** the file into your game's `Interface/AddOns` folder (how to find it: step 5 of Option A2). It already contains the **`Enso`** folder with the right name; check that it ends up like step 6 of Option A2.
 
 ### Option A2 · Source ZIP
@@ -148,7 +148,7 @@ The first time you log in (no style chosen yet, and out of combat) the **install
 2. **Style:** ZEN or POP.
 3. **Screen:** 1920 × 1080 (most common), 2560 × 1440, 4K, ultrawide 21:9 or, if yours isn't listed, a card with its size. It shows the recommended game scale; you can adjust it along with the panel size.
 4. **Role:** DPS / Tank or Healer, and whether to **switch automatically when you change specialization**. The installer prepares both layouts, DPS / Tank (profile A) and Healer (profile B): the healer arrangement, with the group in the centre, is put there by the installer; profile B doesn't come with it out of the box.
-5. **Settings:** checkboxes for the game options Ensō needs or improves (on WoW Forever the cooldown manager one is not shown).
+5. **Settings:** checkboxes for the game options Ensō needs or improves (on WoW Forever the cooldown manager one is not shown), and whether you want Ensō's nameplates (checked, unless you have another nameplate addon).
 6. **Done:** summary and **RELOAD THE INTERFACE**, which applies everything.
 
 If you'd rather not use it, **Skip installer (keep the defaults)** closes it: on a first run it leaves you on the ZEN style and it no longer opens on its own. Open it whenever you like with **`/enso install`**.
@@ -215,7 +215,7 @@ Open it again with **`/enso install`** or the **INSTALLER** button in the HUB he
 | ToT / PET | Target of target and pet (with its happiness on Forever). Together with bosses (Boss frames) and focus, in the **OTHER FRAMES** designer in HUB > UNIT FRAMES. |
 | **Party** | Compact party. **Designer** in HUB > UNIT FRAMES > PARTY AND RAID: name, level, role, leader, status, health, resource, dispellables and buffs (off by default; position, timer and only yours) can be shown or hidden, resized and dragged. The preview shows all 5 party members so you can see PARTY SPACING (the first one is the one being edited). |
 | **Raid / Big raid** | Raid up to 20 and from 21 to 40, with Blizzard's secure templates. Each with its own layout in the same designer as Party; its preview shows two groups (10 members). MEMBER SPACING and GROUP SPACING (per RD) bring rows and columns closer or further apart. |
-| Nameplates | **Off by default since 2026-12-09** (MF Nameplates is used instead; they're turned on in HUB > MODULES, and then the NAMEPLATES page comes back). DIAMOND skin like Player/Target (A · ROMBO by default; also B · BLOCK and C · THIN): a diamond with class icon or portrait and a border by rank, health in a wedge with number, %, absorb and execute line, level in colour, KICK cast and who it targets (> YOU), debuffs with a border by type, purgeable buffs, crowd-control slot, raid mark, quest progress, faction and combat, DR on enemy players, friendlies as name only, faded when out of range, a distance ruler on your target and who has aggro. **Designer** in HUB > NAMEPLATES (tabs DESIGNER · SIZE AND TARGET · BEHAVIOUR): per unit type (enemy NPC, enemy player, friendly player, friendly NPC) each piece (the distance ruler too) can be shown, resized and offset (with sliders or by dragging it with the mouse in the preview), with a clickable preview, sample states, bar colour, copy and reset. |
+| Nameplates | Ensō's own nameplates, already designed for your style. **ZEN:** a thin bar with level, name and percentage above it. **POP:** a rounded bar with the percentage inside and the level in a circle. The border and the dragon show the rank (gold for elite, silver for rare elite and rare, red for boss) and your target gets a white border. They show the cast (orange if you can interrupt it, grey with stripes and a shield if not) and who it targets, your debuffs, buffs you can remove, crowd control on its own, the raid mark, the quest `!` with its progress and threat colours in a group. Friendlies show only their name and guild. They are on in a new installation; if you were already using Ensō, it asks you once. They stay off while another nameplate addon is active (MF Nameplates, Plater, Platynator…). **HUB > NAMEPLATES** has **QUICK SETTINGS** (size, health text, debuffs, friendlies and stacking) and a **DESIGNER** to change each piece per unit type by dragging it in the preview, with copy, undo and reset. Friendly nameplates in dungeons and raids are always the game's own. |
 | Cast bars | Their own for Player and Target, with the spell icon in a diamond and an interrupt warning. |
 
 > In **ZEN** and **POP**, Player's power and class resource sit with the Cooldowns rows by default. To move them back to Player: **HUB › Cooldowns › RESOURCES** › POWER and CLASS RESOURCE = PLAYER.
@@ -322,7 +322,7 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 | `/enso search <text>` | Search for an item across all your characters |
 | `/enso chat` | Create the Party / Whisper / Guild / Loot tabs |
 | `/enso chatfont` | Toggle the chat font between the UI's and Blizzard's |
-| `/enso np` · `/enso np aggro` | Turn the nameplates on or off · show who has aggro |
+| `/enso np` | Turn the nameplates on or off (after a reload) |
 | `/enso cdm center` | Centre the Cooldown Manager over Player / Target |
 | `/enso cx classic` · `a` · `b` | Change the Console layout (and rearrange the panels) |
 | `/enso editmode` · `restore` · `off` | Refresh the "Enso" Edit Mode layout · go back to your layout · stop syncing |

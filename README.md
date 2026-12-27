@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.3.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
+  Versión 1.4.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -98,7 +98,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.3.0-beta.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.4.0-beta.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -148,7 +148,7 @@ La primera vez que entras (sin estilo elegido y fuera de combate) se abre solo e
 2. **Estilo:** ZEN o POP.
 3. **Pantalla:** 1920 × 1080 (la más usada), 2560 × 1440, 4K, ultrapanorámica 21:9 o, si la tuya no está, una tarjeta con su medida. Muestra la escala del juego recomendada; puedes ajustarla junto con el tamaño de los paneles.
 4. **Rol:** DPS / Tanque o Sanador, y si quieres **cambiar solo al cambiar de especialización**. El instalador prepara los dos diseños, DPS / Tanque (perfil A) y Sanador (perfil B): la colocación de sanador, con el grupo en el centro, la pone el instalador, no viene de serie en el perfil B.
-5. **Ajustes:** casillas con las opciones del juego que Ensō necesita o mejora (en WoW Forever no sale la del gestor de reutilizaciones).
+5. **Ajustes:** casillas con las opciones del juego que Ensō necesita o mejora (en WoW Forever no sale la del gestor de reutilizaciones), y si quieres las placas de nombre de Ensō (marcadas, salvo que tengas otro addon de placas).
 6. **Listo:** resumen y **RECARGAR LA INTERFAZ**, que lo aplica todo.
 
 Si prefieres no usarlo, **Saltar instalador (queda lo de serie)** lo cierra: la primera vez deja el estilo ZEN y ya no vuelve a abrirse solo. Con **`/enso install`** lo abres cuando quieras.
@@ -215,7 +215,7 @@ Puedes volver a abrirlo con **`/enso install`** o con el botón **INSTALADOR** d
 | ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). Con los jefes (Boss frames) y el foco, en el diseñador **OTROS MARCOS** de HUB > UNIT FRAMES. |
 | **Party** | Grupo compacto. **Diseñador** en HUB > UNIT FRAMES > GRUPO Y BANDA: nombre, nivel, rol, líder, estado, vida, recurso, disipables y buffs (apagados de serie; posición, tiempo y solo los tuyos) se muestran u ocultan, cambian de tamaño y se arrastran. La vista previa muestra a los 5 del grupo para ver la SEPARACIÓN GRUPO (el primero es el que se edita). |
 | **Raid / Big raid** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. Cada una con su propio diseño en el mismo diseñador que Party; su vista previa muestra dos grupos (10 miembros). SEPARACIÓN MIEMBROS y SEPARACIÓN GRUPOS (por RD) juntan o separan las filas y las columnas. |
-| Placas de nombre | **Apagadas de serie desde 2026-12-09** (se usan las de MF Nameplates; se encienden en HUB > MODULES y entonces vuelve la página NAMEPLATES). Piel DIAMOND como Player/Target (A · ROMBO por defecto; también B · BLOQUE y C · FINA): rombo con icono de clase o retrato y borde por rango, vida en cuña con cifra, %, absorción y raya de ejecución, nivel en color, lanzamiento KICK y a quién apunta (> TÚ), debuffs con borde por tipo, buffs purgables, hueco de control, marca de banda, progreso de misión, facción y combate, DR sobre jugadores enemigos, aliados en solo nombre, atenuado fuera de alcance, regla de distancia en tu objetivo y quién tiene el aggro. **Diseñador** en HUB > NAMEPLATES (pestañas DISEÑADOR · TAMAÑO Y OBJETIVO · COMPORTAMIENTO): por tipo de unidad (enemigo PNJ, enemigo jugador, aliado jugador, aliado PNJ) cada pieza (también la regla de distancia) se muestra, cambia de tamaño y se desplaza (con deslizadores o arrastrándola con el ratón en la vista previa), con vista previa clicable, estados de muestra, color de barra, copiar y restablecer. |
+| Placas de nombre | Placas propias, ya diseñadas para tu estilo. **ZEN:** barra fina con nivel, nombre y porcentaje encima. **POP:** barra redondeada con el porcentaje dentro y el nivel en un círculo. El borde y el dragón dicen el rango (dorado élite, plateado raro élite y raro, rojo jefe) y tu objetivo lleva borde blanco. Muestran el lanzamiento (naranja si lo puedes cortar, gris con rayas y escudo si no) y a quién va, tus debuffs, los beneficios que puedes quitar, el control de masas aparte, la marca de banda, el `!` de misión con su avance y los colores de amenaza en grupo. Los aliados salen solo con nombre y hermandad. En una instalación nueva vienen encendidas; si ya usabas Ensō, te lo pregunta una vez. Con otro addon de placas activo (MF Nameplates, Plater, Platynator…) no se encienden. **HUB > NAMEPLATES** tiene **AJUSTES RÁPIDOS** (tamaño, texto de vida, debuffs, aliados y apilar) y un **DISEÑADOR** para cambiar cada pieza por tipo de unidad, arrastrándola en la vista previa, con copiar, deshacer y restablecer. Las placas de aliados en mazmorras y bandas son siempre las del juego. |
 | Barras de lanzamiento | Propias para Player y Target, con el icono del hechizo en rombo y aviso de interrupción. |
 
 > En **ZEN** y **POP**, el poder y el recurso de clase de Player van de serie con las filas de Cooldowns. Para devolverlos a Player: **HUB › Cooldowns › RECURSOS** › PODER y RECURSO DE CLASE = PLAYER.
@@ -322,7 +322,7 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 | `/enso buscar <texto>` | Buscar un objeto en todos tus personajes |
 | `/enso chat` | Crear las pestañas Party / Whisper / Guild / Loot |
 | `/enso chatfont` | Alternar la fuente del chat entre la UI y Blizzard |
-| `/enso np` · `/enso np aggro` | Activar o desactivar las placas · mostrar quién tiene el aggro |
+| `/enso np` | Activar o desactivar las placas de nombre (al recargar) |
 | `/enso cdm centrar` | Centrar el Cooldown Manager sobre Player / Target |
 | `/enso cx clasico` · `a` · `b` | Cambiar el diseño de Console (y reordenar los paneles) |
 | `/enso editmode` · `volver` · `off` | Actualizar el layout «Enso» del Edit Mode · volver a tu diseño · dejar de sincronizar |

@@ -47,7 +47,7 @@ Paste in Markdown mode. The images load from GitHub (main branch), so updating a
 - **ZEN**: clean. Outlined text, thin bars and a central cast circle.
 - **POP**: bright colours, rounded corners, the Nunito font and the RING circle.
 
-Ensō replaces or reskins almost the whole game interface: unit frames, action bars, bags, bank, chat, minimap, tooltips, party and raid, character, loot and more. Everything is built around a **central circle** between Player and Target that shows your cast, threat and character state. The name comes from the *ensō*, the Zen circle drawn in a single brushstroke.
+Ensō replaces or reskins almost the whole game interface: unit frames, action bars, bags, bank, chat, minimap, tooltips, nameplates, party and raid, character, loot and more. Everything is built around a **central circle** between Player and Target that shows your cast, threat and character state. The name comes from the *ensō*, the Zen circle drawn in a single brushstroke.
 
 ### ZEN
 
@@ -80,6 +80,10 @@ Before applying anything it keeps a copy of your current layout, and **RESTORE P
 - **Healer** has its own layout, with larger, more central party frames.
 - Ensō can switch between the two when you change specialization. In combat, it waits until combat ends.
 
+### Nameplates
+
+Ensō's own nameplates come already designed for each style: rank dragon and border, casts you can interrupt in orange, your debuffs, crowd control, quest progress and threat colours. Five quick settings cover the usual changes, and a full designer lets you move every piece per unit type. They stay off if you use another nameplate addon.
+
 ### Auction house upgrades (WoW Forever)
 
 A tab inside the auction house lists the items that upgrade your character, with their net cost and whether your gold covers them after setting aside training and your mount. It opens and scans by itself when you arrive, with no 15-minute wait. Click an item to open Blizzard's buy view, where you confirm: Ensō never buys on its own. It also adds a tooltip line and a column in the search. `/enso upgrades`.
@@ -111,7 +115,7 @@ Bug reports and ideas are welcome in the comments or on GitHub: https://github.c
 - **ZEN**: limpia. Texto con contorno, barras finas y un círculo central de lanzamiento.
 - **POP**: colores vivos, esquinas redondeadas, la fuente Nunito y el círculo RING.
 
-Ensō reemplaza o reviste casi toda la interfaz: marcos de unidad, barras de acción, bolsas, banco, chat, minimapa, tooltips, grupo y banda, personaje, botín y más. Todo gira en torno a un **círculo central** entre Player y Target, que muestra tu lanzamiento, la amenaza y el estado del personaje.
+Ensō reemplaza o reviste casi toda la interfaz: marcos de unidad, barras de acción, bolsas, banco, chat, minimapa, tooltips, placas de nombre, grupo y banda, personaje, botín y más. Todo gira en torno a un **círculo central** entre Player y Target, que muestra tu lanzamiento, la amenaza y el estado del personaje.
 
 ![Ensō en el estilo ZEN, con cada panel numerado](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/infografia-zen.jpg)
 
@@ -137,6 +141,10 @@ Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISE�
 - **DPS / Tanque** tiene su propio diseño.
 - **Sanador** tiene su propio diseño, con los marcos de grupo más grandes y centrados.
 - Ensō puede cambiar entre los dos al cambiar de especialización. En combate, espera a que termine.
+
+### Placas de nombre
+
+Las placas de Ensō vienen ya diseñadas para cada estilo: dragón y borde de rango, en naranja los lanzamientos que puedes cortar, tus debuffs, control de masas, avance de misión y colores de amenaza. Cinco ajustes rápidos cubren lo habitual y un diseñador completo mueve cada pieza por tipo de unidad. Si usas otro addon de placas, no se encienden.
 
 ### Mejoras en la subasta (WoW Forever)
 
