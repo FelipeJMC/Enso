@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.4.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
+  Versión 1.4.1 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -98,7 +98,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.4.0-beta.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.4.1-beta.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -275,7 +275,7 @@ De serie, **PODER** y **RECURSO DE CLASE** van junto a las filas de Cooldowns. E
 | **Minimap** | Minimapa cuadrado con la zona y botón de aplicaciones. Recuerda el rastreo activo (Buscar minerales, Buscar hierbas…) y lo vuelve a encender tras /reload (Forever lo apaga al recargar). |
 | **Menu** | Micromenú: dentro de Data bar cuando va abajo; en panel propio si Data bar va arriba. |
 | **Chat** | Chat con aspecto propio, pestañas preparadas y avisos. Susurro y hermandad avisan más: la pestaña se pinta del color del canal (rosa / verde) con el número de mensajes sin leer y late 3 veces, sonido propio para cada uno (con pausas para no molestar y la hermandad en silencio en combate), aviso emergente con el diseño de Friends online (susurro si no lo ves; hermandad siempre, solo si te nombran o nunca) y tu nombre marcado en el chat de hermandad. Opciones y pruebas en HUB > CHAT > AVISOS. Los demás canales siguen con el LED pequeño. |
-| **Objectives** | Seguimiento de misiones. |
+| **Objectives** | Seguimiento de misiones: una franja a la izquierda de cada misión (del acento la que sigues, verde la que ya puedes entregar), una barra fina bajo cada objetivo con número (3/8) y, en la cabecera, cuántas sigues y cuántas están listas. Letra, fondo, borde, barras y franja en HUB > OBJECTIVES. |
 | **Tooltips** | Tooltips con color de clase o reacción, hermandad y objetivo. Salen en su soporte fijo (movible); junto al cursor es opcional. Sobre un botón de las barras muestran su tecla asignada (se puede apagar). **TAMAÑO DEL TOOLTIP** en HUB > GENERAL (0.8-1.6, al momento). |
 | **Buffs** | Bufos del jugador (se oculta si los llevas en Player). |
 | **Skins** | Ventanas de Blizzard con el aspecto de la UI (menú del juego, mapa y más). |

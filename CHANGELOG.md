@@ -1,3 +1,17 @@
+**1.4.1 (beta)**
+
+- Quest tracker with more style: a strip to the left of each quest (accent colour for the one you follow, green for one ready to turn in), a thin bar under every objective with a count (3/8), and the header shows how many quests you track and how many are ready. Blizzard's percentage and timer bars now match your style. Turn the bars and the strip on or off in HUB › OBJECTIVES.
+- HUB menu tidied up: the old internal codes are gone, and every panel, page and module shows its real name.
+- HUB › MODULES no longer lists what already has its own page or switch (ability highlight, class panel, automation, threat in the circle…). Those you had turned off there stay on the list, so you can turn them back on.
+- The class panel no longer appears as "Collections" in some texts.
+
+---
+
+- Seguimiento de misiones con más estilo: una franja a la izquierda de cada misión (del color de acento la que sigues, verde la que ya puedes entregar), una barra fina bajo cada objetivo con número (3/8), y la cabecera dice cuántas misiones sigues y cuántas están listas. Las barras de porcentaje y de tiempo de Blizzard van ahora con tu estilo. Las barras y la franja se encienden o apagan en HUB › OBJECTIVES.
+- Menú del HUB ordenado: ya no salen los códigos internos antiguos; cada panel, página y módulo muestra su nombre.
+- HUB › MODULES ya no lista lo que tiene su propia página o interruptor (resalte de habilidades, panel de clase, automatizaciones, amenaza en el círculo…). Lo que tuvieras apagado ahí sigue en la lista, para poder encenderlo.
+- El panel de clase ya no aparece como «Collections» en algunos textos.
+
 **1.4.0 (beta)**
 
 - New: Ensō's own nameplates, on Retail and WoW Forever, already designed for ZEN and POP. Level, name, health, the elite / rare / boss dragon, casts (orange if you can interrupt them, grey with a shield if not) and who they target, your debuffs, crowd control on its own, raid mark, quest progress and threat colours in a group. They replace the old ones.

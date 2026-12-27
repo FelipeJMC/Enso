@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Version 1.4.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
+  Version 1.4.1 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
 </p>
 
 <p align="center">
@@ -98,7 +98,7 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 ### Option A · Release ZIP (the easiest)
 
 1. **Close the game completely** (logging out to character select is not enough).
-2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.4.0-beta.zip`**.
+2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.4.1-beta.zip`**.
 3. **Unzip** the file into your game's `Interface/AddOns` folder (how to find it: step 5 of Option A2). It already contains the **`Enso`** folder with the right name; check that it ends up like step 6 of Option A2.
 
 ### Option A2 · Source ZIP
@@ -275,7 +275,7 @@ By default, **POWER** and **CLASS RESOURCE** sit with the Cooldowns rows. In **H
 | **Minimap** | Square minimap with the zone and an apps button. It remembers the active tracking (Find Minerals, Find Herbs…) and turns it back on after /reload (Forever turns it off on reload). |
 | **Menu** | Micro menu: inside Data bar when it's at the bottom; in its own panel if Data bar is at the top. |
 | **Chat** | Chat with its own look, ready-made tabs and alerts. Whispers and guild alert more: the tab is painted in the channel colour (pink / green) with the unread count and pulses 3 times, its own sound for each (with pauses so it doesn't nag, and guild silent in combat), a pop-up alert with the Friends online design (whisper if you can't see it; guild always, only when you're named or never) and your name highlighted in guild chat. Options and tests in HUB > CHAT > ALERTS: WHISPER AND GUILD. Other channels keep the small LED. |
-| **Objectives** | Quest tracker. |
+| **Objectives** | Quest tracker: a strip to the left of each quest (accent color for the one you follow, green for one ready to turn in), a thin bar under every objective with a count (3/8) and, in the header, how many you track and how many are ready. Font, backdrop, border, bars and strip in HUB > OBJECTIVES. |
 | **Tooltips** | Tooltips with class or reaction colour, guild and target. They appear on their fixed (movable) anchor; next to the cursor is optional. Over an action bar button they show its bound key (can be turned off). **TOOLTIP SIZE** in HUB > GENERAL (0.8-1.6, live). |
 | **Buffs** | Player buffs (hidden if you show them on Player). |
 | **Skins** | Blizzard windows with the UI's look (game menu, map and more). |
