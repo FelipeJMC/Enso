@@ -1642,21 +1642,10 @@ function UF:ClassDeco(f, cl)
 	self:ClassDragon(f, cl)
 end
 
--- Icono por clasificación: atlas de Blizzard y, si el cliente no lo tiene,
--- su archivo equivalente. Jefe = dragón dorado grande.
-local DRAGONS = {
-	boss      = { "nameplates-icon-elite-gold", [[Interface\Tooltips\EliteNameplateIcon]], 32 },
-	elite     = { "nameplates-icon-elite-gold", [[Interface\Tooltips\EliteNameplateIcon]], 26 },
-	rareelite = { "nameplates-icon-elite-silver", [[Interface\Tooltips\RareEliteNameplateIcon]], 26 },
-	rare      = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star", [[Interface\Tooltips\RareEliteNameplateIcon]], 22 },
-}
-local function HasAtlas(name)
-	return C_Texture and C_Texture.GetAtlasInfo and pcall(C_Texture.GetAtlasInfo, name)
-		and C_Texture.GetAtlasInfo(name) ~= nil
-end
+-- (el dibujo de cada rango: HUI:SetRankIcon, Widgets.lua)
 function UF:ClassDragon(f, cl)
 	f.huiClassif = cl or false
-	local d = cl and DRAGONS[cl.key]
+	local d = cl and HUI:RankIconSize(cl.key)
 	local esk = HUI.isEstelar and f.skins and f.skins.DIAMOND
 	local medal = esk and esk.medal
 	if not d or not self:PartShown("target", "elite") then
@@ -1672,9 +1661,9 @@ function UF:ClassDragon(f, cl)
 		h.tex:SetAllPoints()
 		f.classDragon = h
 	end
-	if HasAtlas(d[1]) then h.tex:SetAtlas(d[1]) else h.tex:SetTexture(d[2]) h.tex:SetTexCoord(0, 1, 0, 1) end
+	HUI:SetRankIcon(h.tex, cl.key)
 	local size, dx, dy = self:PartGeom("target", "elite")
-	h:SetSize(d[3] * size, d[3] * size)
+	h:SetSize(d * size, d * size)
 	-- ESTELAR v2: dentro del medallón del dial (aro oro / plata; jefe en rojo)
 	-- (tamaño propio: no sigue la pieza ÉLITE del diseñador, que es de los
 	-- otros estilos; el atlas trae aire alrededor, así que va algo más chico)
@@ -1710,8 +1699,7 @@ function UF:ClassDragon(f, cl)
 		h:SetPoint("CENTER", f, "TOPRIGHT", -4 + dx, dy)
 	end
 	if side == "LEFT" then
-		local ulx, uly, llx, lly, urx, ury, lrx, lry = h.tex:GetTexCoord()
-		h.tex:SetTexCoord(urx, ury, lrx, lry, ulx, uly, llx, lly)
+		HUI:FlipIcon(h.tex)
 	end
 	h:Show()
 end

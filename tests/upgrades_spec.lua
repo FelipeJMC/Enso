@@ -392,6 +392,35 @@ test("subasta: el escaneo al abrir se reintenta si otra búsqueda lo corta (como
 	eq(calls.send, before, "cerrada: no reintenta")
 	fire("AUCTION_HOUSE_SHOW")
 end)
+test("subasta: en pausa (vendiendo) no pide nada y luego sigue donde iba", function()
+	pages = { { result(1234, 700) }, { result(3333, 60) } }
+	local hold = false
+	S.Hold = function() return hold end
+	S.Start()
+	local sent, more = calls.send, calls.more
+	hold = true
+	page()
+	eq(calls.more, more, "vendiendo: no pide la 2.ª página")
+	fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") -- el turno es para la venta
+	eq(calls.more, more, "ni con turno libre")
+	for _ = 1, 4 do now = now + 50 timers.fire() end
+	eq(S.reading, true, "la pausa no cuenta como tardanza") eq(calls.more, more, "sigue esperando")
+	hold = false
+	timers.fire()
+	eq(calls.more, more + 1, "al volver pide la 2.ª") eq(calls.send, sent, "sin empezar de nuevo")
+	page() runTimers()
+	eq(S.reading, false, "terminó") eq(S.Data().items["3333:0"].price, 60, "guardado")
+	-- en pausa desde el principio, y cerrar la subasta la termina
+	hold = true
+	S.Start()
+	eq(calls.send, sent, "no arranca mientras vendes") eq(S.reading, true, "queda esperando")
+	fire("AUCTION_HOUSE_CLOSED")
+	hold = false
+	runTimers()
+	eq(calls.send, sent, "cerrada: nada")
+	S.Hold = nil
+	fire("AUCTION_HOUSE_SHOW")
+end)
 test("subasta: el tiempo de espera de un escaneo viejo no corta el nuevo", function()
 	-- solo los pasos de lectura (delay 0); los temporizadores largos quedan pendientes
 	local function steps()
@@ -1672,6 +1701,19 @@ test("pestaña: el veredicto sigue al disponible al dibujar (montura y oro)", fu
 	end)
 	env.GetMoney, HUI.db.upgrades = realMoney, saved
 	if not ok then error(err, 0) end
+end)
+test("pestaña: el escaneo espera fuera de la compra y de la pestaña de Enso", function()
+	local mode = ah.displayMode
+	env.AuctionHouseFrameDisplayMode = { Buy = "compra" }
+	withRows(FAKE, 0, function()
+		UI.Show()
+		ah.displayMode = "venta" eq(ns.UpScan.Hold(), false, "nuestra pestaña a la vista")
+		UI.panel:Hide()
+		eq(ns.UpScan.Hold(), true, "vendiendo")
+		ah.displayMode = "compra" eq(ns.UpScan.Hold(), false, "comprando")
+		ah.displayMode = nil eq(ns.UpScan.Hold(), false, "sin modo")
+	end)
+	ah.displayMode, env.AuctionHouseFrameDisplayMode = mode, nil
 end)
 test("pestaña: ESCANEAR dice «escaneando…» hasta que termina el escaneo", function()
 	withRows(FAKE, 0, function()

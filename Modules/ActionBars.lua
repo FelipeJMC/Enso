@@ -924,9 +924,92 @@ function AB:SyncEditModeIcons()
 end
 
 ---------------------------------------------------------------------------
+-- VIGILANTE (temporal, 2026-12-27): al pasar el ratón por un botón o abrir los
+-- talentos, Blizzard repasa la barra entera; si uno de los datos que lee lo
+-- escribió código de un addon, en combate el juego lo bloquea («MultiBar...:
+-- SetShown»). Anota en db.taint qué dato se contaminó primero, de quién es la
+-- marca y los últimos eventos. Solo mira: no escribe nada en sus marcos.
+---------------------------------------------------------------------------
+local TW = {}
+AB.TaintWatch = TW
+local TW_FIELDS = { "numButtonsShowable", "noSpacers", "showAllButtons", "actionButtons", "shownButtonContainers",
+	"UpdateShownButtons", "UpdateDividers", "UpdateAction", "HasAction", "GetShowGrid", "CalculateAction",
+	"SetShown", "NewActionTexture", "action", "bar", "index", "container", "buttonType" }
+local TW_SESSIONS, TW_EVENTS, TW_FOUND = 4, 12, 40
+
+-- targets = { { nombre, marco }, ... }
+function TW:Start(targets)
+	HUI.db.taint = HUI.db.taint or {}
+	self.session = { start = date("%Y-%m-%d %H:%M:%S"), found = {} }
+	table.insert(HUI.db.taint, 1, self.session)
+	while #HUI.db.taint > TW_SESSIONS do table.remove(HUI.db.taint) end
+	self.targets, self.seen, self.recent = targets, {}, {}
+end
+
+function TW:Note(text)
+	if not self.recent then return end
+	table.insert(self.recent, 1, string.format("%.1f %s", GetTime(), text))
+	self.recent[TW_EVENTS + 1] = nil
+end
+
+function TW:Check()
+	local found = self.session and self.session.found
+	if not found or not issecurevariable or #found >= TW_FOUND then return end
+	for _, t in ipairs(self.targets) do
+		for _, k in ipairs(TW_FIELDS) do
+			local what = t[1] .. "." .. k
+			if not self.seen[what] then
+				local ok, by = issecurevariable(t[2], k)
+				if not ok and #found < TW_FOUND then
+					self.seen[what] = true
+					found[#found + 1] = { what = what, by = tostring(by), at = string.format("%.1f", GetTime()),
+						combat = InCombatLockdown() and true or false, events = table.concat(self.recent, " < ") }
+				end
+			end
+		end
+	end
+end
+
+function TW:Enable()
+	if not issecurevariable then return end
+	local targets = {}
+	for _, prefix in ipairs({ "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton" }) do
+		for _, i in ipairs({ 1, 12 }) do
+			local b = _G[prefix .. i]
+			if b then
+				targets[#targets + 1] = { prefix .. i, b }
+				if i == 1 and b.bar then targets[#targets + 1] = { prefix .. " (barra)", b.bar } end
+			end
+		end
+	end
+	self:Start(targets)
+	self:Note("antes de montar las barras")
+	self:Check()
+	local ev = CreateFrame("Frame")
+	HUI:SafeRegister(ev, "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "SPELLS_CHANGED",
+		"EDIT_MODE_LAYOUTS_UPDATED", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+		"ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "CVAR_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+		"PLAYER_ENTERING_WORLD", "PET_UI_UPDATE", "ADDON_ACTION_BLOCKED")
+	local blocked = 0
+	ev:SetScript("OnEvent", function(_, event, a1)
+		if event == "ADDON_ACTION_BLOCKED" then
+			blocked = blocked + 1
+			TW.session.blocked = blocked
+			if blocked > 1 then return end -- (llegan a ráfagas)
+			TW.session.firstBlock = string.format("%.1f %s", GetTime(), tostring(a1))
+		end
+		local detail = (event == "CVAR_UPDATE" or event == "ACTIONBAR_SLOT_CHANGED" or event == "ADDON_ACTION_BLOCKED") and a1
+		TW:Note(detail and (event .. ":" .. tostring(detail)) or event)
+		TW:Check()
+	end)
+	C_Timer.NewTicker(1, function() TW:Check() end)
+end
+
+---------------------------------------------------------------------------
 -- Construcción
 ---------------------------------------------------------------------------
 function AB:Build()
+	TW:Enable()
 	local console = HUI.modules.Console
 	self.placed = {}
 
@@ -992,6 +1075,8 @@ function AB:Build()
 
 	self:Layout()
 	self:UpdatePage()
+	TW:Note("barras montadas")
+	TW:Check()
 
 	-- Una vez por sesión, con el Modo Edición ya cargado
 	C_Timer.After(3, function()

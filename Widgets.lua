@@ -848,7 +848,9 @@ end
 -- Para abrir ventanas de Blizzard (personaje, reputación, monedas): si las
 -- abre nuestro código, toda la apertura queda "contaminada" por Enso y
 -- Blizzard falla al comparar valores secretos (p. ej. la vida del PlayerFrame).
--- Con un clic seguro lo ejecuta el juego, como si pulsaras su botón.
+-- Con un clic seguro lo ejecuta el juego, como si pulsaras su botón. Eso vale
+-- para /click; un /run sigue contando como código nuestro: solo para ventanas
+-- que no tocan nada protegido.
 -- pre / post: funciones nuestras antes y después (no tocan lo de Blizzard).
 function HUI:SecureOverlay(owner, macrotext, pre, post)
 	local s = CreateFrame("Button", nil, owner, "SecureActionButtonTemplate")
@@ -1238,7 +1240,9 @@ function HUI:HideInPlace(f)
 end
 
 -- Pasar un marco a un padre oculto y MANTENERLO ahí aunque Blizzard intente
--- devolverlo (p. ej. el marco de mascota en Forever). En combate se espera.
+-- devolverlo (p. ej. el marco de mascota en Forever, que Blizzard recoloca al
+-- reaplicar su Modo Edición). En combate no se le puede cambiar el padre: se
+-- deja invisible (eso sí se puede) y se aparca al salir.
 local pendingPark = {}
 local parkWatcher
 function HUI:KeepParked(f, hiddenParent)
@@ -1246,6 +1250,7 @@ function HUI:KeepParked(f, hiddenParent)
 	local function Park()
 		if InCombatLockdown() then
 			pendingPark[f] = hiddenParent
+			f:SetAlpha(0)
 			if not parkWatcher then
 				parkWatcher = CreateFrame("Frame")
 				parkWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1286,6 +1291,37 @@ function HUI:GetClassification(unit)
 		if okL and not isSecret(lvl) and lvl == -1 then return CLASSIF.boss end
 	end
 	return CLASSIF[cl]
+end
+
+-- Dibujo del rango (élite, raro, jefe): atlas del juego y, si el cliente no
+-- lo tiene, su archivo equivalente. Jefe = dragón dorado grande. Lo usan el
+-- marco del objetivo y las placas de nombre.
+local DRAGONS = {
+	boss      = { "nameplates-icon-elite-gold", [[Interface\Tooltips\EliteNameplateIcon]], 32 },
+	elite     = { "nameplates-icon-elite-gold", [[Interface\Tooltips\EliteNameplateIcon]], 26 },
+	rareelite = { "nameplates-icon-elite-silver", [[Interface\Tooltips\RareEliteNameplateIcon]], 26 },
+	rare      = { "UI-HUD-UnitFrame-Target-PortraitOn-Boss-Rare-Star", [[Interface\Tooltips\RareEliteNameplateIcon]], 22 },
+}
+local function HasAtlas(name)
+	return C_Texture and C_Texture.GetAtlasInfo and pcall(C_Texture.GetAtlasInfo, name)
+		and C_Texture.GetAtlasInfo(name) ~= nil
+end
+-- El arte mira a la izquierda; dado la vuelta, a la derecha
+function HUI:FlipIcon(tex)
+	local ulx, uly, llx, lly, urx, ury, lrx, lry = tex:GetTexCoord()
+	tex:SetTexCoord(urx, ury, lrx, lry, ulx, uly, llx, lly)
+end
+-- Lado de serie del dibujo (nil = rango sin dibujo)
+function HUI:RankIconSize(key)
+	local d = key and DRAGONS[key]
+	return d and d[3]
+end
+function HUI:SetRankIcon(tex, key, flip)
+	local d = key and DRAGONS[key]
+	if not d then return end
+	if HasAtlas(d[1]) then tex:SetAtlas(d[1]) else tex:SetTexture(d[2]) tex:SetTexCoord(0, 1, 0, 1) end
+	if flip then self:FlipIcon(tex) end
+	return d[3]
 end
 
 -- Achica un texto lo justo para que quepa en maxW (vuelve a su tamaño base

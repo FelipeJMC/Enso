@@ -3952,11 +3952,12 @@ end
 --   de la ventana de personaje de Blizzard (Forever: habilidades, honor)
 ---------------------------------------------------------------------------
 local HUB = {
-	{ L["TALENTOS"], "sparkles", macro = "/run if PlayerSpellsUtil and PlayerSpellsUtil.OpenToClassTalentsTab then "
-		.. "PlayerSpellsUtil.OpenToClassTalentsTab() elseif ToggleTalentFrame then ToggleTalentFrame() end",
-		buttons = { "PlayerSpellsMicroButton", "TalentMicroButton" } },
-	{ L["HECHIZOS"], "book_open", macro = "/run if PlayerSpellsUtil and PlayerSpellsUtil.ToggleSpellBookFrame then "
-		.. "PlayerSpellsUtil.ToggleSpellBookFrame() end", buttons = { "SpellbookMicroButton" } },
+	-- Estas dos, SOLO con /click: al abrirse tocan las barras de acción, y un
+	-- /run es código nuestro para el juego (las barras quedaban contaminadas y
+	-- daba «ADDON_ACTION_BLOCKED» al abrir talentos en combate). Sin botón de
+	-- hechizos en el cliente, su pestaña está en la misma ventana
+	{ L["TALENTOS"], "sparkles", buttons = { "PlayerSpellsMicroButton", "TalentMicroButton" } },
+	{ L["HECHIZOS"], "book_open", buttons = { "SpellbookMicroButton" } },
 	{ L["PROFESIONES"], "hammer", buttons = { "ProfessionMicroButton" } },
 	{ L["HABILIDADES"], "layers", tab = "SkillFrame" },
 	{ "HONOR", "shield", tab = "HonorFrame" },
@@ -3976,8 +3977,7 @@ local function HubAction(e)
 	if e.tab then return _G[e.tab] and { tab = e.tab } or nil end
 	if (e.retailOnly and FOREVER) or (e.foreverOnly and not FOREVER) then return end
 	if e.global and not _G[e.global] then return end
-	-- TALENTOS / HECHIZOS: con PlayerSpellsUtil el /run abre la pestaña justa
-	if e.macro and (not e.buttons or PlayerSpellsUtil) then return { macro = e.macro } end
+	if e.macro then return { macro = e.macro } end
 	for _, b in ipairs(e.buttons or {}) do
 		if _G[b] then return { macro = "/click " .. b } end
 	end

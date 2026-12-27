@@ -16,6 +16,8 @@ S.TIMEOUT = 90 -- segundos: un escaneo que no termina se corta (lo anterior qued
 S.RETRY_WAIT = 4 -- segundos antes de reintentar un escaneo que otra búsqueda cortó
 S.gen = 0 -- sube con cada escaneo terminado
 S.reading = false -- en marcha: desde pedir la búsqueda hasta guardarla
+S.HOLD_POLL = 0.5 -- segundos entre miradas mientras el escaneo está en pausa
+S.Hold = nil -- función (UpgradesUI): true = ahora no se pide nada (estás vendiendo)
 S.lastAbort = nil -- por qué se cortó el último ("closed", "other", "failure", "timeout")
 
 local BATCH = 1000 -- filas leídas por cuadro
@@ -26,6 +28,8 @@ local token = 0 -- cambia con cada escaneo y al cortarlo: lo viejo no hace nada
 local phase -- "send" (esperando turno para pedir), "page" (pidiendo páginas), "rows" (leyendo)
 local waiting -- "send" o "more": se espera AUCTION_HOUSE_THROTTLED_SYSTEM_READY
 local ours = false -- la SendBrowseQuery en curso es la nuestra
+local held = 0 -- segundos en pausa del escaneo en marcha: no cuentan como tardanza
+local polling = false -- ya hay una mirada pendiente de la pausa
 local retries = 0 -- reintentos que le quedan al escaneo en marcha si otra búsqueda lo corta
 
 -- "itemID:suffixID" (el sufijo aleatorio es el 8.º campo del item string)
@@ -94,7 +98,7 @@ end
 
 local function stop()
 	token = token + 1
-	S.reading, phase, waiting = false, nil, nil
+	S.reading, phase, waiting, polling = false, nil, nil, false
 end
 
 local function finish(items)
@@ -149,9 +153,30 @@ local function readAll()
 	C_Timer.After(0, step)
 end
 
+-- El juego da un solo cupo de mensajes para toda la subasta: pedir páginas
+-- mientras vendes hacía salir «You're doing that too fast» al publicar. En
+-- pausa no se pide nada; al volver, el escaneo sigue donde iba.
+local resume
+local function paused(what)
+	if not (S.Hold and S.Hold()) then return false end
+	waiting = what
+	if not polling then
+		polling = true
+		local mine, since = token, time()
+		C_Timer.After(S.HOLD_POLL, function()
+			if mine ~= token then return end
+			polling = false
+			held = held + (time() - since)
+			resume()
+		end)
+	end
+	return true
+end
+
 -- Llegó una página: la siguiente, o leer si ya está entera.
 local function more()
 	if C_AuctionHouse.HasFullBrowseResults() then return readAll() end
+	if paused("more") then return end
 	if not ready() then
 		waiting = "more"
 		return
@@ -161,6 +186,7 @@ local function more()
 end
 
 local function send()
+	if paused("send") then return end
 	if not ready() then
 		waiting = "send"
 		return
@@ -172,6 +198,10 @@ local function send()
 	if not ok then abort("failure") end
 end
 
+function resume()
+	if waiting == "send" then send() elseif waiting == "more" then more() end
+end
+
 -- again = reintentos si otra búsqueda lo corta (el escaneo al abrir pone 2)
 function S.Start(again)
 	if not open then return false, "closed" end
@@ -179,10 +209,18 @@ function S.Start(again)
 	retries = tonumber(again) or 0
 	token = token + 1
 	S.reading, S.lastAbort, phase = true, nil, "send"
+	held = 0
 	local mine, started = token, time()
-	C_Timer.After(S.TIMEOUT, function()
-		if mine == token and time() - started >= S.TIMEOUT then abort("timeout") end
-	end)
+	local function expire()
+		if mine ~= token then return end
+		local left = S.TIMEOUT + held - (time() - started)
+		if left <= 0 then
+			abort("timeout")
+		elseif held > 0 then
+			C_Timer.After(left, expire)
+		end
+	end
+	C_Timer.After(S.TIMEOUT, expire)
 	send()
 	return true
 end
@@ -204,7 +242,7 @@ local function onEvent(_, event)
 	elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
 		abort("failure")
 	elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
-		if waiting == "send" then send() elseif waiting == "more" then more() end
+		if not polling then resume() end
 	elseif phase == "page" then
 		-- AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED
 		more()

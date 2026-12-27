@@ -1321,12 +1321,22 @@ local function OnEvent(_, event)
 	end
 end
 
+-- El escaneo solo pide páginas con nuestra pestaña o la compra de Blizzard a
+-- la vista: en vender, tus subastas o la pestaña de otro addon, espera.
+function UI.ScanHold()
+	if UI.panel and UI.panel:IsShown() then return false end
+	local ah = AuctionHouseFrame
+	local buy = AuctionHouseFrameDisplayMode and AuctionHouseFrameDisplayMode.Buy
+	return ah ~= nil and buy ~= nil and ah.displayMode ~= nil and ah.displayMode ~= buy
+end
+
 function UI.Init()
 	if UI.events or not HUI.IS_FOREVER then return end
 	UI.events = CreateFrame("Frame")
 	UI.events:SetScript("OnEvent", OnEvent)
 	HUI:SafeRegister(UI.events, "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "PLAYER_MONEY",
 		"GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED")
+	ns.UpScan.Hold = UI.ScanHold
 	local prev = ns.UpScan.OnDone
 	ns.UpScan.OnDone = function()
 		if prev then prev() end

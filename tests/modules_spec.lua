@@ -637,3 +637,82 @@ test("diálogos: si empieza un combate con la ventana del PNJ abierta, el teclad
 	gossip.scripts.OnHide(gossip)
 	eq(not kb.kbd or kb.prop == true, true, "las teclas llegan al juego durante el combate")
 end)
+
+-- Un /run cuenta como código del addon aunque salga de un botón seguro. La
+-- ventana de talentos y hechizos toca las barras de acción al abrirse: abierta
+-- así, quedaban contaminadas y el juego las bloqueaba en combate (2026-12-27)
+T.test("talentos y hechizos nunca se abren con /run ni desde nuestro código", function()
+	local toc = assert(io.open(T.stub.root .. "Enso.toc")):read("*a")
+	local seen = 0
+	for path in toc:gmatch("[^\r\n]+%.lua") do
+		local src = assert(io.open(T.stub.root .. path:gsub("\\", "/"))):read("*a")
+		seen = seen + 1
+		for _, fn in ipairs({ "OpenToClassTalentsTab", "ToggleSpellBookFrame", "TogglePlayerSpellsFrame", "ToggleClassTalentOrSpecFrame",
+			"ToggleTalentFrame", "OpenToSpellBookTab", "ToggleSpellBook%(" }) do
+			T.eq(src:find(fn), nil, path .. ": " .. fn)
+		end
+	end
+	T.eq(seen > 50, true, "se leyeron los archivos")
+end)
+
+---------------------------------------------------------------------------
+-- Subir de nivel (2026-12-27): marco de mascota de Blizzard y barras
+---------------------------------------------------------------------------
+test("marco de Blizzard aparcado: si vuelve en combate no se ve, y al salir se aparca", function()
+	local combat, made = true, {}
+	local HUI, env = new({ files = { "Widgets.lua" },
+		globals = { wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+			Enum = { StatusBarInterpolation = { ExponentialEaseOut = 1, Immediate = 0 } } } })
+	env.InCombatLockdown = function() return combat end
+	env.CreateFrame = function(...) local f = stub.CreateFrame(...) made[#made + 1] = f return f end
+	local hidden, container = stub.CreateFrame("Frame"), stub.CreateFrame("Frame")
+	local pet = stub.CreateFrame("Button")
+	combat = false
+	HUI:KeepParked(pet, hidden)
+	eq(pet:GetParent(), hidden, "aparcado al entrar")
+	-- Blizzard reaplica sus marcos en pleno combate
+	combat = true
+	pet:SetParent(container)
+	eq(pet:GetParent(), container, "en combate no se le puede cambiar el padre")
+	eq(pet.alphaV, 0, "pero no se ve")
+	combat = false
+	local w = made[#made]
+	w.scripts.OnEvent(w, "PLAYER_REGEN_ENABLED")
+	eq(pet:GetParent(), hidden, "aparcado al salir")
+	-- fuera de combate, al momento
+	pet:SetParent(container)
+	eq(pet:GetParent(), hidden, "fuera de combate vuelve enseguida")
+end)
+
+test("vigilante de barras: anota qué dato se contaminó, cuándo y tras qué evento", function()
+	local tainted = {}
+	local HUI, env, modules = new({ files = { "Modules/ActionBars.lua" } })
+	env.issecurevariable = function(t, k)
+		if tainted[t] and tainted[t][k] then return false, tainted[t][k] end
+		return true
+	end
+	env.date = function() return "hora" end
+	local TW = modules.ActionBars.TaintWatch
+	local bar = { numButtonsShowable = 12 }
+	local btn = { action = 61, bar = bar }
+	TW:Start({ { "MultiBarBottomLeft", bar }, { "MultiBarBottomLeftButton1", btn } })
+	eq(#HUI.db.taint, 1, "una ficha por sesión")
+	local s = HUI.db.taint[1]
+	eq(#s.found, 0, "todo limpio")
+	TW:Note("PLAYER_LEVEL_UP")
+	tainted[btn] = { action = "Enso" }
+	TW:Check()
+	TW:Check()
+	eq(#s.found, 1, "una sola vez por dato")
+	local e = s.found[1]
+	eq(e.what, "MultiBarBottomLeftButton1.action", "qué")
+	eq(e.by, "Enso", "quién")
+	eq(e.events:find("PLAYER_LEVEL_UP") ~= nil, true, "tras qué evento")
+	-- la contaminación de otro addon también se anota
+	tainted[bar] = { numButtonsShowable = "Otro" }
+	TW:Check()
+	eq(s.found[2].by, "Otro", "otro addon")
+	-- sesiones: solo las últimas
+	for _ = 1, 8 do TW:Start({}) end
+	eq(#HUI.db.taint, 4, "se guardan las 4 últimas")
+end)
