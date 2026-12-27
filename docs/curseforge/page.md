@@ -37,7 +37,10 @@ MIT
 
 ## Description
 
----
+Paste in Markdown mode. The images load from GitHub (main branch), so updating a file in `docs/` updates the page.
+
+```markdown
+![Ensō](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/logo.png)
 
 **A complete interface for World of Warcraft, in two styles.**
 
@@ -46,8 +49,22 @@ MIT
 
 Ensō replaces or reskins almost the whole game interface: unit frames, action bars, bags, bank, chat, minimap, tooltips, party and raid, character, loot and more. Everything is built around a **central circle** between Player and Target that shows your cast, threat and character state. The name comes from the *ensō*, the Zen circle drawn in a single brushstroke.
 
-**First-run installer**
+### ZEN
+
+![Ensō in the ZEN style, with every panel numbered](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/infografia-zen-en.jpg)
+
+### POP
+
+![Ensō in the POP style, with every panel numbered](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/infografia-pop-en.jpg)
+
+### The central circle
+
+![What each part of the central circle shows](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/circulo-central-en.png)
+
+### First-run installer
+
 On your first login a short installer sets everything up in six steps:
+
 1. Language
 2. Style
 3. Screen and scale (1920×1080, 2560×1440, 4K, 21:9 ultrawide or your own)
@@ -55,28 +72,32 @@ On your first login a short installer sets everything up in six steps:
 5. Game settings
 6. Done
 
-Before applying anything it keeps a copy of your current layout, and **RESTORE PREVIOUS LAYOUT** brings it back. Open it again any time with `/enso install`.
+Before applying anything it keeps a copy of your current layout, and **RESTORE PREVIOUS LAYOUT** brings it back. You can skip it, and open it again any time with `/enso install`.
 
-**Layouts by role**
+### Layouts by role
+
 - **DPS / Tank** has its own layout.
 - **Healer** has its own layout, with larger, more central party frames.
 - Ensō can switch between the two when you change specialization. In combat, it waits until combat ends.
 
-**Highlights**
+### Highlights
+
 - One addon, no dependencies.
-- The same code on Retail and WoW Forever.
+- The same code on Retail (Midnight) and WoW Forever.
 - Uses Blizzard's own buttons and windows where possible, so key bindings, drag and drop and combat security keep working.
 - Every module can be turned on or off.
 - Water-and-ink animations, each one optional, with no glows or pulsing.
 - Original art: textures, icons, class crests, sounds and logo.
 - English and Spanish. It follows your game client, and you can change it in the installer.
 
-**Commands**
+### Commands
+
 - `/enso` opens the settings (HUB).
 - `/enso install` opens the installer.
 - `/enso help` lists every command.
 
-**Feedback**
+### Feedback
+
 Bug reports and ideas are welcome in the comments or on GitHub: https://github.com/FelipeJMC/Enso/issues
 
 ---
@@ -88,8 +109,16 @@ Bug reports and ideas are welcome in the comments or on GitHub: https://github.c
 
 Ensō reemplaza o reviste casi toda la interfaz: marcos de unidad, barras de acción, bolsas, banco, chat, minimapa, tooltips, grupo y banda, personaje, botín y más. Todo gira en torno a un **círculo central** entre Player y Target, que muestra tu lanzamiento, la amenaza y el estado del personaje.
 
-**Instalador de primera entrada**
+![Ensō en el estilo ZEN, con cada panel numerado](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/infografia-zen.jpg)
+
+![Ensō en el estilo POP, con cada panel numerado](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/infografia-pop.jpg)
+
+![Qué muestra cada parte del círculo central](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/circulo-central.png)
+
+### Instalador de primera entrada
+
 La primera vez que entras, un instalador corto lo deja todo listo en seis pasos:
+
 1. Idioma
 2. Estilo
 3. Pantalla y escala (1920×1080, 2560×1440, 4K, ultrapanorámica 21:9 o la tuya)
@@ -97,9 +126,10 @@ La primera vez que entras, un instalador corto lo deja todo listo en seis pasos:
 5. Ajustes del juego
 6. Listo
 
-Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISEÑO ANTERIOR** la devuelve. Se vuelve a abrir con `/enso install`.
+Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISEÑO ANTERIOR** la devuelve. Se puede saltar, y se vuelve a abrir con `/enso install`.
 
-**Diseños por rol**
+### Diseños por rol
+
 - **DPS / Tanque** tiene su propio diseño.
 - **Sanador** tiene su propio diseño, con los marcos de grupo más grandes y centrados.
 - Ensō puede cambiar entre los dos al cambiar de especialización. En combate, espera a que termine.
@@ -108,7 +138,8 @@ Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISE�
 
 ---
 
-<sub>Ensō is a fan project, not affiliated with Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment, Inc.</sub>
+*Ensō is a fan project, not affiliated with Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment, Inc.*
+```
 
 ## Changelog for the first CurseForge file
 

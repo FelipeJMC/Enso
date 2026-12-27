@@ -1,0 +1,24 @@
+# Al subir una etiqueta v* (p. ej. v1.2.2-beta): arma el ZIP con el BigWigs
+# Packager y lo publica en CurseForge (beta/alpha según la etiqueta) y en
+# GitHub Releases. Necesita el secreto CF_API_KEY y ## X-Curse-Project-ID en Enso.toc.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: BigWigsMods/packager@v2
