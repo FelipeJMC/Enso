@@ -150,42 +150,21 @@ local rows = {}
 local function Control(p, part, o, y)
 	local function get() return OPT.Get(part, o.key) end
 	local function set(v) OPT.Set(part, o.key, v) end
-	local label = U.Label(p, o.label)
-	label:SetPoint("TOPLEFT", 0, y - 4)
-	if o.kind == "bool" then
-		local c = U.Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70, get, set)
-		c:SetPoint("TOPLEFT", p, "TOPLEFT", RW - 46, y)
-		return c, 28
-	elseif o.kind == "num" then
-		local fmt = (o.step >= 1 and "%d") or (o.step == 0.5 and "%.1f") or "%.2f"
-		local c = U.Slider(p, RW, o.min, o.max, o.step, get, set, fmt)
-		c:SetPoint("TOPLEFT", 0, y - 16)
-		return c, 44
-	elseif o.kind == "color" then
-		local b = CreateFrame("Button", nil, p)
-		b:SetSize(46, 18)
-		b:SetPoint("TOPLEFT", RW - 46, y)
-		local t = b:CreateTexture(nil, "ARTWORK")
-		t:SetTexture(M.white)
-		t:SetAllPoints()
-		HUI:CreateBorder(b, C.dim)
-		b:SetScript("OnClick", function() HUI:Sound("click") OPT.PickColor(part, o.key) end)
-		function b:Refresh()
-			local c = get()
-			t:SetVertexColor(c[1], c[2], c[3], 1)
-		end
-		return b, 28
+	if o.kind ~= "color" then return U.Option(p, 0, y, RW, o, get, set, VALUE[o.key]) end
+	U.Label(p, o.label):SetPoint("TOPLEFT", 0, y - 4)
+	local b = CreateFrame("Button", nil, p)
+	b:SetSize(46, 18)
+	b:SetPoint("TOPLEFT", RW - 46, y)
+	local t = b:CreateTexture(nil, "ARTWORK")
+	t:SetTexture(M.white)
+	t:SetAllPoints()
+	HUI:CreateBorder(b, C.dim)
+	b:SetScript("OnClick", function() HUI:Sound("click") OPT.PickColor(part, o.key) end)
+	function b:Refresh()
+		local c = get()
+		t:SetVertexColor(c[1], c[2], c[3], 1)
 	end
-	local items = {}
-	for i, v in ipairs(o.values) do items[i] = { v, OPT.ValueName(o.key, v) or v } end
-	if #items <= 4 then
-		local c = U.Choice(p, items, math.floor((RW - 4 * #items) / #items), get, set)
-		c:SetPoint("TOPLEFT", p, "TOPLEFT", 2, y - 18)
-		return c, 48
-	end
-	local c = U.Cycler(p, RW, items, get, set)
-	c:SetPoint("TOPLEFT", 0, y - 18)
-	return c, 46
+	return b, 28
 end
 
 -- { { option, control }, ... }; se construyen la primera vez

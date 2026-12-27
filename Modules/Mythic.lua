@@ -405,6 +405,7 @@ end
 
 function MK:HideBlizzard(on)
 	on = on and self:Cfg("hideBlizz") and true or false
+	if ns.QuestList then ns.QuestList:SetHidden("mythic", on) end -- y la lista propia
 	if on == (blizzHidden or false) and not blizzPending then return end
 	blizzHidden = on or nil
 	ApplyBlizz()

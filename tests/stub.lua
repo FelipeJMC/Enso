@@ -95,6 +95,7 @@ function W:Stop() self.playing, self.stops = false, (self.stops or 0) + 1 end
 function W:IsPlaying() return self.playing and true or false end
 function W:SetLooping(v) self.looping = v end
 function W:SetDuration(v) self.duration = v end
+function W:SetDegrees(v) self.degrees = v end
 function W:SetOffset(x, y) self.x, self.y = x, y end
 function W:SetValue(v, mode) self.value, self.mode = v, mode end
 function W:GetValue() return self.value end
@@ -112,8 +113,13 @@ function W:RemoveMaskTexture(m)
 end
 function W:GetNumMaskTextures() return #self.masks end
 function W:CreateFontString() return child(self, "FontString") end
-function W:SetText(t) self.text = t end
-function W:SetFormattedText(fmt, ...) self.text = fmt:format(...) end
+-- como WoW: un texto sin letra es un error. Solo con stub.strictFont (hay specs
+-- cuyos HUI falsos crean textos sin letra)
+local function needFont(self)
+	if stub.strictFont and self.kind == "FontString" and not self.fontFile then error("FontString:SetText(): Font not set", 3) end
+end
+function W:SetText(t) needFont(self) self.text = t end
+function W:SetFormattedText(fmt, ...) needFont(self) self.text = fmt:format(...) end
 function W:GetText() return self.text end
 function W:IsShown() return self.shown end
 function W:SetShown(v) self.shown = v and true or false end
@@ -136,6 +142,21 @@ function W:GetMaskTexture(i) return self.masks[i] end
 function W:SetColorTexture(r, g, b, a) self.colorTex = { r, g, b, a } end
 function W:SetScaleFrom(x, y) self.scaleFrom = { x, y } end
 function W:SetScaleTo(x, y) self.scaleTo = { x, y } end
+
+-- letra: guarda archivo, tamaño y contorno; un texto mide media letra por carácter
+function W:SetFont(file, size, flags) self.fontFile, self.fontSize, self.fontFlags = file, size, flags end
+function W:GetStringWidth() return #(type(self.text) == "string" and self.text or "") * (self.fontSize or 10) * 0.5 end
+function W:SetScrollChild(c) self.scrollChild = c end
+function W:SetVerticalScroll(v) self.scrollY = v end
+function W:GetVerticalScroll() return self.scrollY or 0 end
+function W:EnableMouse(v) self.mouse = v and true or false end
+function W:EnableMouseWheel(v) self.wheel = v and true or false end
+function W:SetTextColor(r, g, b, a) self.tc = { r, g, b, a } end
+function W:SetHitRectInsets(l, r, t, b) self.hit = { l, r, t, b } end
+function W:GetScript(e) return self.scripts[e] end
+function W:SetAttribute(k, v) self.attrs = self.attrs or {} self.attrs[k] = v end
+function W:GetAttribute(k) return self.attrs and self.attrs[k] end
+function W:SetCooldown(start, duration) self.cooldown = { start, duration } end
 
 function stub.frame(kind, parent)
 	local f = obj(kind or "Frame", parent)

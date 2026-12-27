@@ -1009,6 +1009,37 @@ function CF.ui.Pick(b, on, off)
 	b.text:SetTextColor(unpack(on and SelText() or (off and C.dim or C.text)))
 end
 
+-- Control de una opción declarada en una tabla (PC.SCHEMA, QC.SCHEMA), con su
+-- texto. names[valor] = nombre. Devuelve el control y el alto que ocupa
+function CF.ui.Option(p, x, y, w, o, get, set, names)
+	Label(p, o.label):SetPoint("TOPLEFT", x, y - 4)
+	if o.kind == "bool" then
+		local c = Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70, get, set)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", x + w - 46, y)
+		return c, 28
+	elseif o.kind == "num" then
+		local fmt = (o.step >= 1 and "%d") or (o.step == 0.5 and "%.1f") or "%.2f"
+		local c = Slider(p, w, o.min, o.max, o.step, get, set, fmt)
+		c:SetPoint("TOPLEFT", x, y - 16)
+		return c, 44
+	end
+	local items = {}
+	if o.kind == "font" then
+		items = CF.FontItems()
+		table.insert(items, 1, { "STYLE", L["LA DEL ESTILO"] })
+	else
+		for i, v in ipairs(o.values) do items[i] = { v, names and names[v] or v } end
+	end
+	if #items <= 4 then
+		local c = Choice(p, items, math.floor((w - 4 * #items) / #items), get, set)
+		c:SetPoint("TOPLEFT", p, "TOPLEFT", x + 2, y - 18)
+		return c, 48
+	end
+	local c = Cycler(p, w, items, get, set)
+	c:SetPoint("TOPLEFT", x, y - 18)
+	return c, 46
+end
+
 -- Mostrar u ocultar una fila (Choice o interruptor)
 local function ShowRow(row, on)
 	on = on and true or false
@@ -4680,9 +4711,10 @@ function CF:RefreshUpgrades()
 end
 
 ---------------------------------------------------------------------------
--- OBJECTIVES: OT-1 (letra, títulos, fondo, borde, cabecera) · db.objectives
+-- OBJECTIVES: la piel del seguimiento de Blizzard · db.objectives. Es la segunda
+-- pestaña de su página (Modules/QuestOptions.lua)
 ---------------------------------------------------------------------------
-function CF:BuildObjectives(p)
+function CF:BuildObjectiveSkin(p)
 	local OB = HUI.modules.Objectives
 	if not OB then return end
 	HUI.db.objectives = HUI.db.objectives or {}
@@ -4715,6 +4747,7 @@ function CF:BuildObjectives(p)
 	end
 
 	Section(p, L["LETRA"], y) y = y - 22
+	Note(L["Para lo que sigue mostrando Blizzard: mazmorras, eventos, logros, recetas… y las misiones, si las dejas en su seguimiento."])
 	SliderRow(L["OBJETIVOS"], OB.F_MIN, OB.F_MAX, 0.05,
 		function() return OB:Cfg("font") end, function(v) db.font = v Apply() end, "%.2f")
 	SliderRow(L["TÍTULOS"], OB.F_MIN, OB.F_MAX, 0.05,
@@ -4735,7 +4768,7 @@ function CF:BuildObjectives(p)
 	local reset = Button(p, L["RESTABLECER"], 130, 20, function()
 		for key in pairs(OB.DEFAULTS) do db[key] = nil end
 		Apply()
-		CF:RefreshObjectives()
+		CF:RefreshObjectiveSkin()
 	end)
 	reset:SetPoint("TOPLEFT", 0, y - 6)
 	y = y - 34
@@ -4744,7 +4777,7 @@ function CF:BuildObjectives(p)
 	end
 end
 
-function CF:RefreshObjectives()
+function CF:RefreshObjectiveSkin()
 	for _, c in ipairs(self.obCtrls or {}) do c:Refresh() end
 end
 
@@ -8274,7 +8307,7 @@ local PAGE_BY_KEY = {
 	consumables = "CONSUMABLES",
 	unitframes = "UNIT FRAMES", ufplayer = "UNIT FRAMES", uftarget = "UNIT FRAMES", ufcircle = "CIRCLE", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
 	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES", unitfocus = "UNIT FRAMES",
-	databar = "GENERAL", meter = "UTILITIES", meter2 = "UTILITIES", tooltip = "TOOLTIP", mythic = "MYTHIC+", cxmap = "BARS",
+	questlist = "OBJECTIVES", databar = "GENERAL", meter = "UTILITIES", meter2 = "UTILITIES", tooltip = "TOOLTIP", mythic = "MYTHIC+", cxmap = "BARS",
 	lootroll = "UTILITIES", mirrortimer = "UTILITIES", friendtoast = "UTILITIES",
 	qolstats = "UTILITIES", qolrange = "UTILITIES", qoldeaths = "UTILITIES",
 }

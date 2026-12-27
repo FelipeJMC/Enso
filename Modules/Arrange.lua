@@ -176,7 +176,7 @@ local function Obstacles()
 		o.mmLeft = ml or (W - 240)
 		o.mmBottom = mb or (H - 260)
 	end
-	local ob = HUI.modules.Objectives and HUI.modules.Objectives.panel or ObjectiveTrackerFrame
+	local ob = ns.QuestList and ns.QuestList.anchor or HUI.modules.Objectives and HUI.modules.Objectives.panel or ObjectiveTrackerFrame
 	local ol = Rect(ob)
 	o.objLeft = ol and math.min(ol, o.mmLeft) or o.mmLeft
 	return o

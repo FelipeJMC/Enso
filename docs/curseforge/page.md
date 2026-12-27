@@ -84,6 +84,10 @@ Before applying anything it keeps a copy of your current layout, and **RESTORE P
 
 Ensō's own nameplates come already designed for each style: rank dragon and border, casts you can interrupt in orange, your debuffs, crowd control, quest progress and threat colours. Five quick settings cover the usual changes, and a full designer lets you move every piece per unit type. They stay off if you use another nameplate addon.
 
+### Quest list
+
+Ensō's own quest list for ZEN and POP. The quest you are working on is shown larger at the top and changes by itself as you progress, or you can pin one with a click. Quests in your zone come first, those ready to turn in show where, and quest items get their own buttons. Size, font and content are adjustable, and you can go back to Blizzard's tracker at any time. It steps aside if you use Kaliel's Tracker, Questie, Sorha Quest Log or EllesmereUI's tracker.
+
 ### Auction house upgrades (WoW Forever)
 
 A tab inside the auction house lists the items that upgrade your character, with their net cost and whether your gold covers them after setting aside training and your mount. It opens and scans by itself when you arrive, with no 15-minute wait. Click an item to open Blizzard's buy view, where you confirm: Ensō never buys on its own. It also adds a tooltip line and a column in the search. `/enso upgrades`.

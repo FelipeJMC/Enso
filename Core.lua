@@ -788,7 +788,8 @@ end)
 -- Nombres en inglés de los comandos (funcionan siempre; la ayuda los usa en
 -- clientes en inglés). Los argumentos instance / always / test también valen.
 HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
-	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla", upgrades = "mejoras" }
+	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla", upgrades = "mejoras",
+	objectives = "objetivos" }
 HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
 local CMD_EN = {}
 for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end

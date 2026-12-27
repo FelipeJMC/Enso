@@ -1,3 +1,17 @@
+**1.5.0 (beta)**
+
+- New: Ensō's own quest list, already designed for ZEN and POP, on Retail and WoW Forever. The quest you are working on is shown larger at the top and changes by itself to the last one that progressed; click a quest to pin it. Quests in your zone come first, and those ready to turn in show where. Right-click opens the menu, Shift-click links or untracks, and a click on the header collapses the list. It replaces Blizzard's quest section; dungeons, events and achievements stay in Blizzard's tracker, just below.
+- Up to three buttons with quest items next to the highlighted quest. The game doesn't allow them to change during combat: one you receive while fighting appears when combat ends.
+- Options in HUB › OBJECTIVES (`/enso objectives`): size, font, what is shown, combat, alignment and backdrop, with a live preview. **To go back to Blizzard's tracker**, choose it there under "Who shows your quests" and reload. If you use Kaliel's Tracker, Questie, Sorha Quest Log or EllesmereUI's tracker, Ensō steps aside.
+- Fixed: in POP, the circle on nameplates hid the level number.
+
+---
+
+- Nuevo: lista de misiones propia de Ensō, ya diseñada para ZEN y POP, en Retail y WoW Forever. La misión en la que estás sale arriba, más grande, y cambia sola a la última que avanzó; con un clic fijas la que quieras. Primero van las de tu zona, y las listas para entregar dicen dónde. Clic derecho abre el menú, Mayús + clic enlaza o deja de seguir, y un clic en la cabecera pliega la lista. Sustituye a las misiones del seguimiento de Blizzard; mazmorras, eventos y logros siguen en el suyo, justo debajo.
+- Hasta tres botones con los objetos de misión junto a la destacada. El juego no deja cambiarlos en combate: uno que recibas peleando aparece al salir.
+- Opciones en HUB › OBJECTIVES (`/enso objetivos`): tamaño, letra, qué se ve, combate, alineación y fondo, con vista previa en vivo. **Para volver al seguimiento de Blizzard**, elígelo ahí en «Quién muestra las misiones» y recarga. Si usas Kaliel's Tracker, Questie, Sorha Quest Log o el de EllesmereUI, Ensō se aparta solo.
+- Arreglado: en POP, el círculo de las placas de nombre tapaba el número del nivel.
+
 **1.4.1 (beta)**
 
 - Quest tracker with more style: a strip to the left of each quest (accent colour for the one you follow, green for one ready to turn in), a thin bar under every objective with a count (3/8), and the header shows how many quests you track and how many are ready. Blizzard's percentage and timer bars now match your style. Turn the bars and the strip on or off in HUB › OBJECTIVES.

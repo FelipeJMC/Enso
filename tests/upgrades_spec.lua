@@ -2112,7 +2112,7 @@ local function upgradesPage()
 		end,
 		UnitClass = function() return "Guerrero", "WARRIOR" end,
 	}, { __index = _G })
-	local chunk = assert(loadstring(slice("local PSEUDO_STATS", "-- OBJECTIVES: OT-1"):gsub("%-%-%-+%s*$", "")))
+	local chunk = assert(loadstring(slice("local PSEUDO_STATS", "-- OBJECTIVES: la piel"):gsub("%-%-%-+%s*$", "")))
 	setfenv(chunk, e)
 	chunk()
 	e.CF:BuildUpgrades({})

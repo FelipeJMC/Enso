@@ -428,6 +428,8 @@ function PP.Create(parent, preview)
 	local lv = Part("level", 8)
 	f.circle = CreateFrame("Frame", nil, lv)
 	f.circle:SetAllPoints(lv)
+	-- un marco hijo nace un nivel por encima y taparía el número, que es de lv
+	f.circle:SetFrameLevel(math.max(0, lv:GetFrameLevel() - 1))
 	local function Disc(sub, out)
 		local t = f.circle:CreateTexture(nil, "BACKGROUND", nil, sub)
 		t:SetTexture(CIRCLE)
@@ -532,7 +534,8 @@ function PP.Layout(f, look, ut, get)
 	f.circle:SetShown(circle and lvOn)
 	Font(f.lvl, get, "level", geo.level)
 	f.lvl:ClearAllPoints()
-	if circle then f.lvl:SetPoint("CENTER", lv, "CENTER", 0, 0)
+	-- (el juego pinta el texto centrado algo a la izquierda y arriba: se compensa)
+	if circle then f.lvl:SetPoint("CENTER", lv, "CENTER", 1.5, -0.5)
 	else f.lvl:SetPoint("BOTTOMLEFT", lv, "BOTTOMLEFT", 0, 0) end
 
 	-- Texto de vida: dentro de la barra (POP) o al final de la línea del nombre

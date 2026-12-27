@@ -28,6 +28,10 @@ Modules\Menu.lua
 Modules\Chat.lua
 Modules\FriendToast.lua
 Modules\Objectives.lua
+Modules\QuestCore.lua
+Modules\QuestData.lua
+Modules\QuestDraw.lua
+Modules\QuestList.lua
 Modules\UnitFrames.lua
 Modules\Console.lua
 Modules\ActionBars.lua
@@ -90,6 +94,7 @@ Modules\Upgrades.lua
 Modules\UpgradesUI.lua
 Modules\Config.lua
 Modules\PlateOptions.lua
+Modules\QuestOptions.lua
 Modules\Installer.lua
 Modules\Arrange.lua
 Modules\Unlock.lua

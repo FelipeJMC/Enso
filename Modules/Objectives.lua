@@ -509,6 +509,26 @@ function Objectives:Build()
 	HUI:SafeRegister(ev, "QUEST_WATCH_LIST_CHANGED", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD")
 	ev:SetScript("OnEvent", function() Objectives:UpdateCount() end)
 	self:Refresh()
+
+	-- Blizzard se refresca con una copia de Update guardada al cargar: engancharse
+	-- a Update no sirve. UpdateHeaderPosition es lo último que llama, por su nombre.
+	if self.who == "ENSO" then
+		if tracker.UpdateHeaderPosition then
+			hooksecurefunc(tracker, "UpdateHeaderPosition", self.Tidy)
+		else
+			local soon
+			for _, m in ipairs(tracker.modules or {}) do
+				if m.EndLayout then
+					hooksecurefunc(m, "EndLayout", function()
+						if soon then return end
+						soon = true
+						C_Timer.After(0, function() soon = nil Objectives.Tidy() end)
+					end)
+				end
+			end
+		end
+		self.Tidy()
+	end
 end
 
 -- Aplica los ajustes de HUB-1 (en vivo, sin tocar funciones de Blizzard)
@@ -534,14 +554,85 @@ function Objectives:Refresh()
 	for _, module in ipairs(sections) do OnModuleLayout(module) end
 end
 
+---------------------------------------------------------------------------
+-- Quién muestra las misiones (2026-12-27): ENSO = lista propia (QuestList), con
+-- la piel en las demás secciones · SKIN = todo de Blizzard con la piel ·
+-- BLIZZARD = sin tocar nada. Con otro addon de misiones activo, sin tocar.
+---------------------------------------------------------------------------
+local function Loaded(name)
+	if C_AddOns and C_AddOns.IsAddOnLoaded then return C_AddOns.IsAddOnLoaded(name) and true or false end
+	return IsAddOnLoaded and IsAddOnLoaded(name) and true or false
+end
+function Objectives:Who()
+	local QC = ns.QuestCore
+	if not QC then return "SKIN" end
+	local other = QC.OtherTracker(Loaded)
+	if other then return "BLIZZARD", other end
+	return QC.Get(HUI.db.objectives, HUI.look, "who")
+end
+
+-- Con la lista propia, las misiones de Blizzard se llevan fuera de la pantalla
+-- y las demás secciones (mazmorra, eventos, logros...) suben debajo de ella.
+-- Solo posición y transparencia: ni un campo suyo ni una función de
+-- actualización, que contaminaría su código (acciones bloqueadas en combate).
+-- Se colocan por coordenadas y no ancladas a la lista: una sección con botones
+-- seguros la dejaría protegida.
+local OUT = { QuestObjectiveTracker = true, CampaignQuestObjectiveTracker = true }
+local function Fixed(f) return InCombatLockdown() and f.IsProtected and f:IsProtected() end
+function Objectives.Tidy()
+	local tracker, QL = ObjectiveTrackerFrame, ns.QuestList
+	if not (tracker and tracker.modules and QL and QL.view) then return end
+	local out = {}
+	for name in pairs(OUT) do if _G[name] then out[_G[name]] = true end end
+	local collapsed = tracker:IsCollapsed()
+	local x, y = QL:Bottom()
+	local prev
+	for _, m in ipairs(tracker.modules) do
+		if out[m] then
+			m:SetAlpha(0)
+			if not Fixed(m) then
+				m:ClearAllPoints()
+				m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", -5000, 0)
+			end
+		elseif x and m:IsShown() and not Fixed(m) then
+			m:ClearAllPoints()
+			if prev then
+				m:SetPoint("TOPRIGHT", prev, "BOTTOMRIGHT", 0, -10)
+			else
+				local s = HUI.RelScale(m)
+				m:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", x / s, y / s - 12)
+			end
+			prev = m
+		end
+	end
+	-- Su cabecera sobra, salvo plegado: su botón es lo único que lo abre
+	local header = tracker.Header
+	if Objectives.panel then Objectives.panel:SetAlpha(0) end
+	header:SetAlpha(collapsed and 1 or 0)
+	if header.MinimizeButton then header.MinimizeButton:EnableMouse(collapsed and true or false) end
+	if collapsed and x and not Fixed(header) then
+		-- (mismo punto que usa Blizzard: así lo suyo lo reemplaza sin más)
+		local s = HUI.RelScale(header)
+		header:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / s - header:GetWidth(), y / s - 12)
+	end
+end
+
 function Objectives:Enable()
+	local who, other = self:Who()
+	self.who, self.other = who, other
+	if who == "BLIZZARD" then return end
+	if who == "ENSO" then ns.QuestList:Enable(self.Tidy) end
+	self:Skin()
+end
+
+function Objectives:Skin()
 	-- Fuera de combate: el tracker tiene botones seguros
 	if InCombatLockdown() then
 		local f = CreateFrame("Frame")
 		f:RegisterEvent("PLAYER_REGEN_ENABLED")
 		f:SetScript("OnEvent", function(self)
 			self:UnregisterAllEvents()
-			Objectives:Enable()
+			Objectives:Skin()
 		end)
 		return
 	end
