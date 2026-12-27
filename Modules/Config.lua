@@ -1698,10 +1698,10 @@ function CF:BuildGeneral(p)
 		end
 	end
 	Section(p, L["PERSONAJE"], -172)
-	local cKey = Choice(p, { { true, L["TECLA C: CP-1"] }, { false, L["TECLA C: BLIZZARD"] } }, 136,
+	local cKey = Choice(p, { { true, L["TECLA C: ENSO"] }, { false, L["TECLA C: BLIZZARD"] } }, 136,
 		CO("replaceKey"), CS("replaceKey"))
 	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -194)
-	local cIns = Choice(p, { { true, L["INSPECCIÓN: CP-2"] }, { false, L["INSPECCIÓN: BLIZZARD"] } }, 136,
+	local cIns = Choice(p, { { true, L["INSPECCIÓN: ENSO"] }, { false, L["INSPECCIÓN: BLIZZARD"] } }, 136,
 		CO("inspect"), CS("inspect"))
 	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -194)
 	table.insert(self.generalChoices, cKey)
@@ -1742,7 +1742,7 @@ function CF:BuildTooltip(p)
 		list[#list + 1] = c
 		y = y - 28
 	end
-	Section(p, L["TT-1 TOOLTIPS"], y) y = y - 22
+	Section(p, L["TOOLTIPS"], y) y = y - 22
 	Row(L["DÓNDE SALE"], { { true, L["EN EL CURSOR"] }, { false, L["FIJO (TT-1)"] } }, 120, "cursor", false)
 	Row(L["IDS"], { { true, L["CON IDS"] }, { false, L["SIN IDS"] } }, 120, "ids", true)
 	Row(L["EN COMBATE"], { { false, L["VER"] }, { true, L["OCULTAR"] } }, 120, "hideInCombat", false)
@@ -1816,7 +1816,7 @@ function CF:BuildStyle(p)
 		end)
 		self.swatches[i] = b
 	end
-	local an = Label(p, L["LEDs de alerta, línea roja entre UF-1/UF-2, objetivo, interrupciones..."], 8)
+	local an = Label(p, L["LEDs de alerta, línea roja entre jugador y objetivo, interrupciones..."], 8)
 	an:SetPoint("TOPLEFT", 0, -124)
 
 	Section(p, L["SOMBRA"], -150)
@@ -2976,8 +2976,8 @@ function CF:BuildCircleDesigner(d)
 	inote:SetWordWrap(true)
 	ry = ry - 30
 	if HUI.IS_FOREVER then
-		ToggleRow(L["MANTENER TH-1"], "keepTH")
-		local nt = Label(d, L["En ZEN la amenaza va en el círculo y TH-1 queda oculto; enciéndelo para ver también la lista del grupo."], 8)
+		ToggleRow(L["LISTA DE AMENAZA"], "keepTH")
+		local nt = Label(d, L["La amenaza va en el círculo; enciéndelo para ver también la lista del grupo."], 8)
 		nt:SetPoint("TOPLEFT", COL_RX, ry)
 		nt:SetWidth(COL_RW)
 		nt:SetJustifyH("LEFT")
@@ -3508,7 +3508,7 @@ function CF:BuildClassPanel(p)
 	local CLm = HUI.modules.ClassPanel
 	local P = CLm and CLm.NewPreview and CLm:NewPreview(p)
 	if not P then
-		local n = Label(p, L["Tu clase no tiene panel CL-1."], 9, C.dim)
+		local n = Label(p, L["Tu clase no tiene panel de clase."], 9, C.dim)
 		n:SetPoint("TOPLEFT", 0, -4)
 		return
 	end
@@ -3608,7 +3608,7 @@ function CF:BuildClassPanel(p)
 	zsl:SetPoint("TOPLEFT", 0, y - 14)
 	S.rows[#S.rows + 1] = zsl
 	y = y - 48
-	local sl = Label(p, L["PANEL CL-1"])
+	local sl = Label(p, L["PANEL DE CLASE"])
 	sl:SetPoint("TOPLEFT", 0, y - 4)
 	local show = Choice(p, { { true, L["MOSTRAR"] }, { false, L["OCULTAR"] } }, 110,
 		function() return not (HUI.db.classpanel and HUI.db.classpanel.enabled == false) end,
@@ -4726,8 +4726,11 @@ function CF:BuildObjectives(p)
 		function() return math.floor(OB:Cfg("bg") * 100 + 0.5) end,
 		function(v) db.bg = v / 100 Apply() end, "%d")
 	Row(L["BORDE"], "border")
-	Row(L["CABECERA OT-1"], "header")
-	Note(L["CABECERA OT-1 = el LED, «OT-1 OBJECTIVES» y el contador de misiones. El botón de plegar se queda."])
+	Row(L["CABECERA"], "header")
+	Row(L["BARRAS DE AVANCE"], "bars")
+	Row(L["FRANJA DE ESTADO"], "strip")
+	Note(L["CABECERA = el nombre, cuántas misiones sigues y, en verde, cuántas puedes entregar. El botón de plegar se queda."])
+	Note(L["BARRAS DE AVANCE = una línea fina bajo cada objetivo con número (3/8). FRANJA DE ESTADO = a la izquierda de cada misión: color de acento si es la que sigues, verde si ya puedes entregarla."])
 
 	local reset = Button(p, L["RESTABLECER"], 130, 20, function()
 		for key in pairs(OB.DEFAULTS) do db[key] = nil end
@@ -4737,7 +4740,7 @@ function CF:BuildObjectives(p)
 	reset:SetPoint("TOPLEFT", 0, y - 6)
 	y = y - 34
 	if not OB.panel then
-		Note(L["OT-1 no está activo (módulo desactivado o este cliente no tiene el seguimiento de misiones)."])
+		Note(L["El seguimiento de misiones no está activo (módulo desactivado o este cliente no lo tiene)."])
 	end
 end
 
@@ -4767,7 +4770,7 @@ function CF:BuildBags(p)
 		self.bagSliders[#self.bagSliders + 1] = sl
 		y = y - 28
 	end
-	Section(p, L["BG-1 BOLSA PROPIA"], y) y = y - 22
+	Section(p, L["BOLSA PROPIA"], y) y = y - 22
 	SliderRow(L["ESCALA"], 0.5, 1.6, 0.05, "scale", 1, "%.2f", "ApplyScale")
 	SliderRow(L["TAMAÑO CASILLA"], 24, 52, 1, "slot", 36, "%d", "Relayout")
 	SliderRow(L["COLUMNAS"], 6, 24, 1, "cols", 12, "%d", "Relayout")
@@ -4797,7 +4800,7 @@ end
 -- BARS (barras de acción)
 ---------------------------------------------------------------------------
 local BAR_LIST = {
-	{ "stance", L["STANCE (POSTURAS)"], nil }, { "pet", L["PT-1 (MASCOTA)"], nil },
+	{ "stance", L["STANCE (POSTURAS)"], nil }, { "pet", L["MASCOTA"], nil },
 }
 
 local function ApplyBars()
@@ -4946,7 +4949,7 @@ function CF:BuildBars(p)
 		y = y - 32
 		Section(p, L["IP-1 · EDIT MODE"], y) y = y - 22
 	end
-	CXRow(L["IP-1 (DATOS)"], { { "BOTTOM", L["ABAJO · TODO EL ANCHO"] }, { "TOP", L["ARRIBA"] } }, 150,
+	CXRow(L["BARRA DE DATOS"], { { "BOTTOM", L["ABAJO · TODO EL ANCHO"] }, { "TOP", L["ARRIBA"] } }, 150,
 		function() local d = HUI.modules.DataBar return (d and not d:IsDocked()) and "TOP" or "BOTTOM" end,
 		function(v)
 			local d = HUI.modules.DataBar
@@ -4981,7 +4984,7 @@ function CF:BuildBars(p)
 	y = y - 42
 
 	Section(p, L["BARRAS DE ACCIÓN (1 A 8)"], y) y = y - 18
-	local note = Label(p, L["Barras 1 y 2 = AB-1 y AB-2 (en CX-1 o en panel propio). Barras 3 a 8 = barras extra EX-1 … EX-6. Elige una y ajústala; se aplica al momento (fuera de combate). Muévelas con /enso unlock."], 8)
+	local note = Label(p, L["Barras 1 y 2 = AB-1 y AB-2 (en CX-1 o en panel propio). Barras 3 a 8 = EX-1 … EX-6. Elige una y ajústala; se aplica al momento (fuera de combate). Muévelas con /enso unlock."], 8)
 	note:SetPoint("TOPLEFT", 0, y)
 	note:SetWidth(CW)
 	note:SetJustifyH("LEFT")
@@ -5112,7 +5115,7 @@ function CF:BuildBars(p)
 	-- RS-1 (solo Forever): resalte de Revenge, Overpower, Execute...
 	if HUI.IS_FOREVER then
 		y = y - 8
-		Section(p, L["RS-1 RESALTE DE HABILIDADES"], y) y = y - 22
+		Section(p, L["RESALTE DE HABILIDADES"], y) y = y - 22
 		self.rsChoice = Choice(p, { { true, L["RESALTAR"] }, { false, L["NO RESALTAR"] } }, 110,
 			function() return not (HUI.db.reactive and HUI.db.reactive.enabled == false) end,
 			function(v)
@@ -5130,7 +5133,7 @@ function CF:BuildBars(p)
 		y = self:BuildReactiveList(p, y)
 		-- CL-1 panel de clase (Stance.lua)
 		y = y - 34
-		Section(p, L["CL-1 PANEL DE CLASE"], y) y = y - 22
+		Section(p, L["PANEL DE CLASE"], y) y = y - 22
 		self.clChoice = Choice(p, { { true, L["MOSTRAR"] }, { false, L["OCULTAR"] } }, 110,
 			function() return not (HUI.db.classpanel and HUI.db.classpanel.enabled == false) end,
 			function(v)
@@ -5661,7 +5664,7 @@ function CF:BuildConsumables(p)
 	end
 	local YES, NO = { true, L["SÍ"] }, { false, "NO" }
 
-	Section(p, L["CN-1 CONSUMIBLES"], y) y = y - 18
+	Section(p, L["CONSUMIBLES"], y) y = y - 18
 	local note = Label(p, L["Pociones, frascos, comida y vendas de tus bolsas. Se aplica al momento (fuera de combate). Muévelo con /enso unlock; Alt + clic derecho en un objeto lo oculta."], 8)
 	note:SetPoint("TOPLEFT", 0, y)
 	note:SetWidth(CW)
@@ -6071,7 +6074,7 @@ function CF:BuildUtilities(p)
 	Note(L["Vida y recurso de UF, grupo y banda se deslizan al valor nuevo en vez de saltar."])
 
 
-	Section(p, L["YC-1 VENDEDOR"], y) y = y - 22
+	Section(p, L["VENDEDOR: YA CONOCIDO"], y) y = y - 22
 	Add(Choice(p, { { true, L["YA CONOCIDO: VERDE"] }, { false, L["YA CONOCIDO: NADA"] } }, 150,
 		function() return not (HUI.db.known and HUI.db.known.enabled == false) end,
 		function(v) HUI.db.known = HUI.db.known or {} HUI.db.known.enabled = v CF:NeedReload() end))
@@ -6081,7 +6084,7 @@ function CF:BuildUtilities(p)
 
 	-- LR-1: tamaño = escala del panel en el diseño activo (la misma que la
 	-- rueda del ratón en MOVE UI)
-	Section(p, L["LR-1 TIRADAS DE GRUPO"], y) y = y - 22
+	Section(p, L["TIRADAS DE GRUPO"], y) y = y - 22
 	local lt = Label(p, L["TAMAÑO"])
 	lt:SetPoint("TOPLEFT", 0, y - 4)
 	local function LRFrame() return _G.Enso_LootRoll end
@@ -6105,7 +6108,7 @@ function CF:BuildUtilities(p)
 	Note(L["Agranda o achica la ventana de tiradas (también con la rueda del ratón en MOVE UI). VER PRUEBA muestra tiradas de muestra; otra vez para quitarlas."])
 
 	-- MR-1: tamaño = escala del panel en el diseño activo (como LR-1)
-	Section(p, L["MR-1 RESPIRACIÓN"], y) y = y - 22
+	Section(p, L["RESPIRACIÓN"], y) y = y - 22
 	local mt = Label(p, L["TAMAÑO"])
 	mt:SetPoint("TOPLEFT", 0, y - 4)
 	local msl = Slider(p, 300, 0.5, 2, 0.05,
@@ -6129,7 +6132,7 @@ function CF:BuildUtilities(p)
 
 	-- FT-1: aviso propio de amigos; tamaño en db.friendtoast.scale
 	local function FTM() return HUI.modules.FriendToast end
-	Section(p, L["FT-1 AVISO DE AMIGOS"], y) y = y - 22
+	Section(p, L["AVISO DE AMIGOS"], y) y = y - 22
 	Add(Choice(p, { { true, L["AVISO DE LA UI"] }, { false, L["AVISO DE BLIZZARD"] } }, 150,
 		function() local m = FTM() return not m or not m.IsOn or m:IsOn() end,
 		function(v) local m = FTM() if m and m.SetOn then m:SetOn(v) end end))
@@ -6161,7 +6164,7 @@ function CF:BuildUtilities(p)
 	local function DMM() return HUI.modules.Meter end
 	local function Relook() local m = DMM() if m and m.ApplyLook then m:ApplyLook() end end
 	local function Def(k) local m = DMM() return m and m.DEF and m.DEF[k] end
-	Section(p, L["DM-1 MEDIDOR PROPIO"], y) y = y - 22
+	Section(p, L["MEDIDOR DE DAÑO"], y) y = y - 22
 	local function Row(label, ctl, extra)
 		local l = Label(p, label)
 		l:SetPoint("TOPLEFT", 0, y - 4)
@@ -6225,7 +6228,7 @@ function CF:BuildUtilities(p)
 	end)
 	rs:SetPoint("TOPLEFT", 120, y)
 	y = y - 30
-	Note(L["Solo el medidor propio (HUB-1 > MÓDULOS > DM-1 MEDIDOR PROPIO). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."] .. " " .. L["SANACIÓN AL LADO: una segunda ventana (DM-2) que empieza en sanación; cada una cambia de tipo por su cuenta."])
+	Note(L["Solo el medidor propio (HUB-1 > MODULES > Medidor de daño). VER PRUEBA lo llena con datos de muestra para ajustarlo; otra vez para volver a los reales."] .. " " .. L["SANACIÓN AL LADO: una segunda ventana (DM-2) que empieza en sanación; cada una cambia de tipo por su cuenta."])
 
 	-- Comodidades (QoL.lua): cada ajuste se aplica al momento
 	local QM = HUI.modules.QoL
@@ -6295,7 +6298,7 @@ function CF:BuildAuto(p)
 	end
 	local function Q(k) return function() return not (HUI.db.quests and HUI.db.quests[k] == false) end end
 	local function QS(k) return function(v) HUI.db.quests = HUI.db.quests or {} HUI.db.quests[k] = v end end
-	Section(p, L["QA-1 MISIONES"], y) y = y - 22
+	Section(p, L["MISIONES AUTOMÁTICAS"], y) y = y - 22
 	Add(Choice(p, { { true, L["ACEPTAR SOLO"] }, { false, L["ACEPTAR A MANO"] } }, 136, Q("accept"), QS("accept")))
 	Add(Choice(p, { { true, L["ENTREGAR SOLO"] }, { false, L["ENTREGAR A MANO"] } }, 136, Q("turnIn"), QS("turnIn")), 324)
 	y = y - 26
@@ -6488,19 +6491,18 @@ end
 -- MODULES
 ---------------------------------------------------------------------------
 local MODULE_NAMES = {
-	DataBar = L["IP-1 barra de datos"], Menu = L["MN-1 menú"], Chat = "CH-1 chat", Objectives = L["OT-1 misiones"],
-	UnitFrames = L["UF unit frames / jefes"], Console = L["CX-1 consola"], ActionBars = L["Barras de acción"],
-	Plates = L["Placas de nombre"], Camp = L["CM-1 campamento (Forever)"], Party = L["PF-1 grupo"], Cooldowns = L["CD-1 reutilizaciones"],
-	Extras = L["EX-1 zona / botón extra"], Combat = L["CB-1 temporizador de combate"], Arcade = L["AR-1 arcade de vuelo"], Raid = L["RD banda"], Minimap = L["NV-1 minimapa"], Loot = L["LT-1 botín"], LootRoll = L["LR-1 tiradas de grupo"],
-	DamageMeter = L["DM-1 medidor de daño"], Buffs = "BF-1 buffs", Bags = L["Skin bolsas/banco Blizzard"], Inventory = L["BG-1 bolsa propia"], Bank = L["BK-1 banco propio"], Stock = L["ST-1 objetos de alts"], Reminders = L["RM-1 recordatorios"], Threat = L["TH-1 amenaza (Forever)"], Fishing = L["Pesca doble clic (Forever)"], Mythic = L["MK-1 temporizador M+"], Skyriding = L["VG-1 vigor (vuelo dinámico)"], RaidCDs = L["BR-1 rez / ansia"], QoL = L["Comodidades (correo, avisos, SS-1, RG-1, DA-1…)"], Character = L["CP-1 panel de personaje"], Ammo = L["AM-1 munición (Forever)"], Drawer = "DR-1 drawer",
-	Consumables = L["CN-1 consumibles"], Markers = L["TM-1 marcas de objetivo"], Meter = L["DM-1 medidor propio"], Tooltip = "TT-1 tooltips",
-	Swing = L["SW-1 golpe / disparo automático (Forever)"], Uprank = L["Subir rangos en las barras (Forever)"],
-	Gather = L["Recolección en el tooltip (Forever)"], LootFeed = L["FD-1 botín y oro por hora"],
-	LevelUp = L["Aviso de subida de nivel"], Stance = L["AS-1 aspecto / forma y armas (Forever)"],
-	DialogKeys = L["Teclas para diálogos (espacio, 1-9)"], Quickdraw = L["QD-1 quickdraw (anillo de acciones)"],
-	CombatText = L["CT-1 texto de combate propio"],
-	Skins = L["SK skin mapa/hechizos/menú"], Quests = L["QA-1 misiones automáticas"], Known = L["YC-1 ya conocido (vendedor)"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["CC click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["PR-1 profesiones"], MountBar = L["MT-1 monturas"],
-	Reactive = L["RS-1 resalte de habilidades (Forever)"], ClassPanel = L["CL-1 panel de clase (Forever)"],
+	DataBar = L["Barra de datos"], Menu = L["Micromenú"], Chat = "Chat", Objectives = L["Seguimiento de misiones"],
+	UnitFrames = L["Jugador, objetivo y jefes"], Console = L["Consola"], ActionBars = L["Barras de acción"],
+	Plates = L["Placas de nombre"], Camp = L["Campamento"], Party = L["Marcos de grupo"], Cooldowns = L["Reutilizaciones"],
+	Extras = L["Botón extra y de zona"], Combat = L["Temporizador de combate"], Arcade = L["Minijuegos en vuelo"], Raid = L["Marcos de banda"], Minimap = L["Minimapa"], Loot = L["Ventana de botín"], LootRoll = L["Tiradas de grupo"],
+	DamageMeter = L["Aspecto del medidor de Blizzard"], Buffs = "Buffs", Bags = L["Aspecto de las bolsas y el banco de Blizzard"], Inventory = L["Bolsas"], Bank = L["Banco"], Stock = L["Objetos de tus personajes"], Reminders = L["Recordatorios"], Threat = L["Amenaza"], Fishing = L["Pesca con doble clic"], Mythic = L["Temporizador de Mítica+"], Skyriding = L["Vigor (vuelo dinámico)"], RaidCDs = L["Resurrecciones y ansia"], QoL = L["Comodidades (correo, avisos, estadísticas…)"], Character = L["Panel de personaje"], Ammo = L["Munición"], Drawer = L["Drawer (calendario, temporizador, volumen)"],
+	Consumables = L["Consumibles"], Markers = L["Marcas de objetivo"], Meter = L["Medidor de daño"], Tooltip = "Tooltips",
+	Swing = L["Golpe y disparo automático"], Uprank = L["Subir rangos en las barras (Forever)"],
+	Gather = L["Recolección en el tooltip (Forever)"], LootFeed = L["Botín y oro por hora"],
+	LevelUp = L["Aviso de subida de nivel"], Stance = L["Aspecto, forma y armas"],
+	DialogKeys = L["Teclas para diálogos (espacio, 1-9)"], Quickdraw = L["Quickdraw (anillo de acciones)"],
+	CombatText = L["Texto de combate"],
+	Skins = L["Aspecto de mapa, hechizos y menús"], Quests = L["Misiones automáticas"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["Click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["Profesiones"], MountBar = L["Monturas"],
 	Upgrades = L["Mejoras en la subasta (Forever)"],
 }
 
@@ -6511,31 +6513,61 @@ local CLIENT_ONLY = { Ammo = "FOREVER", Swing = "FOREVER", Stance = "FOREVER", G
 	Upgrades = "FOREVER" }
 -- Nombre sin «(Forever)»: cada cliente ya solo ve los suyos
 local function ModName(n) return (MODULE_NAMES[n]:gsub("%s*%(Forever%)", "")) end
+local function ModOn(n)
+	local cfg = HUI.db[n:lower()]
+	return not (cfg and cfg.enabled == false)
+end
 
-function CF:BuildModules(p)
-	Section(p, L["MÓDULOS"], 0)
-	local note = Label(p, L["Desactivar un módulo devuelve el elemento original de Blizzard (al recargar)."], 8)
-	note:SetPoint("TOPLEFT", 0, -18)
-	self.modButtons = {}
-	-- Siempre en orden alfabético (por el nombre que se ve, sin mayúsculas ni
-	-- tildes), de arriba abajo en la columna izquierda y luego la derecha
-	local function SortKey(n)
-		local t = ModName(n):lower()
+-- Lo que no se lista porque ya se maneja en otra página o aquí no haría nada
+-- (2026-12-27). Solo mientras esté encendido: apagado se ve, para encenderlo.
+-- RESALTE (BARS), PANEL DE CLASE (su página) y YA CONOCIDO (UTILITIES) tienen
+-- allí su propio interruptor y no llevan nombre arriba.
+local ELSEWHERE = {
+	Console = function() return HUI.noConsole end, -- ZEN y POP: no se ve, y las barras cuelgan de ella
+	Threat = function() -- va en el círculo: CIRCLE > LISTA DE AMENAZA
+		local c = HUI.CircleCfg and HUI:CircleCfg()
+		return HUI.hasCircle and not (c and c.enabled == false)
+	end,
+	DamageMeter = function() return ModOn("Meter") end, -- con el medidor propio, el de Blizzard no se ve
+	Bags = function() return ModOn("Inventory") and ModOn("Bank") end, -- ídem con las bolsas y el banco
+	QoL = function() return true end,    -- AUTOMATION y UTILITIES, opción a opción
+	Scenes = function() return true end, -- AUTOMATION > CINEMÁTICAS
+	Quests = function() return true end, -- AUTOMATION > MISIONES AUTOMÁTICAS
+}
+
+-- { { key, name }, ... } en orden alfabético (por el nombre que se ve, sin
+-- mayúsculas ni tildes)
+function CF:ModuleList()
+	local function SortKey(t)
+		t = t:lower()
 		for from, to in pairs({ ["á"] = "a", ["é"] = "e", ["í"] = "i", ["ó"] = "o", ["ú"] = "u", ["ü"] = "u", ["ñ"] = "n~" }) do
 			t = t:gsub(from, to)
 		end
 		return t
 	end
 	local list = {}
-	for _, name in ipairs(HUI.moduleOrder) do
-		local only = CLIENT_ONLY[name]
+	for _, key in ipairs(HUI.moduleOrder) do
+		local only, away = CLIENT_ONLY[key], ELSEWHERE[key]
 		local here = not only or ((only == "FOREVER") == (HUI.IS_FOREVER and true or false))
-		if MODULE_NAMES[name] and here then list[#list + 1] = name end
+		if MODULE_NAMES[key] and here and not (away and ModOn(key) and away()) then
+			list[#list + 1] = { key = key, name = ModName(key) }
+		end
 	end
-	table.sort(list, function(a, b) return SortKey(a) < SortKey(b) end)
+	table.sort(list, function(a, b) return SortKey(a.name) < SortKey(b.name) end)
+	return list
+end
+
+function CF:BuildModules(p)
+	Section(p, L["MÓDULOS"], 0)
+	local note = Label(p, L["Desactivar un módulo devuelve el elemento original de Blizzard (al recargar). Lo que tiene su propia página se ajusta allí."], 8)
+	note:SetPoint("TOPLEFT", 0, -18)
+	self.modButtons = {}
+	-- De arriba abajo en la columna izquierda y luego la derecha
+	local list = self:ModuleList()
 	local perCol = math.ceil(#list / 2)
-	for i, name in ipairs(list) do
+	for i, m in ipairs(list) do
 		do
+			local name = m.key
 			local col, row = math.floor((i - 1) / perCol), (i - 1) % perCol
 			local bw = (CW - 6) / 2
 			local b = Button(p, "", bw, 22, function()
@@ -6571,8 +6603,7 @@ function CF:RefreshModules()
 	local failed = {}
 	for _, n in ipairs(HUI.failed or {}) do failed[n] = true end
 	for _, b in ipairs(self.modButtons) do
-		local cfg = HUI.db[b.module:lower()]
-		local on = not (cfg and cfg.enabled == false)
+		local on = ModOn(b.module)
 		b.text:SetText(ModName(b.module))
 		b.text:SetTextColor(unpack(on and C.text or C.dim))
 		b.led:SetState(failed[b.module] and "alert" or on and "on" or "off")
@@ -7610,7 +7641,7 @@ function CF:Build()
 			it.icon:SetTexture(HUI:IconPath(ICON[name] or "settings"))
 			it.text = HUI:CreateText(it, 9, C.text, true)
 			it.text:SetPoint("LEFT", 30, 0)
-			it.text:SetText(name)
+			it.text:SetText(HUI:ShowLabel(name):upper()) -- «CD-1» → «COOLDOWNS»
 			it.hit = HUI:CreateLED(it, 4) -- coincidencia de búsqueda dentro de la página
 			it.hit:SetPoint("RIGHT", -6, 0)
 			it.hit:Hide()
@@ -8186,7 +8217,7 @@ function CF:Select(name)
 		it.text:SetTextColor(unpack(sel and SelText() or C.text))
 		it.icon:SetVertexColor(unpack(sel and SelText() or C.dim))
 	end
-	self.subtitle:SetText(name .. "   ·   " .. (self.verText or ""))
+	self.subtitle:SetText(HUI:ShowLabel(name):upper() .. "   ·   " .. (self.verText or ""))
 	if name == "GENERAL" then self:RefreshGeneral()
 	elseif name == "STYLE" then self:RefreshStyle()
 	elseif name == "UNIT FRAMES" then self:RefreshUnits()

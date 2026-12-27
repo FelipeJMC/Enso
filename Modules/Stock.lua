@@ -336,7 +336,7 @@ function ST:Enable()
 
 	HUI:RegisterCommand("buscar", L["buscar <texto>: busca un objeto en todos tus personajes (CP-1 > ITEMS)"], function(arg)
 		if not (CP and CP.Toggle and CP.UI and not (HUI.db.character and HUI.db.character.enabled == false)) then
-			HUI:Print(L["ST-1: necesita CP-1 (panel de personaje) activado."])
+			HUI:Print(L["Objetos de tus personajes: necesita el panel de personaje activado."])
 			return
 		end
 		if not (CP.frame and CP.frame:IsShown()) then CP:Toggle() end

@@ -1721,7 +1721,7 @@ function HUI:SyncEditModeLayout(force)
 	end
 	if waitReload and not self.emReloadHint then
 		self.emReloadHint = true
-		self:Print(L["Edit Mode: OT-1 (objetivos) se recoloca al hacer /reload."])
+		self:Print(L["Edit Mode: los objetivos se recolocan al hacer /reload."])
 	end
 	if self.CenterCooldowns and self.db.cdmCenter then self:CenterCooldowns() end
 	if created then self:Print(string.format(L["Edit Mode: creado y activado el diseño «%s»."], ourName)) end

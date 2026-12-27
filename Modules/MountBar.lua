@@ -291,7 +291,7 @@ function MT:Enable()
 		end
 	end)
 
-	HUI:RegisterCommand("monturas", L["monturas: 'reset' vuelve a elegir las monturas de MT-1"], function(arg)
+	HUI:RegisterCommand("monturas", L["monturas: 'reset' las vuelve a elegir"], function(arg)
 		if arg == "reset" then
 			DB().slots = {}
 			MT:Rebuild()

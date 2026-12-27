@@ -1010,7 +1010,7 @@ function Chat:ResetBlizzard()
 	if FCF_ResetChatWindows then FCF_ResetChatWindows() end
 	self:SkinAll()
 	self:LayoutPanel()
-	HUI:Print(L["CH-1: chat restablecido."])
+	HUI:Print(L["Chat restablecido."])
 end
 
 StaticPopupDialogs.ENSO_CHAT_RESET = {

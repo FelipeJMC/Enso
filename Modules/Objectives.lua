@@ -18,6 +18,7 @@ local C, M = HUI.colors, HUI.media
 local Objectives = HUI:NewModule("Objectives")
 
 local skinned = setmetatable({}, { __mode = "k" })
+local sections = {} -- secciones ya vestidas, para repintarlas al cambiar un ajuste
 
 -- Módulos conocidos (además de los que el tracker añada después)
 local KNOWN_MODULES = {
@@ -33,7 +34,7 @@ local KNOWN_MODULES = {
 -- así que volvemos a aplicarlos después de cada cambio.
 ---------------------------------------------------------------------------
 -- Ajustes de HUB-1 > OBJECTIVES (db.objectives)
-Objectives.DEFAULTS = { font = 1, titleFont = 1, bg = 1, border = true, header = true }
+Objectives.DEFAULTS = { font = 1, titleFont = 1, bg = 1, border = true, header = true, bars = true, strip = true }
 Objectives.F_MIN, Objectives.F_MAX = 0.7, 1.6
 
 function Objectives:Cfg(key)
@@ -187,9 +188,77 @@ local function StyleLine(line)
 	UpdateDot(line)
 end
 
+-- Avance que dice el texto de un objetivo («3/8 Colmillos», «Oro: 1.250/2.000»)
+-- → lleva, total. nil si no hay números, si es de uno solo o si ya está.
+function Objectives.Progress(text)
+	if issecretvalue and issecretvalue(text) then return end
+	if type(text) ~= "string" then return end
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", "") -- el color no es un número
+	local a, b = text:match("(%d[%d%.,]*)%s*/%s*(%d[%d%.,]*)")
+	if not a then return end
+	a, b = tonumber((a:gsub("[%.,]", ""))), tonumber((b:gsub("[%.,]", "")))
+	if not (a and b) or b <= 1 or a >= b then return end
+	return a, b
+end
+
+-- Barra fina bajo la línea, en el hueco de 4 px que Blizzard deja entre
+-- líneas: no cambia ninguna medida. Las líneas se reutilizan, así que se
+-- vuelve a decidir en cada pasada.
+local lineBars = setmetatable({}, { __mode = "k" })
+function Objectives:LineBar(line)
+	local bar = lineBars[line]
+	local n, total
+	if line.Text and not line.progressBar and self:Cfg("bars") then
+		n, total = self.Progress(line.Text:GetText())
+	end
+	if not n then
+		if bar then bar:Hide() end
+		return bar
+	end
+	if not bar then
+		bar = CreateFrame("StatusBar", nil, line)
+		lineBars[line] = bar
+		bar:SetHeight(2)
+		bar:SetPoint("TOPLEFT", line.Text, "BOTTOMLEFT", 0, -1)
+		bar:SetPoint("TOPRIGHT", line, "BOTTOMRIGHT", -4, -1)
+		bar:SetStatusBarTexture(M.white)
+		local track = bar:CreateTexture(nil, "BACKGROUND")
+		track:SetAllPoints()
+		track:SetTexture(M.white)
+		track:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.25)
+	end
+	bar:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 0.9)
+	bar:SetMinMaxValues(0, total)
+	bar:SetValue(n)
+	bar:Show()
+	return bar
+end
+
+-- Franja a la izquierda de la misión, entre su icono y el título: verde si ya
+-- se puede entregar, del acento si es la que sigues, discreta si no.
+local strips = setmetatable({}, { __mode = "k" })
+function Objectives:BlockStrip(block)
+	local t = strips[block]
+	if not (block.HeaderText and self:Cfg("strip")) then
+		if t then t:Hide() end
+		return t
+	end
+	if not t then
+		t = block:CreateTexture(nil, "ARTWORK")
+		strips[block] = t
+		t:SetTexture(M.white)
+		t:SetWidth(HUI.isAlegre and 3 or 2)
+		t:SetPoint("TOPLEFT", block, "TOPLEFT", -5, 0)
+		t:SetPoint("BOTTOMLEFT", block, "BOTTOMLEFT", -5, 0)
+	end
+	t:SetVertexColor(unpack(block.poiIsComplete and C.led or block.poiIsSuperTracked and C.accent or C.border))
+	t:Show()
+	return t
+end
+
 local function ColorBlockHeader(block)
 	if block.HeaderText then
-		block.HeaderText:SetTextColor(unpack(block.isHighlighted and C.accent or C.text))
+		block.HeaderText:SetTextColor(unpack(block.isHighlighted and C.accent or block.poiIsComplete and C.led or C.text))
 	end
 end
 
@@ -201,8 +270,12 @@ local function StyleBlock(block)
 	end
 	ColorBlockHeader(block)
 	if block.usedLines then
-		for _, line in pairs(block.usedLines) do StyleLine(line) end
+		for _, line in pairs(block.usedLines) do
+			StyleLine(line)
+			Objectives:LineBar(line)
+		end
 	end
+	Objectives:BlockStrip(block)
 	if block.poiButton then StylePOI(block.poiButton) end
 end
 
@@ -229,8 +302,34 @@ local function StyleItemButton(btn)
 	end)
 end
 
+-- Barras del propio juego (avance en % y cuentas atrás): plana, del acento y
+-- con nuestra letra. Mismo tamaño, valor y sitio que las de Blizzard.
+local barDone = setmetatable({}, { __mode = "k" })
+local function StyleGameBar(frame)
+	local bar = frame.Bar
+	if not bar then return end
+	if not barDone[bar] then
+		barDone[bar] = true
+		for _, t in ipairs({ bar:GetRegions() }) do
+			if t:IsObjectType("Texture") and t ~= bar:GetStatusBarTexture() and t ~= bar.Icon then HUI:ClearTexture(t) end
+		end
+		bar:SetStatusBarTexture(M.white)
+		local track = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+		track:SetAllPoints()
+		track:SetTexture(M.white)
+		track:SetVertexColor(unpack(C.bgHi))
+		HUI:CreateBorder(bar)
+		local label = bar.Label or frame.Label
+		if label then label:SetFont(M.fontBold, HUI:FS(10), "") end
+	end
+	bar:SetStatusBarColor(C.accent[1], C.accent[2], C.accent[3], 0.6)
+end
+
 -- Se llama cada vez que una sección termina de colocar sus misiones
 local function OnModuleLayout(module)
+	for _, bars in ipairs({ module.usedProgressBars or {}, module.usedTimerBars or {} }) do
+		for _, frame in pairs(bars) do StyleGameBar(frame) end
+	end
 	if module.usedRightEdgeFrames then
 		for _, frame in pairs(module.usedRightEdgeFrames) do StyleItemButton(frame) end
 	end
@@ -246,6 +345,7 @@ end
 local function SkinModule(module)
 	if not module or skinned[module] or not module.Header then return end
 	skinned[module] = true
+	sections[#sections + 1] = module
 	local header = module.Header
 
 	-- Blizzard las anima (AddAnim), por eso vaciamos en vez de usar alpha
@@ -260,6 +360,21 @@ local function SkinModule(module)
 	local line = HUI:CreateLine(header)
 	line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 4, 2)
 	line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -4, 2)
+	-- y un trazo del acento donde empieza
+	local mark = header:CreateTexture(nil, "ARTWORK")
+	mark:SetTexture(M.white)
+	mark:SetVertexColor(unpack(C.accent))
+	mark:SetSize(28, HUI.isAlegre and 3 or 2)
+	mark:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 4, 2)
+	-- POP: además, un velo del acento que se apaga hacia la derecha
+	if HUI.isAlegre and mark.SetGradient and CreateColor then
+		local r, g, b = C.accent[1], C.accent[2], C.accent[3]
+		local veil = header:CreateTexture(nil, "BACKGROUND")
+		veil:SetTexture(M.white)
+		veil:SetPoint("TOPLEFT", header, "TOPLEFT", 4, -2)
+		veil:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -4, 2)
+		veil:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.22), CreateColor(r, g, b, 0))
+	end
 
 	SkinCollapseButton(header.MinimizeButton, 16)
 	SetCollapsedIcon(header.MinimizeButton, module.IsCollapsed and module:IsCollapsed())
@@ -295,8 +410,20 @@ end
 
 function Objectives:UpdateCount()
 	local n = C_QuestLog.GetNumQuestWatches and C_QuestLog.GetNumQuestWatches() or 0
-	self.count:SetText(format("%02d", n))
+	self.count:SetText(format("%d", n))
 	self.led:SetState(n > 0 and "on" or "off")
+	-- Las que ya puedes entregar, en verde
+	local done = 0
+	if C_QuestLog.GetQuestIDForQuestWatchIndex and C_QuestLog.IsComplete then
+		for i = 1, n do
+			local id = C_QuestLog.GetQuestIDForQuestWatchIndex(i)
+			if id and C_QuestLog.IsComplete(id) then done = done + 1 end
+		end
+	end
+	self.ready:SetText(format("%d", done))
+	local show = done > 0 and self:Cfg("header")
+	self.ready:SetShown(show)
+	self.readyIcon:SetShown(show)
 end
 
 function Objectives:Build()
@@ -321,7 +448,7 @@ function Objectives:Build()
 	local before = {}
 	for _, r in ipairs({ panel:GetRegions() }) do before[r] = true end
 
-	-- Cabecera propia "● OT-1 OBJECTIVES ........ 07 [^]"
+	-- Cabecera propia "● OBJECTIVES ........ ✓ 1  7 [^]"
 	HUI:ClearTexture(header.Background)
 	if header.Text then header.Text:SetAlpha(0) end
 
@@ -346,6 +473,11 @@ function Objectives:Build()
 		count:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
 	end
 	self.count = count
+	-- «✓ 1» a la izquierda del total
+	self.ready = HUI:CreateText(panel, 10, C.led, true)
+	self.ready:SetPoint("RIGHT", count, "LEFT", -8, 0)
+	self.readyIcon = HUI:CreateIcon(panel, "check", 10, C.led, "OVERLAY")
+	self.readyIcon:SetPoint("RIGHT", self.ready, "LEFT", -2, 0)
 
 	local divider = HUI:CreateLine(panel)
 	divider:SetPoint("TOPLEFT", header, "BOTTOMLEFT", -30, 2)
@@ -376,7 +508,6 @@ function Objectives:Build()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "QUEST_WATCH_LIST_CHANGED", "QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD")
 	ev:SetScript("OnEvent", function() Objectives:UpdateCount() end)
-	self:UpdateCount()
 	self:Refresh()
 end
 
@@ -399,6 +530,8 @@ function Objectives:Refresh()
 	end
 	local show = self:Cfg("header")
 	for _, r in ipairs(self.headerText) do r:SetShown(show) end
+	self:UpdateCount()
+	for _, module in ipairs(sections) do OnModuleLayout(module) end
 end
 
 function Objectives:Enable()

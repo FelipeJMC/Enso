@@ -677,7 +677,7 @@ local WINDOWS = {
 	{ key = "merchant", frame = "MerchantFrame", code = "VN-1", title = "MERCHANT",
 		opts = { insets = { "MerchantFrameInset" } } },
 	{ key = "vault", frame = "WeeklyRewardsFrame", code = "GV-1", title = "GREAT VAULT", fn = "Vault" },
-	{ key = "collections", frame = "CollectionsJournal", code = "CL-1", title = "COLLECTIONS" },
+	{ key = "collections", frame = "CollectionsJournal", code = "CL-2", title = "COLLECTIONS" },
 	{ key = "achievements", frame = "AchievementFrame", code = "AC-1", title = "ACHIEVEMENTS", opts = { lite = true } },
 	{ key = "journal", frame = "EncounterJournal", code = "EJ-1", title = "ADVENTURE GUIDE",
 		opts = { insets = { "EncounterJournalInset" } } },

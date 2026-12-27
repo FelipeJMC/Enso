@@ -1928,7 +1928,7 @@ function RS:Enable()
 	RSDB()
 	self:Detect()
 	LoadNames(self)
-	HUI:RegisterCommand("rs", L["rs: hechizos de las barras para RS-1 (resalte)"], function() RS:Diag() end)
+	HUI:RegisterCommand("rs", L["rs: hechizos de las barras para el resalte"], function() RS:Diag() end)
 	self.buttons = {}
 	local first = true
 	for _, set in ipairs(BUTTON_SETS) do

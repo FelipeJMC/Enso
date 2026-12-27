@@ -274,7 +274,7 @@ function BF:SwapCombat(on)
 end
 
 function BF:Enable()
-	HUI:RegisterCommand("bf", L["BF-1: diagnóstico de buffs"], function() BF:Diag() end)
+	HUI:RegisterCommand("bf", L["diagnóstico de buffs"], function() BF:Diag() end)
 	if InCombatLockdown() then
 		local f = CreateFrame("Frame")
 		f:RegisterEvent("PLAYER_REGEN_ENABLED")

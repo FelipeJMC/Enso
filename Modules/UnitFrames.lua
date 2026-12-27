@@ -5216,7 +5216,7 @@ UF.DESIGN_LABEL = { portrait = L["RETRATO"], name = L["NOMBRE"], level = L["NIVE
 	classPower = L["RECURSO DE CLASE"], buffs = L["BUFFS"], debuffs = L["DEBUFFS"], elite = L["ÉLITE"] }
 UF.DESIGN_DESC = {
 	portrait = L["Rombo con icono de clase o retrato (estilo DIAMOND). TAMAÑO y DESPLAZAMIENTO son los de ROMBO."],
-	name = L["Nombre (con el código UF-1 / UF-2)."],
+	name = L["Nombre."],
 	level = L["Etiqueta de nivel."],
 	hpText = L["Vida en número o porcentaje (UNIT FRAMES > TEXTO DE VIDA)."],
 	power = L["Barra de maná, ira, energía..."],

@@ -167,7 +167,7 @@ function BR:Enable()
 		if event == "PLAYER_SPECIALIZATION_CHANGED" or event == "PLAYER_ENTERING_WORLD" then lustIcon = nil end
 		BR:Update()
 	end)
-	HUI:RegisterCommand("raid", L["raid: instancia | siempre | off (BR-1 rez y ansia)"], function(arg)
+	HUI:RegisterCommand("raid", L["raid: instancia | siempre | off (resurrecciones y ansia)"], function(arg)
 		arg = (arg or ""):lower()
 		local map = { instancia = "instance", siempre = "always", off = "off" }
 		if not map[arg] then return HUI:Print(L["BR-1: usa instancia | siempre | off"]) end

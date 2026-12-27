@@ -4724,5 +4724,5 @@ function CP:Enable()
 	if C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Blizzard_InspectUI") then self:HookInspect() end
 	self:UpdateKey()
 
-	HUI:RegisterCommand("char", L["abrir/cerrar CP-1 (panel de personaje)"], function() CP:Toggle() end)
+	HUI:RegisterCommand("char", L["abrir/cerrar el panel de personaje"], function() CP:Toggle() end)
 end
