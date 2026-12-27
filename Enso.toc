@@ -14,6 +14,7 @@
 Locale.lua
 Core.lua
 Data\ReagentsForever.lua
+Data\StatWeights.lua
 Widgets.lua
 Style.lua
 Anim.lua
@@ -80,6 +81,10 @@ Modules\DialogKeys.lua
 Modules\Quickdraw.lua
 Modules\CombatText.lua
 Modules\ClickCast.lua
+Modules\UpgradesCore.lua
+Modules\AuctionScan.lua
+Modules\Upgrades.lua
+Modules\UpgradesUI.lua
 Modules\Config.lua
 Modules\Installer.lua
 Modules\Arrange.lua

@@ -42,6 +42,10 @@ function W:GetStatusBarTexture()
 	return self.fill
 end
 function W:GetParent() return self.parent end
+function W:SetMovable(v) self.movable = v and true or false end
+function W:SetResizable(v) self.resizable = v and true or false end
+function W:StartSizing(point) self.sizing = point or "BOTTOMRIGHT" end
+function W:StopMovingOrSizing() self.sizing = nil end
 function W:GetFrameLevel() return self.level end
 function W:SetFrameLevel(n) self.level = n end
 -- como WoW: anclar a una región que ya cuelga de esta es un error

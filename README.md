@@ -265,6 +265,7 @@ De serie, **PODER** y **RECURSO DE CLASE** van junto a las filas de Cooldowns. E
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**Known**). |
 | **Profesiones (en Data bar)** | Las dos principales con su barra de progreso (sin nada al pasar el ratón); clic en la flecha despliega las secundarias (cocina, pesca, arqueología). Clic: abrir la profesión (pesca: pescar); clic derecho: su segunda habilidad. Sin Data bar vuelven al panel Professions. Habilidad necesaria en los nodos de recolección (Forever). |
 | **Mount** | Monturas de utilidad (subasta y vendedor) a un clic. Solo en Retail (en Forever no existen esas monturas). |
+| **Mejoras en la subasta** | Solo en Forever: pestaña en la casa de subastas, que se abre y escanea sola al llegar (sin la espera de 15 min; se puede apagar), con las piezas que mejoran a tu personaje, su costo neto y si caben en tu oro (apartando entrenador y montura), línea en el tooltip y columna en la búsqueda. Clic en una pieza: la abre en la vista de compra de Blizzard, donde confirmas tú. Nunca compra sola. `/enso mejoras`; ajustes en HUB › UPGRADES. |
 
 ### Navegación y mundo
 

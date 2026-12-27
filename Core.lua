@@ -681,6 +681,7 @@ local defaults = {
 	professions = { enabled = true },
 	mountbar = { enabled = true },
 	camp = { enabled = true, place = "player" },
+	upgrades = { enabled = true, tooltip = true, column = true, warn = true, autoOpen = true, scanOnOpen = true, nextLevels = false, minGain = 0.5, trainLevels = 2, mount = true, mountGold = 50 },
 }
 
 HUI:RegisterEvent("ADDON_LOADED")
@@ -792,7 +793,7 @@ end)
 -- Nombres en inglés de los comandos (funcionan siempre; la ayuda los usa en
 -- clientes en inglés). Los argumentos instance / always / test también valen.
 HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
-	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla" }
+	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla", upgrades = "mejoras" }
 HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
 local CMD_EN = {}
 for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end

@@ -265,6 +265,7 @@ By default, **POWER** and **CLASS RESOURCE** sit with the Cooldowns rows. In **H
 | Vendor | Wide vendor (20 items per page), bulk buy with Alt + click and already-known items in green (**Known**). |
 | **Professions (in Data bar)** | The two primary ones with their progress bar (nothing on mouseover); clicking the arrow unfolds the secondary ones (cooking, fishing, archaeology). Click: open the profession (fishing: fish); right click: its second skill. Without Data bar they go back to the Professions panel. Required skill on gathering nodes (Forever). |
 | **Mount** | Utility mounts (auction house and vendor) in one click. Retail only (those mounts don't exist on Forever). |
+| **Auction house upgrades** | Forever only: a tab in the auction house that opens and scans by itself when you arrive (no 15-minute wait; can be turned off), with the items that upgrade your character, their net cost and whether your gold covers them (setting aside training and mount), a tooltip line and a column in the search. Click an item to open it in Blizzard's buy view, where you confirm. It never buys on its own. `/enso upgrades`; settings in HUB › UPGRADES. |
 
 ### Navigation and world
 

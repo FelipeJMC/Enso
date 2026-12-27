@@ -392,6 +392,9 @@ local function Slider(parent, w, minV, maxV, step, get, set, fmt)
 	bar:SetScript("OnMouseUp", function(self)
 		self.drag = false
 		local v = fromCursor()
+		-- keepStep: soltar en el paso que ya tiene el valor no lo redondea
+		local cur = holder.keepStep and get()
+		if cur and v == round(math.floor(cur / step + 0.5) * step) then return show(cur) end
 		show(v)
 		set(v)
 	end)
@@ -4920,6 +4923,133 @@ function CF:RefreshMythic()
 end
 
 ---------------------------------------------------------------------------
+-- UPGRADES: Mejoras en la subasta (solo Forever). Ajustes en db.upgrades y
+-- pesos propios por clase y árbol en char.upWeights.
+---------------------------------------------------------------------------
+local PSEUDO_STATS = { DPS_MELEE = L["DPS del arma"], DPS_RANGED = L["DPS a distancia"] }
+
+local function ApplyUpgrades(UP)
+	UP:Invalidate()
+	local ui = UP.UI
+	if ui and ui.Refresh then ui.Refresh() end
+	if ui and ui.PaintBrowse then ui.PaintBrowse() end
+end
+
+local function WeightsKey(st) return st.class .. ":" .. (st.tree or 0) end
+
+function CF:BuildUpgrades(p)
+	local UP = HUI.modules.Upgrades
+	if not UP then return end
+	HUI.db.upgrades = HUI.db.upgrades or {}
+	local y = 0
+	self.upCtrls, self.upRows = {}, {}
+	local function Apply() ApplyUpgrades(UP) end
+	local function Add(c) self.upCtrls[#self.upCtrls + 1] = c return c end
+	local function SliderRow(label, minV, maxV, step, key, fmt)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		Add(Slider(p, 300, minV, maxV, step, function() return UP:Cfg(key) end,
+			function(v)
+				if v == UP:Cfg(key) then return end
+				HUI.db.upgrades[key] = v
+				Apply()
+			end, fmt)):SetPoint("TOPLEFT", 220, y)
+		y = y - 28
+	end
+	local function Row(label, key)
+		local l = Label(p, label)
+		l:SetPoint("TOPLEFT", 0, y - 4)
+		Add(Choice(p, { { true, L["SÍ"] }, { false, "NO" } }, 70,
+			function() return UP:Cfg(key) end,
+			function(v) HUI.db.upgrades[key] = v Apply() end)):SetPoint("TOPLEFT", p, "TOPLEFT", 220, y)
+		y = y - 26
+	end
+	local function Note(text)
+		local n = Label(p, text, 8)
+		n:SetPoint("TOPLEFT", 0, y)
+		n:SetWidth(CW)
+		n:SetJustifyH("LEFT")
+		n:SetWordWrap(true)
+		y = y - 26
+		return n
+	end
+
+	Section(p, L["CUÁNTO VALE CADA ESTADÍSTICA"], y) y = y - 22
+	self.upSpec = Note("")
+	-- la página se arma una vez: hay sitio para el árbol con más estadísticas
+	local class = UP:State().class
+	local room = 0
+	for tree = 0, 3 do
+		room = math.max(room, #UP:WeightKeys({ class = class, tree = tree > 0 and tree or nil }))
+	end
+	for i = 1, room do
+		local row = {}
+		row.label = Label(p, "")
+		row.label:SetPoint("TOPLEFT", 0, y - 4)
+		row.slider = Slider(p, 300, 0, 3, 0.1,
+			function() return row.key and UP:State().weights[row.key] or 0 end,
+			function(v)
+				local st = UP:State()
+				if not row.key or v == (st.weights[row.key] or 0) then return end
+				HUI.char.upWeights = HUI.char.upWeights or {}
+				local id = WeightsKey(st)
+				HUI.char.upWeights[id] = HUI.char.upWeights[id] or {}
+				HUI.char.upWeights[id][row.key] = v
+				Apply()
+			end, "%.2f") -- dos decimales: la armadura pesa 0,01 y 0,05
+		row.slider.keepStep = true
+		row.slider:SetPoint("TOPLEFT", 220, y)
+		self.upRows[i] = row
+		y = y - 28
+	end
+	local reset = Button(p, L["Valores de Ensō"], 150, 20, function()
+		if HUI.char.upWeights then HUI.char.upWeights[WeightsKey(UP:State())] = nil end
+		Apply()
+		CF:RefreshUpgrades()
+	end)
+	reset:SetPoint("TOPLEFT", 0, y - 6)
+	y = y - 34
+
+	Section(p, L["PARA NO QUEDAR EN LA RUINA"], y) y = y - 22
+	SliderRow(L["Entrenamiento: próximos niveles"], 0, 5, 1, "trainLevels", "%d")
+	Row(L["Ahorro para la montura"], "mount")
+	SliderRow(L["Oro para la montura"], 0, 200, 5, "mountGold", "%d")
+	Note(L["Precios leídos de tu entrenador la última vez que lo abriste."])
+
+	Section(p, L["LISTA"], y) y = y - 22
+	SliderRow(L["Mejora mínima"], 0, 5, 0.5, "minGain", "%s%%")
+	Row(L["Línea en el tooltip"], "tooltip")
+	Row(L["Columna en la búsqueda de la subasta"], "column")
+	Row(L["Abrir sola al llegar a la subasta"], "autoOpen")
+	Row(L["Escanear al abrir la subasta"], "scanOnOpen")
+	Row(L["Aviso al abrir la subasta"], "warn")
+	Row(L["Incluir lo de los próximos 2 niveles"], "nextLevels")
+
+	self:RefreshUpgrades()
+end
+
+function CF:RefreshUpgrades()
+	local UP = HUI.modules.Upgrades
+	if not (UP and self.upRows) then return end
+	local st = UP:State()
+	local class = UnitClass("player")
+	local tree = UP.TreeName(st.tree)
+	self.upSpec:SetText(tree and (class .. " · " .. tree) or class)
+	local keys = UP:WeightKeys(st)
+	for i, row in ipairs(self.upRows) do
+		local key = keys[i]
+		row.key = key
+		row.label:SetShown(key ~= nil)
+		row.slider:SetShown(key ~= nil)
+		if key then
+			row.label:SetText(PSEUDO_STATS[key] or _G[key] or key)
+			row.slider:Refresh()
+		end
+	end
+	for _, c in ipairs(self.upCtrls) do c:Refresh() end
+end
+
+---------------------------------------------------------------------------
 -- OBJECTIVES: OT-1 (letra, títulos, fondo, borde, cabecera) · db.objectives
 ---------------------------------------------------------------------------
 function CF:BuildObjectives(p)
@@ -6741,12 +6871,14 @@ local MODULE_NAMES = {
 	CombatText = L["CT-1 texto de combate propio"],
 	Skins = L["SK skin mapa/hechizos/menú"], Quests = L["QA-1 misiones automáticas"], Known = L["YC-1 ya conocido (vendedor)"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["CC click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["PR-1 profesiones"], MountBar = L["MT-1 monturas"],
 	Reactive = L["RS-1 resalte de habilidades (Forever)"], ClassPanel = L["CL-1 panel de clase (Forever)"],
+	Upgrades = L["Mejoras en la subasta (Forever)"],
 }
 
 -- Módulos que solo hacen algo en un cliente: en el otro no se listan
 -- (los que ni se cargan fuera de su cliente ya no aparecen solos)
 local CLIENT_ONLY = { Ammo = "FOREVER", Swing = "FOREVER", Stance = "FOREVER", Gather = "FOREVER",
-	Uprank = "FOREVER", MountBar = "RETAIL", Reactive = "FOREVER", ClassPanel = "FOREVER" }
+	Uprank = "FOREVER", MountBar = "RETAIL", Reactive = "FOREVER", ClassPanel = "FOREVER",
+	Upgrades = "FOREVER" }
 -- Nombre sin «(Forever)»: cada cliente ya solo ve los suyos
 local function ModName(n) return (MODULE_NAMES[n]:gsub("%s*%(Forever%)", "")) end
 
@@ -7652,6 +7784,9 @@ local NAV_GROUPS = {
 if HUI.IS_FOREVER then
 	table.insert(SECTIONS, 7, { "CLASS PANEL", "shield" })
 	table.insert(NAV_GROUPS[3][2], 2, "CLASS PANEL")
+	-- Mejoras en la subasta: tras AUTOMATION
+	table.insert(SECTIONS, #SECTIONS, { "UPGRADES", "coins" })
+	table.insert(NAV_GROUPS[4][2], 2, "UPGRADES")
 end
 -- MK-1 (Mítica+) solo existe en Retail
 if not HUI.IS_FOREVER then
@@ -7665,6 +7800,7 @@ local BUILDERS = {
 	PROFILES = "BuildProfiles", HELP = "BuildHelp", ["MYTHIC+"] = "BuildMythic",
 	OBJECTIVES = "BuildObjectives", ["CLASS PANEL"] = "BuildClassPanel", CIRCLE = "BuildCircle",
 	["CD-1"] = "BuildCD1", TOOLTIP = "BuildTooltip", AUTOMATION = "BuildAuto", PANELS = "BuildPanels",
+	UPGRADES = "BuildUpgrades",
 }
 function CF:BuildCircle(p) self:BuildCircleDesigner(p) end
 
@@ -8350,6 +8486,7 @@ function CF:FilterNav(q)
 			local inPage = page.search and page.search:find(q, 1, true)
 			local show = q == "" or inName or inPage
 			it:SetShown(show and true or false)
+			it:SetHeight(24)
 			it.hit:SetShown(q ~= "" and inPage and true or false)
 			if show then any = true end
 		end
@@ -8364,6 +8501,35 @@ function CF:FilterNav(q)
 					it:SetPoint("TOPLEFT", 12, y)
 					y = y - 27
 					self.firstMatch = self.firstMatch or it.name
+				end
+			end
+			y = y - 6
+		end
+	end
+	self:FitNav()
+end
+
+-- La barra lateral deja libres los 32 px del pie. Solo si la última fila lo
+-- pisaría se juntan las filas; si cabe, queda como está.
+function CF:FitNav()
+	local groups, rows = 0, 0
+	for _, gb in ipairs(self.navGroups) do
+		if gb:IsShown() then groups = groups + 1 end
+		for _, it in ipairs(gb.items) do if it:IsShown() then rows = rows + 1 end end
+	end
+	local limit = H - HEADER_H - 18 - 32
+	if rows == 0 or 4 + 26 * groups + 27 * (rows - 1) + 24 <= limit then return end
+	local pitch = math.floor((limit - 2 - 26 * groups) / rows)
+	local y = -10
+	for _, gb in ipairs(self.navGroups) do
+		if gb:IsShown() then
+			gb:SetPoint("TOPLEFT", 12, y)
+			y = y - 20
+			for _, it in ipairs(gb.items) do
+				if it:IsShown() then
+					it:SetPoint("TOPLEFT", 12, y)
+					it:SetHeight(pitch - 2)
+					y = y - pitch
 				end
 			end
 			y = y - 6
@@ -8418,6 +8584,7 @@ function CF:Select(name)
 	elseif name == "KEYBINDS" then self:RefreshKeybinds()
 	elseif name == "CLICK CAST" then self:RefreshClickCast(true)
 	elseif name == "MYTHIC+" then self:RefreshMythic()
+	elseif name == "UPGRADES" then self:RefreshUpgrades()
 	elseif name == "OBJECTIVES" then self:RefreshObjectives()
 	elseif name == "MODULES" then self:RefreshModules()
 	elseif name == "PROFILES" then self:RefreshProfiles() end
