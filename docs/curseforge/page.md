@@ -86,6 +86,8 @@ Ensō's own nameplates come already designed for each style: rank dragon and bor
 
 ### Quest list
 
+![Quest list in the ZEN and POP styles](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
+
 Ensō's own quest list for ZEN and POP. The quest you are working on is shown larger at the top and changes by itself as you progress, or you can pin one with a click. Quests in your zone come first, those ready to turn in show where, and quest items get their own buttons. Size, font and content are adjustable, and you can go back to Blizzard's tracker at any time. It steps aside if you use Kaliel's Tracker, Questie, Sorha Quest Log or EllesmereUI's tracker.
 
 ### Auction house upgrades (WoW Forever)
@@ -149,6 +151,12 @@ Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISE�
 ### Placas de nombre
 
 Las placas de Ensō vienen ya diseñadas para cada estilo: dragón y borde de rango, en naranja los lanzamientos que puedes cortar, tus debuffs, control de masas, avance de misión y colores de amenaza. Cinco ajustes rápidos cubren lo habitual y un diseñador completo mueve cada pieza por tipo de unidad. Si usas otro addon de placas, no se encienden.
+
+### Lista de misiones
+
+![Lista de misiones en los estilos ZEN y POP](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
+
+Lista de misiones propia de Ensō para ZEN y POP. La misión en la que estás sale arriba, más grande, y cambia sola según avanzas, o fijas la que quieras con un clic. Primero van las de tu zona, las listas para entregar dicen dónde y los objetos de misión tienen sus propios botones. Tamaño, letra y contenido se ajustan, y puedes volver al seguimiento de Blizzard cuando quieras. Se aparta si usas Kaliel's Tracker, Questie, Sorha Quest Log o el de EllesmereUI.
 
 ### Mejoras en la subasta (WoW Forever)
 

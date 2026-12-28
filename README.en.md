@@ -86,6 +86,10 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 
 ![What each part of the central circle shows](docs/circulo-central-en.png)
 
+### Quest list
+
+![Quest list in the ZEN and POP styles](docs/misiones.jpg)
+
 ---
 
 ## Step-by-step installation
@@ -421,7 +425,7 @@ Enso/
 ```
 
 - **Texts:** every visible text is written in Spanish as `L["…"]` and has its English translation in `Locale.lua`.
-- **Art:** crests and dragons come from `tools/gen_crests.py` (SVG) and `tools/export_crests_tga.py` (TGA), with `rsvg-convert` and Pillow. The logo comes from `tools/gen_logo_enso.py` (textures and banner) and the infographics, in Spanish and English, from `tools/gen_infografia.py docs/POP.png docs/ZEN.png` (the 2553×1440 screenshots are in `docs/`).
+- **Art:** crests and dragons come from `tools/gen_crests.py` (SVG) and `tools/export_crests_tga.py` (TGA), with `rsvg-convert` and Pillow. The logo comes from `tools/gen_logo_enso.py` (textures and banner) and the infographics, in Spanish and English, from `tools/gen_infografia.py docs/POP.png docs/ZEN.png` (the screenshots are in `docs/`).
 - **Water and ink:** the animation art (`Media/Textures/Agua/`) comes from `tools/gen_agua.py` (Pillow).
 - **Offline tests:** `lua5.1 tests/run.lua`.
 - **Syntax check:** `luac5.1 -p file.lua`.

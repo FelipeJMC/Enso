@@ -5,11 +5,11 @@
        y en inglés (README.en.md): docs/infografia-pop-en.jpg,
        docs/infografia-zen-en.jpg, docs/circulo-central-en.png
 
-docs/POP.png / docs/ZEN.png: capturas de 2553×1440 (UI a 0.64) con la
-interfaz de cada estilo (la de POP ya lleva difuminado el nombre del otro
-jugador). Las cajas de cada panel están en coordenadas de esa captura.
-Lo que no es de Ensō (guías, flechas, otros addons) no se marca, y los
-nombres de otros jugadores se difuminan.
+    -> docs/misiones.jpg: la lista de misiones de cerca, ZEN y POP
+
+docs/POP.png / docs/ZEN.png: capturas (2026-12-27, versión 1.5.0) con la
+interfaz de cada estilo. Las cajas de cada panel están en coordenadas de esa
+captura. Lo que no es de Ensō (guías, flechas, otros addons) se tapa.
 """
 import math
 import os
@@ -43,27 +43,37 @@ F_BODY = font("FiraSansCondensed-Medium.ttf", 21)
 F_NUM = font("BarlowCondensed-SemiBold.ttf", 26)
 
 # (caja en la captura, título, texto)
+# "tapar": lo que no es de Ensō (guías, flechas, avisos de otros addons) se
+# cubre con el paisaje de al lado: ("espejo", caja, eje x), ("mover", caja,
+# dx, dy) o ("liso", caja, color).
 POP = {
     "title": "Ensō · estilo POP",
     "sub": "Colores vivos, esquinas redondeadas, letra Nunito y el círculo ANILLO. Sin consola: las barras van sueltas con su etiqueta.",
     "accent": PINK,
-    "blur": [(1325, 600, 1505, 652)],
+    "tapar": [
+        ("espejo", (0, 0, 374, 478), 374),
+        ("mover", (1190, 14, 1354, 142), 190, 0),
+        ("mover", (402, 556, 660, 620), 0, 76),
+        ("mover", (614, 1138, 742, 1188), 130, 0),
+        ("liso", (30, 1152, 566, 1335), (300, 1148)),
+        ("liso", (560, 1182, 590, 1335), (300, 1148)),
+    ],
     "items": [
-        ([(790, 1020, 1105, 1112)], "Player", "Retrato, vida, recurso, nivel y experiencia."),
-        ([(1205, 980, 1340, 1112)], "Círculo central", "Tu lanzamiento, la amenaza y el estado del personaje. En reposo, el icono de tu clase."),
-        ([(1140, 1122, 1408, 1202)], "Cooldowns", "Las filas del gestor de reutilizaciones de Blizzard, con la piel del estilo, junto al círculo."),
-        ([(1185, 915, 1345, 945)], "Aspect", "El aspecto o aura que llevas puesto (WoW Forever)."),
-        ([(795, 1120, 952, 1162)], "Pet", "Vida de tu mascota."),
-        ([(1080, 1272, 1468, 1382)], "Bar 1 · Bar 2", "Barras de acción con su etiqueta, en vez de la consola."),
-        ([(1148, 1222, 1400, 1270)], "Barra de la mascota", "Acciones de la mascota."),
-        ([(935, 1262, 1072, 1382), (1478, 1262, 1612, 1382)], "Extra", "Barras extra a los lados, cada una con su etiqueta."),
-        ([(1660, 1238, 1788, 1382)], "Consumables", "Pociones, comida y vendas de tus bolsas, a un clic."),
-        ([(1808, 1238, 1992, 1310)], "Ammo", "Munición equipada y cuánta queda (WoW Forever)."),
-        ([(2220, 1112, 2553, 1240)], "Meter", "Medidor de daño y curación."),
-        ([(0, 1110, 590, 1398)], "Chat", "Chat con pestañas preparadas: General, Party, Whisper, Guild y Loot."),
-        ([(2300, 0, 2553, 262)], "Minimap", "Minimapa cuadrado con la zona y el botón Apps."),
-        ([(2285, 278, 2553, 792)], "Objectives", "Seguimiento de misiones."),
-        ([(0, 1404, 2553, 1440)], "Data bar", "Profesiones, FPS y latencia, amigos, hermandad, oro, XP, hora, nivel de objeto, durabilidad, volumen, piedra de hogar y micromenú."),
+        ([(778, 996, 1112, 1098)], "Player", "Retrato, vida, nivel y experiencia."),
+        ([(1210, 975, 1348, 1112)], "Círculo central", "Tu lanzamiento, la amenaza y el estado del personaje. En reposo, el icono de tu clase."),
+        ([(1445, 1010, 1768, 1104)], "Target", "Vida, recurso y nivel de tu objetivo, en espejo con Player."),
+        ([(1012, 334, 1252, 400), (1018, 506, 1232, 564)], "Placas de nombre", "Barra redondeada con el nivel en un círculo; la de tu objetivo, con borde blanco."),
+        ([(2190, 264, 2557, 842)], "Objectives", "Lista de misiones propia: arriba la que estás haciendo, con su avance; luego las de tu zona y las listas para entregar."),
+        ([(1182, 858, 1332, 952)], "Range · Aspect", "Distancia al objetivo y tu aspecto o aura; te avisa si te falta (WoW Forever)."),
+        ([(1090, 1118, 1468, 1218)], "Recurso y cooldowns", "Tu recurso y las filas del gestor de reutilizaciones de Blizzard, con la piel del estilo."),
+        ([(1082, 1264, 1476, 1382)], "Bar 1 · Bar 2", "Barras de acción con su etiqueta, en vez de la consola."),
+        ([(938, 1256, 1078, 1382), (1480, 1256, 1620, 1382)], "Extra", "Barras extra a los lados, cada una con su etiqueta."),
+        ([(1662, 1200, 1794, 1382)], "Consumables", "Pociones, comida y vendas de tus bolsas, a un clic."),
+        ([(1808, 1230, 1998, 1308)], "Ammo", "Munición equipada y cuánta queda (WoW Forever)."),
+        ([(2220, 1108, 2557, 1244)], "Meter", "Medidor de daño y curación."),
+        ([(0, 1102, 596, 1400)], "Chat", "Chat con pestañas preparadas: General, Party, Whisper, Guild y Loot."),
+        ([(2308, 4, 2557, 260)], "Minimap", "Minimapa cuadrado con la zona y el botón Apps."),
+        ([(0, 1404, 2557, 1437)], "Data bar", "Profesiones, FPS y latencia, amigos, hermandad, oro, XP, hora, nivel de objeto, durabilidad, volumen, piedra de hogar y micromenú."),
     ],
 }
 
@@ -71,22 +81,29 @@ ZEN = {
     "title": "Ensō · estilo ZEN",
     "sub": "Limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y el círculo central como barra de lanzamiento.",
     "accent": CYAN,
-    "blur": [],
+    "tapar": [
+        ("mover", (0, 0, 374, 474), 384, 0),
+        ("mover", (1190, 4, 1350, 136), 190, 0),
+        ("mover", (402, 552, 658, 616), 0, 76),
+        ("mover", (846, 452, 876, 476), 40, 0),
+        ("mover", (612, 1136, 738, 1178), 0, -60),
+    ],
     "items": [
-        ([(755, 1092, 1102, 1160)], "Player", "Nombre y nivel fuera de la barra, vida en número y porcentaje, barras finas de vida y recurso."),
-        ([(1210, 945, 1348, 1082)], "Círculo central", "Aro fino con tu lanzamiento, la amenaza y el estado. En reposo, el icono de tu clase."),
-        ([(1145, 1093, 1412, 1197)], "Cooldowns", "Las filas del gestor de reutilizaciones de Blizzard, sueltas junto al círculo."),
-        ([(1185, 872, 1330, 900)], "Aspect", "El aspecto o aura que llevas puesto (WoW Forever)."),
-        ([(772, 1175, 988, 1212)], "Pet", "Vida de tu mascota y su felicidad (WoW Forever)."),
-        ([(772, 1222, 935, 1268)], "Ammo", "Munición sin caja: icono redondo, número grande y barra fina."),
-        ([(1085, 1275, 1472, 1388)], "Barras de acción", "Barras 1 y 2 y la de la mascota, sin cajas ni etiquetas; iconos con esquinas redondeadas."),
-        ([(972, 1248, 1078, 1388), (1480, 1255, 1568, 1388)], "Extra", "Barras extra a los lados."),
-        ([(1595, 1248, 1718, 1388)], "Consumables", "Pociones, comida y vendas de tus bolsas, a un clic."),
-        ([(1990, 1208, 2558, 1268)], "Meter", "Medidor de daño y curación, sin caja."),
-        ([(0, 1135, 590, 1395)], "Chat", "Chat sin caja: solo un velo bajo la línea de escribir."),
-        ([(2320, 0, 2558, 250)], "Minimap", "Minimapa cuadrado con el botón Apps."),
-        ([(2285, 268, 2558, 865)], "Objectives", "Seguimiento de misiones."),
-        ([(0, 1400, 2558, 1435)], "Data bar", "Sin separadores ni rótulos largos: profesiones, rendimiento, oro, XP, hora, nivel de objeto, durabilidad, volumen, hogar y micromenú."),
+        ([(738, 1066, 1102, 1132)], "Player", "Nombre y nivel fuera de la barra, vida en número y porcentaje, y una barra fina."),
+        ([(1212, 943, 1348, 1078)], "Círculo central", "Aro fino con tu lanzamiento, la amenaza y el estado. En reposo, el icono de tu clase."),
+        ([(1442, 1066, 1788, 1158)], "Target", "Tu objetivo, en espejo con Player: vida, recurso, nivel y tipo."),
+        ([(1804, 474, 2072, 542)], "Placas de nombre", "Barra fina con nivel, nombre y porcentaje encima; dos flechas marcan tu objetivo."),
+        ([(2170, 258, 2550, 795)], "Objectives", "Lista de misiones propia, sin fondo: arriba la que estás haciendo, con su círculo; luego las de tu zona y las listas para entregar."),
+        ([(1183, 853, 1318, 908)], "Range · Aspect", "Distancia al objetivo y tu aspecto o aura; te avisa si te falta (WoW Forever)."),
+        ([(1132, 1084, 1418, 1168)], "Cooldowns y recurso", "Las filas del gestor de reutilizaciones de Blizzard, sueltas junto al círculo, y tu recurso debajo."),
+        ([(1085, 1305, 1472, 1385)], "Barras de acción", "Barras 1 y 2, sin cajas ni etiquetas; iconos con esquinas redondeadas."),
+        ([(974, 1244, 1078, 1385), (1482, 1250, 1580, 1385)], "Extra", "Barras extra a los lados."),
+        ([(1594, 1214, 1718, 1385)], "Consumables", "Pociones, comida y vendas de tus bolsas, a un clic."),
+        ([(772, 1216, 932, 1266)], "Ammo", "Munición sin caja: icono redondo, número grande y barra fina (WoW Forever)."),
+        ([(1992, 1204, 2550, 1264)], "Meter", "Medidor de daño y curación, sin caja."),
+        ([(0, 1128, 590, 1390)], "Chat", "Chat sin caja: solo un velo bajo la línea de escribir."),
+        ([(2322, 0, 2550, 246)], "Minimap", "Minimapa cuadrado con el botón Apps."),
+        ([(0, 1396, 2550, 1427)], "Data bar", "Sin separadores ni rótulos largos: profesiones, rendimiento, oro, XP, hora, nivel de objeto, durabilidad, volumen, hogar y micromenú."),
     ],
 }
 
@@ -99,38 +116,39 @@ def english(spec, title, sub, texts):
 
 POP_EN = english(POP, "Ensō · POP style",
     "Bright colours, rounded corners, the Nunito font and the RING circle. No console: the bars stand alone with their label.", [
-    ("Player", "Portrait, health, resource, level and experience."),
+    ("Player", "Portrait, health, level and experience."),
     ("Central circle", "Your cast, threat and character state. When idle, your class icon."),
-    ("Cooldowns", "The rows of Blizzard's cooldown manager, in the style's skin, next to the circle."),
-    ("Aspect", "The aspect or aura you have on (WoW Forever)."),
-    ("Pet", "Your pet's health."),
+    ("Target", "Your target's health, resource and level, mirroring Player."),
+    ("Nameplates", "Rounded bar with the level in a circle; your target's has a white border."),
+    ("Objectives", "Its own quest list: the quest you are working on at the top with its progress, then your zone's and those ready to turn in."),
+    ("Range · Aspect", "Distance to your target and your aspect or aura; it warns you if it's missing (WoW Forever)."),
+    ("Resource and cooldowns", "Your resource and the rows of Blizzard's cooldown manager, in the style's skin."),
     ("Bar 1 · Bar 2", "Action bars with their label, instead of the console."),
-    ("Pet bar", "Your pet's actions."),
     ("Extra", "Extra bars on the sides, each with its label."),
     ("Consumables", "Potions, food and bandages from your bags, one click away."),
     ("Ammo", "Equipped ammo and how much is left (WoW Forever)."),
     ("Meter", "Damage and healing meter."),
     ("Chat", "Chat with ready-made tabs: General, Party, Whisper, Guild and Loot."),
     ("Minimap", "Square minimap with the zone and the Apps button."),
-    ("Objectives", "Quest tracker."),
     ("Data bar", "Professions, FPS and latency, friends, guild, gold, XP, clock, item level, durability, volume, hearthstone and micro menu."),
 ])
 
 ZEN_EN = english(ZEN, "Ensō · ZEN style",
     "Clean: no boxes on the HUD, white text with a black outline, thin bars and the central circle as the cast bar.", [
-    ("Player", "Name and level outside the bar, health as a number and percentage, thin health and resource bars."),
+    ("Player", "Name and level outside the bar, health as a number and percentage, and a thin bar."),
     ("Central circle", "A thin ring with your cast, threat and state. When idle, your class icon."),
-    ("Cooldowns", "The rows of Blizzard's cooldown manager, free-standing next to the circle."),
-    ("Aspect", "The aspect or aura you have on (WoW Forever)."),
-    ("Pet", "Your pet's health and happiness (WoW Forever)."),
-    ("Ammo", "Ammo with no box: round icon, large number and a thin bar."),
-    ("Action bars", "Bars 1 and 2 and the pet bar, with no boxes or labels; icons with rounded corners."),
+    ("Target", "Your target, mirroring Player: health, resource, level and type."),
+    ("Nameplates", "Thin bar with level, name and percentage above it; two arrows mark your target."),
+    ("Objectives", "Its own quest list, no backdrop: the quest you are working on at the top with its circle, then your zone's and those ready to turn in."),
+    ("Range · Aspect", "Distance to your target and your aspect or aura; it warns you if it's missing (WoW Forever)."),
+    ("Cooldowns and resource", "The rows of Blizzard's cooldown manager, free-standing next to the circle, with your resource below."),
+    ("Action bars", "Bars 1 and 2, with no boxes or labels; icons with rounded corners."),
     ("Extra", "Extra bars on the sides."),
     ("Consumables", "Potions, food and bandages from your bags, one click away."),
+    ("Ammo", "Ammo with no box: round icon, large number and a thin bar (WoW Forever)."),
     ("Meter", "Damage and healing meter, with no box."),
     ("Chat", "Chat with no box: just a veil under the input line."),
     ("Minimap", "Square minimap with the Apps button."),
-    ("Objectives", "Quest tracker."),
     ("Data bar", "No separators or long labels: professions, performance, gold, XP, clock, item level, durability, volume, hearth and micro menu."),
 ])
 
@@ -201,11 +219,49 @@ def header(im, d, title, sub, accent, y=0, h=130):
     d.text((148, y + 82), sub, font=F_SUB, fill=DIM)
 
 
+def load_shot(spec, path, gamma=0.72):
+    """La captura sin lo que no es de Ensō y aclarada (se sacó de noche)."""
+    shot = Image.open(path).convert("RGB")
+    w, h = shot.size
+    for how, box, *arg in spec["tapar"]:
+        x0, y0, x1, y1 = box
+        layer = shot.copy()
+        soft = 6
+        if how == "espejo":
+            part = shot.crop((arg[0], 0, min(w, 2 * arg[0]), h)).transpose(Image.FLIP_LEFT_RIGHT)
+            layer.paste(part, (0, 0))
+        elif how == "mover":
+            layer.paste(shot, (-arg[0], -arg[1]))
+        else:
+            layer.paste(shot.getpixel(arg[0]), box)
+            soft = 0
+        # contra el borde de la pantalla no se difumina
+        big = Image.new("L", (w + 120, h + 120), 0)
+        ImageDraw.Draw(big).rectangle([(x0 or -60) + 60, (y0 or -60) + 60, x1 + 60, y1 + 60], fill=255)
+        mask = big.filter(ImageFilter.GaussianBlur(soft)).crop((60, 60, 60 + w, 60 + h))
+        shot = Image.composite(layer, shot, mask)
+    return shot.point([round(255 * (v / 255) ** gamma) for v in range(256)] * 3)
+
+
+def closeup(out, zen, pop, k=1.5):
+    """ZEN y POP lado a lado, de cerca y sin texto (vale para los dos idiomas)."""
+    gap, top = 40, 76
+    a, b = [i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS) for i in (zen, pop)]
+    im = Image.new("RGB", (a.width + b.width + 3 * gap, max(a.height, b.height) + top + gap), BG)
+    d = ImageDraw.Draw(im)
+    x = gap
+    for name, part, acc in (("ZEN", a, CYAN), ("POP", b, PINK)):
+        d.text((x, 18), name, font=font("BarlowCondensed-SemiBold.ttf", 42), fill=acc)
+        mask = Image.new("L", part.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, part.width - 1, part.height - 1], 16, fill=255)
+        im.paste(part, (x, top), mask)
+        x += part.width + gap
+    im.save(out, quality=90, optimize=True)
+    print(out, im.size)
+
+
 def infographic(spec, shot_path, out):
-    shot = Image.open(shot_path).convert("RGB")
-    for b in spec["blur"]:
-        reg = shot.crop(b).filter(ImageFilter.GaussianBlur(9))
-        shot.paste(reg, b)
+    shot = load_shot(spec, shot_path)
     k = W / shot.width
     sh = round(shot.height * k)
     shot = shot.resize((W, sh), Image.LANCZOS)
@@ -384,6 +440,9 @@ def main():
     infographic(POP_EN, sys.argv[1], os.path.join(docs, "infografia-pop-en.jpg"))
     infographic(ZEN_EN, sys.argv[2], os.path.join(docs, "infografia-zen-en.jpg"))
     circle_sheet(os.path.join(docs, "circulo-central-en.png"), CIRCLE_EN)
+    closeup(os.path.join(docs, "misiones.jpg"),
+            load_shot(ZEN, sys.argv[2]).crop((2130, 250, 2552, 833)),
+            load_shot(POP, sys.argv[1]).crop((2137, 262, 2559, 845)))
 
 
 if __name__ == "__main__":

@@ -86,6 +86,10 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 
 ![Qué muestra cada parte del círculo central](docs/circulo-central.png)
 
+### Lista de misiones
+
+![Lista de misiones en los estilos ZEN y POP](docs/misiones.jpg)
+
 ---
 
 ## Instalación paso a paso
@@ -419,7 +423,7 @@ Enso/
 ```
 
 - **Textos:** cada texto visible se escribe en español como `L["…"]` y lleva su traducción inglesa en `Locale.lua`.
-- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow. El logo sale de `tools/gen_logo_enso.py` (texturas y banner) y las infografías, en español e inglés, de `tools/gen_infografia.py docs/POP.png docs/ZEN.png` (las capturas de 2553×1440 están en `docs/`).
+- **Arte:** los blasones y dragones salen de `tools/gen_crests.py` (SVG) y `tools/export_crests_tga.py` (TGA), con `rsvg-convert` y Pillow. El logo sale de `tools/gen_logo_enso.py` (texturas y banner) y las infografías, en español e inglés, de `tools/gen_infografia.py docs/POP.png docs/ZEN.png` (las capturas están en `docs/`).
 - **Agua y tinta:** el arte de las animaciones (`Media/Textures/Agua/`) sale de `tools/gen_agua.py` (Pillow).
 - **Pruebas sin el juego:** `lua5.1 tests/run.lua`.
 - **Comprobar sintaxis:** `luac5.1 -p archivo.lua`.
