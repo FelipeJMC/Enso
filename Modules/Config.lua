@@ -1113,6 +1113,7 @@ function HUI:QuickKeybind()
 end
 
 function HUI:BindingAction(what)
+	if HUI:Waiting() then return HUI:WaitingNotice() end
 	if what == "CONFIG" then self:ToggleConfig()
 	elseif what == "MOVE" then self:SetLocked(not self.db.locked)
 	elseif what == "DRAWER" then if self.ToggleDrawer then self:ToggleDrawer() end
@@ -1712,11 +1713,27 @@ function CF:BuildGeneral(p)
 		end)
 	self.fontScaleSl:SetPoint("TOPLEFT", 190, -76)
 
-	Section(p, L["INTERFAZ"], -114)
+	-- Zona de juego: solo en pantallas anchas (Setup.lua: HUI:ZoneRect)
+	local top = 0
+	local _, least = HUI.ZoneFor(UIParent:GetWidth(), UIParent:GetHeight())
+	if least then
+		top = -28
+		local l4 = Label(p, L["ZONA DE JUEGO (ANCHO)"])
+		l4:SetPoint("TOPLEFT", 0, -108)
+		self.zoneSl = Slider(p, 300, math.ceil(least * 100) / 100, 1, 0.01,
+			function() return HUI.db.zone or 1 end,
+			function(v)
+				HUI:SetZone(v)
+				CF.zoneSl:Refresh()
+			end)
+		self.zoneSl:SetPoint("TOPLEFT", 190, -104)
+	end
+
+	Section(p, L["INTERFAZ"], top - 114)
 	local snd = Choice(p, { { true, "SOUNDS ON" }, { false, "SOUNDS OFF" } }, 110,
 		function() return HUI.db.sound ~= false end,
 		function(v) HUI.db.sound = v end)
-	snd:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -136)
+	snd:SetPoint("TOPLEFT", p, "TOPLEFT", 0, top - 136)
 	self.generalChoices = { snd }
 
 	-- Personaje (CP-1 / CP-2)
@@ -1728,26 +1745,26 @@ function CF:BuildGeneral(p)
 			if k == "replaceKey" and HUI.Character and HUI.Character.UpdateKey then HUI.Character:UpdateKey() end
 		end
 	end
-	Section(p, L["PERSONAJE"], -172)
+	Section(p, L["PERSONAJE"], top - 172)
 	local cKey = Choice(p, { { true, L["TECLA C: ENSO"] }, { false, L["TECLA C: BLIZZARD"] } }, 136,
 		CO("replaceKey"), CS("replaceKey"))
-	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -194)
+	cKey:SetPoint("TOPLEFT", p, "TOPLEFT", 0, top - 194)
 	local cIns = Choice(p, { { true, L["INSPECCIÓN: ENSO"] }, { false, L["INSPECCIÓN: BLIZZARD"] } }, 136,
 		CO("inspect"), CS("inspect"))
-	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, -194)
+	cIns:SetPoint("TOPLEFT", p, "TOPLEFT", 324, top - 194)
 	table.insert(self.generalChoices, cKey)
 	table.insert(self.generalChoices, cIns)
 
-	Section(p, L["ACCESOS"], -230)
+	Section(p, L["ACCESOS"], top - 230)
 	local edit = Button(p, L["EDITAR DISEÑO (MOVE)"], 170, 24, function()
 		CF.frame:Hide()
 		HUI:SetLocked(false)
 	end)
-	edit:SetPoint("TOPLEFT", 0, -252)
+	edit:SetPoint("TOPLEFT", 0, top - 252)
 	local drawer = Button(p, "DRAWER", 100, 24, function() if HUI.ToggleDrawer then HUI:ToggleDrawer() end end)
 	drawer:SetPoint("LEFT", edit, "RIGHT", 6, 0)
 	local mv = Label(p, L["El tooltip, la letra del chat y el vendedor tienen ahora su página: TOOLTIP, CHAT y AUTOMATION. El tamaño y la opacidad de cada panel, en PANELS."], 8)
-	mv:SetPoint("TOPLEFT", 0, -288)
+	mv:SetPoint("TOPLEFT", 0, top - 288)
 	mv:SetWidth(CW)
 	mv:SetJustifyH("LEFT")
 end
@@ -1809,6 +1826,7 @@ function CF:RefreshGeneral()
 	self.uiScale:Refresh()
 	self.fontScaleSl:Refresh()
 	self.gameScale:Refresh()
+	if self.zoneSl then self.zoneSl:Refresh() end
 	for _, c in ipairs(self.generalChoices) do c:Refresh() end
 	if self.ttScale then self.ttScale:Refresh() end
 	self:RefreshDataDesigner()
@@ -7583,7 +7601,7 @@ function CF:Build()
 	local lookB = Button(f, L["ESTILO"], 80, 30, function() CF:ShowLookPicker() end)
 	lookB:SetPoint("RIGHT", drawer, "LEFT", -6, 0)
 	self.lookButton = lookB
-	-- INSTALADOR y, si hay copia, RESTAURAR DISEÑO ANTERIOR
+	-- INSTALADOR y COPIA DE SEGURIDAD (la interfaz de antes de Enso)
 	local installB = Button(f, L["INSTALADOR"], 106, 30, function()
 		local IN = HUI.modules.Installer
 		if not (IN and IN.Open) then return CF:ShowLookPicker() end
@@ -7592,9 +7610,10 @@ function CF:Build()
 	end)
 	installB:SetPoint("RIGHT", lookB, "LEFT", -6, 0)
 	self.installButton = installB
-	local restoreB = Button(f, L["RESTAURAR DISEÑO ANTERIOR"], 204, 30, function()
-		local IN = HUI.modules.Installer
-		if IN and IN.Restore then IN:Restore() end
+	local restoreB = Button(f, L["COPIA DE SEGURIDAD"], 160, 30, function()
+		if not HUI.OpenBefore then return end
+		f:Hide()
+		HUI:OpenBefore()
 	end)
 	restoreB:SetPoint("RIGHT", installB, "LEFT", -6, 0)
 	self.restoreButton = restoreB
@@ -7616,16 +7635,8 @@ function CF:Build()
 
 	local search = CreateFrame("EditBox", nil, f)
 	search:SetHeight(30)
-	-- el buscador llega hasta el primer botón visible
-	local function FitHeader()
-		local backup = HUI.db.installBackup ~= nil
-		restoreB:SetShown(backup)
-		search:ClearAllPoints()
-		search:SetPoint("LEFT", f, "TOPLEFT", 320, -27)
-		search:SetPoint("RIGHT", backup and restoreB or installB, "LEFT", -12, 0)
-	end
-	f:HookScript("OnShow", FitHeader)
-	FitHeader()
+	search:SetPoint("LEFT", f, "TOPLEFT", 320, -27)
+	search:SetPoint("RIGHT", restoreB, "LEFT", -12, 0)
 	search:SetAutoFocus(false)
 	search:SetFont(M.font, HUI:FS(10), "")
 	search:SetTextColor(unpack(C.text))
@@ -8355,6 +8366,7 @@ end
 
 -- Botón del compartimento de addons del minimapa (## AddonCompartmentFunc)
 function Enso_OnAddonCompartmentClick()
+	if HUI:Waiting() then return HUI:OpenWaiting() end
 	HUI:ToggleConfig()
 end
 

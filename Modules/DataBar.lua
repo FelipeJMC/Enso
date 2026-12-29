@@ -1470,14 +1470,20 @@ local function AnchorCells(self, docked)
 		f:ClearAllPoints()
 		f:SetShown(vis[k] or false)
 	end
+	-- Abajo la barra va a todo el ancho, pero lo de dentro se queda en la zona
+	-- de juego (pantallas anchas; en las demás x0 = 0)
+	local k = UIParent:GetEffectiveScale() / self.bar:GetEffectiveScale()
+	local x0 = docked and (HUI:ZoneRect()) * k or 0
 	local prev = self.codeCell
+	prev:ClearAllPoints()
+	prev:SetPoint("LEFT", self.bar, "LEFT", x0, 0)
 	local function Chain(f)
 		f:SetPoint("LEFT", prev, "RIGHT", 0, 0)
 		prev = f
 	end
 	local host = self.menuHost
 	if docked then
-		local leftEnd = self.codeCell:GetWidth()
+		local leftEnd = x0 + self.codeCell:GetWidth()
 		for _, k in ipairs(lanes.LEFT) do Chain(items[k]) leftEnd = leftEnd + items[k]:GetWidth() end
 		-- El centro va centrado, pero si la izquierda ya llega hasta ahí
 		-- (profesiones + crestas en retail) se corre a la derecha en vez de
@@ -1486,9 +1492,9 @@ local function AnchorCells(self, docked)
 		for _, k in ipairs(lanes.CENTER) do total = total + items[k]:GetWidth() end
 		for _, k in ipairs(lanes.RIGHT) do rightW = rightW + items[k]:GetWidth() end
 		local barW = self.bar:GetWidth()
-		if not barW or barW < 1 then barW = UIParent:GetWidth() * UIParent:GetEffectiveScale() / self.bar:GetEffectiveScale() end
+		if not barW or barW < 1 then barW = UIParent:GetWidth() * k end
 		local x = math.max(barW / 2 - total / 2, leftEnd)
-		if x + total > barW - rightW then x = math.max(leftEnd, barW - rightW - total) end
+		if x + total > barW - x0 - rightW then x = math.max(leftEnd, barW - x0 - rightW - total) end
 		for _, k in ipairs(lanes.CENTER) do
 			items[k]:SetPoint("LEFT", self.bar, "LEFT", x, 0)
 			x = x + items[k]:GetWidth()
@@ -1496,12 +1502,12 @@ local function AnchorCells(self, docked)
 		local nextCell = (host and host:IsShown()) and host or nil
 		if host then
 			host:ClearAllPoints()
-			host:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0)
+			host:SetPoint("RIGHT", self.bar, "RIGHT", -x0, 0)
 		end
 		for i = #lanes.RIGHT, 1, -1 do
 			local c = items[lanes.RIGHT[i]]
 			if nextCell then c:SetPoint("RIGHT", nextCell, "LEFT", 0, 0)
-			else c:SetPoint("RIGHT", self.bar, "RIGHT", 0, 0) end
+			else c:SetPoint("RIGHT", self.bar, "RIGHT", -x0, 0) end
 			nextCell = c
 		end
 	else

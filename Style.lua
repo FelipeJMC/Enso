@@ -610,7 +610,7 @@ end
 --    los usan) y los textos del mundo (nombres, números de daño). Conserva el
 --    tamaño y el contorno de cada uno. Chakra Petch no tiene cirílico/asiático.
 function HUI:ApplyGlobalFont()
-	if not (self.db.style and self.db.style.globalFont) then return end
+	if not (self.db.style and self.db.style.globalFont) or self:Waiting() then return end
 	local regular, bold = self.media.font, self.media.fontBold
 	STANDARD_TEXT_FONT = regular
 	UNIT_NAME_FONT = regular

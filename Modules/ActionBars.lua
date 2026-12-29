@@ -699,6 +699,22 @@ function AB:FreeCfg(key)
 	return cfg
 end
 
+-- El plan del instalador (Modules/BarCensus.lua): qué barras, cómo y cuáles
+-- quedan preparadas u ocultas. El sitio lo pone HUI:PlaceBars (Arrange.lua)
+function AB:ApplyPlan(plan)
+	for _, def in ipairs(FREE_BARS) do
+		local cfg = self:FreeCfg(def.key)
+		for k, v in pairs(plan.bars[def.key] or {}) do cfg[k] = v end
+		-- donde las tenía: el mismo tamaño físico de botón, sea cual sea la escala
+		local r, f = plan.rects[def.key], HUI.movables[def.layout]
+		if r and r.btn then
+			local size = r.btn * UIParent:GetHeight() / (f and HUI.RelScale(f) or 1)
+			cfg.size = math.max(20, math.min(60, math.floor(size + 0.5)))
+		end
+	end
+	self:ApplyFree()
+end
+
 local PAD, HEAD = 6, 22
 
 function AB:BuildFreeBar(def)
@@ -907,11 +923,17 @@ function AB:SyncEditModeIcons()
 	local layout = info.layouts[info.activeLayout - #presets]
 	if not layout then return "PRESET" end
 
+	-- el diseño propio de la persona se mira, pero no se escribe nunca
+	local own = not HUI.IsHUILayout(layout.layoutName)
 	local changed = false
 	for _, sys in ipairs(layout.systems or {}) do
 		if sys.system == SYS and want[sys.systemIndex] then
 			for _, st in ipairs(sys.settings or {}) do
-				if st.setting == NUM and (st.value or 12) < 12 then st.value = 12 changed = true end
+				if st.setting == NUM and (st.value or 12) < 12 then
+					if own then return "OWN" end
+					st.value = 12
+					changed = true
+				end
 			end
 		end
 	end
@@ -1080,6 +1102,7 @@ function AB:Build()
 
 	-- Una vez por sesión, con el Modo Edición ya cargado
 	C_Timer.After(3, function()
+		if HUI.db.installPending then return end -- (lo hace el instalador, Setup.lua: CheckBars)
 		local ok, res = pcall(AB.SyncEditModeIcons, AB)
 		if not ok then return end
 		if res == "SAVED" then
@@ -1087,6 +1110,9 @@ function AB:Build()
 		elseif res == "PRESET" and not AB.presetWarned then
 			AB.presetWarned = true
 			HUI:Print(L["Barras: usas una disposición predefinida del Modo Edición; si una barra no acepta hechizos en sus últimos botones, crea una disposición propia en el Modo Edición."])
+		elseif res == "OWN" and not AB.ownWarned then
+			AB.ownWarned = true
+			HUI:Print(L["Barras: tu diseño del Modo Edición muestra menos de 12 iconos en alguna barra. Si un botón no acepta hechizos, súbelos a 12 en el Modo Edición."])
 		end
 	end)
 
@@ -1215,13 +1241,6 @@ function AB:MigrateBar3()
 	HUI:Print(string.format(L["Barra 3 → BANK B: %d hechizos y %d teclas movidos."], moved, keys))
 end
 
--- ¿Tiene este personaje algo en la barra 3 (teclas o hechizos)?
-local function Bar3HasStuff()
-	for i = 1, 12 do
-		if GetBindingKey("MULTIACTIONBAR2BUTTON" .. i) or HasAction(BAR3_FIRST + i - 1) then return true end
-	end
-end
-
 StaticPopupDialogs.ENSO_MIGRATE_BAR3 = {
 	text = L["|cff3fd0e0Enso|r\n\n¿Pasar tu |cffffffffbarra 3|r (hechizos y teclas) a |cffffffffBANK B|r de la consola?\n\nLos hechizos se intercambian: nada se pierde."],
 	button1 = YES,
@@ -1234,21 +1253,6 @@ StaticPopupDialogs.ENSO_MIGRATE_BAR3 = {
 HUI:RegisterCommand("bar3", L["pasar la barra 3 (hechizos y teclas) a BANK B"], function()
 	StaticPopup_Show("ENSO_MIGRATE_BAR3")
 end)
-
--- Ofrecerlo una vez por personaje (si la barra 3 tiene algo)
-do
-	local f = CreateFrame("Frame")
-	f:RegisterEvent("PLAYER_ENTERING_WORLD")
-	f:SetScript("OnEvent", function(self, _, isLogin, isReload)
-		if not (isLogin or isReload) then return end
-		self:UnregisterAllEvents()
-		C_Timer.After(6, function()
-			if HUI.char and not HUI.char.bar3Migrated and not InCombatLockdown() and Bar3HasStuff() then
-				StaticPopup_Show("ENSO_MIGRATE_BAR3")
-			end
-		end)
-	end)
-end
 
 -- (PA-1 · menú de mascota: quitado el 2026-12-12; en Forever lo hace CL-1)
 

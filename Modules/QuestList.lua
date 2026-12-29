@@ -38,11 +38,14 @@ function QL:Place()
 		end
 	end
 	if not l then return end
+	-- (dentro de la zona de juego, si la hay)
+	local zl, zw = HUI:ZoneRect()
+	if zl > 0 then w = math.min(l + w, zl + zw - 8) - l end
 	local s = HUI.RelScale(a)
 	local x, y = (l + w - UIParent:GetWidth()) / s, (b + h - UIParent:GetHeight()) / s
 	local d = a.huiDefault
 	if math.abs(d[3] - x) < 0.5 and math.abs(d[4] - y) < 0.5 then return end
-	a.huiDefault = { "TOPRIGHT", "TOPRIGHT", x, y }
+	a.huiDefault, a.huiOnScreen = { "TOPRIGHT", "TOPRIGHT", x, y }, true
 	HUI:RestorePosition(a)
 end
 

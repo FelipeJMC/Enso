@@ -882,8 +882,10 @@ function Chat:SetupTabs()
 		local cf = FindWindow(def.name)
 		if not cf and FCF_OpenNewWindow then
 			cf = FCF_OpenNewWindow(def.name, true) or FindWindow(def.name)
+			if cf then HUI:NoteTab(def.name) end
 		end
 		if cf then
+			HUI:NoteTab(nil, def.groups)
 			if not cf.isDocked and FCF_DockFrame then pcall(FCF_DockFrame, cf, nil, false) end
 			RemoveAllGroups(cf)
 			for _, g in ipairs(def.groups) do AddGroup(cf, g) end

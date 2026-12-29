@@ -32,8 +32,9 @@ local function new(opts)
 	end
 	env.C_Timer = stub.timers()
 	env.InCombatLockdown = function() return G.combat end
-	env.UIParent = { GetWidth = function() return SW end, GetHeight = function() return SH end }
+	env.UIParent = { GetWidth = function() return SW end, GetHeight = function() return SH end, GetEffectiveScale = function() return 1 end }
 	env.print = function(s) G.printed[#G.printed + 1] = s end
+	for k, v in pairs(opts.env or {}) do env[k] = v end
 
 	local HUI = setmetatable({ db = { style = {}, unitframes = { gap = 250 }, positions = {} },
 		movables = {}, modules = {}, commands = {}, MAG_EDGE = 8, layoutName = "A" },
@@ -45,6 +46,8 @@ local function new(opts)
 	HUI.UF = false
 	function HUI:Print(s) G.printed[#G.printed + 1] = s end
 	function HUI:RegisterCommand(cmd, help, func) self.commands[cmd] = { help = help, func = func } end
+	G.mods = {}
+	function HUI:NewModule(name) G.mods[name] = { name = name } return G.mods[name] end
 	function HUI:BottomInset() return 0 end
 	function HUI:EditModeSyncOn() return false end
 	function HUI.RelScale(f) return f.scale end
@@ -70,7 +73,7 @@ local function new(opts)
 	end
 
 	local ns = { HUI = HUI, L = setmetatable({}, { __index = function(_, k) return k end }) }
-	for _, path in ipairs({ "Setup.lua", "Modules/Arrange.lua" }) do
+	for _, path in ipairs(opts.files or { "Setup.lua", "Before.lua", "Modules/Arrange.lua" }) do
 		local chunk = assert(loadfile(stub.root .. path))
 		setfenv(chunk, env)
 		chunk("Enso", ns)
@@ -87,6 +90,8 @@ local function new(opts)
 	G.timers = env.C_Timer
 	return HUI, G
 end
+
+T.arrangeEnv = new -- (zone_spec.lua usa el mismo entorno)
 
 local function healerPanels(G)
 	G.add("party", 152, 200) G.add("raid20", 400, 160)
@@ -260,6 +265,7 @@ test("plantillas: con el instalador pendiente, ZEN no coloca su distribución de
 	local arranged = 0
 	HUI.Arrange = function() arranged = arranged + 1 end
 	HUI.isMinimal, HUI.db.installPending, HUI.ConsoleLayout = true, { role = "DPS" }, false
+	HUI.db.installDone = 1
 	for _, f in ipairs(G.frames) do
 		-- (solo los de Arrange.lua: se registran a PLAYER_ENTERING_WORLD a secas)
 		if f.events and f.events.PLAYER_ENTERING_WORLD and not f.events.PLAYER_REGEN_ENABLED then

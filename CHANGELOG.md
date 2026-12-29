@@ -1,3 +1,21 @@
+**1.6.0 (beta)**
+
+- The installer now starts from your bars. It shows which ones you use, keeps them all, and lets you choose how many you want (1 to 8) and whether Ensō arranges them or leaves them where you had them. The icons per row of the cooldown manager are kept too.
+- Until you finish the installer nothing changes: Blizzard's interface stays as it was. With Esc you can choose NOT NOW and it asks again next time.
+- Wide screens (21:9 and 32:9): the panels gather in a centred play area, and you choose how far they open. Change it later in HUB › GENERAL.
+- Backup of your previous interface: HUB › BACKUP or `/enso restore`. PUT EVERYTHING BACK restores your Edit Mode layout, bars, scale, chat and game settings and puts Ensō to sleep. **Use it before deleting the addon.**
+- Your own Edit Mode layout is never modified. Ensō works on a separate one.
+- Another character that uses more bars gets them automatically. The message offering to empty bar 3 is gone.
+
+---
+
+- El instalador parte ahora de tus barras. Te enseña cuáles usas, las conserva todas y te deja elegir cuántas quieres (de 1 a 8) y si las ordena Ensō o se quedan donde las tenías. También se conservan los iconos por fila del gestor de reutilizaciones.
+- Hasta que termines el instalador no cambia nada: la interfaz de Blizzard sigue como estaba. Con Esc puedes elegir AHORA NO y te lo pregunta en la próxima entrada.
+- Pantallas anchas (21:9 y 32:9): los paneles se reúnen en una zona de juego centrada, y tú eliges cuánto se abren. Se cambia después en HUB › GENERAL.
+- Copia de seguridad de tu interfaz anterior: HUB › COPIA DE SEGURIDAD o `/enso volver`. DEJAR TODO COMO ESTABA repone tu diseño del Modo Edición, las barras, la escala, el chat y los ajustes del juego, y deja a Ensō dormido. **Úsalo antes de borrar el addon.**
+- Tu diseño propio del Modo Edición no se modifica nunca. Ensō trabaja en otro aparte.
+- Otro personaje que use más barras las recibe solo. Ya no sale el aviso que ofrecía vaciar la barra 3.
+
 **1.5.0 (beta)**
 
 - New: Ensō's own quest list, already designed for ZEN and POP, on Retail and WoW Forever. The quest you are working on is shown larger at the top and changes by itself to the last one that progressed; click a quest to pin it. Quests in your zone come first, and those ready to turn in show where. Right-click opens the menu, Shift-click links or untracks, and a click on the header collapses the list. It replaces Blizzard's quest section; dungeons, events and achievements stay in Blizzard's tracker, just below.

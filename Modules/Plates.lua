@@ -580,6 +580,7 @@ end
 local login = CreateFrame("Frame")
 login:RegisterEvent("PLAYER_LOGIN")
 login:SetScript("OnEvent", function()
+	if HUI:Waiting() then return end
 	-- Apagadas (o con otro addon de placas): se devuelven los ajustes del juego
 	if HUI.db.plates.before and not PL:Active() then PB.RestoreCVars() end
 	-- (con la pantalla de carga y los demás avisos ya pasados)

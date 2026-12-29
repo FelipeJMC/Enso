@@ -53,19 +53,20 @@ test("instalador: tarjetas de resolución con la detectada marcada", function()
 		return table.concat(ids, ",")
 	end
 	local c = HUI.ResolutionCards(1920, 1080)
-	eq(#c, 4, "tarjetas 1080p")
+	eq(#c, 5, "tarjetas 1080p")
 	eq(detected(c), "1080", "detectada")
 	eq(detected(HUI.ResolutionCards(3440, 1440)), "uw", "ultrapanorámica")
+	eq(detected(HUI.ResolutionCards(5120, 1440)), "suw", "superpanorámica")
 	c = HUI.ResolutionCards(1366, 768)
-	eq(#c, 5, "tarjetas 1366")
-	local last = c[5]
+	eq(#c, 6, "tarjetas 1366")
+	local last = c[6]
 	eq(last.id, "custom", "id")
 	eq(last.w, 1366, "w")
 	eq(last.h, 768, "h")
 	eq(last.name, "1366 × 768", "nombre")
 	eq(detected(c), "custom", "detectada")
 	-- la lista fija no queda marcada ni crece
-	eq(#HUI.RESOLUTIONS, 4, "RESOLUTIONS")
+	eq(#HUI.RESOLUTIONS, 5, "RESOLUTIONS")
 	eq(detected(HUI.RESOLUTIONS), "", "sin marcas")
 end)
 
@@ -442,10 +443,10 @@ end
 
 test("instalador: ajustes del juego visibles según el juego", function()
 	local HUI = game()
-	eq(keys(HUI.GAME_OPTS), "bars,cdm,chat,anim,combat,plates", "lista")
-	eq(keys(HUI:VisibleGameOpts()), "bars,cdm,chat,anim,combat,plates", "Retail")
+	eq(keys(HUI.GAME_OPTS), "cdm,chat,anim,combat,plates", "lista")
+	eq(keys(HUI:VisibleGameOpts()), "cdm,chat,anim,combat,plates", "Retail")
 	HUI = game({ forever = true })
-	eq(keys(HUI:VisibleGameOpts()), "bars,chat,anim,combat,plates", "Forever")
+	eq(keys(HUI:VisibleGameOpts()), "chat,anim,combat,plates", "Forever")
 end)
 
 test("instalador: los ajustes del juego tienen texto en inglés", function()
@@ -511,32 +512,32 @@ end)
 test("instalador: barras, 12 iconos y aviso para activarlas a mano", function()
 	local HUI, env, w = game()
 	env.SetActionBarToggles = function() error("taint") end
-	local r = HUI:ApplyGameOpts({ bars = true })
+	local notes = {}
+	HUI:CheckBars(notes)
 	eq(w.synced, 1, "Modo Edición")
-	eq(#r.applied, 0, "sin cambios no cuenta como aplicado")
-	eq(#r.notes, 1, "nota")
-	w.sync = "SAVED"
-	r = HUI:ApplyGameOpts({ bars = true })
-	eq(keys(r.applied), "bars", "aplicado")
-	eq(#r.notes, 2, "pasos a mano y /reload")
+	eq(#notes, 1, "nota")
+	w.sync, notes = "SAVED", {}
+	eq(HUI:CheckBars(notes), true, "guardado")
+	eq(#notes, 2, "pasos a mano y /reload")
 end)
 
 test("instalador: el aviso de las barras solo si hay alguna apagada", function()
 	local HUI, env, w = game()
+	local function count() local notes = {} HUI:CheckBars(notes) return #notes end
 	env.GetActionBarToggles = function() return true, true, true, true end
-	eq(#HUI:ApplyGameOpts({ bars = true }).notes, 0, "todas encendidas")
+	eq(count(), 0, "todas encendidas")
 	w.sync = "SAVED"
-	eq(#HUI:ApplyGameOpts({ bars = true }).notes, 1, "solo el /reload")
+	eq(count(), 1, "solo el /reload")
 	w.sync = nil
 	env.GetActionBarToggles = function() return true, false, true, true end
-	eq(#HUI:ApplyGameOpts({ bars = true }).notes, 1, "una apagada")
+	eq(count(), 1, "una apagada")
 	-- una barra que Enso no usa puede estar apagada
 	HUI.modules.ActionBars.FreeCfg = function(_, key) return { shown = key ~= "bar3" and key < "bar6" } end
-	eq(#HUI:ApplyGameOpts({ bars = true }).notes, 0, "apagada pero sin usar")
+	eq(count(), 0, "apagada pero sin usar")
 	-- las que se ocultan vacías (6 a 8 de serie) no piden nada
 	HUI.modules.ActionBars.FreeCfg = function(_, key) return { shown = true, hideEmpty = key >= "bar6" } end
 	env.GetActionBarToggles = function() return true, true, true, true end
-	eq(#HUI:ApplyGameOpts({ bars = true }).notes, 0, "vacías ocultas")
+	eq(count(), 0, "vacías ocultas")
 end)
 
 test("instalador: el chat no duplica pestañas", function()

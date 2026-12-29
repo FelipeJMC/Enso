@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.5.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
+  Versión 1.6.0 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -102,7 +102,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.5.0-beta.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.6.0-beta.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -146,18 +146,19 @@ Para actualizar más adelante: `git pull` dentro de la carpeta `Enso`, y reinici
 
 ## Primeros pasos
 
-La primera vez que entras (sin estilo elegido y fuera de combate) se abre solo el **instalador**. Tiene 6 pasos y no aplica nada hasta el final (solo la ventana cambia en vivo):
+La primera vez que entras (sin estilo elegido y fuera de combate) se abre solo el **instalador**. Mientras no lo termines, Ensō no toca nada: detrás sigue la interfaz de Blizzard tal como la tenías. Son 7 pasos (solo la ventana cambia en vivo):
 
 1. **Bienvenida:** idioma (Automático, Español o English).
 2. **Estilo:** ZEN o POP.
-3. **Pantalla:** 1920 × 1080 (la más usada), 2560 × 1440, 4K, ultrapanorámica 21:9 o, si la tuya no está, una tarjeta con su medida. Muestra la escala del juego recomendada; puedes ajustarla junto con el tamaño de los paneles.
-4. **Rol:** DPS / Tanque o Sanador, y si quieres **cambiar solo al cambiar de especialización**. El instalador prepara los dos diseños, DPS / Tanque (perfil A) y Sanador (perfil B): la colocación de sanador, con el grupo en el centro, la pone el instalador, no viene de serie en el perfil B.
-5. **Ajustes:** casillas con las opciones del juego que Ensō necesita o mejora (en WoW Forever no sale la del gestor de reutilizaciones), y si quieres las placas de nombre de Ensō (marcadas, salvo que tengas otro addon de placas).
-6. **Listo:** resumen y **RECARGAR LA INTERFAZ**, que lo aplica todo.
+3. **Pantalla:** 1920 × 1080 (la más usada), 2560 × 1440, 4K, ultrapanorámica 21:9, superpanorámica 32:9 o, si la tuya no está, una tarjeta con su medida. Muestra la escala del juego recomendada; puedes ajustarla junto con el tamaño de los paneles. En las pantallas anchas eliges también la [zona de juego](#pantallas-anchas).
+4. **Barras:** cuántas quieres y dónde ([Tus barras](#tus-barras)).
+5. **Rol:** DPS / Tanque o Sanador, y si quieres **cambiar solo al cambiar de especialización**. El instalador prepara los dos diseños, DPS / Tanque (perfil A) y Sanador (perfil B): la colocación de sanador, con el grupo en el centro, la pone el instalador, no viene de serie en el perfil B.
+6. **Ajustes:** casillas con las opciones del juego que Ensō necesita o mejora (en WoW Forever no sale la del gestor de reutilizaciones), y si quieres las placas de nombre de Ensō (marcadas, salvo que tengas otro addon de placas).
+7. **Listo:** resumen y **RECARGAR LA INTERFAZ**, que lo aplica todo.
 
-Si prefieres no usarlo, **Saltar instalador (queda lo de serie)** lo cierra: la primera vez deja el estilo ZEN y ya no vuelve a abrirse solo. Con **`/enso install`** lo abres cuando quieras.
+Si prefieres no usarlo, **Saltar: usar lo recomendado** aplica los valores recomendados con todas las barras que ya usas, sin tocar el resto de ajustes del juego (la escala sí se pone). Con Esc puedes elegir **AHORA NO**: todo sigue como estaba y te lo pregunta en la próxima entrada.
 
-Puedes volver a abrirlo con **`/enso install`** o con el botón **INSTALADOR** de la cabecera de HUB. Si ya usabas Ensō, antes de aplicar guarda una copia de los perfiles de diseño A y B, la escala, el estilo y el perfil activo; **RESTAURAR DISEÑO ANTERIOR** (junto a INSTALADOR y en el último paso del instalador, solo si hay copia) pide confirmación, la repone y recarga. Se guarda solo la última copia. La copia no deshace los ajustes del juego ni el idioma.
+Puedes volver a abrirlo con **`/enso install`** o con el botón **INSTALADOR** de la cabecera de HUB. Si ya usabas Ensō, antes de aplicar guarda una copia de los perfiles de diseño A y B, la escala, el estilo, las barras, la zona de juego y el perfil activo; **RESTAURAR DISEÑO ANTERIOR** (en la ventana **COPIA DE SEGURIDAD** y en el último paso del instalador, solo si hay copia) pide confirmación, la repone y recarga. Se guarda solo la última copia. No deshace los ajustes del juego ni el idioma: para volver a la interfaz de Blizzard, mira [Volver a tu interfaz anterior](#volver-a-tu-interfaz-anterior).
 
 1. Escribe **`/enso`** en el chat para abrir **HUB**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica), de estilo plano **DUOTONO**: buscador arriba, páginas con icono a la izquierda, lo elegido en el color de acento y los títulos de sección en violeta; los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha. La vista previa se ajusta sola: mide todo lo que se ve (también lo movido fuera del marco y las auras), lo centra y lo agranda lo que quepa; al arrastrar espera a que sueltes. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella. HUB solo enseña lo que sirve en tu estilo y en tu cliente: en ALEGRE y ESTELAR no salen el ESTILO de UF ni el BLASÓN (ALEGRE tampoco el dragón de rango ni la pieza ÉLITE; ESTELAR lo llama ARO DE RANGO), el BRILLO DEL MARCO solo sale en ESTELAR, la 3.ª fila de Console solo con los diseños A y B, y MODULES no lista lo que no hace nada en ese cliente (munición, golpe automático, aspecto, recolección y subir rangos solo en Forever; Mount solo en Retail). El tamaño y la posición del retrato van en la pieza RETRATO del diseñador; Meter se enciende en MODULES y las vistas de prueba en VER GRUPO / VER BANDA / VER JEFES.
    También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
@@ -168,6 +169,29 @@ Puedes volver a abrirlo con **`/enso install`** o con el botón **INSTALADOR** d
 6. Las barras de acción deben estar en **12 botones** en el **Edit Mode** de Blizzard. Con **HUB › BARS › EDIT MODE DE BLIZZARD = LAYOUT ENSO** (activo por defecto) Ensō crea diseños de Edit Mode **«Enso Clasico / A / B»** (uno por diseño de Console) que ya las ponen a 12 y coloca el Cooldown Manager y demás piezas de Blizzard junto a tus paneles. Si prefieres tu propio diseño, pon cada barra a 12 a mano y elige **NO TOCAR**.
 
 > 💡 Algunas opciones piden `/reload`. Cambios de archivos (actualizaciones del addon, texturas nuevas) requieren **reiniciar el juego** por completo.
+
+### Tus barras
+
+El instalador mira tus barras antes de cambiar nada y te las enseña: cuáles tenías encendidas y cuántos hechizos hay en cada una. **Todo lo que usas viene marcado**; si quitas una con hechizos, te avisa (los hechizos no se borran). Eliges cuántas quieres, de 1 a 8, y cómo:
+
+- **Ordenadas por Ensō:** 1, 2, 3 y 8 apiladas al centro; 4 y 5 a los lados en bloques de 6 × 2, y encima 6 y 7.
+- **Donde las tenía:** el mismo sitio, filas y tamaño, con el estilo de Ensō. Lo que choque se aparta: se mueve el panel de Ensō, no tu barra. No se ofrece si usas otro addon de barras, porque entonces no se sabe dónde estaban.
+
+Los iconos por fila del gestor de reutilizaciones también se conservan. Si entras con otro personaje que usa más barras, se añaden y te lo dice en el chat.
+
+### Pantallas anchas
+
+En 21:9 y 32:9 los paneles se reúnen en una **zona de juego** centrada, para no girar la cabeza: **Todo al centro** (como en una pantalla 16:9), **Intermedio** o **A los bordes**, con un control para afinar. Se cambia después en **HUB › GENERAL › ZONA DE JUEGO**, sin perder lo que hayas movido.
+
+### Volver a tu interfaz anterior
+
+Antes de cambiar nada, Ensō guarda cómo estaba la interfaz del juego: tu diseño del Modo Edición, las barras encendidas, la escala, las pestañas del chat y los ajustes que toca. Se ve en **HUB › COPIA DE SEGURIDAD** o con **`/enso volver`**.
+
+- **DEJAR TODO COMO ESTABA** lo repone y deja a Ensō dormido. Tu configuración de Ensō se conserva: `/enso` lo despierta.
+- El Modo Edición y las barras son de cada personaje: entra con cada uno para que recupere lo suyo. La ventana dice cuáles faltan.
+- **COPIAR TEXTO** te da tu diseño para importarlo en el Modo Edición aunque Ensō ya no esté.
+- Tu diseño propio del Modo Edición no se modifica nunca: Ensō trabaja en otro aparte.
+- Si ya usabas Ensō antes de esta versión, la copia es parcial: lo que no se sabe vuelve a los valores de fábrica del juego.
 
 ### Diseños por rol
 
@@ -317,6 +341,7 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 |---|---|
 | `/enso` · `/enso config` | Abrir HUB (configuración) |
 | `/enso install` | Abrir el instalador |
+| `/enso volver` | Copia de seguridad: dejar la interfaz como estaba antes de Ensō, o despertarlo |
 | `/enso plantilla guardar` · `exportar` | Guardar tu distribución como plantilla del rol · escribirla en el chat |
 | `/enso unlock` · `/enso lock` · `/enso reset` | Mover paneles · fijarlos · restablecer posiciones |
 | `/enso kb` | Modo rápido para asignar teclas a las barras |
@@ -369,8 +394,9 @@ En **Opciones del juego › Atajos de teclado › Ensō** puedes asignar teclas 
 4. Abre el juego.
 
 **Desinstalar**
-1. Cierra el juego y borra la carpeta `Interface\AddOns\Enso`.
-2. Opcional: borra también `Enso.lua` en `WTF\Account\<cuenta>\SavedVariables\` para eliminar la configuración guardada.
+1. **Antes de borrarlo**, usa **HUB › COPIA DE SEGURIDAD › DEJAR TODO COMO ESTABA** (o `/enso volver`) y entra una vez con cada personaje. Un addon borrado ya no puede deshacer nada: si te lo saltas, quedan activos el diseño «Enso …» del Modo Edición, la escala y las barras. Se arregla a mano en Esc › Modo Edición y en Opciones, o volviendo a instalar Ensō.
+2. Cierra el juego y borra la carpeta `Interface\AddOns\Enso`.
+3. Opcional: borra también `Enso.lua` en `WTF\Account\<cuenta>\SavedVariables\` para eliminar la configuración guardada.
 
 ---
 

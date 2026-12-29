@@ -21,6 +21,7 @@ HUI.RESOLUTIONS = {
 	{ id = "1440", w = 2560, h = 1440, name = "2560 × 1440", tag = "QHD" },
 	{ id = "4k", w = 3840, h = 2160, name = "3840 × 2160", tag = "4K" },
 	{ id = "uw", w = 3440, h = 1440, name = "3440 × 1440", tag = "Ultrapanorámica 21:9" },
+	{ id = "suw", w = 5120, h = 1440, name = "5120 × 1440", tag = "Superpanorámica 32:9" },
 }
 
 -- Tarjetas del paso Pantalla: las fijas y, si la tuya no está, una con su medida
@@ -35,6 +36,26 @@ function HUI.ResolutionCards(physW, physH)
 		list[#list + 1] = { id = "custom", w = physW, h = physH, name = physW .. " × " .. physH, detected = true }
 	end
 	return list
+end
+
+-- ZONA DE JUEGO (db.zone): en pantallas más anchas que 2:1, la parte central
+-- donde se colocan los paneles, como fracción del ancho. Devuelve la que mide
+-- lo mismo que una pantalla 16:9 y la más estrecha que se puede elegir; nil en
+-- las demás pantallas.
+function HUI.ZoneFor(w, h)
+	if not (w and h) or h <= 0 or w / h <= 2 then return end
+	local centre = (16 / 9) * h / w
+	return centre, math.min(0.6, centre)
+end
+
+-- Izquierda y ancho de la zona, en unidades de UIParent (sin zona, todo)
+function HUI:ZoneRect()
+	local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+	local z = self.db and self.db.zone
+	local _, least = HUI.ZoneFor(w, h)
+	if type(z) ~= "number" or not least or z >= 1 then return 0, w end
+	z = math.max(z, least)
+	return w * (1 - z) / 2, w * z
 end
 
 ---------------------------------------------------------------------------
@@ -194,6 +215,8 @@ function HUI:InstallBackup(targetLook)
 		target = target or nil,
 		layout = self.layoutName,
 		roleAuto = db.roleAuto,
+		-- barras y zona de juego (el instalador también las cambia)
+		bars = { plan = Copy(db.barPlan), zone = db.zone, cfg = Copy(db.actionbars and db.actionbars.bars) },
 	}
 end
 
@@ -215,6 +238,10 @@ function HUI:InstallRestore()
 	end
 	for name, layout in pairs(b.layouts) do db.layouts[name] = Copy(layout) end
 	db.style.uiScale = b.uiScale
+	if b.bars then
+		db.barPlan, db.zone = Copy(b.bars.plan), b.bars.zone
+		if b.bars.cfg and db.actionbars then db.actionbars.bars = Copy(b.bars.cfg) end
+	end
 	-- db.positions y el perfil activo apuntan a las tablas repuestas
 	if self.InitLayouts then self:InitLayouts() end
 	if b.layout and self.SetLayout then self:SetLayout(b.layout, true) end
@@ -233,8 +260,6 @@ end
 -- Ajustes del juego (paso Ajustes)
 ---------------------------------------------------------------------------
 HUI.GAME_OPTS = {
-	{ key = "bars", title = "Barras de Blizzard: activar y 12 iconos",
-		desc = "En el Edit Mode, las barras que usa Enso encendidas y con los 12 botones. Sin esto faltan botones." },
 	{ key = "cdm", retailOnly = true, title = "Gestor de reutilizaciones de Blizzard",
 		desc = "Lo necesitan Cooldowns y Recursos. Si lo apagas, los recursos vuelven al marco del jugador." },
 	{ key = "chat", title = "Preparar el chat",
@@ -275,6 +300,23 @@ local function ChatGroup(cf, verb, group)
 	if fn then return fn(cf, group) end
 	if cf[verb] then cf[verb](cf, group) end
 end
+HUI.ChatWindow, HUI.ChatGroup = ChatWindow, ChatGroup -- (Before.lua)
+
+-- Pestañas que crea Enso y mensajes que quita de General: se apuntan para
+-- poder dejar el chat como estaba (Before.lua)
+function HUI:NoteTab(name, groups)
+	local char = self.char
+	if not char then return end
+	if name then
+		char.madeTabs = char.madeTabs or {}
+		char.madeTabs[name] = true
+	end
+	if not groups then return end
+	local lost, have = char.lostGroups or {}, {}
+	for _, g in ipairs(lost) do have[g] = true end
+	for _, g in ipairs(groups) do if not have[g] then lost[#lost + 1] = g end end
+	char.lostGroups = lost
+end
 
 local CLASS_COLOR_CHATS = { "SAY", "EMOTE", "YELL", "WHISPER", "PARTY", "PARTY_LEADER", "RAID",
 	"RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER", "GUILD", "OFFICER" }
@@ -303,9 +345,10 @@ end
 
 local ActionFor = {}
 
--- Las barras no se encienden desde aquí: SetActionBarToggles desde un addon
--- puede contaminar (taint) las barras de Blizzard. Se dan los pasos a mano.
-function ActionFor.bars(self, notes)
+-- Tras el instalador: 12 iconos en el diseño «Enso» y, si alguna barra sigue
+-- apagada en Blizzard, los pasos a mano (encenderlas aquí contaminaría sus
+-- barras: el instalador lo hace justo antes de recargar)
+function HUI:CheckBars(notes)
 	local ab = self.modules and self.modules.ActionBars
 	local saved, failed
 	if ab and ab.SyncEditModeIcons then
@@ -332,7 +375,14 @@ end
 function ActionFor.chat(self, notes)
 	SetVar("chatClassColorOverride", "0")
 	if SetChatColorNameByClass then
-		for _, kind in ipairs(CLASS_COLOR_CHATS) do pcall(SetChatColorNameByClass, kind, true) end
+		-- se apuntan los que no lo tenían, para poder devolverlo (Before.lua)
+		local off = {}
+		for _, kind in ipairs(CLASS_COLOR_CHATS) do
+			local info = ChatTypeInfo and ChatTypeInfo[kind]
+			if info and not info.colorNameByClass then off[#off + 1] = kind end
+			pcall(SetChatColorNameByClass, kind, true)
+		end
+		if self.char and not self.char.classColorOff then self.char.classColorOff = off end
 	end
 	if not (GetChatWindowInfo and FCF_OpenNewWindow and FCF_DockFrame) then return end
 	if ChatFrame2 and not ChatWindow((GetChatWindowInfo(2))) then pcall(FCF_DockFrame, ChatFrame2, nil, false) end
@@ -345,10 +395,12 @@ function ActionFor.chat(self, notes)
 			return
 		end
 		ChatGroup(cf, "RemoveAllMessageGroups")
+		HUI:NoteTab(name)
 	end
 	if not cf.isDocked then pcall(FCF_DockFrame, cf, nil, false) end
 	local have = {}
 	for _, g in ipairs(cf.messageTypeList or {}) do have[g] = true end
+	HUI:NoteTab(nil, { "LOOT", "MONEY" })
 	for _, g in ipairs({ "LOOT", "MONEY" }) do
 		if not have[g] then ChatGroup(cf, "AddMessageGroup", g) end
 		if cf ~= ChatFrame1 then ChatGroup(ChatFrame1, "RemoveMessageGroup", g) end

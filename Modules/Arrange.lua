@@ -48,7 +48,27 @@ function HUI:BottomInset()
 	return (bar:GetHeight() or 0) * self.RelScale(bar)
 end
 
-local W, H -- tamaño de la pantalla
+-- Todo se coloca dentro de la ZONA DE JUEGO (HUI:ZoneRect, Setup.lua): W es su
+-- ancho y X0 su izquierda en la pantalla. Las cuentas van en coordenadas de la
+-- zona; solo se convierten al colocar (Put) y al leer (ZRect).
+local W, H
+local X0 = 0
+local function Measure()
+	X0, W = HUI:ZoneRect()
+	H = UIParent:GetHeight()
+end
+local function ToScreen(point, x)
+	return point:find("LEFT") and x + X0 or point:find("RIGHT") and x - X0 or x
+end
+local function Put(f, point, x, y) HUI:PlaceFrame(f, point, ToScreen(point, x), y) end
+-- de una posición guardada (unidades del panel) a la zona
+local function FromScreen(point, x, s)
+	return point:find("LEFT") and x - X0 / s or point:find("RIGHT") and x + X0 / s or x
+end
+local function ZRect(f)
+	local l, b, w, h = HUI:ScreenRect(f)
+	if l then return l - X0, b, w, h end
+end
 local BOT = EDGE -- base de lo que va abajo (EDGE + IP-1 si está abajo)
 local moved, used -- paneles movidos · rectángulos ocupados {l, b, r, t}
 
@@ -77,13 +97,13 @@ local function Place(key, point, x, y)
 	if not f then return end
 	local UF = HUI.UF
 	if UF and f == UF.group and UF.PlaceTrio then
-		UF:PlaceTrio(point, x, y)
+		UF:PlaceTrio(point, ToScreen(point, x), y)
 		for _, m in pairs(UF.movers or {}) do moved[#moved + 1] = m end
 	else
-		HUI:PlaceFrame(f, point, x, y)
+		Put(f, point, x, y)
 		moved[#moved + 1] = f
 	end
-	local l, b = HUI:ScreenRect(f)
+	local l, b = ZRect(f)
 	if l then used[key] = { l, b, l + w, b + h } end
 	return w, h
 end
@@ -152,7 +172,7 @@ local function Slot(keys, point, x, y)
 end
 
 local function Rect(f)
-	if f and f:IsShown() then return HUI:ScreenRect(f) end
+	if f and f:IsShown() then return ZRect(f) end
 end
 
 -- Lo que no se mueve y hay que esquivar
@@ -173,7 +193,7 @@ local function Obstacles()
 	else
 		local mm = (nv and nv.panel) or MinimapCluster
 		local ml, mb = Rect(mm)
-		o.mmLeft = ml or (W - 240)
+		o.mmLeft = math.min(ml or (W - 240), W - EDGE + GAP) -- (puede quedar fuera de la zona)
 		o.mmBottom = mb or (H - 260)
 	end
 	local ob = ns.QuestList and ns.QuestList.anchor or HUI.modules.Objectives and HUI.modules.Objectives.panel or ObjectiveTrackerFrame
@@ -186,8 +206,8 @@ end
 local function UFGap()
 	local UF = HUI.UF
 	if not (UF and UF.player and UF.target and UF.player.holder and UF.target.holder) then return 0 end
-	local pl, _, pw = HUI:ScreenRect(UF.player.holder)
-	local tl = HUI:ScreenRect(UF.target.holder)
+	local pl, _, pw = ZRect(UF.player.holder)
+	local tl = ZRect(UF.target.holder)
 	if not (pl and tl) then return 0 end
 	return math.max(0, tl - (pl + pw))
 end
@@ -479,13 +499,14 @@ end
 -- Captura la distribución actual como plantilla de ALAS
 function HUI:SaveWingsTemplate(quiet)
 	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
-	local t = { W = UIParent:GetWidth(), H = UIParent:GetHeight(), bot = EDGE + self:BottomInset(),
+	Measure()
+	local t = { W = W, H = H, bot = EDGE + self:BottomInset(),
 		gap = self.db.unitframes.gap, bars = {}, frames = {} }
 	for key, f in pairs(self.movables) do
 		local pos = self.db.positions[key]
 		if not f.huiDock and type(pos) == "table" and pos[1] and pos[1] == pos[2] and pos[3] and pos[4] then
-			local e = { pos[1], pos[3], pos[4] }
-			local l, b, w, h = self:ScreenRect(f)
+			local e = { pos[1], FromScreen(pos[1], pos[3], HUI.RelScale(f)), pos[4] }
+			local l, b, w, h = ZRect(f)
 			if l then e[4], e[5], e[6], e[7] = l, b, w, h end
 			t.frames[key] = e
 		end
@@ -505,10 +526,11 @@ end
 -- ui = true: x / y ya van en unidades de UIParent (si no, en las del panel,
 -- como db.positions). Misma pantalla: cada panel exacto; otra resolución o
 -- escala: cerca de un borde sigue pegado a ese borde, si no relativo al centro.
-local function ApplyTemplate(T, ui)
+-- keep: lo relativo al centro no se comprime (cambio de zona de juego).
+local function ApplyTemplate(T, ui, keep)
 	local RW, RH = T.W or W, T.H or H
 	local same = math.abs(RW - W) < 2 and math.abs(RH - H) < 2
-	local fx, fy = math.min(1, W / RW), math.min(1, H / RH)
+	local fx, fy = keep and 1 or math.min(1, W / RW), math.min(1, H / RH)
 	local rbot = T.bot or BOT
 	-- Separación UF-1 / UF-2 (la de la plantilla, comprimida si hace falta)
 	local UF = HUI.UF
@@ -701,7 +723,7 @@ local MINIMAL_SETTINGS = {
 	circle = { size = 150, warnAt = 90, idleIcon = "CLASS", iconPack = "JI:fabledregalia", petHP = false },
 	bars = {
 		bar1 = { size = 35, gap = 1, lines = 1, buttons = 12 }, bar2 = { size = 35, gap = 1, lines = 1, buttons = 12 },
-		bar3 = { size = 35, gap = 1, lines = 4, buttons = 12 }, bar4 = { size = 35, gap = 4, lines = 4, buttons = 12 },
+		bar3 = { size = 35, gap = 1, lines = 4, buttons = 12 }, bar4 = { size = 35, gap = 4, lines = 4, buttons = 12, orient = "H" },
 		bar5 = { size = 32, gap = 4, lines = 1, buttons = 12, shown = false },
 	},
 	scales = { cast_player = 1.05, classpanel = 0.9, lootroll = 1.5, meter = 1.1, meter2 = 1.1, party = 1.25 },
@@ -741,6 +763,8 @@ end
 function HUI:PrepMinimalBars()
 	local ab = self.modules.ActionBars
 	if not (ab and ab.FreeCfg) then return end
+	-- con barras elegidas en el instalador mandan esas
+	if self.db.barPlan and ab.ApplyPlan then return ab:ApplyPlan(self.db.barPlan) end
 	for key, c in pairs(MINIMAL_SETTINGS.bars) do
 		local cfg = ab:FreeCfg(key)
 		for k, v in pairs(c) do cfg[k] = v end
@@ -755,16 +779,12 @@ do
 	ev:SetScript("OnEvent", function(f)
 		f:UnregisterAllEvents()
 		C_Timer.After(4, function()
-			if not (HUI.isMinimal and HUI.db and HUI.movables) then return end
+			if not (HUI.isMinimal and HUI.db and HUI.movables) or HUI:Waiting() then return end
 			-- recién salido del instalador: manda la plantilla de rol
 			if HUI.db.installPending then
 				HUI.db.minimalArranged, HUI.db.minimalPetSpot = 3, 1
 				return
 			end
-			-- primera entrada: el instalador está abierto y aún no se eligió nada
-			-- (si no, la copia de «tu diseño anterior» guardaría este de serie).
-			-- Se coloca al saltarlo (IN.onSkip) o en la próxima entrada.
-			if not HUI.db.style.look and not HUI.db.installDone then return end
 			-- (una vez) PT-1 que quedó tapada por las barras 1 y 2
 			if HUI.db.minimalArranged == 3 and HUI.db.minimalPetSpot ~= 1 then
 				local function Pet()
@@ -820,7 +840,7 @@ end
 local function Bounds(key)
 	local f = Get(key)
 	if not f then return end
-	local l, b, w, h = HUI:ScreenRect(f)
+	local l, b, w, h = ZRect(f)
 	if l then return l, b, l + w, b + h end
 end
 
@@ -839,7 +859,9 @@ local function HealerShift()
 	if gw == 0 then return end
 	local gl, gr = W / 2 - gw / 2, W / 2 + gw / 2
 	local y = BOT
-	for _, k in ipairs({ "console", "bar1", "bar2", "bar3", "bar5", "stance", "aspect", "pet" }) do
+	local under = { "console", "bar1", "bar2", "bar3", "bar5", "stance", "aspect", "pet" }
+	if HUI.db.barPlan then for _, k in ipairs({ "side", "side2", "bar7", "bar8" }) do under[#under + 1] = k end end
+	for _, k in ipairs(under) do
 		local l, b, r, t = Bounds(k)
 		if l and l < gr and r > gl and b < H / 2 then y = math.max(y, t + GAP) end
 	end
@@ -865,6 +887,229 @@ local function HealerShift()
 	end
 end
 
+---------------------------------------------------------------------------
+-- BARRAS DEL PLAN (db.barPlan, instalador: Modules/BarCensus.lua)
+--
+-- ENSO · 1, 2, 3 y 8 apiladas al centro desde abajo; 4 y 5 a los lados de la
+--        pila y 6 y 7 encima de ellas.
+-- SAME · cada una con el centro que tenía en Blizzard, sin salirse.
+--
+-- Las barras mandan: lo que pisen se aparta. Los paneles de la franja baja
+-- salen hacia su lado y el bloque de combate sube entero, para no deshacer su
+-- composición. Las barras sin marcar también tienen sitio (encima de las
+-- marcadas), por si un personaje las usa, pero no apartan nada.
+---------------------------------------------------------------------------
+local BAR_PANEL = { "bar1", "bar2", "bar3", "side", "bar5", "side2", "bar7", "bar8" }
+local LOW = { "console", "classpanel", "mountbar", "professions", "consumables", "ammo", "camp", "stance" }
+local HUD = { "petmenu", "unitpet", "cast_player", "cast_target", "ufcircle", "ufplayer", "uftarget", "unittot",
+	"cd1ess", "cd1uti", "cd1buff", "extra", "skyriding", "swing", "threat", "aspect", "combattext" }
+local BAR_PAD = 6 -- borde vacío de los paneles de barra (ActionBars.lua)
+
+local function Hits(a, b) return a[1] < b[3] - 0.5 and b[1] < a[3] - 0.5 and a[2] < b[4] - 0.5 and b[2] < a[4] - 0.5 end
+local function HitAny(r, list)
+	for _, o in ipairs(list) do if Hits(r, o) then return o end end
+end
+-- Sube hasta no pisar nada de la lista (nil: no cabe)
+local function Climb(l, b, w, h, list)
+	for _ = 1, 40 do
+		local o = HitAny({ l, b, l + w, b + h }, list)
+		if not o then break end
+		b = o[4] + GAP
+	end
+	if b + h <= H - EDGE then return b end
+end
+
+-- El desplazamiento más corto que no pisa la lista ni se sale; mejor si
+-- tampoco cae sobre otro panel (others)
+local function Nearest(l, b, w, h, list, others)
+	local best, bl, bb
+	local function Try(x, y)
+		if x < EDGE - 0.5 or y < BOT - 0.5 or x + w > W - EDGE + 0.5 or y + h > H - EDGE + 0.5 then return end
+		local rect = { x, y, x + w, y + h }
+		if HitAny(rect, list) then return end
+		local cost = math.abs(x - l) + math.abs(y - b) + (HitAny(rect, others) and 2 * W or 0)
+		if not best or cost < best then best, bl, bb = cost, x, y end
+	end
+	for _, o in ipairs(list) do
+		for _, x in ipairs({ l, o[1] - GAP - w, o[3] + GAP }) do
+			for _, y in ipairs({ b, o[2] - GAP - h, o[4] + GAP }) do Try(x, y) end
+		end
+	end
+	return bl, bb
+end
+
+-- La plantilla se midió con otro tamaño de paneles: nada fuera de la zona
+local function KeepInside()
+	for key in pairs(HUI.movables) do
+		local l, b, r = Bounds(key)
+		if l and (l < 0 or r > W) and r - l < W then
+			Place(key, "BOTTOMLEFT", math.max(EDGE, math.min(W - EDGE - (r - l), l)), b)
+		end
+	end
+end
+
+function HUI:PlaceBars(plan)
+	if not (plan and self.movables) or InCombatLockdown() then return end
+	local on, solid = plan.on, {}
+	KeepInside()
+	-- medidas (también de las que ahora no se ven)
+	local size = {}
+	for n, key in ipairs(BAR_PANEL) do
+		local f = self.movables[key]
+		if f and not f.huiDock then
+			local s = HUI.RelScale(f)
+			size[n] = { f = f, w = (f:GetWidth() or 0) * s, h = (f:GetHeight() or 0) * s, s = s }
+		end
+	end
+	local function PutBar(n, l, b)
+		local z = size[n]
+		Put(z.f, "BOTTOMLEFT", l, b)
+		moved[#moved + 1] = z.f
+		local rect = { l, b, l + z.w, b + z.h }
+		if on[n] then
+			used[BAR_PANEL[n]] = rect
+			solid[#solid + 1] = rect
+		else used[BAR_PANEL[n]] = nil end
+		return rect
+	end
+	-- donde las tenía (los bordes vacíos de los paneles sí pueden montarse)
+	local own = {}
+	for n = 1, 8 do
+		local r = plan.mode == "SAME" and on[n] and plan.rects["bar" .. n]
+		if r and size[n] then
+			local z = size[n]
+			-- pegada a un lado de la pantalla: a la misma distancia del de la zona
+			local cx = r.cx * UIParent:GetWidth()
+			cx = r.cx < 0.15 and cx or r.cx > 0.85 and cx - 2 * X0 or cx - X0
+			local l = math.max(EDGE, math.min(W - EDGE - z.w, cx - z.w / 2))
+			local b = math.max(BOT, math.min(H - EDGE - z.h, r.cy * H - z.h / 2))
+			local pad, inner = BAR_PAD * z.s, {}
+			for i, o in ipairs(own) do inner[i] = { o[1] + pad, o[2] + pad, o[3] - pad, o[4] - pad } end
+			local free = Climb(l + pad, b + pad, z.w - 2 * pad, z.h - 2 * pad, inner)
+			if free then b = free - pad
+			else
+				local x, y = Nearest(l, b, z.w, z.h, own, {}) -- arriba no cabe
+				l, b = x or l, y or b
+			end
+			own[#own + 1] = PutBar(n, l, b)
+		end
+	end
+	-- ordenadas por Enso: primero las marcadas de cada columna y luego las demás
+	local function Column(list, x, side)
+		local y = BOT
+		for _, want in ipairs({ true, false }) do
+			for _, n in ipairs(list) do
+				if size[n] and (on[n] == true) == want and not (plan.mode == "SAME" and on[n] and plan.rects["bar" .. n]) then
+					local z = size[n]
+					local l = side == 0 and x - z.w / 2 or side < 0 and x - z.w or x
+					local b = Climb(l, y, z.w, z.h, own) or y
+					PutBar(n, l, b)
+					y = b + z.h
+				end
+			end
+		end
+	end
+	Column({ 1, 2, 3, 8 }, W / 2, 0)
+	local half = 0
+	for _, n in ipairs({ 1, 2, 3, 8 }) do if size[n] then half = math.max(half, size[n].w / 2) end end
+	Column({ 4, 6 }, W / 2 - half - 4, -1)
+	Column({ 5, 7 }, W / 2 + half + 4, 1)
+
+	-- mascota: justo encima de la pila del centro
+	local _, pw, ph = Get("pet")
+	if pw then
+		local l = W / 2 - pw / 2
+		local b = Climb(l, BOT, pw, ph, solid)
+		if b then
+			b = b - GAP + 6
+			Place("pet", "BOTTOMLEFT", l, b)
+			solid[#solid + 1] = { l, b, l + pw, b + ph }
+		end
+	end
+
+	-- el bloque de combate, entero: la subida mayor que haga falta
+	local hud, lift = {}, 0
+	for _, k in ipairs(HUD) do
+		local l, b, r, t = Bounds(k)
+		if l then hud[k] = { l, b, r, t } end
+	end
+	for _ = 1, 20 do
+		local more = 0
+		for _, p in pairs(hud) do
+			local o = HitAny({ p[1], p[2] + lift, p[3], p[4] + lift }, solid)
+			if o then more = math.max(more, o[4] + GAP - p[2] - lift) end
+		end
+		if more == 0 then break end
+		lift = lift + more
+	end
+	-- (una barra a media pantalla no se lleva todo el bloque: sube solo lo pisado)
+	local whole = lift <= H * 0.3
+	for _, k in ipairs(HUD) do
+		local p = hud[k]
+		if p and lift > 0 then
+			local b = whole and math.min(p[2] + lift, H - EDGE - (p[4] - p[2])) or Climb(p[1], p[2], p[3] - p[1], p[4] - p[2], solid)
+			if b and b ~= p[2] then Place(k, "BOTTOMLEFT", p[1], b) end
+		end
+	end
+
+	-- la franja baja: de dentro hacia fuera, cada uno por su lado
+	local isHud = { unitframes = true, pet = true }
+	for _, k in ipairs(HUD) do isHud[k] = true end
+	for _, k in ipairs(BAR_PANEL) do isHud[k] = true end
+	local wall = {}
+	for i, o in ipairs(solid) do wall[i] = o end
+	for _, k in ipairs({ "meter", "meter2", "cxmap", "menu", "party" }) do
+		local l, b, r, t = Bounds(k)
+		if l and not HitAny({ l, b, r, t }, solid) then wall[#wall + 1] = { l, b, r, t } end
+	end
+	local low = {}
+	for _, k in ipairs(LOW) do
+		isHud[k] = true
+		local l, b, r, t = Bounds(k)
+		-- (en ZEN y POP la consola no se ve, aunque su panel exista)
+		if l and not (k == "console" and self.noConsole) then low[#low + 1] = { key = k, l = l, b = b, w = r - l, h = t - b, far = math.abs((l + r) / 2 - W / 2) } end
+	end
+	table.sort(low, function(x, y) if x.far ~= y.far then return x.far < y.far end return x.key < y.key end)
+	for _, p in ipairs(low) do
+		local left = p.l + p.w / 2 < W / 2
+		local l, b, out = p.l, p.b, false
+		for _ = 1, 20 do
+			local o = HitAny({ l, b, l + p.w, b + p.h }, wall)
+			if not o then break end
+			l = left and o[1] - GAP - p.w or o[3] + GAP
+			if l < EDGE or l + p.w > W - EDGE then out = true break end
+		end
+		if out then
+			-- sin sitio a su lado: el hueco más cercano que no tape el combate
+			local others = {}
+			for _, key in ipairs(HUD) do
+				local ol, ob, oright, ot = Bounds(key)
+				if ol then others[#others + 1] = { ol, ob, oright, ot } end
+			end
+			local x, y = Nearest(p.l, p.b, p.w, p.h, wall, others)
+			l, b = x or p.l, y or p.b
+		end
+		if l ~= p.l or b ~= p.b then Place(p.key, "BOTTOMLEFT", l, b) end
+		wall[#wall + 1] = { l, b, l + p.w, b + p.h }
+	end
+	-- y cualquier otro panel que una barra pise: al hueco más cercano
+	local rest = {}
+	for k in pairs(self.movables) do if not isHud[k] then rest[#rest + 1] = k end end
+	table.sort(rest)
+	for _, k in ipairs(rest) do
+		local l, b, r, t = Bounds(k)
+		if l and HitAny({ l, b, r, t }, solid) then
+			local others = {}
+			for o in pairs(self.movables) do
+				local ol, ob, oright, ot = Bounds(o)
+				if o ~= k and ol then others[#others + 1] = { ol, ob, oright, ot } end
+			end
+			local x, y = Nearest(l, b, r - l, t - b, solid, others)
+			if x then Place(k, "BOTTOMLEFT", x, y) end
+		end
+	end
+end
+
 -- Con el layout «Enso» del Edit Mode: el CDM va al centro y VIGOR / botón
 -- extra suben por encima de él
 local function LiftExtras()
@@ -876,7 +1121,7 @@ end
 -- Coloca los paneles del perfil activo con la plantilla de ese rol
 function HUI:ApplyRoleTemplate(role)
 	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
-	W, H = UIParent:GetWidth(), UIParent:GetHeight()
+	Measure()
 	BOT = EDGE + self:BottomInset()
 	local T, shift = self:PickRoleTemplate(role, CurrentBase())
 	local all = {}
@@ -903,6 +1148,7 @@ function HUI:ApplyRoleTemplate(role)
 		self:MinimalPetSpot()
 		self:MinimalResBelow()
 	end
+	if self.db.barPlan then self:PlaceBars(self.db.barPlan) elseif X0 > 0 then KeepInside() end
 	if shift then HealerShift() else LiftExtras() end
 	for _, f in ipairs(moved) do self:ApplyLayout(f) end
 	self:NotifyUnlockUI()
@@ -949,7 +1195,7 @@ do
 	ev:SetScript("OnEvent", function(f)
 		f:UnregisterAllEvents()
 		C_Timer.After(4, function()
-			if HUI.db and not HUI.db.wingsTemplate and HUI.ConsoleLayout and HUI:ConsoleLayout() == "WINGS"
+			if HUI.db and not HUI:Waiting() and not HUI.db.wingsTemplate and HUI.ConsoleLayout and HUI:ConsoleLayout() == "WINGS"
 				and not InCombatLockdown() and HUI.movables then
 				HUI:SaveWingsTemplate(true)
 			end
@@ -965,19 +1211,57 @@ end)
 
 -- La distribución actual como plantilla (x / y en unidades de UIParent)
 local function Capture()
-	local t = { W = UIParent:GetWidth(), H = UIParent:GetHeight(), bot = EDGE + HUI:BottomInset(),
+	Measure()
+	local t = { W = W, H = H, bot = EDGE + HUI:BottomInset(),
 		gap = HUI.db.unitframes.gap, scales = Copy(HUI.layout.scales), frames = {} }
 	for key, f in pairs(HUI.movables) do
 		local pos = HUI.db.positions[key]
 		if not f.huiDock and type(pos) == "table" and pos[1] and pos[1] == pos[2] and pos[3] and pos[4] then
 			local s = HUI.RelScale(f)
-			local e = { pos[1], pos[3] * s, pos[4] * s }
-			local l, b, w, h = HUI:ScreenRect(f)
+			local e = { pos[1], FromScreen(pos[1], pos[3], s) * s, pos[4] * s }
+			local l, b, w, h = ZRect(f)
 			if l then e[4], e[5], e[6], e[7] = l, b, w, h end
 			t.frames[key] = e
 		end
 	end
 	return t
+end
+
+-- Cambiar la zona de juego (nil o 1 = toda la pantalla) sin perder lo que
+-- moviste: en cada perfil, lo pegado a un lado va al lado nuevo y el centro se
+-- queda como está. Devuelve si cambió algo.
+function HUI:SetZone(v)
+	local centre, least = HUI.ZoneFor(UIParent:GetWidth(), UIParent:GetHeight())
+	if not least then return false end
+	if type(v) == "number" and math.abs(v - centre) < 0.006 then v = centre end -- (la de serie, exacta)
+	v = type(v) == "number" and v < 0.995 and math.max(least, v) or nil
+	if v == self.db.zone then return false end
+	if InCombatLockdown() then self:Print(L["No disponible en combate."]) return false end
+	local current, from = self.layoutName, {}
+	BOT = EDGE + self:BottomInset()
+	for _, name in ipairs({ "A", "B", "C" }) do
+		if self.db.layouts[name] then
+			self:SetLayout(name, true)
+			from[name] = Capture()
+			from[name].gap = nil -- la separación de Player y Target no cambia
+		end
+	end
+	self.db.zone = v
+	for _, name in ipairs({ "A", "B", "C" }) do
+		if from[name] then
+			self:SetLayout(name, true)
+			Measure()
+			moved, used = {}, {}
+			ApplyTemplate(from[name], true, true)
+			KeepInside()
+			for _, f in ipairs(moved) do self:ApplyLayout(f) end
+		end
+	end
+	self:SetLayout(current, true)
+	local bar = self.modules.DataBar
+	if bar and bar.ApplyDock then bar:ApplyDock() end
+	if self:EditModeSyncOn() then self:SyncEditModeLayout() end
+	return true
 end
 
 function HUI:SaveRoleTemplate(role)
@@ -1046,7 +1330,7 @@ function HUI:Arrange(id, quiet)
 	local fn = PRESETS[id]
 	if not fn then return end
 	if InCombatLockdown() then return self:Print(L["No disponible en combate."]) end
-	W, H = UIParent:GetWidth(), UIParent:GetHeight()
+	Measure()
 	BOT = EDGE + self:BottomInset()
 	if not quiet then
 		-- Deshacer de una vez: se guarda el estado de todos los paneles
@@ -1075,6 +1359,7 @@ function HUI:Arrange(id, quiet)
 	moved, used = {}, {}
 	local ok, err = pcall(fn, Obstacles())
 	if not ok then geterrorhandler()(err) end
+	if id == "MINIMAL" and self.db.barPlan then self:PlaceBars(self.db.barPlan) elseif X0 > 0 then KeepInside() end
 	-- (ALAS es tu plantilla: vigor y botón extra se quedan donde los pusiste)
 	if id ~= "WINGS" then LiftExtras() end
 	for _, f in ipairs(moved) do self:ApplyLayout(f) end
@@ -1265,7 +1550,8 @@ function HUI:SwitchConsoleLayout(v)
 		return self:Print(L["Se aplicará al salir de combate."])
 	end
 	local mode = self:ConsoleSwitchMode()
-	W, H = UIParent:GetWidth(), UIParent:GetHeight()
+	Measure()
+	local mid = UIParent:GetWidth() / 2
 	local _, ob, _, oh = ConsoleRect()
 	local oldTop = ob and (ob + oh)
 
@@ -1321,7 +1607,7 @@ function HUI:SwitchConsoleLayout(v)
 				if key ~= "console" and f:IsShown() then
 					local l, b, w = self:ScreenRect(f)
 					if l and b >= oldTop - 4 and b < H * 0.6
-						and l < W / 2 + half and l + w > W / 2 - half then
+						and l < mid + half and l + w > mid - half then
 						self:PlaceFrame(f, "BOTTOMLEFT", l, b + dy)
 						n = n + 1
 					end
@@ -1395,12 +1681,26 @@ local function FrameSize(f, dw, dh)
 	return (w > 4) and w or dw, (h > 4) and h or dh
 end
 
+-- Izquierda del chat dentro de la zona. Se recuerda la que tenía, para
+-- devolverla si la zona se abre (db.zoneChat).
+function HUI:ChatLeft(l)
+	local zl = self:ZoneRect()
+	local mem = self.db.zoneChat
+	local own = mem and math.abs(l - mem.to) < 3 and mem.from or l
+	local x = zl > 0 and math.max(own, zl + EDGE) or own
+	self.db.zoneChat = x ~= own and { from = own, to = x } or nil
+	return x
+end
+
 -- Destinos en unidades de UIParent. Devuelve { list = {...}, top = y libre }.
 -- ignoreExtras: VIGOR / botón extra no ocupan el hueco (la distribución los
 -- sube encima del CDM justo después)
 function HUI:EditModeTargets(ignoreExtras)
 	local SW, SH = UIParent:GetWidth(), UIParent:GetHeight()
 	local E, G = EDGE, GAP
+	-- (aquí todo va en coordenadas de la pantalla: solo cambian los bordes)
+	local zl, zw = self:ZoneRect()
+	local right = zl + zw
 	local list = {}
 	local function Add(name, point, x, y)
 		local f = _G[name]
@@ -1518,7 +1818,7 @@ function HUI:EditModeTargets(ignoreExtras)
 	-- izquierda y OT-1 bajo NV-1. A / B (minimapa en CX-1): AURAS en la
 	-- esquina y OT-1 bajo los debuffs. Debuffs (marco de Blizzard) bajo AURAS.
 	local bl, bb, bw = R("buffs")
-	local bRight = bl and (bl + bw) or (SW - E)
+	local bRight = bl and (bl + bw) or (right - E)
 	local bBottom = bb or (SH - E - 60)
 	local dh = select(2, FrameSize(_G.DebuffFrame, 0, 36))
 	dh = math.max(dh, 36)
@@ -1535,9 +1835,9 @@ function HUI:EditModeTargets(ignoreExtras)
 	if nv and not nv.docked and nv.panel and nv.panel:IsShown() then nvl, nvb, nvw = self:ScreenRect(nv.panel) end
 	local otRight, otTop
 	if nvl then
-		otRight, otTop = nvl + nvw, nvb - G
+		otRight, otTop = zl > 0 and math.min(nvl + nvw, right - E) or nvl + nvw, nvb - G
 	else
-		otRight, otTop = SW - E, debBottom - G
+		otRight, otTop = right - E, debBottom - G
 	end
 	local otW = FrameSize(_G.ObjectiveTrackerFrame, 280, 400)
 	Add("ObjectiveTrackerFrame", "TOPRIGHT", otRight - SW, otTop - SH)
@@ -1552,7 +1852,7 @@ function HUI:EditModeTargets(ignoreExtras)
 		local pb = chp and chp:IsShown() and select(2, self:ScreenRect(chp)) or fb
 		if fl and pb then
 			local need = (EDGE + self:BottomInset()) - pb
-			Add("ChatFrame1", "BOTTOMLEFT", fl, fb + math.max(0, need))
+			Add("ChatFrame1", "BOTTOMLEFT", self:ChatLeft(fl), fb + math.max(0, need))
 		end
 	end
 	return { list = list, top = y }
@@ -1779,7 +2079,7 @@ do
 	f:SetScript("OnEvent", function(self, _, isLogin, isReload)
 		if not (isLogin or isReload) then return end
 		C_Timer.After(5, function()
-			if InCombatLockdown() then return end
+			if InCombatLockdown() or HUI:Waiting() then return end
 			local db = HUI.db
 			if not db.ipBottomV1 then
 				db.ipBottomV1 = true

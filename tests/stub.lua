@@ -4,7 +4,8 @@ local stub = {}
 -- ns y HUI como los ve un archivo del addon; opts pisa campos de HUI
 function stub.new(opts)
 	local ns = { L = setmetatable({}, { __index = function(_, k) return k end }) }
-	local HUI = { db = { style = {} }, media = {} }
+	local HUI = { db = { style = {} }, media = {}, Waiting = function() return false end,
+		ZoneRect = function() return 0, UIParent and UIParent.GetWidth and UIParent:GetWidth() or 1920 end }
 	for k, v in pairs(opts or {}) do HUI[k] = v end
 	ns.HUI = HUI
 	return ns, HUI

@@ -92,6 +92,14 @@ function CD:SetOpt(key, k, v)
 	self:Apply(key)
 end
 
+-- Iconos por fila que la persona tenía en el gestor de Blizzard (instalador)
+function CD:ApplyCensus(cdm)
+	for _, key in ipairs({ "ess", "uti", "buff" }) do
+		if cdm[key] then SetRaw(key, "perRow", cdm[key]) end
+	end
+	self:Apply()
+end
+
 -- Letra de cargas y acumulaciones: la suya o el 80 % de la del tiempo
 function CD:ChargeSize(key)
 	return self:Opt(key, "chargeFont") or math.max(9, math.floor((self:Opt(key, "font") or 14) * 0.8 + 0.5))

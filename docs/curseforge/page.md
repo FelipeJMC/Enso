@@ -63,16 +63,31 @@ Ensō replaces or reskins almost the whole game interface: unit frames, action b
 
 ### First-run installer
 
-On your first login a short installer sets everything up in six steps:
+On your first login a short installer sets everything up in seven steps. Until you finish it, your interface stays as it was:
 
 1. Language
 2. Style
-3. Screen and scale (1920×1080, 2560×1440, 4K, 21:9 ultrawide or your own)
-4. Role
-5. Game settings
-6. Done
+3. Screen and scale (1920×1080, 2560×1440, 4K, 21:9, 32:9 or your own)
+4. Your bars
+5. Role
+6. Game settings
+7. Done
 
-Before applying anything it keeps a copy of your current layout, and **RESTORE PREVIOUS LAYOUT** brings it back. You can skip it, and open it again any time with `/enso install`.
+You can skip it, and open it again any time with `/enso install`.
+
+### Your bars
+
+The installer reads your action bars first and keeps **every bar you use**. Choose how many you want, from 1 to 8, and whether Ensō arranges them or leaves them **where you had them**.
+
+### Wide screens
+
+On 21:9 and 32:9 the panels gather in a centred play area. You choose how far they open: everything centred, halfway or to the edges.
+
+### Going back to your previous interface
+
+Ensō saves your Edit Mode layout, bars, scale, chat tabs and the settings it touches before changing anything. **PUT EVERYTHING BACK** (HUB › BACKUP or `/enso restore`) restores them.
+
+**Use it before deleting the addon**, and log in once with each character: a deleted addon can no longer undo its changes.
 
 ### Layouts by role
 
@@ -108,6 +123,7 @@ A tab inside the auction house lists the items that upgrade your character, with
 
 - `/enso` opens the settings (HUB).
 - `/enso install` opens the installer.
+- `/enso restore` puts your previous interface back.
 - `/enso help` lists every command.
 
 ### Feedback
@@ -131,16 +147,31 @@ Ensō reemplaza o reviste casi toda la interfaz: marcos de unidad, barras de acc
 
 ### Instalador de primera entrada
 
-La primera vez que entras, un instalador corto lo deja todo listo en seis pasos:
+La primera vez que entras, un instalador corto lo deja todo listo en siete pasos. Hasta que lo termines, tu interfaz sigue como estaba:
 
 1. Idioma
 2. Estilo
-3. Pantalla y escala (1920×1080, 2560×1440, 4K, ultrapanorámica 21:9 o la tuya)
-4. Rol
-5. Ajustes del juego
-6. Listo
+3. Pantalla y escala (1920×1080, 2560×1440, 4K, 21:9, 32:9 o la tuya)
+4. Tus barras
+5. Rol
+6. Ajustes del juego
+7. Listo
 
-Antes de aplicar nada guarda una copia de tu diseño actual, y **RESTAURAR DISEÑO ANTERIOR** la devuelve. Se puede saltar, y se vuelve a abrir con `/enso install`.
+Se puede saltar, y se vuelve a abrir con `/enso install`.
+
+### Tus barras
+
+El instalador lee primero tus barras de acción y conserva **todas las que usas**. Eliges cuántas quieres, de 1 a 8, y si las ordena Ensō o se quedan **donde las tenías**.
+
+### Pantallas anchas
+
+En 21:9 y 32:9 los paneles se reúnen en una zona de juego centrada. Tú eliges cuánto se abren: todo al centro, intermedio o a los bordes.
+
+### Volver a tu interfaz anterior
+
+Antes de cambiar nada, Ensō guarda tu diseño del Modo Edición, las barras, la escala, las pestañas del chat y los ajustes que toca. **DEJAR TODO COMO ESTABA** (HUB › COPIA DE SEGURIDAD o `/enso volver`) los repone.
+
+**Úsalo antes de borrar el addon** y entra una vez con cada personaje: un addon borrado ya no puede deshacer sus cambios.
 
 ### Diseños por rol
 

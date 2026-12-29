@@ -2477,6 +2477,7 @@ do
 	ev:RegisterEvent("MERCHANT_SHOW")
 	ev:RegisterEvent("MERCHANT_CLOSED")
 	ev:SetScript("OnEvent", function(_, event)
+		if HUI:Waiting() then return end
 		V.open = event == "MERCHANT_SHOW"
 		if V.open then
 			if VOpt("autoRepair", true) then V:Repair() end

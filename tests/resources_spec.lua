@@ -878,6 +878,7 @@ test("Distribución MINIMAL con filas sueltas: RECURSOS ENCIMA pasa a DEBAJO", f
 		local w = realStack(cdb)
 		w.load("Modules/Arrange.lua")
 		function w.HUI:ScreenRect() end -- (sin pantalla: nada que esquivar)
+		function w.HUI:ZoneRect() return 0, 1920 end
 		w.env.geterrorhandler = function() return error end
 		w.HUI:Arrange("MINIMAL", true)
 		return w

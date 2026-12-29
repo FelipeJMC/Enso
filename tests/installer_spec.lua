@@ -25,7 +25,8 @@ local function new(opts)
 	env.InCombatLockdown = function() return env.combat end
 	env.time = function() return 1234 end
 	env.log, env.frames = {}, {}
-	env.ReloadUI = function() env.log[#env.log + 1] = "ReloadUI" end
+	-- como el juego (2026-12-29): en el clic que toca las barras no deja recargar
+	env.ReloadUI = function() env.log[#env.log + 1] = env.spent and "BLOQUEADO" or "ReloadUI" end
 	env.GetLocale = function() return opts.locale or "esES" end
 	env.EnsoDB = opts.db or { style = {} }
 	env.EnsoDB.style = env.EnsoDB.style or {}
@@ -40,6 +41,22 @@ local function new(opts)
 		local s = SPECS[i]
 		if s then return s[1], s[2], "", 0, s[3] end
 	end
+	env.UnitName, env.GetRealmName = function() return "Uno" end, function() return "Reino" end
+	-- barras: las encendidas y los hechizos de cada una (opts.bars = { 12, 12, … })
+	local SLOT = { 1, 61, 49, 25, 37, 145, 157, 169 }
+	env.toggles = opts.toggles or { true, true, true, true, true, false, false, true } -- la 9.ª es del juego
+	env.HasAction = function(s)
+		for n, a in ipairs(SLOT) do if s >= a and s < a + ((opts.bars or {})[n] or 0) then return true end end
+		return false
+	end
+	env.GetActionBarToggles = function() return unpack(env.toggles) end
+	env.SetActionBarToggles = function(...)
+		env.spent = true
+		if opts.noToggles then error("bloqueado") end
+		env.log[#env.log + 1] = "SetActionBarToggles"
+		env.toggles = { ... }
+	end
+	env.C_AddOns = { IsAddOnLoaded = function(n) return n == opts.other end, GetAddOnMetadata = function() end }
 	env.UISpecialFrames = {}
 	env.date = os.date
 	env.errors = {}
@@ -68,7 +85,7 @@ local function new(opts)
 	load("Locale.lua")
 
 	local HUI = {
-		db = env.EnsoDB, modules = {}, media = { path = "P\\", white = "W", font = "F" },
+		db = env.EnsoDB, char = opts.char or { before = { noLayout = true } }, modules = {}, media = { path = "P\\", white = "W", font = "F" },
 		GAME_SCALE_MIN = 0.40, GAME_SCALE_MAX = 1.15, IS_FOREVER = opts.forever and true or false,
 		layoutName = opts.layout or "A", gameScale = opts.gameScale or 0.64, sounds = 0,
 	}
@@ -95,6 +112,8 @@ local function new(opts)
 	end }
 	HUI.printed, HUI.commands = {}, {}
 	function HUI:Print(s) self.printed[#self.printed + 1] = s end
+	function HUI:SafeRegister(f, ...) for _, e in ipairs({ ... }) do f:RegisterEvent(e) end end
+	function HUI.IsHUILayout(n) return n:sub(1, 5) == "Enso " end
 	function HUI:RegisterCommand(cmd, help, func) self.commands[cmd] = { help = help, func = func } end
 	function HUI:LookKey(v) return v or "MINIMAL" end
 	-- como el de Style.lua: apunta lo que había escrito en ese momento
@@ -114,7 +133,10 @@ local function new(opts)
 	end
 	load("Modules/PlateCore.lua")
 	load("Setup.lua")
+	load("Before.lua")
+	load("Modules/BarCensus.lua")
 	load("Modules/Installer.lua")
+	load("Modules/BeforeUI.lua")
 	HUI.realApplyGameOpts = HUI.ApplyGameOpts
 	function HUI:SetLayout(name) env.log[#env.log + 1] = "SetLayout " .. name self.layoutName = name end
 	function HUI:ApplyGameOpts(o)
@@ -128,6 +150,12 @@ local function new(opts)
 end
 
 local function click(b) b.scripts.OnClick(b) end
+-- «Recargar» en la ventana de recarga: otro clic
+local function reload(env)
+	eq(env.popup and env.popup.name, "ENSO_RELOAD", "pide recargar")
+	env.popup, env.spent = nil, nil
+	env.StaticPopupDialogs.ENSO_RELOAD.OnAccept()
+end
 
 -- Busca, entre los descendientes de un marco, un texto con ese contenido
 local function findText(f, text, seen)
@@ -157,41 +185,41 @@ test("instalador: abre la ventana y va al paso pedido", function()
 	click(IN.tabs[5])
 	eq(IN.state.step, 5, "pestaña 5")
 	IN:Go(9)
-	eq(IN.state.step, 6, "como mucho el 6")
+	eq(IN.state.step, 7, "como mucho el 7")
 	IN:Go(0)
 	eq(IN.state.step, 1, "como poco el 1")
 	-- en la lista de Esc de Blizzard
 	eq(env.UISpecialFrames[1], "Enso_Installer", "UISpecialFrames")
 end)
 
-test("instalador: SIGUIENTE recorre los pasos y en el 6 llama a onFinish", function()
+test("instalador: SIGUIENTE recorre los pasos y en el 7 llama a onFinish", function()
 	local IN = new()
 	local got
 	IN.onFinish = function(state) got = state end
 	IN:Open()
 	eq(IN.back:IsShown(), false, "sin ATRÁS en el paso 1")
 	eq(IN.next.text:GetText(), "EMPEZAR", "texto del paso 1")
-	for want = 2, 6 do
+	for want = 2, 7 do
 		click(IN.next)
 		eq(IN.state.step, want, "paso")
 	end
 	eq(IN.back:IsShown(), true, "ATRÁS desde el paso 2")
-	eq(IN.next.text:GetText(), "RECARGAR LA INTERFAZ", "texto del paso 6")
+	eq(IN.next.text:GetText(), "RECARGAR LA INTERFAZ", "texto del paso 7")
 	eq(got, nil, "aún no")
 	click(IN.next)
 	eq(got, IN.state, "onFinish con el estado")
 	click(IN.back)
-	eq(IN.state.step, 5, "ATRÁS")
+	eq(IN.state.step, 6, "ATRÁS")
 end)
 
 test("instalador: la ventana cabe en pantallas pequeñas", function()
 	local IN = new({ uiW = 1366, uiH = 768 })
-	assert(IN:FitScale(1366, 768) <= (768 - 80) / 708, "1366×768")
+	assert(IN:FitScale(1366, 768) <= (768 - 80) / 760, "1366×768")
 	eq(IN:FitScale(1920, 1080), 1, "1920×1080")
 	eq(IN:FitScale(2560, 1440), 1, "nunca más grande")
 	IN:Open()
-	near(IN.win.scale, (768 - 80) / 708, "escala aplicada al abrir")
-	assert(IN.win.scale * 708 <= 768 - 80 + 0.001, "alto")
+	near(IN.win.scale, (768 - 80) / 760, "escala aplicada al abrir")
+	assert(IN.win.scale * 760 <= 768 - 80 + 0.001, "alto")
 	assert(IN.win.scale * 1040 <= 1366 - 80 + 0.001, "ancho")
 end)
 
@@ -220,14 +248,14 @@ test("instalador: tarjeta de pantalla → escala recomendada", function()
 	near(IN.state.gs, 0.533, "ultrapanorámica")
 end)
 
-test("instalador: pantalla fuera de la lista → quinta tarjeta", function()
+test("instalador: pantalla fuera de la lista → una tarjeta más", function()
 	local IN = new({ w = 1366, h = 768 })
 	IN:Open()
 	eq(IN.state.res, "custom", "detectada")
 	local shown = 0
 	for _, b in ipairs(IN.resCards) do if b:IsShown() then shown = shown + 1 end end
-	eq(shown, 5, "tarjetas")
-	eq(IN.resCards[5].name:GetText(), "1366 × 768", "nombre")
+	eq(shown, 6, "tarjetas")
+	eq(IN.resCards[6].name:GetText(), "1366 × 768", "nombre")
 end)
 
 test("instalador: English cambia el idioma y los textos de la ventana", function()
@@ -266,7 +294,7 @@ test("instalador: arranca con los valores actuales del jugador", function()
 	near(s.es, 1.2, "tamaño de paneles")
 	eq(s.role, "HEAL", "rol del perfil activo")
 	eq(s.auto, false, "automático apagado a mano")
-	for _, k in ipairs({ "bars", "cdm", "chat", "anim", "combat" }) do eq(s.opts[k], true, k) end
+	for _, k in ipairs({ "cdm", "chat", "anim", "combat" }) do eq(s.opts[k], true, k) end
 end)
 
 test("instalador: la primera vez, con los recomendados y el rol de la especialidad", function()
@@ -298,7 +326,7 @@ end)
 test("instalador: rol, cambio automático y especialidades", function()
 	local IN = new()
 	IN:Open()
-	IN:Go(4)
+	IN:Go(5)
 	click(IN.roleCards[2])
 	eq(IN.state.role, "HEAL", "sanador")
 	click(IN.roleCards[1])
@@ -326,7 +354,7 @@ test("instalador: una casilla por ajuste visible, todas marcadas", function()
 	eq(IN.state.opts[IN.optChecks[1].key], false, "desmarcada")
 	local F = new({ forever = true })
 	F:Open()
-	eq(#F.optChecks, 5, "Forever sin el gestor de reutilizaciones")
+	eq(#F.optChecks, 4, "Forever sin el gestor de reutilizaciones")
 	for _, c in ipairs(F.optChecks) do assert(c.key ~= "cdm", "cdm en Forever") end
 end)
 
@@ -370,10 +398,10 @@ test("instalador: resumen del paso Listo", function()
 	local IN = new({ spec = 3 })
 	IN:Open()
 	click(IN.optChecks[1])
-	IN:Go(6)
-	local p = IN.pages[6]
+	IN:Go(7)
+	local p = IN.pages[7]
 	assert(findText(p, "ZEN"), "estilo")
-	assert(findText(p, "5 de 6 aplicados"), "ajustes")
+	assert(findText(p, "4 de 5 aplicados"), "ajustes")
 	assert(findText(p, "DPS / Tanque · cambia con la especialización"), "diseño")
 end)
 
@@ -424,7 +452,7 @@ end
 local function finish(IN, set)
 	IN:Open()
 	for k, v in pairs(set or {}) do IN.state[k] = v end
-	IN:Go(6)
+	IN:Go(7)
 	click(IN.next)
 end
 
@@ -457,7 +485,7 @@ test("instalador: aplicar la primera vez guarda todo y recarga una vez, sin copi
 	eq(db.roleAuto, true, "automático")
 	eq(db.installDone, 1, "terminado")
 	eq(db.installPending.role, "HEAL", "rol pendiente")
-	eq(db.installPending.opts.bars, true, "casillas")
+	eq(db.installPending.opts.chat, true, "casillas")
 	eq(logged(env, "ReloadUI"), 1, "una recarga")
 	eq(env.log[#env.log], "ReloadUI", "la recarga, al final")
 	eq(logged(env, "ApplyRoleTemplates"), 0, "las plantillas, tras recargar")
@@ -484,7 +512,7 @@ test("instalador: aplicar en combate no toca nada", function()
 	local IN, HUI, env = new()
 	IN:Open()
 	env.combat = true
-	IN:Go(6)
+	IN:Go(7)
 	click(IN.next)
 	eq(#env.log, 0, "nada")
 	eq(HUI.db.installPending, nil, "sin pendiente")
@@ -521,12 +549,7 @@ test("instalador: saltar sin estilo deja ZEN; con estilo no toca", function()
 	click(IN.skip)
 	eq(logged(env, "SetLook MINIMAL true"), 1, "ZEN")
 	eq(HUI.db.installDone, 1, "terminado")
-	eq(logged(env, "ReloadUI"), 0, "se ve igual: sin recargar")
-	local IN2, HUI2, env2 = new()
-	HUI2.look = "ALEGRE"
-	IN2:Open()
-	click(IN2.skip)
-	eq(logged(env2, "ReloadUI"), 1, "si cambia el estilo, recarga")
+	eq(logged(env, "ReloadUI"), 1, "recarga")
 	local IN3, HUI3, env3 = new({ db = { style = { look = "ALEGRE" } } })
 	IN3:Open()
 	click(IN3.skip)
@@ -534,25 +557,12 @@ test("instalador: saltar sin estilo deja ZEN; con estilo no toca", function()
 	eq(HUI3.db.installDone, nil, "sin marcar")
 end)
 
-test("instalador: saltar en ZEN coloca la distribución de serie al momento (fuera de combate)", function()
+test("instalador: saltar en combate no toca nada y sigue abierto", function()
 	local IN, HUI, env = new()
-	local arranged = {}
-	HUI.Arrange = function(_, name) arranged[#arranged + 1] = name end
-	HUI.look, HUI.isMinimal = "MINIMAL", true
 	IN:Open()
+	env.combat = true
 	click(IN.skip)
-	eq(arranged[1], "MINIMAL", "distribución de ZEN")
-	eq(#arranged, 1, "una vez")
-	eq(HUI.db.minimalArranged, 3, "marcada")
-	local IN2, HUI2, env2 = new()
-	local n = 0
-	HUI2.Arrange = function() n = n + 1 end
-	HUI2.look, HUI2.isMinimal = "MINIMAL", true
-	IN2:Open()
-	env2.combat = true
-	IN2.onSkip()
-	eq(n, 0, "en combate no mueve nada")
-	eq(HUI2.db.minimalArranged, nil, "queda para la próxima entrada")
+	eq(#env.log, 0, "nada") eq(HUI.db.installDone, nil, "sin terminar") eq(IN.win:IsShown(), true, "abierto")
 end)
 
 test("instalador: en la primera entrada sale solo, fuera de combate", function()
@@ -606,10 +616,10 @@ end)
 test("instalador: el botón de restaurar del paso Listo solo sale si hay copia", function()
 	local IN, HUI = new()
 	IN:Open()
-	IN:Go(6)
+	IN:Go(7)
 	eq(IN.restore:IsShown(), false, "sin copia")
 	HUI.db.installBackup = {}
-	IN:Go(6)
+	IN:Go(7)
 	eq(IN.restore:IsShown(), true, "con copia")
 end)
 
@@ -750,21 +760,21 @@ test("instalador: el tamaño de paneles solo se escribe si se cambia", function(
 		return IN, HUI
 	end
 	local IN, HUI = open()
-	IN:Go(6)
-	assert(findText(IN.pages[6], "1,50"), "el resumen dice el que queda")
+	IN:Go(7)
+	assert(findText(IN.pages[7], "1,50"), "el resumen dice el que queda")
 	click(IN.next)
 	eq(HUI.db.style.uiScale, 1.5, "sin tocar")
 	IN, HUI = open()
 	IN:SetEs(1.1)
-	IN:Go(6)
+	IN:Go(7)
 	click(IN.next)
 	eq(HUI.db.style.uiScale, 1.1, "cambiado")
 end)
 
-test("instalador: sin flechas que las fuentes no tienen, y seis pasos en la bienvenida", function()
+test("instalador: sin flechas que las fuentes no tienen, y siete pasos en la bienvenida", function()
 	local src = assert(io.open(stub.root .. "Modules/Installer.lua")):read("*a")
 	assert(not src:find("\226\134\146", 1, true), "queda una flecha en Installer.lua")
-	assert(src:find("En seis pasos", 1, true), "bienvenida")
+	assert(src:find("En siete pasos", 1, true), "bienvenida")
 end)
 
 test("instalador: Config no depende de que el módulo del instalador cargue", function()
@@ -817,10 +827,10 @@ test("instalador: las placas quedan decididas antes de recargar", function()
 	eq(H3.db.plates.asked, nil, "tiene otras: se le preguntará si las quita")
 end)
 test("instalador: saltarlo deja las placas encendidas, salvo con otro addon", function()
-	local IN, HUI, _, PL = withPlates()
+	local IN, HUI = withPlates()
 	IN:Open()
 	IN.onSkip()
-	eq(HUI.db.plates.enabled, true, "de serie") eq(PL.live, true, "sin recargar")
+	eq(HUI.db.plates.enabled, true, "de serie") eq(HUI.db.plates.asked, true, "no se pregunta")
 	local B, H2 = withPlates({ blocker = "Plater" })
 	B:Open()
 	B.onSkip()
@@ -831,4 +841,303 @@ test("instalador: la casilla de placas cuenta como aplicada tras recargar", func
 	local r = HUI:realApplyGameOpts({ plates = true })
 	eq(r.applied[1], "plates", "contada")
 	eq(#r.notes, 0, "sin avisos")
+end)
+
+---------------------------------------------------------------------------
+-- COPIA DE SEGURIDAD (Modules/BeforeUI.lua)
+---------------------------------------------------------------------------
+local function withBefore(db)
+	db.before = { at = 1000, cvars = { useUiScale = "1", uiScale = "0.8", cooldownViewerEnabled = "1" }, layouts = {},
+		chars = { ["Uno-Reino"] = "ready", ["Dos-Reino"] = "ready" } }
+	local IN, HUI, env, ns = new({ db = db, char = { before = { at = 1000, cvars = {}, layout = { name = "Mi interfaz" },
+		toggles = { true, true, false, true, false, false, false }, chat = { "General", "Registro" } } } })
+	return HUI, env, ns.BeforeUI, ns, IN
+end
+test("copia de seguridad: dice qué hay guardado y pregunta antes de volver", function()
+	local HUI, env, BU, ns = withBefore({ style = { look = "MINIMAL" }, installDone = 1 })
+	local restored = 0
+	ns.Before.Restore = function() restored = restored + 1 end
+	HUI.commands.volver.func()
+	eq(BU.win:IsShown(), true, "ventana")
+	assert(findText(BU.win, "Tu interfaz de antes"), "título")
+	assert(findText(BU.win, "Tu diseño «Mi interfaz», intacto: Enso trabaja en otro aparte"), "modo edición")
+	assert(findText(BU.win, "4 encendidas"), "barras") assert(findText(BU.win, "0,80"), "escala")
+	assert(findText(BU.win, "listo para volver"), "personajes")
+	eq(BU.design:IsShown(), false, "sin copia del instalador")
+	click(BU.main)
+	eq(restored, 0, "pregunta") eq(env.popup.name, "ENSO_BEFORE", "aviso")
+	env.StaticPopupDialogs.ENSO_BEFORE.OnAccept()
+	eq(restored, 1, "tras aceptar")
+end)
+test("copia de seguridad: dormido ofrece despertar y dice quién falta", function()
+	local HUI, _, BU, ns = withBefore({ style = { look = "MINIMAL" }, installDone = 1, off = true })
+	HUI.db.before.chars["Uno-Reino"] = "done"
+	local woke = 0
+	ns.Before.Wake = function() woke = woke + 1 end
+	HUI:OpenBefore()
+	assert(findText(BU.win, "DESPERTAR ENSO"), "botón")
+	assert(findText(BU.win, "falta entrar con él"), "Dos") assert(findText(BU.win, "ya está como antes"), "Uno")
+	click(BU.main)
+	eq(woke, 1, "despierta")
+end)
+test("copia de seguridad: recién instalado no hay nada que deshacer", function()
+	local HUI, _, BU = withBefore({ style = {} })
+	HUI:OpenBefore()
+	eq(BU.main:IsShown(), false, "sin botón")
+	assert(findText(BU.win, "Enso aún no ha cambiado nada: no hay nada que deshacer."), "lo dice")
+end)
+test("copia de seguridad: en la configuración siempre está el botón", function()
+	local src = assert(io.open(stub.root .. "Modules/Config.lua")):read("*a")
+	assert(src:find('L["COPIA DE SEGURIDAD"]', 1, true), "botón")
+	assert(not src:find('L["RESTAURAR DISEÑO ANTERIOR"]', 1, true), "el otro va dentro de la ventana")
+end)
+
+
+---------------------------------------------------------------------------
+-- Paso Barras (Instalador 2)
+---------------------------------------------------------------------------
+local SIX = { 12, 12, 10, 9, 6, 4, 0, 0 }
+local function on(t)
+	local out = {}
+	for n = 1, 8 do if t[n] then out[#out + 1] = n end end
+	return table.concat(out, ",")
+end
+test("instalador: el paso Barras parte de lo que se usa y avisa al quitar", function()
+	local IN = new({ bars = SIX })
+	IN:Open()
+	IN:Go(4)
+	local p = IN.pages[4]
+	eq(p.count:GetText(), 6, "seis") eq(on(IN.state.bars), "1,2,3,4,5,6", "las que usa")
+	assert(findText(p, "No pierdes ninguna barra con hechizos."), "tranquilo")
+	click(IN.barLess)
+	eq(p.count:GetText(), 5, "cinco")
+	assert(findText(p, "Dejarán de verse: barra 6 (4 hechizos). Los hechizos no se borran."), "aviso")
+	click(IN.barMore)
+	eq(on(IN.state.bars), "1,2,3,4,5,6", "de vuelta")
+	click(IN.barRows[8])
+	eq(on(IN.state.bars), "1,2,3,4,5,6,8", "la 8 a mano")
+	click(IN.barRows[1])
+	eq(IN.state.bars[1], true, "la 1 no se quita")
+	for _ = 1, 10 do IN:LessBars() end
+	eq(on(IN.state.bars), "1", "como poco, una")
+	for _ = 1, 10 do IN:MoreBars() end
+	eq(p.count:GetText(), 8, "como mucho, ocho")
+end)
+test("instalador: una barra apagada con hechizos sale sin marcar y lo dice", function()
+	local IN = new({ bars = { 12, 0, 0, 0, 0, 0, 5, 0 } })
+	IN:Open()
+	eq(on(IN.state.bars), "1", "solo la 1")
+	eq(IN.barRows[7].was:GetText(), "apagada", "apagada") eq(IN.barRows[7].use:GetText(), "5 hechizos", "con hechizos")
+end)
+test("instalador: donde las tenía solo si se sabe", function()
+	local IN, _, env = new({ bars = SIX })
+	IN:Open()
+	click(IN.barModes[2])
+	eq(IN.state.barMode, "ENSO", "sin sitios no se puede")
+	IN.state.census.bars[2].rect = { cx = 0.5, cy = 0.1, btn = 0.04 }
+	click(IN.barModes[2])
+	eq(IN.state.barMode, "SAME", "con sitio sí")
+	IN.state.census.other = "Bartender4"
+	IN:Refresh()
+	IN:PickBarMode("SAME")
+	eq(IN.state.barMode, "ENSO", "con otro addon, no")
+	assert(findText(IN.pages[4], "Usas Bartender4: no se sabe dónde tenías cada barra, así que las ordena Enso."), "lo explica")
+	assert(env, "")
+end)
+test("instalador: enciende las barras justo antes de recargar, sin apagar nada", function()
+	local IN, HUI, env = new({ bars = SIX, toggles = { true, true, true, false, true, false, true, true } })
+	IN:Open()
+	IN:FlipBar(5) IN:FlipBar(8)
+	IN:Go(7)
+	click(IN.next)
+	eq(env.log[#env.log], "SetActionBarToggles", "lo último de ese clic")
+	reload(env)
+	eq(env.log[#env.log], "ReloadUI", "recarga con el suyo") eq(logged(env, "BLOQUEADO"), 0, "sin acción bloqueada")
+	eq(table.concat((function() local t = {} for i, v in ipairs(env.toggles) do t[i] = v and 1 or 0 end return t end)()), "11111011",
+		"la 5 y la 8 encendidas; la 6 encendida sin marcar sigue; lo que añade el juego, igual")
+	eq(on(HUI.db.barPlan.on), "1,2,3,4,5,6,8", "plan") eq(HUI.db.installPending.fresh, true, "recién instalado")
+	assert(HUI.char.census and HUI.char.barsSeen, "personaje visto")
+end)
+test("instalador: si no se pueden encender, se recarga igual y se explica después", function()
+	local IN, HUI, env = new({ bars = SIX, noToggles = true, toggles = { true, false, true, true, true, false, false, true } })
+	IN:Open()
+	IN:MoreBars()
+	IN.onFinish(IN.state)
+	reload(env)
+	eq(env.log[#env.log], "ReloadUI", "recarga")
+	HUI:SetLayout("A")
+	IN:ApplyPending()
+	assert(chat(HUI):find("Barras: actívalas en Opciones", 1, true), "pasos a mano")
+end)
+test("instalador: si el juego bloquea la recarga, se ofrece en otro clic", function()
+	local IN, _, env = new({ bars = SIX })
+	env.ReloadUI = function() -- por lo que sea
+		for _, f in ipairs(env.frames) do
+			if f.events and f.events.ADDON_ACTION_BLOCKED then f.scripts.OnEvent(f, "ADDON_ACTION_BLOCKED", "Enso", "Reload()") end
+		end
+	end
+	IN:Open()
+	IN.onFinish(IN.state)
+	eq(env.popup and env.popup.name, "ENSO_RELOAD", "pide recargar")
+	env.popup = nil
+	for _, f in ipairs(env.frames) do
+		if f.events and f.events.ADDON_ACTION_BLOCKED then
+			f.scripts.OnEvent(f, "ADDON_ACTION_BLOCKED", "Otro", "Reload()")
+			f.scripts.OnEvent(f, "ADDON_ACTION_BLOCKED", "Enso", "Show()")
+		end
+	end
+	eq(env.popup, nil, "lo demás no")
+end)
+test("instalador: ahora no cierra sin guardar nada y vuelve a salir", function()
+	local IN, HUI, env = new({ bars = SIX })
+	IN:Open()
+	IN:PickLook("ALEGRE")
+	eq(IN.confirmLater:IsShown(), true, "se ofrece")
+	click(IN.confirmLater)
+	eq(HUI.db.style.look, nil, "sin estilo") eq(HUI.db.installDone, nil, "sin terminar") eq(HUI.db.barPlan, nil, "sin plan")
+	eq(#env.log, 0, "nada aplicado") eq(HUI:Waiting(), true, "en espera") eq(IN.win:IsShown(), false, "cerrado")
+	local IN2 = new({ db = { style = { look = "MINIMAL" } } })
+	IN2:Open()
+	eq(IN2.confirmLater:IsShown(), false, "con Enso ya puesto no hace falta")
+end)
+test("instalador: saltar conserva las barras en uso y no toca ajustes del juego", function()
+	local IN, HUI, env = new({ bars = SIX })
+	IN:Open()
+	IN:LessBars() IN:PickLook("ALEGRE") IN:PickLang("en")
+	click(IN.skip)
+	local db = HUI.db
+	eq(on(db.barPlan.on), "1,2,3,4,5,6", "barras") eq(db.style.look, "MINIMAL", "lo recomendado") eq(db.lang, "en", "su idioma")
+	for k in pairs(db.installPending.opts) do eq(k, "plates", "sin ajustes del juego") end
+	eq(env.log[#env.log], "ReloadUI", "recarga")
+end)
+test("instalador: no se termina hasta haber leído la interfaz", function()
+	local IN, HUI, env, ns = new({ char = { before = {} } })
+	IN:Open()
+	IN:Go(7)
+	eq(IN.next.text:GetText(), "Leyendo tu interfaz…", "botón")
+	click(IN.next) click(IN.skip)
+	eq(#env.log, 0, "nada") eq(IN.win:IsShown(), true, "abierto")
+	HUI.char.before.layout = { preset = 1 }
+	ns.Before.OnReady()
+	eq(IN.next.text:GetText(), "RECARGAR LA INTERFAZ", "ya se puede")
+	click(IN.next)
+	eq(env.log[#env.log], "ReloadUI", "recarga")
+end)
+test("instalador: dormido no sale solo", function()
+	local IN, _, env = new({ db = { off = true, style = {} } })
+	IN:Enable()
+	fire(env, "PLAYER_ENTERING_WORLD")
+	env.C_Timer.fire()
+	eq(IN.win, nil, "nada")
+end)
+test("instalador: al aplicar, primero las barras y luego los diseños", function()
+	local IN, HUI, env = pending()
+	HUI.db.barPlan = { on = { true } }
+	for k, v in pairs({ fresh = true, plan = true, cdm = { ess = 8 } }) do HUI.db.installPending[k] = v end
+	HUI.modules.ActionBars = { ApplyPlan = function() env.log[#env.log + 1] = "ApplyPlan" end }
+	HUI.modules.Cooldowns = { ApplyCensus = function(_, c) env.log[#env.log + 1] = "ApplyCensus " .. c.ess end }
+	function HUI:EditModeSyncOn() return true end
+	function HUI:SyncEditModeLayout(force) env.log[#env.log + 1] = "Sync " .. tostring(force) end
+	IN:ApplyPending()
+	eq(table.concat(env.log, " · "), "ApplyGameOpts · ApplyPlan · ApplyCensus 8 · ApplyRoleTemplates DPS · Sync true", "orden")
+	eq(HUI.db.ipBottomV1, true, "la distribución de una vez no lo pisa")
+end)
+test("instalador: al reabrirlo, las barras elegidas y los sitios de la primera vez", function()
+	local census = { bars = {} }
+	for n = 1, 8 do census.bars[n] = { icons = 12, rows = 1, orient = "V", rect = { cx = 0.9, cy = 0.5, btn = 0.04 } } end
+	local IN = new({ bars = SIX, db = { style = { look = "MINIMAL" }, barPlan = { mode = "SAME", on = { true, [3] = true }, rects = {}, bars = {} } },
+		char = { before = { noLayout = true }, census = census } })
+	IN:Open()
+	eq(on(IN.state.bars), "1,3", "lo elegido") eq(IN.state.barMode, "SAME", "modo")
+	eq(IN.state.census.bars[3].orient, "V", "sitio de antes") eq(IN.state.census.bars[3].spells, 10, "hechizos de ahora")
+end)
+test("instalador: la vista de barras no pinta nada fuera ni una barra sobre otra", function()
+	local IN = new({ bars = SIX, w = 3440, h = 1440 })
+	IN:Open()
+	for n = 1, 8 do
+		IN.state.bars = {}
+		for i = 1, n do IN.state.bars[i] = true end
+		for _, role in ipairs({ "DPS", "HEAL" }) do
+			for _, zone in ipairs({ 0.6, 0.744, 1 }) do
+				IN.state.role, IN.state.zone = role, zone
+				local list = IN.BarBlocks(IN.state, { w = 3440, h = 1440 })
+				local bars = {}
+				for _, b in ipairs(list) do
+					assert(b.l > -0.01 and b.l + b.w < 100.01 and b.t >= 0, b.name .. " fuera")
+					if tonumber(b.name) then bars[#bars + 1] = b end
+				end
+				eq(#bars, n, "barras")
+				for i, a in ipairs(bars) do
+					for j = i + 1, #bars do
+						local b = bars[j]
+						assert(a.l + a.w <= b.l + 0.01 or b.l + b.w <= a.l + 0.01 or a.t + a.h <= b.t + 0.01 or b.t + b.h <= a.t + 0.01,
+							n .. ": " .. a.name .. " pisa " .. b.name)
+					end
+				end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Zona de juego
+---------------------------------------------------------------------------
+test("instalador: 3440 propone todo al centro y se guarda lo elegido", function()
+	local IN, HUI = new({ w = 3440, h = 1440 })
+	IN:Open()
+	IN:Go(3)
+	near(IN.state.zone, 0.7442, "de serie") eq(IN.zone:IsShown(), true, "control")
+	eq(IN.zone.btns[1].sel, true, "Todo al centro")
+	click(IN.zone.btns[2])
+	near(IN.state.zone, 0.8721, "Intermedio")
+	IN:SetZone(0.2)
+	near(IN.state.zone, 0.6, "el mínimo")
+	IN:SetZone(0.74)
+	near(IN.state.zone, 0.7442, "el control se queda en la propuesta")
+	IN.onFinish(IN.state)
+	near(HUI.db.zone, 0.7442, "guardada")
+	local IN2, HUI2 = new({ w = 3440, h = 1440 })
+	IN2:Open()
+	click(IN2.zone.btns[3])
+	IN2.onFinish(IN2.state)
+	eq(HUI2.db.zone, nil, "a los bordes = sin zona")
+	local IN3 = new({ w = 3440, h = 1440, db = { style = { look = "MINIMAL" } } })
+	IN3:Open()
+	eq(IN3.state.zone, 1, "quien ya lo usaba, como lo tiene")
+end)
+test("instalador: en 16:9 no hay zona ni control", function()
+	local IN, HUI = new({ w = 2560, h = 1440 })
+	IN:Open()
+	IN:Go(3)
+	eq(IN.state.zone, nil, "sin zona") eq(IN.zone:IsShown(), false, "oculto")
+	IN:PickRes("suw")
+	near(IN.state.zone, 0.5, "otra pantalla") eq(IN.zone:IsShown(), true, "control")
+	IN:PickRes("1440")
+	eq(IN.state.zone, nil, "de vuelta")
+	IN.onFinish(IN.state)
+	eq(HUI.db.zone, nil, "nada")
+end)
+
+test("instalador: quien ya usaba Enso conserva sus barras si no toca el paso", function()
+	local function open()
+		local IN, HUI, env = new({ bars = SIX, db = { style = { look = "MINIMAL" }, layouts = layouts(10),
+			actionbars = { bars = { bar3 = { size = 40 } } } } })
+		local cfg = { bar4 = { shown = false }, bar6 = { hideEmpty = true } }
+		HUI.modules.ActionBars = { FreeCfg = function(_, k) return cfg[k] or {} end }
+		IN:Open()
+		return IN, HUI, env
+	end
+	local IN, HUI, env = open()
+	eq(on(IN.state.bars), "1,2,3,5,6", "las que ve en Enso, sin la que ocultó")
+	IN.onFinish(IN.state)
+	eq(HUI.db.barPlan, nil, "sin plan nuevo") eq(HUI.db.installPending.plan, nil, "nada que aplicar")
+	eq(logged(env, "SetActionBarToggles"), 0, "Blizzard sin tocar")
+	IN, HUI, env = open()
+	IN:LessBars()
+	IN.onFinish(IN.state)
+	eq(on(HUI.db.barPlan.on), "1,2,3,5", "al tocarlo, sí") eq(HUI.db.installPending.plan, true, "se aplica")
+	HUI.db.actionbars.bars.bar3.size, HUI.db.zone = 35, 0.8
+	restore(IN, env)
+	eq(HUI.db.barPlan, nil, "RESTAURAR quita el plan") eq(HUI.db.zone, nil, "y la zona")
+	eq(HUI.db.actionbars.bars.bar3.size, 40, "y devuelve sus barras")
 end)

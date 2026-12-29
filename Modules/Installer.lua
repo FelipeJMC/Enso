@@ -1,5 +1,5 @@
--- Enso · Instalador: ventana propia de 6 pasos (bienvenida e idioma, estilo,
--- pantalla y escala, rol, ajustes del juego, listo).
+-- Enso · Instalador: ventana propia de 7 pasos (bienvenida e idioma, estilo,
+-- pantalla y escala, barras, rol, ajustes del juego, listo).
 --
 -- Solo guarda lo elegido en IN.state; nada se aplica hasta el botón final,
 -- que llama a IN.onFinish(state). Lo único que cambia en vivo es esta
@@ -9,7 +9,9 @@
 --
 -- IN.state = { step, lang (nil = automático, "es", "en"), look ("MINIMAL" /
 -- "ALEGRE"), res (id de tarjeta), gs (escala del juego), es (tamaño de los
--- paneles, db.style.uiScale), role ("DPS" / "HEAL"), auto (cambio por
+-- paneles, db.style.uiScale), zone (zona de juego, nil si la pantalla no es
+-- ancha), census (Modules/BarCensus.lua), bars ({ [n] = true }), barMode
+-- ("ENSO" / "SAME"), role ("DPS" / "HEAL"), auto (cambio por
 -- especialización), opts (clave de HUI.GAME_OPTS = true / false) }
 
 local _, ns = ...
@@ -20,7 +22,7 @@ local M = HUI.media
 local IN = HUI:NewModule("Installer")
 IN.VERSION = 1 -- se guarda en db.installDone al terminar (o saltar)
 
-local W, H = 1040, 708
+local W, H = 1040, 760
 local HEAD_H, FOOT_H, PAD_X, PAD_Y = 70, 76, 34, 28
 local BODY_W, BODY_H = W - 2 * PAD_X, H - HEAD_H - FOOT_H - 2 * PAD_Y
 local ES_MIN, ES_MAX = 0.70, 1.30
@@ -43,7 +45,7 @@ local OFF, INK, STAGE = { 0.227, 0.255, 0.294, 1 }, { 0.039, 0.051, 0.071, 1 }, 
 local WHITE, CLEAR, LINE = { 1, 1, 1, 1 }, { 0, 0, 0, 0 }, { 1, 1, 1, 0.12 }
 local LABEL = { 0.788, 0.820, 0.859, 1 }
 
-IN.STEPS = { "Bienvenida", "Estilo", "Pantalla", "Rol", "Ajustes", "Listo" }
+IN.STEPS = { "Bienvenida", "Estilo", "Pantalla", "Barras", "Rol", "Ajustes", "Listo" }
 
 -- (los mismos textos que el selector de estilo de la configuración)
 IN.LOOK_DESC = {
@@ -55,7 +57,8 @@ IN.RES_NOTES = {
 	["1080"] = "Cada píxel de la interfaz es un píxel de tu pantalla: bordes y letras nítidos. Es la base del diseño.",
 	["1440"] = "Más espacio: los paneles quedan más pequeños y separados. Por debajo de 0,64 Enso ajusta la escala por ti, Blizzard no deja bajar tanto.",
 	["4k"] = "Se ve del mismo tamaño que en 1080p, pero cada línea usa dos píxeles: el mismo diseño, el doble de fino. Si quieres más espacio, baja a 0,53.",
-	uw = "Los paneles de combate se juntan al centro para no girar la cabeza; chat, medidor y misiones van a los lados.",
+	uw = "Los paneles se juntan al centro. Con la zona de juego eliges cuánto se abren.",
+	suw = "Los paneles se juntan al centro. Con la zona de juego eliges cuánto se abren.",
 	custom = "Tu pantalla no está en la lista: la escala recomendada sale de su alto, para que cada píxel de la interfaz sea uno de tu pantalla.",
 }
 
@@ -85,25 +88,79 @@ IN.BLOCKS = {
 	THREAT = { { 75, 50, 9, 15, "Amenaza", hi = true, dash = true } },
 }
 
--- Bloques de un diseño; en ultrapanorámica (21:9) lo del centro se junta
--- hacia el centro y lo de los bordes se queda pegado a ellos
-function IN.Blocks(role, uw)
+-- Un bloque de 16:9 en otra pantalla. k = lo que ocupa una 16:9 en ella (1 en
+-- las normales), zone = zona de juego: lo de los lados va a los lados de la zona
+-- y lo del centro no se mueve
+local function Fit(l, w, k, zone)
+	if w >= 100 then return l, w end
+	local c, side = l + w / 2, (100 - 100 * zone) / 2
+	if c < 15 then return side + l * k, w * k
+	elseif c > 85 then return 100 - side - (100 - l) * k, w * k end
+	return 50 + (l - 50) * k, w * k
+end
+
+-- Bloques de un diseño. bars: sin el bloque «Barras» (las pinta su paso)
+function IN.Blocks(role, k, zone, bars)
+	k, zone = k or 1, zone or 1
 	local src = {}
-	for _, b in ipairs(IN.BLOCKS.all) do src[#src + 1] = b end
+	for _, b in ipairs(IN.BLOCKS.all) do
+		if not (bars and b[5] == "Barras") then src[#src + 1] = b end
+	end
 	for _, b in ipairs(IN.BLOCKS[role] or IN.BLOCKS.DPS) do src[#src + 1] = b end
 	if role ~= "HEAL" and HUI.IS_FOREVER then src[#src + 1] = IN.BLOCKS.THREAT[1] end
 	local out = {}
 	for i, b in ipairs(src) do
-		local l, w = b[1], b[3]
-		if uw and w < 100 then
-			local k, c = 16 / 21, b[1] + b[3] / 2
-			w = b[3] * k
-			if c < 15 then l = b[1] * k
-			elseif c > 85 then l = 100 - (100 - b[1] - b[3]) * k - w
-			else l = 50 + (c - 50) * k - w / 2 end
-		end
+		local l, w = Fit(b[1], b[3], k, zone)
 		out[i] = { l = l, t = b[2], w = w, h = b[4], name = b[5], round = b.round, hi = b.hi, dash = b.dash }
 	end
+	return out
+end
+
+-- Barras en la miniatura (%): 1, 2, 3 y 8 apiladas al centro; 4 a 7, bloques
+IN.BAR_SPOTS = { { 35, 90, 30, 4.6 }, { 35, 84.6, 30, 4.6 }, { 35, 79.2, 30, 4.6 }, { 18.5, 84.6, 15.5, 10 },
+	{ 66, 84.6, 15.5, 10 }, { 18.5, 73.6, 15.5, 10 }, { 66, 73.6, 15.5, 10 }, { 35, 73.8, 30, 4.6 } }
+
+-- Miniatura del paso Barras: el diseño del rol y encima las barras elegidas.
+-- Lo del combate sube lo que haga falta, como hará HUI:PlaceBars.
+function IN.BarBlocks(st, card)
+	local k = math.min(1, (16 / 9) * card.h / card.w)
+	local zone = st.zone or 1
+	local side = (100 - 100 * zone) / 2
+	local out, bars, top = IN.Blocks(st.role, k, zone, true), {}, 100
+	local plan = ns.BarCensus.Plan(st.census, st.bars, st.barMode)
+	for n = 1, 8 do
+		if st.bars[n] then
+			local s, r = IN.BAR_SPOTS[n], plan.rects["bar" .. n]
+			local l, w = Fit(s[1], s[3], k, zone)
+			local t, h = s[2], s[4]
+			if r then
+				local cfg = plan.bars["bar" .. n]
+				local long, short = math.ceil(cfg.buttons / cfg.lines), cfg.lines
+				if cfg.orient == "V" then long, short = short, long end
+				w, h = long * r.btn * card.h / card.w * 104, short * r.btn * 104
+				local cx = r.cx * 100 + (r.cx < 0.15 and side or r.cx > 0.85 and -side or 0)
+				l = math.max(side, math.min(100 - side - w, cx - w / 2))
+				t = math.max(0, math.min(95.5 - h, (1 - r.cy) * 100 - h / 2))
+			end
+			bars[#bars + 1] = { l = l, t = t, w = w, h = h, name = tostring(n), solid = true }
+			if t > 50 and l < 67 and l + w > 33 then top = math.min(top, t) end
+		end
+	end
+	local low = 0
+	for _, b in ipairs(out) do
+		b.hi = nil -- aquí lo que resalta son las barras
+		if b.name == "Chat" or b.name == "Medidor" then -- (sitio para las 4 a 7)
+			local w = 15.5 * k
+			if b.name == "Medidor" then b.l = b.l + b.w - w end
+			b.w = w
+		end
+		if b.l > 20 and b.l + b.w < 80 and b.t > 30 then low = math.max(low, b.t + b.h) end
+	end
+	local up = math.max(0, low + 1.5 - top)
+	for _, b in ipairs(out) do
+		if b.l > 20 and b.l + b.w < 80 and b.t > 30 then b.t = b.t - up end
+	end
+	for _, b in ipairs(bars) do out[#out + 1] = b end
 	return out
 end
 
@@ -260,6 +317,35 @@ local function Heading(p)
 	p.sub:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -6)
 end
 
+-- Aviso del juego por encima de estas ventanas (el recuadro es compartido: al
+-- cerrar vuelve a su capa)
+local function Popup(name, def, ...)
+	def.timeout, def.whileDead, def.hideOnEscape, def.preferredIndex = 0, true, true, 3
+	def.OnShow = function(popup)
+		popup.ensoStrata = popup:GetFrameStrata()
+		popup:SetFrameStrata("FULLSCREEN_DIALOG")
+	end
+	def.OnHide = function(popup)
+		if popup.ensoStrata then popup:SetFrameStrata(popup.ensoStrata) end
+	end
+	StaticPopupDialogs[name] = def
+	StaticPopup_Show(name, ...)
+end
+
+-- Las mismas piezas para la ventana de la copia de seguridad (BeforeUI.lua)
+ns.InstallerUI = {
+	Box = Box, Text = Text, Wrap = Wrap, Btn = Btn, Line = Line, Paint = Paint, TColor = TColor, Popup = Popup,
+	PaintPrimary = PaintPrimary, PaintOutline = PaintOutline,
+	colors = { TXT = TXT, SUB = SUB, DIM = DIM, LINE = LINE },
+	WinColor = function() local w = IN.pal.win return { w[1], w[2], w[3], 0.98 } end,
+	-- esquinas y letra de un estilo en todas las piezas
+	Dress = function(look)
+		IN.pal, IN.skinned = STYLES[look] or STYLES.MINIMAL, nil
+		for _, b in ipairs(boxes) do Skin(b, IN.pal) end
+		for _, fs in ipairs(fonts) do SetFont(fs, IN.pal) end
+	end,
+}
+
 ---------------------------------------------------------------------------
 -- Miniaturas de diseño (bloques planos)
 ---------------------------------------------------------------------------
@@ -331,7 +417,7 @@ local function DrawBlocks(view, list, labels, vw, vh)
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", view, "TOPLEFT", d.l * vw / 100, -d.t * vh / 100)
 		b:SetSize(w, h)
-		local fill = d.hi and Tint(a) or { 1, 1, 1, 0.06 }
+		local fill = d.solid and { a[1], a[2], a[3], 0.9 } or d.hi and Tint(a) or { 1, 1, 1, 0.06 }
 		local edge = d.hi and a or { 1, 1, 1, 0.2 }
 		b.fill:SetShown(not d.round)
 		b.disc:SetShown(d.round and true or false)
@@ -354,6 +440,7 @@ local function DrawBlocks(view, list, labels, vw, vh)
 			for _, x in ipairs(b.dashes) do x:Hide() end
 		end
 		b.label:SetWidth(math.max(10, w - 4))
+		TColor(b.label, d.solid and INK or LABEL)
 		b.label:SetText(labels and d.name ~= "" and L[d.name] or "")
 		b:Show()
 	end
@@ -433,7 +520,7 @@ PAGES[1] = function(self, p)
 		local st, a = IN.state, IN.pal.accent
 		Color(p.logo.acc, a)
 		p.title:SetText(L["Bienvenido a Enso"])
-		p.text:SetText(L["En seis pasos dejamos tu interfaz lista: idioma, estilo, pantalla, rol y ajustes del juego. Nada se aplica hasta el final y puedes volver a abrir esto cuando quieras con /enso install."])
+		p.text:SetText(L["En siete pasos dejamos tu interfaz lista: idioma, estilo, pantalla, barras, rol y ajustes del juego. Nada se aplica hasta el final y puedes volver a abrir esto cuando quieras con /enso install."])
 		p.langLbl:SetText(L["Idioma"])
 		for _, b in ipairs(IN.langButtons) do
 			b.text:SetText(b.key == "auto" and (L["Automático"] .. " · " .. LangName(ns.AUTO_LANG)) or LangName(b.key))
@@ -536,14 +623,14 @@ end
 PAGES[3] = function(self, p)
 	Heading(p)
 	self.resCards = {}
-	for i = 1, 5 do
-		local c = Btn(p, 100, 66, function(btn) IN:PickRes(btn.card.id) end, true)
+	for i = 1, #HUI.RESOLUTIONS + 1 do
+		local c = Btn(p, 100, 74, function(btn) IN:PickRes(btn.card.id) end, true)
 		c.Paint = PaintChoice
 		c.text:Hide()
 		c.name = Text(c, "head", 20)
 		c.name:SetPoint("TOPLEFT", 14, -12)
-		c.tag = Text(c, "body", 13, DIM)
-		c.tag:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -4)
+		c.tag = Wrap(Text(c, "body", 13, DIM), 80)
+		c.tag:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -2)
 		c.title = c.name
 		self.resCards[i] = c
 	end
@@ -578,6 +665,32 @@ PAGES[3] = function(self, p)
 	p.noteBox = note
 	p.note = Wrap(Text(note, "body", 14, SUB), RW - 28)
 	p.note:SetPoint("TOPLEFT", 14, -12)
+	-- bordes de la zona de juego en la vista
+	p.edges = { Tex(view, "OVERLAY"), Tex(view, "OVERLAY") }
+	-- ZONA DE JUEGO: solo en pantallas anchas
+	local zone = CreateFrame("Frame", nil, p)
+	zone:SetPoint("TOPLEFT", 0, -416)
+	zone:SetSize(BODY_W, 130)
+	self.zone = zone
+	zone.lbl = Text(zone, "head", 18)
+	zone.lbl:SetPoint("TOPLEFT", 0, 0)
+	zone.val = Text(zone, "body", 14, DIM)
+	zone.val:SetPoint("TOPRIGHT", 0, -2)
+	zone.btns = {}
+	for i = 1, 3 do
+		local zw = (BODY_W - 20) / 3
+		local b = Btn(zone, zw, 58, function(btn) IN:SetZone(btn.zone) end, true)
+		b:SetPoint("TOPLEFT", (i - 1) * (zw + 10), -28)
+		b.Paint = PaintChoice
+		b.text:Hide()
+		b.title = Text(b, "head", 17)
+		b.title:SetPoint("TOPLEFT", 14, -10)
+		b.desc = Text(b, "body", 13, DIM)
+		b.desc:SetPoint("TOPLEFT", b.title, "BOTTOMLEFT", 0, -3)
+		zone.btns[i] = b
+	end
+	zone.s = Slider(zone, BODY_W, 0.5, 1, 0.01, function(v) IN:SetZone(v) end)
+	zone.s:SetPoint("TOPLEFT", 0, -100)
 
 	function p.Refresh()
 		local st, a = IN.state, IN.pal.accent
@@ -594,6 +707,7 @@ PAGES[3] = function(self, p)
 			if d then
 				c.card = d
 				c:SetWidth(cw)
+				c.tag:SetWidth(cw - 24)
 				c:ClearAllPoints()
 				c:SetPoint("TOPLEFT", (i - 1) * (cw + 12), -80)
 				c.name:SetText(d.id == "custom" and d.name or L[d.name])
@@ -605,12 +719,41 @@ PAGES[3] = function(self, p)
 				TColor(c.tag, c.sel and a or DIM)
 			end
 		end
-		-- vista: 16:9 (o la forma de tu pantalla); 21:9 en ultrapanorámica
+		-- vista: 16:9 (o la forma de tu pantalla); 21:9 o 32:9 en las anchas
 		local uw = card.w / card.h > 2
-		local vh = uw and 206 or math.min(300, math.floor(480 * card.h / card.w + 0.5))
+		local vh = uw and (card.w / card.h > 3 and 135 or 206) or math.min(300, math.floor(480 * card.h / card.w + 0.5))
 		view:SetHeight(vh)
 		Paint(view, STAGE, LINE)
-		DrawBlocks(view, IN.Blocks(st.role, uw), true, 480, vh)
+		local centre, least = HUI.ZoneFor(card.w, card.h)
+		DrawBlocks(view, IN.Blocks(st.role, centre, st.zone), true, 480, vh)
+		local z = st.zone or 1
+		for i, e in ipairs(p.edges) do
+			e:SetShown(z < 1)
+			e:SetSize(2, vh)
+			e:ClearAllPoints()
+			e:SetPoint("TOPLEFT", (i == 1 and (1 - z) / 2 or (1 + z) / 2) * 480 - 1, 0)
+			Color(e, a, 0.6)
+		end
+		zone:SetShown(centre ~= nil)
+		if centre then
+			zone.lbl:SetText(L["Zona de juego"])
+			zone.val:SetText(L["%d de %d píxeles de ancho"]:format(math.floor(card.w * z + 0.5), card.w))
+			for i, d in ipairs({
+				{ centre, L["Todo al centro"], L["Como en una pantalla 16:9"] },
+				{ (1 + centre) / 2, L["Intermedio"], L["Un poco más abierto"] },
+				{ 1, L["A los bordes"], L["Chat, mapa y medidor en las esquinas"] },
+			}) do
+				local b = zone.btns[i]
+				b.zone, b.sel = d[1], math.abs(z - d[1]) < 0.006
+				b.title:SetText(d[2])
+				b.desc:SetText(d[3])
+				b:Paint()
+			end
+			zone.s.setting = true -- (cambiar los topes también avisa)
+			zone.s:SetMinMaxValues(least, 1)
+			zone.s:Set(z)
+			zone.s:Paint(a)
+		end
 		local cname = card.id == "custom" and card.name or L[card.name]
 		p.caption:SetText(L["Vista del diseño %s en %s"]:format(L[IN.ROLE_NAME[st.role]], cname))
 
@@ -634,8 +777,137 @@ PAGES[3] = function(self, p)
 	end
 end
 
--- 4 · Rol
+-- 4 · Barras: cuántas, cuáles y dónde
 PAGES[4] = function(self, p)
+	Heading(p)
+	local LW, X = 420, 448
+	local RW = BODY_W - X
+	p.ask = Text(p, "head", 18)
+	p.ask:SetPoint("TOPLEFT", 0, -88)
+	local more = Btn(p, 40, 40, function() IN:MoreBars() end, true, 24)
+	more:SetPoint("TOPRIGHT", p, "TOPLEFT", LW, -78)
+	more.text:SetText("+")
+	p.count = Text(p, "head", 26)
+	p.count:SetWidth(48)
+	p.count:SetJustifyH("CENTER")
+	p.count:SetPoint("RIGHT", more, "LEFT", -4, 0)
+	local less = Btn(p, 40, 40, function() IN:LessBars() end, true, 24)
+	less:SetPoint("RIGHT", p.count, "LEFT", -4, 0)
+	less.text:SetText("-")
+	more.Paint, less.Paint = PaintOutline, PaintOutline
+	self.barMore, self.barLess, self.barRows = more, less, {}
+	for n = 1, 8 do
+		local r = Btn(p, LW, 40, function(b) IN:FlipBar(b.n) end, true)
+		r.n = n
+		r:SetPoint("TOPLEFT", 0, -128 - (n - 1) * 41)
+		r.text:Hide()
+		r.box = CreateFrame("Frame", nil, r)
+		r.box:SetSize(18, 18)
+		r.box:SetPoint("LEFT", 10, 0)
+		Box(r.box, true)
+		r.mark = Tex(r.box, "OVERLAY", CHECK)
+		r.mark:SetSize(18, 18)
+		r.mark:SetPoint("CENTER")
+		r.name = Text(r, "head", 16)
+		r.name:SetPoint("LEFT", 40, 0)
+		r.was = Text(r, "body", 14, DIM)
+		r.was:SetPoint("LEFT", 116, 0)
+		r.use = Text(r, "body", 14)
+		r.use:SetPoint("RIGHT", -10, 0)
+		function r:Paint()
+			local on, a = IN.state.bars[self.n], IN.pal.accent
+			Paint(self, self.hover and { 1, 1, 1, 0.06 } or { 1, 1, 1, 0.02 }, CLEAR)
+			Paint(self.box, on and a or CLEAR, on and a or { 1, 1, 1, 0.35 })
+			self.mark:SetShown(on and true or false)
+			Color(self.mark, INK)
+		end
+		self.barRows[n] = r
+	end
+	p.lost = Wrap(Text(p, "body", 14), LW)
+	p.lost:SetPoint("TOPLEFT", 0, -466)
+	self.barModes = {}
+	for i, mode in ipairs({ "ENSO", "SAME" }) do
+		local b = Btn(p, (RW - 8) / 2, 40, function(btn) IN:PickBarMode(btn.mode) end, true, 15)
+		b.mode = mode
+		b:SetPoint("TOPLEFT", X + (i - 1) * ((RW - 8) / 2 + 8), -78)
+		b.title = b.text
+		b.Paint = PaintChoice
+		self.barModes[i] = b
+	end
+	local view = CreateFrame("Frame", nil, p)
+	view:SetPoint("TOPLEFT", X, -128)
+	view:SetSize(RW, 295)
+	Box(view, true)
+	view:SetClipsChildren(true)
+	self.barView = view
+	p.where = Wrap(Text(p, "body", 14, SUB), RW)
+	p.where:SetPoint("TOPLEFT", view, "BOTTOMLEFT", 0, -8)
+	p.cdTitle = Text(p, "head", 15)
+	p.cdTitle:SetPoint("TOPLEFT", p.where, "BOTTOMLEFT", 0, -10)
+	p.cdText = Wrap(Text(p, "body", 13, DIM), RW)
+	p.cdText:SetPoint("TOPLEFT", p.cdTitle, "BOTTOMLEFT", 0, -3)
+
+	function p.Refresh()
+		local st, BC = IN.state, ns.BarCensus
+		local census, card = st.census, IN:Card()
+		p.title:SetText(L["Tus barras"])
+		p.sub:SetText(L["Todo lo que usas ya viene marcado: no se quita nada si tú no lo quitas."])
+		p.ask:SetText(L["¿Cuántas barras quieres?"])
+		local count = BC.Count(st.bars)
+		p.count:SetText(count)
+		TColor(p.count, IN.pal.accent)
+		more:Paint()
+		less:Paint()
+		more:SetAlpha(count < 8 and 1 or 0.35)
+		less:SetAlpha(count > 1 and 1 or 0.35)
+		for n, r in ipairs(IN.barRows) do
+			local b = census.bars[n]
+			r.name:SetText(L["Barra %d"]:format(n))
+			r.was:SetText(not b.on and not census.other and L["apagada"] or not b.rect and ""
+				or (b.orient == "V" and L["vertical"] or b.rows > 1 and L["%d filas"]:format(b.rows) or L["1 fila"]))
+			r.use:SetText(b.spells == 0 and L["vacía"] or b.spells == 1 and L["1 hechizo"] or L["%d hechizos"]:format(b.spells))
+			TColor(r.use, b.spells > 0 and TXT or DIM)
+			r:Paint()
+		end
+		local lost = BC.Lost(census, st.bars)
+		if #lost > 0 then
+			p.lost:SetText(L["Dejarán de verse: %s. Los hechizos no se borran."]:format(BC.Names(lost)))
+			TColor(p.lost, { 1, 0.769, 0.420 })
+		else
+			p.lost:SetText(L["No pierdes ninguna barra con hechizos."])
+			TColor(p.lost, { 0.561, 0.851, 0.659 })
+		end
+		local same = IN:CanKeepPlace()
+		for _, b in ipairs(IN.barModes) do
+			b.sel = st.barMode == b.mode
+			b.text:SetText(b.mode == "SAME" and L["Donde las tenía"] or L["Ordenadas por Enso"])
+			b:Paint()
+			b:SetAlpha((b.mode == "ENSO" or same) and 1 or 0.35)
+		end
+		local vh = math.min(295, math.floor(RW * card.h / card.w + 0.5))
+		view:SetHeight(vh)
+		Paint(view, STAGE, LINE)
+		DrawBlocks(view, IN.BarBlocks(st, card), true, RW, vh)
+		local where = L["La 1, 2, 3 y 8 al centro. A los lados, en bloques de 6 × 2, la 4 y la 5, y encima la 6 y la 7."]
+		if census.other then where = L["Usas %s: no se sabe dónde tenías cada barra, así que las ordena Enso."]:format(census.other)
+		elseif st.barMode == "SAME" then where = L["Mismo sitio, filas y tamaño que tenías, con el estilo de Enso. Si algo choca, se mueve lo de Enso y no tu barra."] end
+		p.where:SetText(where)
+		local cd = census.cdm
+		p.cdTitle:SetShown(cd ~= nil)
+		p.cdText:SetShown(cd ~= nil)
+		if cd then
+			p.cdTitle:SetText(cd.on and L["Gestor de reutilizaciones: encendido"] or L["Gestor de reutilizaciones: apagado"])
+			local rows = {}
+			if cd.ess then rows[#rows + 1] = L["Esenciales: %d por fila."]:format(cd.ess) end
+			if cd.uti then rows[#rows + 1] = L["Utilidad: %d por fila."]:format(cd.uti) end
+			rows[#rows + 1] = L["Se conservan tus hechizos, su orden y los iconos por fila."]
+			p.cdText:SetText(table.concat(rows, " "))
+		end
+	end
+end
+
+-- 5 · Rol
+PAGES[5] = function(self, p)
 	Heading(p)
 	local CW = (BODY_W - 22) / 2
 	self.roleCards = {}
@@ -702,7 +974,7 @@ PAGES[4] = function(self, p)
 			c.title:SetText(L[IN.ROLE_NAME[c.role]])
 			c.specs:SetText(SpecNames(specs, c.role))
 			Paint(c.mini, STAGE, CLEAR)
-			DrawBlocks(c.mini, IN.Blocks(c.role, false), false, 320, 180)
+			DrawBlocks(c.mini, IN.Blocks(c.role), false, 320, 180)
 			local desc = c.role == "DPS" and HUI.IS_FOREVER and "DPS_FOREVER" or c.role
 			c.desc:SetText(L[IN.ROLE_DESC[desc]])
 		end
@@ -733,8 +1005,8 @@ PAGES[4] = function(self, p)
 	end
 end
 
--- 5 · Ajustes del juego (una casilla por cada uno visible en este juego)
-PAGES[5] = function(self, p)
+-- 6 · Ajustes del juego (una casilla por cada uno visible en este juego)
+PAGES[6] = function(self, p)
 	Heading(p)
 	local CW = (BODY_W - 12) / 2
 	self.optChecks = {}
@@ -776,8 +1048,8 @@ PAGES[5] = function(self, p)
 	end
 end
 
--- 6 · Listo
-PAGES[6] = function(self, p)
+-- 7 · Listo
+PAGES[7] = function(self, p)
 	p.ring = Tex(p, "ARTWORK", TEX .. [[Minimal\ring.tga]])
 	p.ring:SetSize(200, 200)
 	p.ring:SetPoint("LEFT", 10, 0)
@@ -786,12 +1058,12 @@ PAGES[6] = function(self, p)
 	p.check:SetPoint("CENTER", p.ring)
 	p.check:SetDesaturated(true)
 	local col = CreateFrame("Frame", nil, p)
-	col:SetSize(BODY_W - 254, 330)
+	col:SetSize(BODY_W - 254, 360)
 	col:SetPoint("LEFT", p, "LEFT", 254, 0)
 	p.title = Text(col, "head", 40)
 	p.title:SetPoint("TOPLEFT", 0, 0)
 	p.keys, p.vals = {}, {}
-	for i = 1, 6 do
+	for i = 1, 7 do
 		local k = Text(col, "body", 16, DIM)
 		k:SetPoint("TOPLEFT", 0, -64 - (i - 1) * 30)
 		local v = Text(col, "head", 16)
@@ -799,10 +1071,10 @@ PAGES[6] = function(self, p)
 		p.keys[i], p.vals[i] = k, v
 	end
 	p.note = Wrap(Text(col, "body", 14, DIM), BODY_W - 254)
-	p.note:SetPoint("TOPLEFT", 0, -64 - 6 * 30 - 10)
+	p.note:SetPoint("TOPLEFT", 0, -64 - 7 * 30 - 10)
 	self.restore = Btn(col, 320, 36, function() IN:Restore() end, true, 14)
 	self.restore.Paint = PaintOutline
-	self.restore:SetPoint("TOPLEFT", 0, -310)
+	self.restore:SetPoint("TOPLEFT", 0, -340)
 
 	function p.Refresh()
 		local st = IN.state
@@ -825,6 +1097,8 @@ PAGES[6] = function(self, p)
 			{ L["Pantalla"], L["%s · escala %s"]:format(cname, F2(st.gs)) },
 			-- sin tocar el control queda el guardado, aunque se salga de su rango
 			{ L["Paneles de Enso"], F2(st.es == st.esStart and tonumber(HUI.db.style.uiScale) or st.es) },
+			{ L["Barras"], L["%d barras"]:format(ns.BarCensus.Count(st.bars)) .. " · "
+				.. (st.barMode == "SAME" and L["Donde las tenía"] or L["Ordenadas por Enso"]) },
 			{ L["Diseño"], design },
 			{ L["Ajustes del juego"], L["%d de %d aplicados"]:format(on, total) },
 		}
@@ -863,7 +1137,7 @@ function IN:Build()
 	Box(f, false)
 	self.win = f
 
-	-- cabecera: logo, nombre y los 6 pasos (se puede saltar a cualquiera)
+	-- cabecera: logo, nombre y los 7 pasos (se puede saltar a cualquiera)
 	self.logo = HUI:CreateLogo(f, 34)
 	self.logo:SetPoint("TOPLEFT", 26, -18)
 	self.name = Text(f, "head", 24)
@@ -954,7 +1228,7 @@ function IN:Build()
 	end)
 end
 
--- ¿Saltar el instalador? (al pulsar Esc)
+-- ¿Saltar el instalador? (al pulsar Esc). En la primera entrada, además, AHORA NO
 function IN:BuildConfirm()
 	local f = self.win
 	local cf = CreateFrame("Frame", nil, f)
@@ -966,21 +1240,24 @@ function IN:BuildConfirm()
 	shade:SetAllPoints()
 	Color(shade, { 0, 0, 0, 0.6 })
 	local box = CreateFrame("Frame", nil, cf)
-	box:SetSize(460, 180)
+	box:SetSize(680, 190)
 	box:SetPoint("CENTER")
 	Box(box, false)
 	cf.box = box
 	cf.title = Text(box, "head", 22)
 	cf.title:SetPoint("TOP", 0, -24)
-	cf.text = Wrap(Text(box, "body", 14, SUB), 400)
+	cf.text = Wrap(Text(box, "body", 14, SUB), 580)
 	cf.text:SetJustifyH("CENTER")
 	cf.text:SetPoint("TOP", cf.title, "BOTTOM", 0, -10)
-	self.confirmYes = Btn(box, 160, 40, function() IN:Skip() end, true, 15)
+	self.confirmYes = Btn(box, 230, 40, function() IN:Skip() end, true, 15)
 	self.confirmYes.Paint = PaintPrimary
 	self.confirmYes:SetPoint("BOTTOMRIGHT", -24, 20)
 	self.confirmNo = Btn(box, 160, 40, function() cf:Hide() end, true, 15)
 	self.confirmNo.Paint = PaintOutline
 	self.confirmNo:SetPoint("RIGHT", self.confirmYes, "LEFT", -12, 0)
+	self.confirmLater = Btn(box, 160, 40, function() IN.onLater() end, true, 15)
+	self.confirmLater.Paint = PaintOutline
+	self.confirmLater:SetPoint("BOTTOMLEFT", 24, 20)
 	self.confirm = cf
 end
 
@@ -1021,6 +1298,8 @@ function IN:InitState()
 	if first then role = HUI:CurrentRole() or "DPS"
 	else role = HUI.layoutName == HUI.LAYOUT_FOR_ROLE.HEAL and "HEAL" or "DPS" end
 	local es = Round2(Clamp(tonumber(style.uiScale) or 1, ES_MIN, ES_MAX))
+	local census, plan = IN.Census(), db.barPlan
+	local centre = HUI.ZoneFor(res.w, res.h)
 	self.state = {
 		step = 1,
 		lang = lang,
@@ -1030,6 +1309,10 @@ function IN:InitState()
 			or Round2(Clamp(HUI:GetGameScale(), HUI.GAME_SCALE_MIN, HUI.GAME_SCALE_MAX)),
 		es = es,
 		esStart = es, -- solo se escribe si se mueve
+		zone = centre and (first and centre or db.zone or 1),
+		census = census,
+		bars = IN.StartBars(census),
+		barMode = plan and plan.mode or "ENSO",
 		role = role,
 		-- como esté; de serie (marcado) solo si nunca se ha elegido
 		auto = db.roleAuto == true or (db.roleAuto == nil and not db.installDone),
@@ -1065,20 +1348,27 @@ function IN:Refresh()
 		p:SetShown(i == st.step)
 		p.Refresh()
 	end
-	self.skip.text:SetText(L["Saltar instalador (queda lo de serie)"])
+	local first = IN.First()
+	self.skip.text:SetText(first and L["Saltar: usar lo recomendado"] or L["Saltar instalador (queda lo de serie)"])
 	self.skip:SetWidth(Width(self.skip.text) + 12)
 	self.back.text:SetText(L["ATRÁS"])
 	self.back:SetShown(st.step >= 2)
 	self.back:Paint()
-	self.next.text:SetText(st.step == 1 and L["EMPEZAR"] or st.step == #IN.STEPS and L["RECARGAR LA INTERFAZ"]
-		or L["SIGUIENTE"])
+	local last = st.step == #IN.STEPS
+	self.next.text:SetText(st.step == 1 and L["EMPEZAR"] or last and (IN.Reading() and L["Leyendo tu interfaz…"]
+		or L["RECARGAR LA INTERFAZ"]) or L["SIGUIENTE"])
+	self.next:SetAlpha(last and IN.Reading() and 0.5 or 1)
 	self.next:SetWidth(math.max(220, Width(self.next.text) + 48))
 	self.next:Paint()
 	local cf = self.confirm
 	Paint(cf.box, { pal.win[1], pal.win[2], pal.win[3], 1 }, LINE)
 	cf.title:SetText(L["¿Saltar el instalador?"])
-	cf.text:SetText(L["Todo queda como viene de serie. Puedes volver cuando quieras con /enso install."])
-	self.confirmYes.text:SetText(L["SALTAR"])
+	cf.text:SetText(first and L["Lo recomendado conserva todas las barras que usas y recarga la interfaz. Con AHORA NO todo sigue como estaba y te lo pregunto en la próxima entrada."]
+		or L["Todo queda como lo tienes. Puedes volver cuando quieras con /enso install."])
+	self.confirmYes.text:SetText(first and L["USAR LO RECOMENDADO"] or L["SALTAR"])
+	self.confirmLater.text:SetText(L["AHORA NO"])
+	self.confirmLater:SetShown(first)
+	self.confirmLater:Paint()
 	self.confirmYes:Paint()
 	self.confirmNo.text:SetText(L["SEGUIR"])
 	self.confirmNo:Paint()
@@ -1088,8 +1378,10 @@ end
 -- Acciones
 ---------------------------------------------------------------------------
 function IN:Open()
-	if not self.win then self:Build() end
 	self:InitState()
+	if not self.win then self:Build() end
+	-- al llegar el diseño del Modo Edición ya se puede terminar
+	ns.Before.OnReady = function() if IN.win:IsShown() then IN:Refresh() end end
 	self.closing = nil
 	self.confirm:Hide()
 	self.win:SetScale(self:FitScale(UIParent:GetWidth(), UIParent:GetHeight()))
@@ -1122,7 +1414,7 @@ function IN:Back() self:Go(self.state.step - 1) end
 
 function IN:Skip()
 	self.confirm:Hide()
-	IN.onSkip()
+	if IN.onSkip() == false then return end
 	self:Close()
 end
 
@@ -1142,6 +1434,45 @@ function IN:PickRes(id)
 	local card = self:Card(id)
 	self.state.res = card.id
 	self.state.gs = HUI.RecommendedScale(card.h)
+	self.state.zone = HUI.ZoneFor(card.w, card.h)
+	self:Refresh()
+end
+
+-- Cerca de una de las tres propuestas, se queda en ella
+function IN:SetZone(v)
+	local card = self:Card()
+	local centre, least = HUI.ZoneFor(card.w, card.h)
+	if not centre then return end
+	v = Clamp(v, least, 1)
+	for _, x in ipairs({ centre, (1 + centre) / 2, 1 }) do if math.abs(v - x) < 0.006 then v = x end end
+	self.state.zone = v
+	self:Refresh()
+end
+
+function IN:FlipBar(n)
+	if n == 1 then return end -- la barra 1 siempre está
+	self.state.bars[n] = not self.state.bars[n] or nil
+	self.state.barsTouched = true
+	self:Refresh()
+end
+function IN:MoreBars()
+	self.state.bars, self.state.barsTouched = ns.BarCensus.Add(self.state.bars), true
+	self:Refresh()
+end
+function IN:LessBars()
+	self.state.bars, self.state.barsTouched = ns.BarCensus.Remove(self.state.bars), true
+	self:Refresh()
+end
+
+-- ¿Se sabe dónde estaba alguna barra?
+function IN:CanKeepPlace()
+	local c = self.state.census
+	for n = 1, 8 do if not c.other and c.bars[n].rect then return true end end
+	return false
+end
+function IN:PickBarMode(mode)
+	self.state.barMode = mode == "SAME" and self:CanKeepPlace() and "SAME" or "ENSO"
+	self.state.barsTouched = true
 	self:Refresh()
 end
 
@@ -1190,11 +1521,59 @@ function IN.PlatesBlocker()
 	return PL and PL:Blocker()
 end
 
+-- Primera entrada: aún no hay nada de Enso puesto
+function IN.First() return HUI.db.style.look == nil end
+
+-- ¿Falta que llegue algo de la copia de la interfaz? (Before.lua)
+function IN.Reading() return IN.First() and not ns.Before.Ready() end
+
+local function NotYet()
+	local why = InCombatLockdown() and L["No disponible en combate."] or IN.Reading() and L["Leyendo tu interfaz…"]
+	if why then HUI:Print(why) end
+	return why and true or false
+end
+
+-- Las barras de la persona. Con Enso ya puesto las de Blizzard no se ven: de
+-- dónde estaban vale lo que se leyó la primera vez (EnsoCharDB.census)
+function IN.Census()
+	local c, old = ns.BarCensus.Read(), HUI.char and HUI.char.census
+	if IN.First() or not old then return c end
+	for n = 1, 8 do
+		local b, o = c.bars[n], old.bars[n]
+		b.icons, b.rows, b.orient, b.rect = o.icons, o.rows, o.orient, o.rect
+	end
+	c.cdm = old.cdm or c.cdm
+	return c
+end
+
+-- Marcadas al abrir: las del plan; sin plan, las que ya se ven en Enso o, la
+-- primera vez, las que usa la persona
+function IN.StartBars(census)
+	local BC, plan, ab = ns.BarCensus, HUI.db.barPlan, HUI.modules.ActionBars
+	if plan then return BC.Copy(plan.on) end
+	if IN.First() or not (ab and ab.FreeCfg) then return BC.Default(census) end
+	local on = {}
+	for n = 2, 8 do
+		local c, b = ab:FreeCfg("bar" .. n), census.bars[n]
+		if b.on and c.shown ~= false and (b.spells > 0 or not c.hideEmpty) then on[n] = true end
+	end
+	return BC.Copy(on)
+end
+
+-- Enciende en Blizzard las barras marcadas. Devuelve false si no se pudo.
+function IN.TurnOnBars(plan)
+	if not GetActionBarToggles then return false end
+	local want = { GetActionBarToggles() } -- barras 2 a 8 y lo que el juego añada
+	for n = 2, 8 do if plan.toggles[n] then want[n - 1] = true end end
+	for i = 1, 7 do if want[i] == nil then want[i] = false end end
+	return ns.Before.SetToggles(want) and true or false
+end
+
 -- RECARGAR LA INTERFAZ: guarda lo elegido; los diseños y los ajustes del
 -- juego se aplican tras recargar (db.installPending)
 function IN.onFinish(state)
-	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-	local db = HUI.db
+	if NotYet() then return false end
+	local db, first = HUI.db, IN.First()
 	-- quien ya usaba Enso (con o sin instalador, o con paneles colocados):
 	-- copia antes de tocar nada
 	local function Placed(p) return p and p.positions and next(p.positions) ~= nil end
@@ -1209,7 +1588,14 @@ function IN.onFinish(state)
 	db.roleAuto = state.auto
 	local opts = {}
 	for k, v in pairs(state.opts) do opts[k] = v end
-	db.installPending = { role = state.role, opts = opts }
+	-- quien ya usaba Enso y no tocó este paso conserva sus barras como las tiene
+	local plan = (first or state.barsTouched) and ns.BarCensus.Plan(state.census, state.bars, state.barMode)
+	if plan then db.barPlan = plan end
+	db.zone = state.zone and state.zone < 0.995 and state.zone or nil
+	if first then HUI.char.census = state.census end
+	HUI.char.barsSeen = true
+	db.installPending = { role = state.role, opts = opts, plan = plan and true or nil, fresh = first or nil,
+		cdm = first and state.census.cdm or nil }
 	-- las placas arrancan al recargar: se deciden ya
 	if db.plates and opts.plates ~= nil then
 		db.plates.enabled = opts.plates
@@ -1217,24 +1603,28 @@ function IN.onFinish(state)
 	end
 	db.installDone = IN.VERSION
 	IN:Close()
-	ReloadUI()
+	-- lo último: tocar las barras de Blizzard las contamina hasta recargar
+	if plan then IN.TurnOnBars(plan) end
+	HUI:Reload()
 end
 
--- Saltar: sin estilo elegido queda ZEN y no vuelve a salir
+-- Saltar: con un estilo ya elegido no toca nada; la primera vez, lo recomendado
+-- con todas las barras en uso y sin tocar los ajustes del juego
 function IN.onSkip()
-	local db = HUI.db
-	if db.style.look then return end
-	local seen = HUI:LookKey(HUI.look) -- el que ya se ve
-	HUI:SetLook("MINIMAL", true)
-	db.installDone = IN.VERSION
-	if db.plates and ns.PlateCore.FirstRun(db, true, IN.PlatesBlocker()) == "ON" then HUI.modules.Plates:TurnOn() end
-	if seen ~= "MINIMAL" then return ReloadUI() end
-	-- ZEN esperó al instalador para colocar su distribución de serie (Arrange.lua);
-	-- en combate queda para la próxima entrada
-	if HUI.isMinimal and db.minimalArranged ~= 3 and HUI.Arrange and not InCombatLockdown() then
-		db.minimalArranged, db.minimalPetSpot = 3, 1
-		HUI:Arrange("MINIMAL")
-	end
+	if HUI.db.style.look then return end
+	if NotYet() then return false end
+	local lang = IN.state.lang
+	IN:InitState()
+	local st = IN.state
+	st.lang = lang
+	st.opts = { plates = st.opts.plates }
+	return IN.onFinish(st)
+end
+
+-- AHORA NO: todo sigue como estaba y vuelve a salir en la próxima entrada
+function IN.onLater()
+	IN:Close()
+	HUI:WaitingNotice()
 end
 
 -- Tras recargar, con los módulos ya creados (una sola vez). Lo pendiente solo
@@ -1245,6 +1635,7 @@ function IN:ApplyPending()
 	if not p then return end
 	-- la plantilla del rol manda sobre la distribución de serie de ZEN
 	if HUI.isMinimal then db.minimalArranged, db.minimalPetSpot = 3, 1 end
+	db.ipBottomV1 = true -- (y sobre la de una sola vez de Arrange.lua)
 	local result = { applied = {}, notes = {} }
 	if p.opts then
 		local ok, res = pcall(HUI.ApplyGameOpts, HUI, p.opts)
@@ -1256,8 +1647,20 @@ function IN:ApplyPending()
 			result.notes[1] = L["No se pudieron aplicar los ajustes del juego."]
 		end
 	end
-	local ok, err = pcall(HUI.ApplyRoleTemplates, HUI, p.role)
+	local ok, err = pcall(function()
+		-- las barras, con su tamaño, antes de colocar nada
+		local ab, cd = HUI.modules.ActionBars, HUI.modules.Cooldowns
+		if p.plan and db.barPlan and ab and ab.ApplyPlan then ab:ApplyPlan(db.barPlan) end
+		if p.cdm and cd and cd.ApplyCensus then cd:ApplyCensus(p.cdm) end
+		HUI:ApplyRoleTemplates(p.role)
+		-- recién instalado: aunque tenga un diseño propio, Enso trabaja en el suyo
+		if p.fresh and HUI.EditModeSyncOn and HUI:EditModeSyncOn() then HUI:SyncEditModeLayout(true) end
+	end)
 	if ok then
+		if HUI.CheckBars then
+			local okB, errB = pcall(HUI.CheckBars, HUI, result.notes)
+			if not okB then HUI:ReportError(errB) end
+		end
 		db.installPending = nil
 		-- con el automático, manda ya la especialización actual
 		local chosen = HUI.layoutName
@@ -1287,22 +1690,11 @@ function IN:Restore()
 	if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
 	local b = HUI.db.installBackup
 	if not b then return end
-	StaticPopupDialogs.ENSO_RESTORE = {
+	Popup("ENSO_RESTORE", {
 		text = L["|cff3fd0e0Enso|r\n\n¿Restaurar el diseño guardado el %s? Se pierden los cambios de diseño hechos desde entonces y se recarga la interfaz."],
 		button1 = L["RESTAURAR"], button2 = L["CANCELAR"],
 		OnAccept = DoRestore,
-		-- por encima de la ventana del instalador (el recuadro es compartido:
-		-- al cerrar vuelve a su capa)
-		OnShow = function(popup)
-			popup.ensoStrata = popup:GetFrameStrata()
-			popup:SetFrameStrata("FULLSCREEN_DIALOG")
-		end,
-		OnHide = function(popup)
-			if popup.ensoStrata then popup:SetFrameStrata(popup.ensoStrata) end
-		end,
-		timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-	}
-	StaticPopup_Show("ENSO_RESTORE", date("%d/%m %H:%M", b.at))
+	}, date("%d/%m %H:%M", b.at))
 end
 
 function IN:Enable()
@@ -1312,11 +1704,11 @@ function IN:Enable()
 		self:UnregisterEvent("PLAYER_ENTERING_WORLD")
 		if HUI.db.installPending then
 			C_Timer.After(3, function() OutOfCombat(function() IN:ApplyPending() end) end)
-		elseif not HUI.db.style.look then
+		elseif not HUI.db.style.look and not HUI.db.off then
 			-- primera entrada
 			C_Timer.After(2.5, function()
 				OutOfCombat(function()
-					if not HUI.db.style.look and not (IN.win and IN.win:IsShown()) then IN:Open() end
+					if not HUI.db.style.look and not HUI.db.off and not (IN.win and IN.win:IsShown()) then IN:Open() end
 				end)
 			end)
 		end

@@ -213,7 +213,13 @@ function HUI:RestorePositionRaw(frame)
 		pos = frame.huiDefault
 	end
 	frame:ClearAllPoints()
-	local ok = pcall(frame.SetPoint, frame, pos[1], UIParent, pos[2], pos[3], pos[4])
+	local x = pos[3]
+	-- sitio de serie pegado a un lado: al lado de la zona de juego
+	if pos == frame.huiDefault and not frame.huiOnScreen then
+		local zl = self:ZoneRect() / HUI.RelScale(frame)
+		if zl > 0 then x = pos[2]:find("LEFT") and x + zl or pos[2]:find("RIGHT") and x - zl or x end
+	end
+	local ok = pcall(frame.SetPoint, frame, pos[1], UIParent, pos[2], x, pos[4])
 	if not ok then
 		-- Posición guardada inválida: descartarla y usar la de por defecto
 		self.db.positions[frame.huiKey] = nil
@@ -714,29 +720,38 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		end
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
-		for _, name in ipairs(self.moduleOrder) do
-			local mod = self.modules[name]
-			local cfg = self.db[name:lower()]
-			if mod.Enable and (not cfg or cfg.enabled ~= false) then
-				-- Un módulo que falle NO debe impedir que carguen los demás.
-				-- El error se sigue mostrando (BugSack) gracias a geterrorhandler.
-				-- (y queda guardado en db.debug.moduleErrors para revisarlo fuera del juego)
-				local ok = xpcall(mod.Enable, function(err)
-					self.db.debug = self.db.debug or {}
-					self.db.debug.moduleErrors = self.db.debug.moduleErrors or {}
-					self.db.debug.moduleErrors[name] = date("%Y-%m-%d %H:%M") .. " · " .. tostring(err) .. "\n" .. (debugstack(2, 12, 0) or "")
-					return geterrorhandler()(err)
-				end, mod)
-				if not ok then
-					self.failed = self.failed or {}
-					table.insert(self.failed, name)
-					self:Print(L["El módulo "] .. name .. L[" falló al cargar; el resto sigue funcionando."])
-				end
-			end
-		end
-		C_Timer.After(3, function() HUI:MigrateBindings() end)
+		-- antes que nada: la copia de la interfaz de antes (Before.lua)
+		local ok, err = pcall(ns.Before.Take)
+		if not ok then geterrorhandler()(err) end
+		self:StartModules()
+		if not self:Waiting() then C_Timer.After(3, function() HUI:MigrateBindings() end) end
 	end
 end)
+
+-- Crea los módulos encendidos. En espera (Before.lua), solo el instalador.
+function HUI:StartModules()
+	local waiting = self:Waiting()
+	for _, name in ipairs(self.moduleOrder) do
+		local mod = self.modules[name]
+		local cfg = self.db[name:lower()]
+		if mod.Enable and (not waiting or name == "Installer") and (not cfg or cfg.enabled ~= false) then
+			-- Un módulo que falle NO debe impedir que carguen los demás.
+			-- El error se sigue mostrando (BugSack) gracias a geterrorhandler.
+			-- (y queda guardado en db.debug.moduleErrors para revisarlo fuera del juego)
+			local ok = xpcall(mod.Enable, function(err)
+				self.db.debug = self.db.debug or {}
+				self.db.debug.moduleErrors = self.db.debug.moduleErrors or {}
+				self.db.debug.moduleErrors[name] = date("%Y-%m-%d %H:%M") .. " · " .. tostring(err) .. "\n" .. (debugstack(2, 12, 0) or "")
+				return geterrorhandler()(err)
+			end, mod)
+			if not ok then
+				self.failed = self.failed or {}
+				table.insert(self.failed, name)
+				self:Print(L["El módulo "] .. name .. L[" falló al cargar; el resto sigue funcionando."])
+			end
+		end
+	end
+end
 
 -- 2026-12-23: HardwareUI pasó a llamarse Enso. Los atajos asignados a los
 -- comandos de antes pasan a los nuevos (una vez; fuera de combate).
@@ -789,7 +804,7 @@ end)
 -- clientes en inglés). Los argumentos instance / always / test también valen.
 HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
 	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla", upgrades = "mejoras",
-	objectives = "objetivos" }
+	objectives = "objetivos", restore = "volver" }
 HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
 local CMD_EN = {}
 for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end
@@ -800,6 +815,11 @@ SlashCmdList.ENSO = function(msg)
 	msg = (msg or ""):lower():trim()
 	local cmd, rest = msg:match("^(%S*)%s*(.-)$")
 	cmd = HUI.CMD_ALIAS[cmd] or cmd
+	-- en espera no hay módulos: solo el instalador y la vuelta atrás
+	if HUI:Waiting() and cmd ~= "volver" and not (cmd == "install" and not HUI.db.off) then
+		if msg == "" or cmd == "install" then return HUI:OpenWaiting() end
+		return HUI:WaitingNotice()
+	end
 	if HUI.commands[cmd] and cmd ~= "test" then
 		rest = rest:gsub("^(%S+)", function(a) return HUI.ARG_ALIAS[a] or a end)
 	end
@@ -882,7 +902,7 @@ do
 	em:RegisterEvent("PLAYER_ENTERING_WORLD")
 	em:RegisterEvent("PLAYER_LOGOUT")
 	em:SetScript("OnEvent", function(_, event, isLogin, isReload)
-		if not HUI.char or not C_EditMode then return end
+		if not HUI.char or not C_EditMode or HUI:Waiting() then return end
 		if event == "PLAYER_LOGOUT" then
 			if ready then HUI.char.editModeLayout = ActiveLayoutName() or false end
 			return
