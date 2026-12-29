@@ -49,6 +49,16 @@ function QL:Place()
 	HUI:RestorePosition(a)
 end
 
+-- En el modo mover se agarra de toda la lista, no solo de la franja del ancla
+function QL:Cover()
+	local a, view = self.anchor, self.view
+	local over = a.huiOverlay
+	local more = view:IsShown() and view:GetHeight() * self:Get("scale") - a:GetHeight() or 0
+	over:ClearAllPoints()
+	over:SetPoint("TOPLEFT", a, "TOPLEFT")
+	over:SetPoint("BOTTOMRIGHT", a, "BOTTOMRIGHT", 0, -math.max(0, more))
+end
+
 -- Borde derecho y base de la lista, en unidades de UIParent (ahí van las
 -- demás secciones de Blizzard)
 function QL:Bottom()
@@ -103,6 +113,7 @@ function QL:Refresh()
 		self:Paint()
 	else
 		view:Hide()
+		self:Cover()
 	end
 	if self.Tidy then self.Tidy() end
 	self.quests = quests
@@ -126,6 +137,7 @@ end
 function QL:Paint()
 	local m, now = self.model, GetTime()
 	self.view:Paint(m, self.get)
+	self:Cover()
 	if self.ticking or m.closed then return end
 	for _, g in ipairs(m.groups) do
 		for _, quest in ipairs(g.list) do
@@ -390,6 +402,7 @@ function QL:Enable(tidy)
 	a:SetSize(self:Get("width") * self:Get("scale"), 40)
 	self.view = QW.New(a, HUI.look, "Enso_QuestList", ON)
 	self.view:Hide()
+	a.huiManualDrag = true -- el arrastre del juego puede dejarla sin anclaje
 	HUI:MakeMovable(a, KEY, { "TOPRIGHT", "TOPRIGHT", -20, -260 }, { mouseOnlyUnlocked = true, label = L["OBJETIVOS"] })
 	local stop = a:GetScript("OnDragStop") -- al soltarla, los botones y las demás secciones van detrás
 	a:SetScript("OnDragStop", function(f) stop(f) QL:Queue() end)

@@ -471,7 +471,7 @@ local function screen(own, look)
 	function HUI:SafeRegister(f, ...) for i = 1, select("#", ...) do f:RegisterEvent((select(i, ...))) end end
 	HUI.RelScale = function() return 1 end
 	function HUI:ScreenRect(f) if f.rect then return unpack(f.rect) end if f.anchorRect then return f.anchorRect() end end
-	function HUI:MakeMovable(f, key, default) f.huiKey, f.huiDefault, self.movables[key] = key, default, f f:SetScript("OnDragStop", function() end) self:RestorePosition(f) end
+	function HUI:MakeMovable(f, key, default) f.huiOverlay = env.CreateFrame("Button", nil, f) f.huiKey, f.huiDefault, self.movables[key] = key, default, f f:SetScript("OnDragStop", function() end) self:RestorePosition(f) end
 	function HUI:RestorePosition(f) local d = self.db.positions[f.huiKey] or f.huiDefault f:ClearAllPoints() f:SetPoint(d[1], env.UIParent, d[2], d[3], d[4]) end
 	-- seguimiento de Blizzard: mazmorra, campaña, misiones y logros
 	local tr = stub.frame("Frame", env.UIParent)
@@ -637,6 +637,43 @@ test("misiones: sale donde estaba la de Blizzard, o donde la dejaste", function(
 	S.HUI:RestorePosition(S.QL.anchor)
 	S.fire("QUEST_LOG_UPDATE") S.tick(0.1)
 	eq(S.QL.anchor.points[1][1], "CENTER", "no se recoloca")
+end)
+-- Mover (2026-12-29): solo se podía agarrar por una franja de 40 px arriba
+test("misiones: al mover se agarra de toda la lista, con el arrastre propio", function()
+	local list = {} for i = 1, 6 do list[i] = q(i, 0, 5) end
+	local S = screen(OWN) S.start(list)
+	local a = S.QL.anchor
+	eq(a.huiManualDrag, true, "arrastre propio")
+	local function bottom()
+		local o = a.huiOverlay
+		eq(o.points[1][1], "TOPLEFT") eq(o.points[2][1], "BOTTOMRIGHT") eq(o.points[2][2], a)
+		return a:GetHeight() - (o.points[2][5] or 0)
+	end
+	local tall = bottom()
+	assert(tall >= S.QL.view:GetHeight() * S.QL:Get("scale") - 0.5 and tall > 100, "cubre la lista: " .. tall)
+	S.list = {} S.fire("QUEST_LOG_UPDATE") S.tick(0.1)
+	eq(bottom(), 40, "sin misiones, solo la franja")
+end)
+test("misiones: el seguimiento de Blizzard no se queda sin sitio al moverlo en el Modo Edición", function()
+	local S = screen(OWN)
+	local tr, x, y = S.tr, 1000, 500
+	S.env.GetCursorPosition = function() return x, y end
+	S.env.UIParent.GetEffectiveScale = function() return 1 end
+	tr.OnEditModeEnter = function() end
+	tr.StartMoving = function(f) f:ClearAllPoints() end
+	tr.StopMovingOrSizing = function(f) if S.good then f:SetPoint("CENTER", S.env.UIParent, "CENTER", 1, 2) end end
+	tr.SetPointBase = tr.SetPoint
+	S.start({ q(1, 0, 5) })
+	tr:StartMoving() x, y = 900, 450 tr:StopMovingOrSizing()
+	eq(#tr.points, 1, "tiene sitio")
+	local p = tr.points[1]
+	eq(p[1], "TOPRIGHT") eq(p[3], "TOPRIGHT") eq(p[4], 1880 - 1920 - 100, "sigue al ratón") eq(p[5], 800 - 1080 - 50)
+	-- sin medida al empezar (el juego lo acaba de soltar de su columna): vale la de antes
+	tr:OnEditModeEnter() tr.rect, tr.points = {}, {}
+	tr:StartMoving() x = 910 tr:StopMovingOrSizing()
+	eq(#tr.points, 1, "también") eq(tr.points[1][4], 1880 - 1920 + 10)
+	S.good = true tr:StartMoving() tr:StopMovingOrSizing()
+	eq(#tr.points, 1) eq(tr.points[1][1], "CENTER", "si el juego lo deja bien, no se toca")
 end)
 test("misiones: nunca pasa del borde de abajo de la pantalla", function()
 	local S = screen(OWN) S.start({})

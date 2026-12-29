@@ -1,3 +1,13 @@
+**1.6.1 (beta)**
+
+- Quest list: in move mode you can now grab it anywhere, not only by the thin strip at the top.
+- Fixed an error when moving the game's objective tracker in Blizzard's Edit Mode.
+
+---
+
+- Lista de misiones: en el modo mover ahora se agarra desde cualquier parte, no solo por la franja fina de arriba.
+- Corregido un error al mover el seguimiento de misiones del juego en el Modo Edición de Blizzard.
+
 **1.6.0 (beta)**
 
 - The installer now starts from your bars. It shows which ones you use, keeps them all, and lets you choose how many you want (1 to 8) and whether Ensō arranges them or leaves them where you had them. The icons per row of the cooldown manager are kept too.

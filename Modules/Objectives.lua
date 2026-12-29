@@ -426,6 +426,40 @@ function Objectives:UpdateCount()
 	self.readyIcon:SetShown(show)
 end
 
+-- Al arrastrarlo en el Modo Edición el juego puede dejarlo sin ningún anclaje, y
+-- entonces falla su propio código (2026-12-29): se le pone donde se soltó.
+-- SetPointBase es el SetPoint del juego, sin lo que le añade el Modo Edición.
+function Objectives.KeepAnchor(tracker)
+	local from, last
+	local function Rect() -- borde derecho y techo, en unidades de UIParent
+		local l, b, w, h = HUI:ScreenRect(tracker)
+		if l then return { x = l + w, y = b + h } end
+	end
+	local function Cursor()
+		local s = UIParent:GetEffectiveScale()
+		local x, y = GetCursorPosition()
+		return x / s, y / s
+	end
+	if tracker.OnEditModeEnter then hooksecurefunc(tracker, "OnEditModeEnter", function() last = Rect() end) end
+	hooksecurefunc(tracker, "StartMoving", function()
+		from = Rect() or last
+		if from then from.cx, from.cy = Cursor() end
+	end)
+	hooksecurefunc(tracker, "StopMovingOrSizing", function()
+		local at = from
+		from = nil
+		if tracker:GetNumPoints() > 0 then
+			last = Rect() or last
+			return
+		end
+		if not at or InCombatLockdown() then return end
+		local s, x, y = HUI.RelScale(tracker), Cursor()
+		last = { x = at.x + x - at.cx, y = at.y + y - at.cy }
+		local set = tracker.SetPointBase or tracker.SetPoint
+		set(tracker, "TOPRIGHT", UIParent, "TOPRIGHT", (last.x - UIParent:GetWidth()) / s, (last.y - UIParent:GetHeight()) / s)
+	end)
+end
+
 function Objectives:Build()
 	local tracker = ObjectiveTrackerFrame
 	local header = tracker.Header
@@ -434,6 +468,8 @@ function Objectives:Build()
 	if ObjectiveTrackerManager and ObjectiveTrackerManager.SetTextSize then
 		hooksecurefunc(ObjectiveTrackerManager, "SetTextSize", function() ApplyFonts(true) end)
 	end
+
+	self.KeepAnchor(tracker)
 
 	-- Fondo de Blizzard fuera (su opacidad del Edit Mode deja de importar)
 	if tracker.NineSlice then HUI:StripTextures(tracker.NineSlice) end
