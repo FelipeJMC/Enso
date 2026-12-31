@@ -99,6 +99,10 @@ Ensō saves your Edit Mode layout, bars, scale, chat tabs and the settings it to
 
 Ensō's own nameplates come already designed for each style: rank dragon and border, casts you can interrupt in orange, your debuffs, crowd control, quest progress and threat colours. Seven quick settings cover the usual changes, and a full designer lets you move every piece per unit type. They stay off if you use another nameplate addon. In dungeons, casters, bosses and lieutenants have their own colour, and the health bar is tinted while an enemy casts something you can interrupt.
 
+### Frames, buffs and debuffs
+
+Every frame has its own designer: click a piece to show, hide, resize or move it. Your buffs and debuffs can sit on your frame or in a panel of their own, which you can move anywhere and resize, with your choice of icons per row, rows and direction.
+
 ### Quest list
 
 ![Quest list in the ZEN and POP styles](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
@@ -188,6 +192,10 @@ Antes de cambiar nada, Ensō guarda tu diseño del Modo Edición, las barras, la
 ### Placas de nombre
 
 Las placas de Ensō vienen ya diseñadas para cada estilo: dragón y borde de rango, en naranja los lanzamientos que puedes cortar, tus debuffs, control de masas, avance de misión y colores de amenaza. Siete ajustes rápidos cubren lo habitual y un diseñador completo mueve cada pieza por tipo de unidad. Si usas otro addon de placas, no se encienden. En mazmorras, los lanzadores, los jefes y los tenientes llevan su propio color, y la barra de vida se tiñe mientras un enemigo lanza algo que puedes cortar.
+
+### Marcos, buffs y debuffs
+
+Cada marco tiene su diseñador: pulsa una pieza para mostrarla, ocultarla, cambiar su tamaño o moverla. Tus buffs y debuffs pueden ir en tu marco o en un panel propio, que mueves a donde quieras y cambias de tamaño, con los iconos por fila, las filas y la dirección que elijas.
 
 ### Lista de misiones
 
