@@ -134,6 +134,34 @@ local function NewArrow(f, right)
 end
 
 ---------------------------------------------------------------------------
+-- Aviso de corte: una capa de color sobre el relleno de una barra. Si se puede
+-- cortar y si es urgente pueden ser SECRETOS los dos: el marco se ve según lo
+-- primero y el color de la textura sale de lo segundo, sin mirar ninguno
+---------------------------------------------------------------------------
+local CLEAR = { 0, 0, 0 }
+local function NewWarn(bar)
+	local w = CreateFrame("Frame", nil, bar)
+	w:SetAllPoints(bar)
+	w:SetFrameLevel(bar:GetFrameLevel() + 1)
+	w.tex = w:CreateTexture(nil, "ARTWORK")
+	w.tex:SetTexture(M.white)
+	w.tex:SetAllPoints(bar:GetStatusBarTexture())
+	w.tex.huiMaskTo = bar
+	w:Hide()
+	return w
+end
+-- can = color si se puede cortar (nil = solo avisa de lo urgente)
+local function ShowWarn(w, locked, urgent, can, hot)
+	local a = CreateColor(hot[1], hot[2], hot[3], 1)
+	local b = can or CLEAR
+	local ok = pcall(function()
+		w:SetAlphaFromBoolean(locked, 0, 1)
+		w.tex:SetVertexColorFromBoolean(urgent, a, CreateColor(b[1], b[2], b[3], can and 1 or 0))
+	end)
+	w:SetShown(ok)
+end
+
+---------------------------------------------------------------------------
 -- Lanzamiento: barra propia con los métodos de la barra común (CastBar.lua),
 -- que es quien lee el lanzamiento y sabe tratar los datos secretos
 ---------------------------------------------------------------------------
@@ -163,6 +191,7 @@ local function NewCast(p)
 	cb.flash:SetAllPoints()
 	cb.flash:Hide()
 
+	cb.warn = NewWarn(cb.bar)
 	local over = CreateFrame("Frame", nil, cb)
 	over:SetAllPoints()
 	over:SetFrameLevel(cb.bar:GetFrameLevel() + 2)
@@ -200,6 +229,8 @@ local function StyleCast(f)
 	fill:SetTexture(HUI:BarTexFile(get("health", "texture")) or M.white)
 	Mask(cb.bar, fill, round)
 	Mask(cb.bar, cb.stripes, round)
+	cb.warn.tex:SetTexture(HUI:BarTexFile(get("health", "texture")) or M.white)
+	Mask(cb.warn, cb.warn.tex, round)
 	local can, cant = get("cast", "color"), get("cast", "lockedColor")
 	cb.canColor = CreateColor(can[1], can[2], can[3], 1)
 	cb.cantColor = CreateColor(cant[1], cant[2], cant[3], 1)
@@ -419,7 +450,12 @@ function PP.Create(parent, preview)
 	f.hp:SetValue(1)
 	f.hp:GetStatusBarTexture().huiMaskTo = f.hp
 	HUI:AttachPrediction(f.hp)
-	f.exec = f.hp:CreateTexture(nil, "OVERLAY")
+	f.warn = NewWarn(f.hp)
+	-- (por encima del aviso de corte)
+	local top = CreateFrame("Frame", nil, f.hp)
+	top:SetAllPoints()
+	top:SetFrameLevel(f.hp:GetFrameLevel() + 2)
+	f.exec = top:CreateTexture(nil, "OVERLAY")
 	f.exec:SetTexture(M.white)
 	f.exec:SetWidth(1.5)
 	f.exec:Hide()
@@ -514,6 +550,8 @@ function PP.Layout(f, look, ut, get)
 	local fill = f.hp:GetStatusBarTexture()
 	fill:SetTexture(HUI:BarTexFile(get("health", "texture")) or M.white)
 	Mask(f.hp, fill, round)
+	f.warn.tex:SetTexture(HUI:BarTexFile(get("health", "texture")) or M.white)
+	Mask(f.warn, f.warn.tex, round)
 	local exec = get("health", "exec")
 	f.exec:SetShown(exec > 0)
 	f.exec:ClearAllPoints()
@@ -605,7 +643,10 @@ function PP.Layout(f, look, ut, get)
 	Place(f, "cast", "TOPLEFT", "BOTTOMLEFT", indent, -geo.castGap):SetSize(w - indent, get("cast", "h"))
 	P.cast:SetShown(f.on.cast)
 	if f.on.cast then
-		f.cast = f.cast or NewCast(P.cast)
+		if not f.cast then
+			f.cast = NewCast(P.cast)
+			f.cast.onCast = function(_, locked, spell, inverted) PP.Warn(f, locked, spell, inverted) end
+		end
 		StyleCast(f)
 	end
 	f.on.casttarget = f.on.cast and get("casttarget", "show")
@@ -699,6 +740,31 @@ function PP.PaintBar(f, d)
 end
 
 -- Marca de banda (1-8, puede ser secreta) o nil
+-- ¿Hechizo importante? Lo dice el juego (los que matan si no se cortan)
+local function Urgent(spell)
+	if not (C_Spell and C_Spell.IsSpellImportant) or not (IsSecret(spell) or spell) then return false end
+	local ok, yes = pcall(C_Spell.IsSpellImportant, spell)
+	if not ok then return false end
+	if IsSecret(yes) then return yes end
+	return yes == true
+end
+-- Mientras lanza algo que se puede cortar: su barra de lanzamiento cambia de
+-- color si es urgente y la de vida se tiñe. Sin datos = ya no lanza.
+-- inverted = la barra se vacía con los colores al revés: esa no se toca
+function PP.Warn(f, locked, spell, inverted)
+	f.warn:Hide()
+	f.cast.warn:Hide()
+	if not IsSecret(locked) and locked == nil then return end
+	PP.PaintWarn(f, locked, Urgent(spell), inverted)
+end
+function PP.PaintWarn(f, locked, urgent, inverted)
+	local get = f.get
+	local hot, tint = get("cast", "urgentColor"), get("cast", "tint")
+	if not inverted then ShowWarn(f.cast.warn, locked, urgent, nil, hot) end
+	if tint == "NONE" or (f.d and f.d.info and f.d.info.tapped) then return end
+	ShowWarn(f.warn, locked, urgent, tint == "ALL" and get("cast", "color") or nil, hot)
+end
+
 function PP.PaintMark(f, index)
 	local on = f.get("mark", "show")
 	if on and IsSecret(index) then
@@ -819,8 +885,8 @@ end
 
 ---------------------------------------------------------------------------
 -- Vista previa (opciones): una placa de verdad con datos de muestra.
--- state = { target, cast, locked, quest, mark, auras, rank, others }; others =
--- hay un objetivo y no es esta
+-- state = { target, cast, locked, urgent, caster, quest, mark, auras, rank,
+-- others }; others = hay un objetivo y no es esta
 ---------------------------------------------------------------------------
 local YELLOW = { 1, 0.82, 0 }
 local WHO = {
@@ -838,8 +904,10 @@ function PP.Sample(ut, state, get)
 		health = 82, healthMax = 100, pct = 82, num = "4.1K", fighting = true,
 		quest = state.quest and ut == "ENEMY_NPC" and "3/8" or nil,
 		isTarget = state.target and true or false, hasTarget = (state.target or state.others) and true or false }
-	d.bar = PC.BarColor({ player = w.class ~= nil, class = w.class, friend = friend, reaction = 2 },
-		get("health", "colorMode"), get("health", "color"))
+	local role = ut == "ENEMY_NPC" and get("health", "prio") ~= "NONE"
+		and PC.Role({ rank = state.rank, power = state.caster and 0 or 1 })
+	d.bar = PC.BarColor({ player = w.class ~= nil, class = w.class, friend = friend, reaction = 2,
+		role = role and get("health", PC.ROLE_COLOR[role]) or nil }, get("health", "colorMode"), get("health", "color"))
 	return d
 end
 
@@ -848,7 +916,10 @@ local function SampleCast(f, state)
 	f.ctgt:SetText(on and f.on.casttarget and L["> Tú"] or "")
 	if not cb then return end
 	cb:SetShown(on and true or false)
+	f.warn:Hide()
+	cb.warn:Hide()
 	if not on then return end
+	PP.PaintWarn(f, state.locked and true or false, state.urgent and true or false)
 	local col = state.locked and cb.cantColor or cb.canColor
 	cb.bar:SetMinMaxValues(0, 1)
 	cb.bar:SetValue(0.6)

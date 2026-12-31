@@ -1,6 +1,6 @@
 -- Pruebas offline: lua5.1 tests/run.lua
 -- Cada spec recibe T: T.stub, T.test(nombre, fn), T.eq(obtenido, esperado, qué)
-local SPECS = { "anim_spec.lua", "resources_spec.lua", "modules_spec.lua", "locale_spec.lua", "setup_spec.lua", "templates_spec.lua", "installer_spec.lua", "upgrades_spec.lua", "plates_spec.lua", "menu_spec.lua", "objectives_spec.lua", "quests_spec.lua", "before_spec.lua", "bars_spec.lua", "zone_spec.lua", "globals_spec.lua" }
+local SPECS = { "anim_spec.lua", "resources_spec.lua", "modules_spec.lua", "locale_spec.lua", "setup_spec.lua", "templates_spec.lua", "installer_spec.lua", "upgrades_spec.lua", "plates_spec.lua", "menu_spec.lua", "objectives_spec.lua", "quests_spec.lua", "before_spec.lua", "bars_spec.lua", "zone_spec.lua", "keys_spec.lua", "share_spec.lua", "final_spec.lua", "auras_spec.lua", "globals_spec.lua" }
 
 local dir = arg[0]:match("^(.*/)") or "./"
 local stub = dofile(dir .. "stub.lua")

@@ -1602,6 +1602,7 @@ function IN.onFinish(state)
 		if opts.plates or not IN.PlatesBlocker() then db.plates.asked = true end
 	end
 	db.installDone = IN.VERSION
+	if first and ns.News then ns.News.MarkSeen() end -- recién llegado: nada es novedad
 	IN:Close()
 	-- lo último: tocar las barras de Blizzard las contamina hasta recargar
 	if plan then IN.TurnOnBars(plan) end

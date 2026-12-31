@@ -37,7 +37,7 @@ local GAP = 12                -- hueco entre paneles
 local NEEDS_SHOWN = {
 	bar1 = true, bar2 = true, bar3 = true, bar8 = true,
 	side = true, side2 = true, bar5 = true, bar7 = true,
-	stance = true, aspect = true,
+	stance = true, aspect = true, debuffs = true,
 }
 
 -- Margen inferior: IP-1 abajo a todo el ancho ocupa el borde (Core/DataBar)
@@ -290,6 +290,8 @@ local function Edges(o, vert, lift)
 	local bx = (o.mmLeft - GAP) - W
 	local _, bh = Place("buffs", "TOPRIGHT", bx, -EDGE)
 	local top = -EDGE - (bh and (bh + GAP) or 0)
+	local _, dh = Place("debuffs", "TOPRIGHT", bx, top)
+	top = top - (dh and (dh + GAP) or 0)
 	local ix = (o.objLeft - GAP) - W
 	Stack({ "mythic", "bosses", "threat", "loot" }, "TOPRIGHT", ix, top, -1)
 end

@@ -683,36 +683,3 @@ test("marco de Blizzard aparcado: si vuelve en combate no se ve, y al salir se a
 	pet:SetParent(container)
 	eq(pet:GetParent(), hidden, "fuera de combate vuelve enseguida")
 end)
-
-test("vigilante de barras: anota qué dato se contaminó, cuándo y tras qué evento", function()
-	local tainted = {}
-	local HUI, env, modules = new({ files = { "Modules/ActionBars.lua" } })
-	env.issecurevariable = function(t, k)
-		if tainted[t] and tainted[t][k] then return false, tainted[t][k] end
-		return true
-	end
-	env.date = function() return "hora" end
-	local TW = modules.ActionBars.TaintWatch
-	local bar = { numButtonsShowable = 12 }
-	local btn = { action = 61, bar = bar }
-	TW:Start({ { "MultiBarBottomLeft", bar }, { "MultiBarBottomLeftButton1", btn } })
-	eq(#HUI.db.taint, 1, "una ficha por sesión")
-	local s = HUI.db.taint[1]
-	eq(#s.found, 0, "todo limpio")
-	TW:Note("PLAYER_LEVEL_UP")
-	tainted[btn] = { action = "Enso" }
-	TW:Check()
-	TW:Check()
-	eq(#s.found, 1, "una sola vez por dato")
-	local e = s.found[1]
-	eq(e.what, "MultiBarBottomLeftButton1.action", "qué")
-	eq(e.by, "Enso", "quién")
-	eq(e.events:find("PLAYER_LEVEL_UP") ~= nil, true, "tras qué evento")
-	-- la contaminación de otro addon también se anota
-	tainted[bar] = { numButtonsShowable = "Otro" }
-	TW:Check()
-	eq(s.found[2].by, "Otro", "otro addon")
-	-- sesiones: solo las últimas
-	for _ = 1, 8 do TW:Start({}) end
-	eq(#HUI.db.taint, 4, "se guardan las 4 últimas")
-end)

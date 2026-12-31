@@ -335,6 +335,8 @@ local FLOW = {
 	RIGHT = { "BOTTOMLEFT", "BOTTOMRIGHT", 4, 0, "BOTTOMLEFT", false, true },
 	BOTTOM_RIGHT = { "TOPRIGHT", "BOTTOMRIGHT", 0, -4, "TOPRIGHT", true, false },
 	TOP_RIGHT = { "BOTTOMRIGHT", "TOPRIGHT", 0, 4, "BOTTOMRIGHT", true, true },
+	-- panel propio (Modules/Buffs.lua): el bloque llena su soporte
+	PANEL = { "TOPRIGHT", "TOPRIGHT", 0, 0, "TOPRIGHT", true, false },
 	-- dentro del marco, abajo a la izquierda (banda)
 	INSIDE = { "BOTTOMLEFT", "BOTTOMLEFT", 3, 3, "BOTTOMLEFT", false, true },
 }
@@ -515,6 +517,7 @@ function HUI:CreateBuffBlock(parent, opts)
 	end
 	o.c = self:CreateAuraContainer(parent, opts)
 	o.cmax = opts.max
+	if not o.c and opts.containerOnly then return nil end
 	if not o.c then
 		o.row = self:CreateAuraRow(parent, { size = opts.size, max = math.max(opts.max, opts.cap or 0), gap = opts.gap, filter = opts.filter })
 		o.row.max = opts.max
@@ -598,6 +601,26 @@ function HUI:CreateFakeBuffBlock(parent, opts)
 	o.SetFilter = function() end
 	o:Place("BOTTOM", 1, 0, 0)
 	return o
+end
+
+-- AURAS PRIVADAS (Retail): las mecánicas de jefe que solo dibuja el juego. Fila
+-- de n huecos hija de parent; quien la pide la coloca. nil si no las hay
+function HUI:CreatePrivateAuras(parent, size, gap, n)
+	if self.IS_FOREVER or not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return nil end
+	local h = CreateFrame("Frame", nil, parent)
+	h:SetSize(n * (size + gap) - gap, size)
+	for i = 1, n do
+		local slot = CreateFrame("Frame", nil, h)
+		slot:SetSize(size, size)
+		slot:SetPoint("LEFT", (i - 1) * (size + gap), 0)
+		pcall(C_UnitAuras.AddPrivateAuraAnchor, {
+			unitToken = "player", auraIndex = i, parent = slot,
+			showCountdownFrame = true, showCountdownNumbers = true,
+			iconInfo = { iconWidth = size, iconHeight = size,
+				iconAnchor = { point = "CENTER", relativeTo = slot, relativePoint = "CENTER", offsetX = 0, offsetY = 0 } },
+		})
+	end
+	return h
 end
 
 -- Cambiar el filtro (p. ej. objetivo amistoso u hostil)

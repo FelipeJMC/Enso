@@ -5224,9 +5224,9 @@ UF.DESIGN_DESC = {
 	combat = L["Aviso de combate junto al nivel."],
 	elite = L["Dragón de élite / jefe (dorado), raro élite (plateado) o estrella de raro (solo UF-2). Aquí se ve uno de muestra para colocarlo."],
 	cast = L["Barra de lanzamiento del marco (pieza aparte: se mueve con MOVE; sus piezas, en LANZAMIENTO)."],
-	debuffs = L["Debuffs del marco, con el tiempo debajo: posición, tamaño, tiempo, cuántos por fila y hacia dónde crecen. En UF-2, solo los tuyos en enemigos si quieres; en UF-1, apagados de serie."],
+	debuffs = L["Debuffs del marco, con el tiempo debajo: posición, tamaño, cuántos por fila y hacia dónde crecen. Los tuyos pueden ir también en un panel aparte: pestaña BUFFS Y DEBUFFS."],
 	classPower = L["Combos, runas, chi... (solo UF-1; pieza aparte)."],
-	buffs = L["Buffs del marco, con el tiempo debajo. En UF-1: tus buffs en vez de BF-1 (clic derecho = cancelar; al encenderlos, BF-1 se oculta). En UF-2: los del objetivo."],
+	buffs = L["Buffs del marco, con el tiempo debajo (los tuyos se cancelan con clic derecho). Los tuyos pueden ir también en un panel aparte: pestaña BUFFS Y DEBUFFS."],
 }
 -- Qué piezas admiten tamaño / desplazamiento y en qué marco existen
 UF.DESIGN_MOVE = { portrait = true, name = true, level = true, hpText = true, combat = true, buffs = true, debuffs = true,
@@ -5574,7 +5574,7 @@ function UF:ApplyGDDesign(kind)
 	for _, f in ipairs(self:GDFrames(kind)) do GD:Apply(f, kind) end
 end
 
--- BUFFS en UF-1 (en vez de BF-1): bloque de auras del jugador pegado al
+-- BUFFS en UF-1 (en vez de su panel): bloque de auras del jugador pegado al
 -- marco; se crea la primera vez que se enciende. Fuera de combate.
 function UF:ApplyPlayerBuffs()
 	local GD, f = HUI.GroupDesign, self.player
@@ -5599,43 +5599,49 @@ function UF:ApplyPlayerBuffs()
 		b:SetShown(on)
 		if on then PlaceAuraBlock(b, "uf1", part) end
 	end
+	-- (lo que no va en el marco, a su panel)
 	local BF = HUI.modules.Buffs
-	if BF and BF.SetSuppressed then BF:SetSuppressed(show) end
+	if BF and BF.Apply then BF:Apply() end
 	self:BlizzDebuffs()
 end
 
--- Debuffs de Blizzard (arriba a la derecha): con los DEBUFFS de UF-1
--- encendidos se esconden, para no verlos dos veces.
---  · Bloque de UF-1 con el contenedor del juego (Retail): fuera siempre. Las
---    auras privadas de las bandas (mecánicas de jefe) solo las dibuja el
---    juego: van en dos huecos propios junto al bloque.
+-- Debuffs de Blizzard (arriba a la derecha): si los pone Enso (en el marco o
+-- en su panel, Buffs.lua) se esconden, para no verlos dos veces.
+--  · Bloque con el contenedor del juego (Retail): fuera siempre. Las auras
+--    privadas de las bandas (mecánicas de jefe) solo las dibuja el juego: van
+--    en dos huecos propios junto al bloque.
 --  · Bloque de respaldo (Forever: en combate no se leen las auras): fuera de
 --    combate, invisible; en combate se ve el de Blizzard encima del bloque.
 local dfHidden
+-- Bloque que manda ahora y esquina en la que se coloca el de Blizzard (nil = ninguno)
+function UF:DebuffHost()
+	local GD, f = HUI.GroupDesign, self.player
+	if f and f.debuffBlock and GD and GD:Get("uf1", "debuffs") then return f.debuffBlock, "TOPLEFT" end
+	local BF = HUI.modules.Buffs
+	if BF and BF.DebuffPanel then return BF:DebuffPanel() end
+end
 local function DebuffFrameAlpha(on)
-	local DF = _G.DebuffFrame
 	UF.dfWant = on and 1 or 0
-	DF:SetAlpha(UF.dfWant)
-	local b = UF.player and UF.player.debuffBlock
+	_G.DebuffFrame:SetAlpha(UF.dfWant)
+	local b = UF:DebuffHost()
 	if b and b.row then b.row:SetAlpha(on and 0 or 1) end
 end
 function UF:BlizzDebuffs()
 	local DF = _G.DebuffFrame
 	if not DF or (InCombatLockdown() and DF:IsProtected()) then return end
-	local GD, f = HUI.GroupDesign, self.player
-	local blk = f and f.debuffBlock
-	local on = blk and GD and GD:Get("uf1", "debuffs")
-	if not on then
-		if self.dfParent then DF:SetParent(self.dfParent) self.dfParent = nil end
+	local blk = self:DebuffHost()
+	local own = self.player and self.player.debuffBlock
+	if self.privHolder then self.privHolder:SetShown(blk ~= nil and blk == own) end
+	if not (blk and blk.c) and self.dfParent then DF:SetParent(self.dfParent) self.dfParent = nil end
+	if not blk then
 		if self.dfWant then self.dfWant = nil DF:SetAlpha(1) end
-		if blk and blk.row then blk.row:SetAlpha(1) end
-		if self.privHolder then self.privHolder:Hide() end
 		return
 	end
 	if blk.c then
 		if not dfHidden then dfHidden = CreateFrame("Frame") dfHidden:Hide() end
 		self.dfParent = self.dfParent or DF:GetParent()
 		DF:SetParent(dfHidden)
+		if blk ~= own then return end -- (el panel lleva sus propios huecos)
 		-- (que nunca tumbe UF-1 / UF-2 si el juego cambia las reglas)
 		local ok, err = pcall(self.PrivateDebuffs, self, blk.c)
 		if not ok then HUI.db.debug = HUI.db.debug or {} HUI.db.debug.privateAuras = tostring(err) end
@@ -5656,39 +5662,24 @@ function UF:BlizzDebuffs()
 		end)
 	end
 	self:PinDebuffFrame()
-	DebuffFrameAlpha(false)
+	DebuffFrameAlpha(InCombatLockdown() and true or false)
 end
--- El de Blizzard justo sobre el bloque de UF-1 (antes del bloqueo de combate)
+-- El de Blizzard justo sobre el bloque (antes del bloqueo de combate)
 function UF:PinDebuffFrame()
-	local DF, blk = _G.DebuffFrame, self.player and self.player.debuffBlock
+	local DF = _G.DebuffFrame
+	local blk, corner = self:DebuffHost()
 	local host = blk and (blk.c or blk.row)
 	if not (DF and host) or (InCombatLockdown() and DF:IsProtected()) then return end
 	pcall(function()
 		DF:ClearAllPoints()
-		DF:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+		DF:SetPoint(corner, host, corner, 0, 0)
 	end)
 end
--- Auras privadas (Retail): dos huecos a la derecha del bloque de UF-1
+-- Auras privadas (Retail): dos huecos a la derecha del bloque del marco
 function UF:PrivateDebuffs(host)
-	if HUI.IS_FOREVER or not (C_UnitAuras and C_UnitAuras.AddPrivateAuraAnchor) then return end
-	local h = self.privHolder
-	if not h then
-		local s = PBUFF.size
-		h = CreateFrame("Frame", nil, self.player)
-		h:SetSize(2 * s + 4, s)
-		self.privHolder = h
-		for i = 1, 2 do
-			local slot = CreateFrame("Frame", nil, h)
-			slot:SetSize(s, s)
-			slot:SetPoint("LEFT", (i - 1) * (s + 4), 0)
-			pcall(C_UnitAuras.AddPrivateAuraAnchor, {
-				unitToken = "player", auraIndex = i, parent = slot,
-				showCountdownFrame = true, showCountdownNumbers = true,
-				iconInfo = { iconWidth = s, iconHeight = s,
-					iconAnchor = { point = "CENTER", relativeTo = slot, relativePoint = "CENTER", offsetX = 0, offsetY = 0 } },
-			})
-		end
-	end
+	local h = self.privHolder or HUI:CreatePrivateAuras(self.player, PBUFF.size, 4, 2)
+	if not h then return end
+	self.privHolder = h
 	-- (Retail no deja anclar las auras privadas al contenedor de auras del
 	-- juego: «would inherit forbidden aspects». Entonces van en la pantalla,
 	-- en el mismo sitio, a la derecha del bloque)

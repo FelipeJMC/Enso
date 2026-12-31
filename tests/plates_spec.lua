@@ -109,6 +109,21 @@ test("placas: prioridad del color de la barra", function()
 	local mine = { 0, 0, 1 }
 	eq(PC.BarColor({ tapped = true }, "CUSTOM", mine), mine, "color propio")
 end)
+test("placas: papel del enemigo, y qué color manda", function()
+	eq(PC.Role({ rank = "boss" }), "CHIEF", "jefe")
+	eq(PC.Role({ rank = "elite", lieutenant = true, power = 0 }), "CHIEF", "teniente, aunque lance")
+	eq(PC.Role({ rank = "elite", dungeon = true, level = 91, me = 90 }), "CHIEF", "un nivel por encima en mazmorra")
+	eq(PC.Role({ rank = "elite", dungeon = false, level = 91, me = 90 }), nil, "fuera de ella no dice nada")
+	eq(PC.Role({ rank = "elite", dungeon = true, level = 90, me = 90, power = 0 }), "CASTER", "maná")
+	eq(PC.Role({ dungeon = true, power = 1 }), nil, "el resto") eq(PC.Role({}), nil, "sin datos")
+	local K, blue = PC.COLORS, { 0, 0, 1 }
+	eq(PC.BarColor({ reaction = 2, role = blue }, "AUTO"), blue, "su papel")
+	eq(PC.BarColor({ reaction = 2, role = blue, threat = "HAS" }, "AUTO"), blue, "tanque y la tiene: sigue su papel")
+	eq(PC.BarColor({ reaction = 2, role = blue, threat = "LOST" }, "AUTO"), K.LOST, "perdida: manda la amenaza")
+	eq(PC.BarColor({ reaction = 2, role = blue, tapped = true }, "AUTO"), K.TAPPED, "reclamado")
+	eq(PC.BarColor({ reaction = 2, role = blue }, "REACTION"), K.HOSTILE, "por reacción")
+	eq(PC.BarColor({ reaction = 2, role = blue, threat = "HAS" }, "REACTION"), K.HAS, "por reacción, con amenaza")
+end)
 test("placas: rango y otros addons de placas", function()
 	eq(PC.RankColor("rareelite"), PC.COLORS.SILVER, "raro élite")
 	eq(PC.RankColor("rare"), PC.COLORS.SILVER, "raro")
@@ -190,6 +205,11 @@ local function game(opts)
 	env.UnitGroupRolesAssigned = function() return G.role or "NONE" end
 	env.IsInGroup = function() return G.grouped or false end
 	env.GetSpecialization = false
+	env.IsInInstance = function() return G.instance ~= nil, G.instance or "none" end
+	env.IsPlayerAtEffectiveMaxLevel = function() return true end
+	env.UnitEffectiveLevel = function(u) if u == "player" then return 10 end return G.units[u] and (G.units[u].level or 10) end
+	env.UnitPowerType = U("power", 1)
+	env.UnitIsLieutenant, env.UnitIsBossMob = U("lieutenant", false), false
 	env.UnitHealthPercent = false
 	env.C_CurveUtil = false
 	env.AbbreviateNumbers = tostring
@@ -204,14 +224,14 @@ local function game(opts)
 	}
 	env.Mixin = function(t, ...) for i = 1, select("#", ...) do for k, v in pairs((select(i, ...))) do t[k] = v end end return t end
 	env.Enum = { TooltipDataLineType = { QuestObjective = 8 } }
-	-- cast = { nombre, no interrumpible, canalizado }
+	-- cast = { nombre, no interrumpible, canalizado, id }
 	env.UnitCastingInfo = function(u)
 		local c = G.units[u] and G.units[u].cast
-		if c and not c[3] then return c[1], nil, "tex", 0, 2000, nil, nil, c[2] end
+		if c and not c[3] then return c[1], nil, "tex", 0, 2000, nil, nil, c[2], c[4] end
 	end
 	env.UnitChannelInfo = function(u)
 		local c = G.units[u] and G.units[u].cast
-		if c and c[3] then return c[1], nil, "tex", 0, 2000, nil, c[2] end
+		if c and c[3] then return c[1], nil, "tex", 0, 2000, nil, c[2], c[4] end
 	end
 	env.UnitCastingDuration, env.UnitChannelDuration, env.UnitEmpoweredChannelDuration = false, false, false
 	env.UnitThreatSituation = function(_, u) return G.units[u] and G.units[u].threat end
@@ -1029,6 +1049,83 @@ test("amenaza secreta: decide el juego, y al salir de combate se limpia", functi
 	eq(rawequal(tex.fromBool[1], s), true, "según a quién ataca")
 	eq(near({ tex.fromBool[2].r, tex.fromBool[2].g, tex.fromBool[2].b }, hex("2fb7c9")), true, "a ti: la tienes")
 	eq(near({ tex.fromBool[3].r, tex.fromBool[3].g, tex.fromBool[3].b }, hex("ff5fa2")), true, "a otro: perdida")
+end)
+---------------------------------------------------------------------------
+-- Prioridad por color y aviso de corte
+---------------------------------------------------------------------------
+test("prioridad: en mazmorra, lanzador azul y teniente morado; en el mundo, solo si se pide", function()
+	local G, PL = boot()
+	G.add("nameplate1", { name = "Mago", power = 0 })
+	G.add("nameplate2", { name = "Capitán", classification = "elite", level = 11 })
+	local function col(i) return PL.active["nameplate" .. i].hp.color end
+	eq(near(col(1), hex("d2453b")), true, "en el mundo, hostil")
+	PL:Set("ENEMY_NPC", "health", "prio", "ALWAYS")
+	eq(near(col(1), hex("4c7dff")), true, "siempre")
+	PL:Set("ENEMY_NPC", "health", "prio", "INSTANCE")
+	G.instance = "party"
+	G.fire("PLAYER_ENTERING_WORLD")
+	eq(near(col(1), hex("4c7dff")), true, "lanzador")
+	G.fire("UNIT_FLAGS", "nameplate2")
+	eq(near(col(2), hex("a35bff")), true, "teniente")
+	PL:Set("ENEMY_NPC", "health", "casterColor", { 1, 1, 1 })
+	eq(near(col(1), { 1, 1, 1 }), true, "el color que quiera el usuario")
+	PL:Set("ENEMY_NPC", "health", "prio", "NONE")
+	eq(near(col(2), hex("d2453b")), true, "apagado")
+	eq(#G.errors, 0, "sin errores")
+end)
+test("prioridad: el tanque ve el papel mientras tiene la amenaza, y el aviso si la pierde", function()
+	local f, G = tankGame({ name = "Mago", power = 0, threat = 3 })
+	G.instance = "party"
+	G.fire("PLAYER_ENTERING_WORLD")
+	eq(near(f.hp.color, hex("4c7dff")), true, "la tiene: azul")
+	G.units.nameplate1.threat = 0
+	G.fire("UNIT_THREAT_LIST_UPDATE", "nameplate1")
+	eq(near(f.hp.color, hex("ff5fa2")), true, "perdida")
+end)
+local function warn(w) return w:IsShown() and w:GetAlpha() > 0 and w.tex.vc or nil end
+test("corte: la barra de vida se tiñe mientras lanza algo cortable y vuelve al terminar", function()
+	local f, G, PL = one({ name = "A", cast = { "Bolt", false, false, 5 } })
+	eq(near(warn(f.warn), hex("ff8a1e")), true, "naranja")
+	G.units.nameplate1.cast[2] = true
+	G.fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "nameplate1")
+	eq(warn(f.warn), nil, "no cortable: nada")
+	G.units.nameplate1.cast = { "Bolt", false, false, 5 }
+	G.fire("UNIT_SPELLCAST_START", "nameplate1")
+	eq(warn(f.warn) ~= nil, true, "otra vez")
+	G.units.nameplate1.cast = nil
+	G.fire("UNIT_SPELLCAST_INTERRUPTED", "nameplate1")
+	eq(warn(f.warn), nil, "cortado")
+	eq(warn(f.cast.warn), nil, "y en su barra de lanzamiento")
+	G.units.nameplate1.cast = { "Bolt", false, false, 5 }
+	G.fire("UNIT_SPELLCAST_START", "nameplate1")
+	G.remove("nameplate1")
+	G.add("nameplate1", { name = "B" })
+	eq(warn(f.warn), nil, "placa reutilizada")
+	G.units.nameplate1.cast = { "Bolt", false, false, 5 }
+	PL:Set("ENEMY_NPC", "cast", "tint", "NONE")
+	eq(warn(f.warn), nil, "apagado")
+end)
+test("corte: lo urgente lleva su color en las dos barras; solo lo urgente si así se pide", function()
+	local G, PL = boot()
+	G.env.C_Spell = { IsSpellImportant = function(id) return id == 7 end }
+	G.add("nameplate1", { name = "A", cast = { "Muerte", false, false, 7 } })
+	G.add("nameplate2", { name = "B", cast = { "Bolt", false, false, 5 } })
+	local a, b = PL.active.nameplate1, PL.active.nameplate2
+	eq(near(warn(a.warn), hex("b6f02a")), true, "vida") eq(near(warn(a.cast.warn), hex("b6f02a")), true, "lanzamiento")
+	eq(b.cast.warn.tex.alpha == nil or b.cast.warn.tex:GetAlpha() ~= nil, true, "la otra, sin color propio")
+	PL:Set("ENEMY_NPC", "cast", "tint", "IMPORTANT")
+	eq(near(warn(a.warn), hex("b6f02a")), true, "urgente: sigue")
+	eq(b.warn.tex.fromColor.a, 0, "la normal, transparente")
+end)
+test("corte: con todo secreto decide el juego, sin errores", function()
+	local s, imp, id = stub.secret(), stub.secret(), stub.secret()
+	local G, PL = boot()
+	G.env.C_Spell = { IsSpellImportant = function(x) assert(rawequal(x, id)) return imp end }
+	G.add("nameplate1", { name = "A", cast = { stub.secret(), s, false, id } })
+	local f = PL.active.nameplate1
+	eq(#G.errors, 0, "sin errores")
+	eq(rawequal(f.warn.alphaFromBool[1], s), true, "se ve si se puede cortar") eq(f.warn.alphaFromBool[2], 0, "y si no, no")
+	eq(rawequal(f.warn.tex.fromBool[1], imp), true, "el color, según sea urgente")
 end)
 test("misión: fuera de la barra, a su derecha, y lejos de la flecha del objetivo", function()
 	local f, G = one({ name = "A", quest = "Centauros muertos: 3/8" })

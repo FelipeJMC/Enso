@@ -93,6 +93,14 @@ local function LevelColor(u, lvl)
 	return (d >= 5 and RED) or (d >= 3 and ORANGE) or (d >= -2 and YELLOW) or GREEN, false
 end
 
+-- Papel del enemigo: jefe o teniente, lanzador o ninguno
+local dungeon, instance = false, false
+local function RoleOf(u, rank)
+	return PC.Role({ rank = rank, boss = Safe(UnitIsBossMob or nil, u) == true, lieutenant = Safe(UnitIsLieutenant or nil, u) == true,
+		level = Safe(UnitEffectiveLevel or UnitLevel, u), me = Safe(UnitEffectiveLevel or UnitLevel, "player"),
+		dungeon = dungeon, power = Safe(UnitPowerType or nil, u) })
+end
+
 local function Info(_, f, u)
 	local d = f.d
 	local isPlayer = Safe(UnitIsPlayer, u) and true or false
@@ -117,6 +125,7 @@ local function Info(_, f, u)
 	gray = gray and enemy and not isPlayer or false
 	local cl = not isPlayer and HUI:GetClassification(u)
 	d.rank = cl and cl.key or nil
+	d.role = f.ut == "ENEMY_NPC" and not isPlayer and RoleOf(u, d.rank) or nil
 	d.info = { player = isPlayer, class = class, friend = not enemy, gray = gray,
 		reaction = Safe(UnitReaction, u, "player"), tapped = Safe(UnitIsTapDenied, u) and true or false }
 	d.nameColor = (gray and GRAY) or (f.ut == "FRIEND_NPC" and PC.COLORS.FRIEND) or nil
@@ -131,6 +140,10 @@ end
 local tank, grouped = false, false
 local function ReadRole()
 	grouped = IsInGroup() and true or false
+	local inside, kind = IsInInstance()
+	instance = inside and (kind == "party" or kind == "raid" or kind == "scenario") or false
+	-- (el nivel del enemigo solo dice algo a nivel máximo y en Retail)
+	dungeon = instance and kind == "party" and not HUI.IS_FOREVER and Safe(IsPlayerAtEffectiveMaxLevel or nil) == true
 	tank = Safe(UnitGroupRolesAssigned, "player") == "TANK"
 	if not tank and HUI.CurrentSpecRole then
 		local ok, role = pcall(HUI.CurrentSpecRole, HUI)
@@ -142,6 +155,9 @@ local function BarColor(_, f, u)
 	local d, get = f.d, f.get
 	local mode, own, K = get("health", "colorMode"), get("health", "color"), PC.COLORS
 	d.info.threat, d.ask = nil, nil
+	local prio = get("health", "prio")
+	local role = d.role and (prio == "ALWAYS" or (prio == "INSTANCE" and instance)) and get("health", PC.ROLE_COLOR[d.role]) or nil
+	d.info.role = role
 	d.bar = PC.BarColor(d.info, mode, own)
 	if not (grouped and f.ut == "ENEMY_NPC" and get("health", "threat")) or d.info.tapped or mode == "CUSTOM" then return end
 	-- (en combate, o no se sabe porque es secreto)
@@ -155,7 +171,7 @@ local function BarColor(_, f, u)
 		local okM, me = pcall(UnitIsUnit, tu, "player")
 		if not okM then return end
 		if IsSecret(me) then
-			d.ask = { me, tank and K.HAS or K.LOST, tank and K.LOST or d.bar }
+			d.ask = { me, tank and (mode ~= "REACTION" and role or K.HAS) or K.LOST, tank and K.LOST or d.bar }
 			return
 		end
 		status = me and 3 or 0
@@ -454,7 +470,7 @@ function PL:Enable()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED",
 		"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_FACTION", "UNIT_FLAGS",
-		"UNIT_CLASSIFICATION_CHANGED", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD",
+		"UNIT_CLASSIFICATION_CHANGED", "UNIT_DISPLAYPOWER", "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD",
 		"UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_TARGET", "GROUP_ROSTER_UPDATE",
 		"PLAYER_ROLES_ASSIGNED", "PLAYER_SPECIALIZATION_CHANGED", "RAID_TARGET_UPDATE", "QUEST_LOG_UPDATE",
 		"UNIT_AURA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED")
@@ -628,6 +644,9 @@ function PL:UnitInfo()
 		V(UnitCanAttack, "player", u), V(UnitReaction, u, "player"), V(UnitIsPlayer, u), V(UnitVehicleSeatCount, u),
 		V(UnitIsGameObject, u), V(UnitNameplateShowsWidgetsOnly, u), V(UnitHealthMax, u)))
 	HUI:Print(L["NP info: ¿se trata como objeto? "] .. tostring(PB.IsObject(u)))
+	local cl = HUI:GetClassification(u)
+	HUI:Print(string.format(L["papel %s · recurso %s · teniente %s · jefe %s · nivel efectivo %s (tú %s)"], tostring(RoleOf(u, cl and cl.key)),
+		V(UnitPowerType, u), V(UnitIsLieutenant, u), V(UnitIsBossMob, u), V(UnitEffectiveLevel, u), V(UnitEffectiveLevel, "player")))
 end
 
 HUI:RegisterCommand("np", L["activar/desactivar las placas de nombre (requiere /reload)"], function(arg)

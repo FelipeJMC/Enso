@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.6.1 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
+  Versión 1.7.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -23,8 +23,8 @@
 
 ## Índice
 
-- [Novedades en 1.2](#novedades-en-12)
-- [Novedades en 1.1](#novedades-en-11)
+- [Novedades en 1.7](#novedades-en-17)
+- [Lo que llegó de la 1.4 a la 1.6](#lo-que-llegó-de-la-14-a-la-16)
 - [Qué es](#qué-es)
 - [Cómo se ve](#cómo-se-ve)
 - [Instalación paso a paso](#instalación-paso-a-paso)
@@ -42,19 +42,22 @@
 
 ---
 
-## Novedades en 1.2
+## Novedades en 1.7
 
-- **Instalador de primera entrada.** Seis pasos: idioma, estilo, pantalla y escala (1920×1080, 2560×1440, 4K, 21:9 o la tuya), rol, ajustes del juego y listo. Se vuelve a abrir con `/enso install` o con el botón **INSTALADOR** de HUB.
-- **Diseños por rol.** DPS / Tanque usa el perfil A y Sanador el B, con cambio automático al cambiar de especialización (espera a salir de combate).
-- **RESTAURAR DISEÑO ANTERIOR.** Antes de aplicar, el instalador guarda una copia de tu diseño; este botón la devuelve (pide confirmación).
-- **Idioma según el cliente.** Español con el cliente en español (esES / esMX); inglés con cualquier otro. Se cambia en el instalador.
+- **Página de teclas nueva** (HUB › KEYBINDS): tus barras con el icono y la tecla de cada botón. Clic en un botón y pulsa la tecla; si ya la usa otra cosa, te dice cuál antes de cambiarla. Sugiere teclas libres, deja deshacer y sirve para todos tus personajes o solo para uno.
+- **Compartir el perfil completo** (HUB › PROFILES › COMPARTIR): un solo texto con el estilo, las posiciones, los marcos, las placas, las misiones, las barras y el círculo. Eliges qué partes salen y cuáles entran, y antes de importar se guarda una copia de lo tuyo.
+- **Placas con prioridad por color:** en mazmorras, lanzadores en azul y jefes y tenientes en morado; la barra se tiñe mientras lanzan algo que se puede cortar, con otro color si es urgente.
+- **Tus buffs y debuffs donde quieras:** en tu marco o en un panel propio que se mueve y cambia de tamaño.
+- **Pantalla de descanso**: al quedarte ausente, tu personaje dentro del círculo, la hora y lo que tienes pendiente (susurros, correo, durabilidad y bolsas). Se quita al moverte, con cualquier tecla y siempre al entrar en combate.
+- **Ventana de novedades**: una vez por versión, con un botón para ir a cada cosa.
 
-## Novedades en 1.1
+## Lo que llegó de la 1.4 a la 1.6
 
-- **Agua y tinta (ZEN y POP).** Nueva sección HUB › STYLE › **ANIMACIONES**: vida que fluye como agua, rastro de daño, ensō que gira en el círculo en reposo y se traza al entrar en combate, punta de pincel en el lanzamiento, fundidos, gotas en los recursos, onda al pulsar, tinta en las reutilizaciones y trazo en los procs. Todo se apaga por separado o de golpe, con **INTENSIDAD** de 1 a 5 y **VELOCIDAD** LENTA o NORMAL. Sin brillos ni pulsos.
-- **Recursos con Cooldowns.** El poder y el recurso de clase (combos, runas, esencia…) van ahora junto a las filas de Cooldowns. En HUB › Cooldowns › **RECURSOS** eliges si van en Cooldowns, en Player, sueltos o en el círculo. Si apagas el gestor de reutilizaciones de Blizzard, vuelven solos a Player.
-- **Procs en Retail.** En ZEN y POP, el proc de los botones de acción se dibuja con el filo de Ensō en lugar del brillo de Blizzard.
-- Arreglos de anclaje en Cooldowns, mejoras de rendimiento y pruebas automáticas fuera del juego.
+- **Placas de nombre propias**, diseñadas para cada estilo, con ajustes rápidos y diseñador (1.4).
+- **Lista de misiones propia** para ZEN y POP, con la misión en la que estás arriba y botones para sus objetos (1.5).
+- **Instalador que parte de tus barras**, zona de juego para pantallas anchas y copia de seguridad de tu interfaz anterior (1.6).
+
+El historial completo está en las [versiones publicadas](https://github.com/FelipeJMC/Enso/releases).
 
 ---
 
@@ -102,7 +105,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.6.1-beta.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.7.0.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -160,7 +163,7 @@ Si prefieres no usarlo, **Saltar: usar lo recomendado** aplica los valores recom
 
 Puedes volver a abrirlo con **`/enso install`** o con el botón **INSTALADOR** de la cabecera de HUB. Si ya usabas Ensō, antes de aplicar guarda una copia de los perfiles de diseño A y B, la escala, el estilo, las barras, la zona de juego y el perfil activo; **RESTAURAR DISEÑO ANTERIOR** (en la ventana **COPIA DE SEGURIDAD** y en el último paso del instalador, solo si hay copia) pide confirmación, la repone y recarga. Se guarda solo la última copia. No deshace los ajustes del juego ni el idioma: para volver a la interfaz de Blizzard, mira [Volver a tu interfaz anterior](#volver-a-tu-interfaz-anterior).
 
-1. Escribe **`/enso`** en el chat para abrir **HUB**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica), de estilo plano **DUOTONO**: buscador arriba, páginas con icono a la izquierda, lo elegido en el color de acento y los títulos de sección en violeta; los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha. La vista previa se ajusta sola: mide todo lo que se ve (también lo movido fuera del marco y las auras), lo centra y lo agranda lo que quepa; al arrastrar espera a que sueltes. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella. HUB solo enseña lo que sirve en tu estilo y en tu cliente: en ALEGRE y ESTELAR no salen el ESTILO de UF ni el BLASÓN (ALEGRE tampoco el dragón de rango ni la pieza ÉLITE; ESTELAR lo llama ARO DE RANGO), el BRILLO DEL MARCO solo sale en ESTELAR, la 3.ª fila de Console solo con los diseños A y B, y MODULES no lista lo que no hace nada en ese cliente (munición, golpe automático, aspecto, recolección y subir rangos solo en Forever; Mount solo en Retail). El tamaño y la posición del retrato van en la pieza RETRATO del diseñador; Meter se enciende en MODULES y las vistas de prueba en VER GRUPO / VER BANDA / VER JEFES.
+1. Escribe **`/enso`** en el chat para abrir **HUB**, el panel de configuración Es una ventana ancha que se ajusta sola a tu pantalla (Ctrl + rueda la agranda o achica), de estilo plano **DUOTONO**: buscador arriba, páginas con icono a la izquierda, lo elegido en el color de acento y los títulos de sección en violeta; los diseñadores de UNIT FRAMES y NAMEPLATES van en pestañas, con una vista previa grande a la izquierda y la pieza elegida a la derecha. La vista previa se centra al abrir el diseñador o al cambiar de marco y se queda quieta mientras ajustas: se recorre con las barras de abajo y de la derecha o arrastrando el fondo, − y + la acercan (50-300 %) y **CENTRAR** la vuelve a ajustar a lo que se ve. En todos los diseñadores cada pieza se mueve sola: mover una no arrastra a las que van junto a ella. HUB solo enseña lo que sirve en tu estilo y en tu cliente: en ALEGRE y ESTELAR no salen el ESTILO de UF ni el BLASÓN (ALEGRE tampoco el dragón de rango ni la pieza ÉLITE; ESTELAR lo llama ARO DE RANGO), el BRILLO DEL MARCO solo sale en ESTELAR, la 3.ª fila de Console solo con los diseños A y B, y MODULES no lista lo que no hace nada en ese cliente (munición, golpe automático, aspecto, recolección y subir rangos solo en Forever; Mount solo en Retail). El tamaño y la posición del retrato van en la pieza RETRATO del diseñador; Meter se enciende en MODULES y las vistas de prueba en VER GRUPO / VER BANDA / VER JEFES.
    También se abre desde el botón de addons del minimapa (compartimento de addons) o con su atajo de teclado.
 2. El estilo se elige en el instalador: **ZEN** (moderno y limpio: sin cajas en el HUD, texto blanco con borde negro, barras finas y un círculo central que hace de barra de lanzamiento; es el de fábrica) o **POP** (colores vivos, sin códigos de panel, etiquetas de color por familia, barras en cápsula con brillo, retratos redondos con aro de clase y letra Nunito, sin Console —barras Bar 1 / Bar 2 sueltas con su etiqueta— y círculo central ANILLO). **TÁCTICO** y **ESTELAR** están congelados desde el 2026-12-22: su código sigue en el addon, pero ya no se ofrecen. Se cambia cuando quieras con el botón **ESTILO** de la cabecera (recarga la interfaz). Cada estilo tiene **su propio perfil**: colores, fuente y barras, y también los marcos con sus diseñadores, las posiciones y los ajustes de cada panel, así lo que cambies en uno no toca a los otros; los datos (oro, alts, monturas marcadas…) son comunes. La primera vez que entras en un estilo parte de lo que tenías. En **HUB > PROFILES**, **GUARDAR PERFIL** guarda una copia de todo (estilo, marcos, posiciones y paneles) con el nombre «Personaje - Clase - Spec - Estilo - fecha» (en Forever la spec es la rama de talentos con más puntos); los guardados se eligen en la lista desplegable y **CARGAR** los aplica al momento (recarga la interfaz). **BORRAR** pide confirmación. Se guardan en la cuenta, así sirven para cualquier personaje.
 3. En **STYLE** elige paleta, color de acento, escala y fuente.
@@ -243,7 +246,7 @@ Antes de cambiar nada, Ensō guarda cómo estaba la interfaz del juego: tu dise�
 | ToT / PET | Objetivo del objetivo y mascota (con su felicidad en Forever). Con los jefes (Boss frames) y el foco, en el diseñador **OTROS MARCOS** de HUB > UNIT FRAMES. |
 | **Party** | Grupo compacto. **Diseñador** en HUB > UNIT FRAMES > GRUPO Y BANDA: nombre, nivel, rol, líder, estado, vida, recurso, disipables y buffs (apagados de serie; posición, tiempo y solo los tuyos) se muestran u ocultan, cambian de tamaño y se arrastran. La vista previa muestra a los 5 del grupo para ver la SEPARACIÓN GRUPO (el primero es el que se edita). |
 | **Raid / Big raid** | Banda hasta 20 y de 21 a 40, con plantillas seguras de Blizzard. Cada una con su propio diseño en el mismo diseñador que Party; su vista previa muestra dos grupos (10 miembros). SEPARACIÓN MIEMBROS y SEPARACIÓN GRUPOS (por RD) juntan o separan las filas y las columnas. |
-| Placas de nombre | Placas propias, ya diseñadas para tu estilo. **ZEN:** barra fina con nivel, nombre y porcentaje encima. **POP:** barra redondeada con el porcentaje dentro y el nivel en un círculo. El borde y el dragón dicen el rango (dorado élite, plateado raro élite y raro, rojo jefe) y tu objetivo lleva borde blanco. Muestran el lanzamiento (naranja si lo puedes cortar, gris con rayas y escudo si no) y a quién va, tus debuffs, los beneficios que puedes quitar, el control de masas aparte, la marca de banda, el `!` de misión con su avance y los colores de amenaza en grupo. Los aliados salen solo con nombre y hermandad. En una instalación nueva vienen encendidas; si ya usabas Ensō, te lo pregunta una vez. Con otro addon de placas activo (MF Nameplates, Plater, Platynator…) no se encienden. **HUB > NAMEPLATES** tiene **AJUSTES RÁPIDOS** (tamaño, texto de vida, debuffs, aliados y apilar) y un **DISEÑADOR** para cambiar cada pieza por tipo de unidad, arrastrándola en la vista previa, con copiar, deshacer y restablecer. Las placas de aliados en mazmorras y bandas son siempre las del juego. |
+| Placas de nombre | Placas propias, ya diseñadas para tu estilo. **ZEN:** barra fina con nivel, nombre y porcentaje encima. **POP:** barra redondeada con el porcentaje dentro y el nivel en un círculo. El borde y el dragón dicen el rango (dorado élite, plateado raro élite y raro, rojo jefe) y tu objetivo lleva borde blanco. Muestran el lanzamiento (naranja si lo puedes cortar, gris con rayas y escudo si no) y a quién va, tus debuffs, los beneficios que puedes quitar, el control de masas aparte, la marca de banda, el `!` de misión con su avance y los colores de amenaza en grupo. Los aliados salen solo con nombre y hermandad. En una instalación nueva vienen encendidas; si ya usabas Ensō, te lo pregunta una vez. Con otro addon de placas activo (MF Nameplates, Plater, Platynator…) no se encienden. **HUB > NAMEPLATES** tiene **AJUSTES RÁPIDOS** (tamaño, texto de vida, debuffs, aliados y apilar) y un **DISEÑADOR** para cambiar cada pieza por tipo de unidad, arrastrándola en la vista previa, con copiar, deshacer y restablecer. Las placas de aliados en mazmorras y bandas son siempre las del juego. **Prioridad por color:** lanzadores, jefes y tenientes con su color en mazmorras y bandas (o siempre, o nunca). **Aviso de corte:** la barra de vida se tiñe con lo que se puede cortar, y con otro color si el juego lo marca como importante. |
 | Barras de lanzamiento | Propias para Player y Target, con el icono del hechizo en rombo y aviso de interrupción. |
 
 > En **ZEN** y **POP**, el poder y el recurso de clase de Player van de serie con las filas de Cooldowns. Para devolverlos a Player: **HUB › Cooldowns › RECURSOS** › PODER y RECURSO DE CLASE = PLAYER.
@@ -305,7 +308,7 @@ De serie, **PODER** y **RECURSO DE CLASE** van junto a las filas de Cooldowns. E
 | **Chat** | Chat con aspecto propio, pestañas preparadas y avisos. Susurro y hermandad avisan más: la pestaña se pinta del color del canal (rosa / verde) con el número de mensajes sin leer y late 3 veces, sonido propio para cada uno (con pausas para no molestar y la hermandad en silencio en combate), aviso emergente con el diseño de Friends online (susurro si no lo ves; hermandad siempre, solo si te nombran o nunca) y tu nombre marcado en el chat de hermandad. Opciones y pruebas en HUB > CHAT > AVISOS. Los demás canales siguen con el LED pequeño. |
 | **Objectives** | Lista de misiones propia en **ZEN** (sin fondo, un círculo por misión en el mismo eje) y **POP** (un panel sobrio con medallón y barras finas). Arriba, en grande, la **misión destacada**: la última que avanzó, o la que fijes con un clic; un reflejo suave recorre su círculo. Debajo, las de tu zona con su objetivo, las de otras zonas más tenues y las listas para entregar con el lugar. **Clic** fija o suelta, **clic derecho** abre el menú (detalles, seguir en el mapa, compartir, dejar de seguir), **Mayús + clic** la enlaza en el chat o deja de seguirla, y un clic en la cabecera pliega la lista. Hasta tres botones con los objetos de misión, avisos de misión nueva o completada a distancia, cuenta atrás y rueda del ratón si no cabe. En combate deja solo la destacada y las de tu zona. Mazmorras, eventos, logros y recetas siguen en el seguimiento de Blizzard, debajo, con el estilo de Ensō. Todo se ajusta en HUB > OBJECTIVES (`/enso objetivos`): tamaño, letra, contenido y **quién muestra las misiones** (Ensō, Blizzard con estilo Ensō o Blizzard sin tocar). Con Kaliel's Tracker, Questie, Sorha Quest Log o el de EllesmereUI activo, Ensō se aparta solo. TÁCTICO y ESTELAR siguen con el de Blizzard. |
 | **Tooltips** | Tooltips con color de clase o reacción, hermandad y objetivo. Salen en su soporte fijo (movible); junto al cursor es opcional. Sobre un botón de las barras muestran su tecla asignada (se puede apagar). **TAMAÑO DEL TOOLTIP** en HUB > GENERAL (0.8-1.6, al momento). |
-| **Buffs** | Bufos del jugador (se oculta si los llevas en Player). |
+| **Buffs / Debuffs** | Los tuyos, en tu marco o en su propio panel (HUB > UNIT FRAMES > BUFFS Y DEBUFFS): sitio, tamaño, iconos por fila, filas, dirección y tiempo. Los debuffs pueden quedarse también en el marco del juego. |
 | **Skins** | Ventanas de Blizzard con el aspecto de la UI (menú del juego, mapa y más). |
 | **Auto quests** | Misiones automáticas: aceptar y entregar. Teclas para diálogos (ESPACIO acepta o continúa). |
 | Escenas | Saltar las cinemáticas ya vistas y control de la cabeza parlante. |
@@ -318,6 +321,7 @@ De serie, **PODER** y **RECURSO DE CLASE** van junto a las filas de Cooldowns. E
 |---|---|
 | **HUB** | Panel de configuración de todo el addon. |
 | **Unlock mode** | Modo mover: rejilla, imán, deshacer, escala (crece desde el centro, sin desplazarse) y opacidad por panel, distribuciones y perfiles A / B / C. **Coordenadas** del panel elegido en una cajita pegada a él (encima, o debajo si no cabe): X (su centro desde el centro de la pantalla) e Y (su base desde abajo) se escriben; Enter aplica, Tab pasa a la otra, Esc deja como estaba (Ctrl+Z deshace). |
+| **Pantalla de descanso** | Al quedarte ausente (no dentro de mazmorras ni bandas): tu personaje, la hora y lo pendiente. Se apaga en MODULES. |
 | **Drawer** | *Drawer*: calendario y recordatorios, temporizador, volumen, CPU y memoria. |
 | **Arcade** | Arcade: minijuegos en pantalla LCD para las esperas. Tamaño de 80 % a 200 % con − / + en la cabecera o Ctrl + rueda. |
 | **Camp** | Campamento en un clic (Forever). |
@@ -344,7 +348,9 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 | `/enso volver` | Copia de seguridad: dejar la interfaz como estaba antes de Ensō, o despertarlo |
 | `/enso plantilla guardar` · `exportar` | Guardar tu distribución como plantilla del rol · escribirla en el chat |
 | `/enso unlock` · `/enso lock` · `/enso reset` | Mover paneles · fijarlos · restablecer posiciones |
-| `/enso kb` | Modo rápido para asignar teclas a las barras |
+| `/enso kb` | Asignar teclas pasando el ratón sobre las barras |
+| `/enso descanso` | Ver la pantalla de descanso |
+| `/enso novedades` | Ver las novedades de la última versión |
 | `/enso click` | Configurar *click cast* |
 | `/enso qd` | Rellenar el anillo Quickdraw |
 | `/enso bags` · `/enso char` · `/enso drawer` · `/enso arcade` | Abrir Inventory, Character, Drawer o Arcade |
@@ -372,7 +378,7 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 
 ## Atajos de teclado
 
-En **Opciones del juego › Atajos de teclado › Ensō** puedes asignar teclas para:
+En **HUB › KEYBINDS** ves tus barras con la tecla de cada botón: clic en uno y pulsa la que quieras (también valen los botones y la rueda del ratón), clic derecho la borra. Ahí mismo, o en **Opciones del juego › Atajos de teclado › Ensō**, puedes asignar teclas para:
 
 - abrir la configuración (HUB);
 - modo mover (Unlock mode);

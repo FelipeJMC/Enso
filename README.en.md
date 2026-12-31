@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Version 1.6.1 (beta) · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
+  Version 1.7.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
 </p>
 
 <p align="center">
@@ -23,8 +23,8 @@
 
 ## Contents
 
-- [What's new in 1.2](#whats-new-in-12)
-- [What's new in 1.1](#whats-new-in-11)
+- [What's new in 1.7](#whats-new-in-17)
+- [What came in 1.4 to 1.6](#what-came-in-14-to-16)
 - [What it is](#what-it-is)
 - [What it looks like](#what-it-looks-like)
 - [Step-by-step installation](#step-by-step-installation)
@@ -42,19 +42,22 @@
 
 ---
 
-## What's new in 1.2
+## What's new in 1.7
 
-- **First-run installer.** Six steps: language, style, screen and scale (1920×1080, 2560×1440, 4K, 21:9 or your own), role, game settings and done. Open it again with `/enso install` or the **INSTALLER** button in HUB.
-- **Layouts by role.** DPS / Tank uses profile A and Healer profile B, with an automatic switch when you change specialization (it waits until combat ends).
-- **RESTORE PREVIOUS LAYOUT.** Before applying, the installer keeps a copy of your layout; this button brings it back (it asks for confirmation).
-- **Language follows the client.** Spanish with the game client in Spanish (esES / esMX); English with any other. You can change it in the installer.
+- **New keybinds page** (HUB › KEYBINDS): your bars with the icon and key of every button. Click a button and press the key; if something else already uses it, you are told what before anything changes. It suggests free keys, lets you undo, and works for all your characters or just one.
+- **Share your whole profile** (HUB › PROFILES › SHARE): a single text with style, positions, frames, nameplates, quests, bars and circle. You choose which parts go out and which come in, and a copy of yours is saved before importing.
+- **Nameplates with priority colours:** in dungeons, casters in blue and bosses and lieutenants in purple; the bar is tinted while they cast something you can interrupt, with another colour if it is urgent.
+- **Your buffs and debuffs where you want them:** on your frame or in a panel of their own that moves and resizes.
+- **Rest screen**: when you go away, your character inside the circle, the time and what is waiting for you (whispers, mail, durability and bags). It goes away when you move, with any key and always when combat starts.
+- **What's new window**: once per version, with a button to go to each thing.
 
-## What's new in 1.1
+## What came in 1.4 to 1.6
 
-- **Water and ink (ZEN and POP).** New section HUB › STYLE › **ANIMATIONS**: health that flows like water, damage trail, an ensō that turns on the idle circle and is drawn in when combat starts, brush tip on your cast, fades, resource drops, press ripple, ink on cooldowns and stroke on procs. Turn each one off on its own or all at once, with **INTENSITY** from 1 to 5 and **SPEED** SLOW or NORMAL. No glows, no pulsing.
-- **Resources with Cooldowns.** Power and class resource (combo points, runes, essence…) now sit with the Cooldowns rows. In HUB › Cooldowns › **RESOURCES** you choose Cooldowns, Player, loose or the circle. If you turn off Blizzard's cooldown manager they go back to Player on their own.
-- **Procs on Retail.** In ZEN and POP, action-button procs are drawn with Ensō's edge instead of Blizzard's glow.
-- Cooldowns anchoring fixes, performance improvements and offline automated tests.
+- **Its own nameplates**, designed for each style, with quick settings and a designer (1.4).
+- **Its own quest list** for ZEN and POP, with the quest you are on at the top and buttons for its items (1.5).
+- **An installer that starts from your bars**, a play area for wide screens and a backup of your previous interface (1.6).
+
+The full history is in the [published releases](https://github.com/FelipeJMC/Enso/releases).
 
 ---
 
@@ -102,7 +105,7 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 ### Option A · Release ZIP (the easiest)
 
 1. **Close the game completely** (logging out to character select is not enough).
-2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.6.1-beta.zip`**.
+2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.7.0.zip`**.
 3. **Unzip** the file into your game's `Interface/AddOns` folder (how to find it: step 5 of Option A2). It already contains the **`Enso`** folder with the right name; check that it ends up like step 6 of Option A2.
 
 ### Option A2 · Source ZIP
@@ -160,7 +163,7 @@ If you'd rather not use it, **Skip: use the recommended setup** applies the reco
 
 Open it again with **`/enso install`** or the **INSTALLER** button in the HUB header. If you were already using Ensō, before applying it saves a copy of layout profiles A and B, the scale, the style, the bars, the play area and the active profile; **RESTORE PREVIOUS LAYOUT** (in the **BACKUP** window and on the installer's last step, only when there is a copy) asks for confirmation, puts it back and reloads. Only the latest copy is kept. It doesn't undo game settings or the language: to go back to Blizzard's interface, see [Going back to your previous interface](#going-back-to-your-previous-interface).
 
-1. Type **`/enso`** in chat to open **HUB**, the settings panel. It is a wide window that fits itself to your screen (Ctrl + mouse wheel makes it bigger or smaller), in a flat **DUOTONE** style: search box at the top, pages with an icon on the left, the selected item in the accent colour and section titles in violet; the UNIT FRAMES and NAMEPLATES designers use tabs, with a large preview on the left and the selected piece on the right. The preview fits itself: it measures everything visible (including pieces moved outside the frame and auras), centres it and enlarges it as much as fits; while you drag, it waits until you let go. In every designer each piece moves on its own: moving one doesn't drag the ones next to it. HUB only shows what is useful in your style and client: in ALEGRE and ESTELAR the UF STYLE and the CREST don't appear (ALEGRE also hides the RANK DRAGON and the ELITE piece; ESTELAR calls it RANK RING), FRAME GLOW only appears in ESTELAR, the 3rd row of Console only with layouts A and B, and MODULES doesn't list what does nothing in that client (ammo, auto shot, aspect, gathering and rank upgrades only on Forever; Mount only on Retail). Portrait size and position are set in the PORTRAIT piece of the designer; Meter is turned on in MODULES, and the test views in SHOW PARTY / SHOW RAID / SHOW BOSSES.
+1. Type **`/enso`** in chat to open **HUB**, the settings panel. It is a wide window that fits itself to your screen (Ctrl + mouse wheel makes it bigger or smaller), in a flat **DUOTONE** style: search box at the top, pages with an icon on the left, the selected item in the accent colour and section titles in violet; the UNIT FRAMES and NAMEPLATES designers use tabs, with a large preview on the left and the selected piece on the right. The preview is centred when you open the designer or switch frames and stays still while you change settings: move around it with the bars at the bottom and right or by dragging the background, − and + zoom it (50-300 %) and **CENTER** fits it again to what is visible. In every designer each piece moves on its own: moving one doesn't drag the ones next to it. HUB only shows what is useful in your style and client: in ALEGRE and ESTELAR the UF STYLE and the CREST don't appear (ALEGRE also hides the RANK DRAGON and the ELITE piece; ESTELAR calls it RANK RING), FRAME GLOW only appears in ESTELAR, the 3rd row of Console only with layouts A and B, and MODULES doesn't list what does nothing in that client (ammo, auto shot, aspect, gathering and rank upgrades only on Forever; Mount only on Retail). Portrait size and position are set in the PORTRAIT piece of the designer; Meter is turned on in MODULES, and the test views in SHOW PARTY / SHOW RAID / SHOW BOSSES.
    It also opens from the minimap addon button (addon compartment) or with its key binding.
 2. You pick the style in the installer: **ZEN** (modern and clean: no boxes on the HUD, white text with a black outline, thin bars and a central circle that doubles as the cast bar; it is the default) or **POP** (bright colours, no panel codes, colour labels by family, capsule bars with a sheen, round portraits with a class ring and the Nunito font, no Console —Bar 1 / Bar 2 stand alone with their label— and the RING central circle). **TÁCTICO** and **ESTELAR** have been frozen since 2026-12-22: their code is still in the addon, but they are no longer offered. Switch whenever you like with the **STYLE** button in the header (reloads the UI). Each style has **its own profile**: colours, font and bars, and also the frames with their designers, positions and each panel's settings, so what you change in one doesn't touch the others; data (gold, alts, marked mounts…) is shared. The first time you enter a style it starts from what you had. In **HUB > PROFILES**, **SAVE PROFILE** saves a copy of everything (style, frames, positions and panels) named "Character - Class - Spec - Style - date" (on Forever the spec is the talent tree with the most points); saved profiles are picked from the drop-down list and **LOAD** applies them right away (reloads the UI). **DELETE** asks for confirmation. They are stored account-wide, so they work for any character.
 3. In **STYLE** pick the palette, accent colour, scale and font.
@@ -243,7 +246,7 @@ Before changing anything, Ensō saves how the game's interface was: your Edit Mo
 | ToT / PET | Target of target and pet (with its happiness on Forever). Together with bosses (Boss frames) and focus, in the **OTHER FRAMES** designer in HUB > UNIT FRAMES. |
 | **Party** | Compact party. **Designer** in HUB > UNIT FRAMES > PARTY AND RAID: name, level, role, leader, status, health, resource, dispellables and buffs (off by default; position, timer and only yours) can be shown or hidden, resized and dragged. The preview shows all 5 party members so you can see PARTY SPACING (the first one is the one being edited). |
 | **Raid / Big raid** | Raid up to 20 and from 21 to 40, with Blizzard's secure templates. Each with its own layout in the same designer as Party; its preview shows two groups (10 members). MEMBER SPACING and GROUP SPACING (per RD) bring rows and columns closer or further apart. |
-| Nameplates | Ensō's own nameplates, already designed for your style. **ZEN:** a thin bar with level, name and percentage above it. **POP:** a rounded bar with the percentage inside and the level in a circle. The border and the dragon show the rank (gold for elite, silver for rare elite and rare, red for boss) and your target gets a white border. They show the cast (orange if you can interrupt it, grey with stripes and a shield if not) and who it targets, your debuffs, buffs you can remove, crowd control on its own, the raid mark, the quest `!` with its progress and threat colours in a group. Friendlies show only their name and guild. They are on in a new installation; if you were already using Ensō, it asks you once. They stay off while another nameplate addon is active (MF Nameplates, Plater, Platynator…). **HUB > NAMEPLATES** has **QUICK SETTINGS** (size, health text, debuffs, friendlies and stacking) and a **DESIGNER** to change each piece per unit type by dragging it in the preview, with copy, undo and reset. Friendly nameplates in dungeons and raids are always the game's own. |
+| Nameplates | Ensō's own nameplates, already designed for your style. **ZEN:** a thin bar with level, name and percentage above it. **POP:** a rounded bar with the percentage inside and the level in a circle. The border and the dragon show the rank (gold for elite, silver for rare elite and rare, red for boss) and your target gets a white border. They show the cast (orange if you can interrupt it, grey with stripes and a shield if not) and who it targets, your debuffs, buffs you can remove, crowd control on its own, the raid mark, the quest `!` with its progress and threat colours in a group. Friendlies show only their name and guild. They are on in a new installation; if you were already using Ensō, it asks you once. They stay off while another nameplate addon is active (MF Nameplates, Plater, Platynator…). **HUB > NAMEPLATES** has **QUICK SETTINGS** (size, health text, debuffs, friendlies and stacking) and a **DESIGNER** to change each piece per unit type by dragging it in the preview, with copy, undo and reset. Friendly nameplates in dungeons and raids are always the game's own. **Priority colours:** casters, bosses and lieutenants get their own colour in dungeons and raids (or always, or never). **Interrupt warning:** the health bar is tinted by casts you can interrupt, with another colour if the game marks them as important. |
 | Cast bars | Their own for Player and Target, with the spell icon in a diamond and an interrupt warning. |
 
 > In **ZEN** and **POP**, Player's power and class resource sit with the Cooldowns rows by default. To move them back to Player: **HUB › Cooldowns › RESOURCES** › POWER and CLASS RESOURCE = PLAYER.
@@ -305,7 +308,7 @@ By default, **POWER** and **CLASS RESOURCE** sit with the Cooldowns rows. In **H
 | **Chat** | Chat with its own look, ready-made tabs and alerts. Whispers and guild alert more: the tab is painted in the channel colour (pink / green) with the unread count and pulses 3 times, its own sound for each (with pauses so it doesn't nag, and guild silent in combat), a pop-up alert with the Friends online design (whisper if you can't see it; guild always, only when you're named or never) and your name highlighted in guild chat. Options and tests in HUB > CHAT > ALERTS: WHISPER AND GUILD. Other channels keep the small LED. |
 | **Objectives** | Its own quest list in **ZEN** (no backdrop, one circle per quest on the same axis) and **POP** (a quiet panel with a medallion and thin bars). At the top, larger, the **highlighted quest**: the last one that progressed, or the one you pin with a click; a soft gleam travels along its circle. Below it, the quests in your zone with their objective, those in other zones dimmer, and the ones ready to turn in with the place. **Click** pins or unpins, **right-click** opens the menu (details, track on map, share, untrack), **Shift-click** links it in chat or untracks it, and a click on the header collapses the list. Up to three buttons with quest items, notices for new quests or quests completed remotely, countdowns, and the mouse wheel when it doesn't fit. In combat only the highlighted quest and those in your zone stay. Dungeons, events, achievements and recipes remain in Blizzard's tracker, underneath, in Ensō's style. Everything is adjusted in HUB > OBJECTIVES (`/enso objectives`): size, font, content and **who shows your quests** (Ensō, Blizzard in Ensō style or Blizzard untouched). With Kaliel's Tracker, Questie, Sorha Quest Log or EllesmereUI's tracker active, Ensō steps aside. TÁCTICO and ESTELAR keep Blizzard's. |
 | **Tooltips** | Tooltips with class or reaction colour, guild and target. They appear on their fixed (movable) anchor; next to the cursor is optional. Over an action bar button they show its bound key (can be turned off). **TOOLTIP SIZE** in HUB > GENERAL (0.8-1.6, live). |
-| **Buffs** | Player buffs (hidden if you show them on Player). |
+| **Buffs / Debuffs** | Yours, on your frame or in their own panel (HUB > UNIT FRAMES > BUFFS AND DEBUFFS): place, size, icons per row, rows, direction and time. Debuffs can also stay in the game's frame. |
 | **Skins** | Blizzard windows with the UI's look (game menu, map and more). |
 | **Auto quests** | Automatic quests: accept and turn in. Keys for dialogues (SPACE accepts or continues). |
 | Cutscenes | Skip cinematics you've already seen and control the talking head. |
@@ -318,6 +321,7 @@ By default, **POWER** and **CLASS RESOURCE** sit with the Cooldowns rows. In **H
 |---|---|
 | **HUB** | Settings panel for the whole addon. |
 | **Unlock mode** | Move mode: grid, snapping, undo, per-panel scale (grows from the centre, without shifting) and opacity, layouts and profiles A / B / C. **Coordinates** of the selected panel in a small box attached to it (above, or below if it doesn't fit): X (its centre from the centre of the screen) and Y (its base from the bottom) can be typed; Enter applies, Tab moves to the other, Esc leaves it as it was (Ctrl+Z undoes). |
+| **Rest screen** | When you go away (not inside dungeons or raids): your character, the time and what is waiting. Turned off in MODULES. |
 | **Drawer** | *Drawer*: calendar and reminders, timer, volume, CPU and memory. |
 | **Arcade** | Arcade: mini-games on an LCD screen for the waits. Size from 80 % to 200 % with − / + in the header or Ctrl + mouse wheel. |
 | **Camp** | One-click camp (Forever). |
@@ -344,7 +348,9 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 | `/enso restore` | Backup: put the interface back as it was before Ensō, or wake it up |
 | `/enso template save` · `export` | Save your arrangement as the role template · print it in chat |
 | `/enso unlock` · `/enso lock` · `/enso reset` | Move panels · lock them · reset positions |
-| `/enso kb` | Quick mode to bind keys to the bars |
+| `/enso kb` | Bind keys by hovering over the bars |
+| `/enso rest` | See the rest screen |
+| `/enso news` | See what's new in the latest version |
 | `/enso click` | Set up *click cast* |
 | `/enso qd` | Fill the Quickdraw ring |
 | `/enso bags` · `/enso char` · `/enso drawer` · `/enso arcade` | Open Inventory, Character, Drawer or Arcade |
@@ -374,7 +380,7 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 
 ## Key bindings
 
-In **Options › Keybindings › Ensō** you can bind keys to:
+In **HUB › KEYBINDS** you see your bars with the key of every button: click one and press the key you want (mouse buttons and the wheel work too), right-click clears it. There, or in **Options › Keybindings › Ensō**, you can bind keys to:
 
 - open the settings (HUB);
 - move mode (Unlock mode);

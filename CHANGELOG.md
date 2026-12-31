@@ -1,3 +1,29 @@
+**1.7.0**
+
+- Nameplates tell you who to go for: in dungeons and raids, casters are blue and bosses and lieutenants purple. While an enemy casts something you can interrupt, its health bar turns orange, or lime if the game marks that spell as important. Threat warnings still win. Colours and when they apply are yours to change (HUB › NAMEPLATES).
+- Choose where your buffs and your debuffs go (HUB › UNIT FRAMES › BUFFS AND DEBUFFS): on your frame or in a panel of their own. Move the panel anywhere, resize it, and set icons per row, rows, direction and time left. The debuff panel keeps a row for boss mechanics.
+- New keybinds page (HUB › KEYBINDS): your bars with the icon and key of every button. Click a button and press the key you want; right-click clears it. If something else already uses that key, you are told what before anything changes. It suggests free keys, has undo, and lets you choose between keys for all your characters or only this one.
+- Designers: the preview is centred when you open it and stays still while you change settings. Move around it with the scroll bars or by dragging the background, zoom with − and +, and press CENTER to bring it back.
+- Share your whole profile (HUB › PROFILES › SHARE): one text with style, positions, frames, nameplates, quest list, bars, circle and modules. Choose which parts to export and which to use. A copy of yours is saved before importing. Your name, gold, characters, keybinds and spells are not included. Texts from earlier versions still work.
+- Pasted texts are now only read as data and never run as code.
+- Rest screen: when you go away, your character inside the ink circle, the time, and unread whispers, new mail, low durability and nearly full bags. It closes when you move, press a key or enter combat, and never appears inside dungeons or raids. Turn it off in HUB › MODULES. `/enso rest` shows it.
+- What's new window, once per version. `/enso news` opens it again.
+- Named profiles now also save the circle, the play area and which modules are on.
+- Removed the old BAR 3 button, `/enso bar3` and the temporary action bar log.
+
+---
+
+- Las placas dicen a quién ir: en mazmorras y bandas, los lanzadores van en azul y los jefes y tenientes en morado. Mientras un enemigo lanza algo que puedes cortar, su barra de vida se pone naranja, o lima si el juego marca ese hechizo como importante. Los avisos de amenaza siguen mandando. Los colores y cuándo se usan se cambian en HUB › NAMEPLATES.
+- Elige dónde van tus buffs y tus debuffs (HUB › UNIT FRAMES › BUFFS Y DEBUFFS): en tu marco o en un panel propio. El panel se mueve a donde quieras y se cambia su tamaño, los iconos por fila, las filas, la dirección y el tiempo restante. El de debuffs guarda una fila para las mecánicas de jefe.
+- Página de teclas nueva (HUB › KEYBINDS): tus barras con el icono y la tecla de cada botón. Clic en un botón y pulsa la que quieras; clic derecho la borra. Si esa tecla ya la usa otra cosa, te dice cuál antes de cambiar nada. Sugiere teclas libres, permite deshacer y eliges si las teclas son para todos tus personajes o solo para este.
+- Diseñadores: la vista previa se centra al abrirla y se queda quieta mientras cambias ajustes. Se recorre con las barras o arrastrando el fondo, se acerca con − y + y CENTRAR la devuelve a su sitio.
+- Comparte tu perfil completo (HUB › PROFILES › COMPARTIR): un solo texto con estilo, posiciones, marcos, placas, lista de misiones, barras, círculo y módulos. Eliges qué partes salen y cuáles usas. Antes de importar se guarda una copia de lo tuyo. No se incluyen tu nombre, tu oro, tus personajes, tus teclas ni tus hechizos. Los textos de versiones anteriores siguen valiendo.
+- Los textos pegados ahora solo se leen como datos y nunca se ejecutan.
+- Pantalla de descanso: al quedarte ausente, tu personaje dentro del círculo de tinta, la hora y los susurros sin leer, el correo nuevo, la durabilidad baja y las bolsas casi llenas. Se quita al moverte, con cualquier tecla o al entrar en combate, y nunca sale dentro de mazmorras ni bandas. Se apaga en HUB › MODULES. `/enso descanso` la enseña.
+- Ventana de novedades, una vez por versión. `/enso novedades` la vuelve a abrir.
+- Los perfiles con nombre guardan también el círculo, la zona de juego y los módulos encendidos.
+- Fuera el botón antiguo BARRA 3, `/enso bar3` y el registro temporal de las barras de acción.
+
 **1.6.1 (beta)**
 
 - Quest list: in move mode you can now grab it anywhere, not only by the thin strip at the top.

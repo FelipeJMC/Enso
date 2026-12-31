@@ -25,7 +25,9 @@ local IsSecret = issecretvalue or function() return false end
 local HOLD = 0.9 -- segundos que se ve INTERRUPTED / FAILED
 
 -- Las placas de nombre (Modules/PlateParts.lua) construyen su propia barra y
--- usan estos métodos; sus campos: canColor, cantColor, trackColor, stripes
+-- usan estos métodos; sus campos: canColor, cantColor, trackColor, stripes y
+-- onCast(barra, noInterrumpible, id del hechizo, colores invertidos), que se
+-- llama sin datos cuando deja de lanzar
 local CastBarMixin = {}
 HUI.CastBarMixin = CastBarMixin
 
@@ -38,25 +40,26 @@ end
 ---------------------------------------------------------------------------
 -- Lectura del lanzamiento actual
 ---------------------------------------------------------------------------
--- Devuelve: esCanalización, nombre, icono, inicioMs, finMs, noInterrumpible
+-- Devuelve: esCanalización, nombre, icono, inicioMs, finMs, noInterrumpible,
+-- id del hechizo
 -- ¿Tiene valor? Un secreto siempre cuenta como "hay algo" (sin evaluarlo)
 local function HasValue(v)
 	return IsSecret(v) or v ~= nil
 end
 
 local function ReadCast(unit)
-	local name, displayName, tex, startMs, endMs, _, _, notInt = UnitCastingInfo(unit)
+	local name, displayName, tex, startMs, endMs, _, _, notInt, spell = UnitCastingInfo(unit)
 	if HasValue(name) then
 		local label = name
 		if HasValue(displayName) then label = displayName end
-		return false, label, tex, startMs, endMs, notInt
+		return false, label, tex, startMs, endMs, notInt, spell
 	end
-	local cname, cdisplay, ctex, cstart, cend, _, cnotInt, _, isEmpowered = UnitChannelInfo(unit)
+	local cname, cdisplay, ctex, cstart, cend, _, cnotInt, cspell, isEmpowered = UnitChannelInfo(unit)
 	if HasValue(cname) then
 		-- Los potenciados (Evocador) se cargan, no se vacían
 		local label = cname
 		if HasValue(cdisplay) then label = cdisplay end
-		return not isEmpowered, label, ctex, cstart, cend, cnotInt
+		return not isEmpowered, label, ctex, cstart, cend, cnotInt, cspell
 	end
 end
 
@@ -67,6 +70,7 @@ end
 
 function CastBarMixin:Clear()
 	self.casting, self.holdUntil, self.durObj = nil, nil, nil
+	if self.onCast then self:onCast() end
 	self.flash:Hide()
 	self:Hide()
 end
@@ -75,8 +79,9 @@ function CastBarMixin:Refresh()
 	local unit = self.unit
 	if not unit or not UnitExists(unit) then return self:Clear() end
 
-	local isChannel, name, tex, startMs, endMs, notInt = ReadCast(unit)
+	local isChannel, name, tex, startMs, endMs, notInt, spell = ReadCast(unit)
 	if isChannel == nil then
+		if self.onCast then self:onCast() end
 		if not self.holdUntil then self:Hide() end
 		return
 	end
@@ -138,6 +143,7 @@ function CastBarMixin:Refresh()
 		else self.cream:SetAlphaFromBoolean(notInt, 0, 1) end
 	end
 	if self.kick then self:PaintKick(notInt, isChannel and not self.durObj) end
+	if self.onCast then self:onCast(notInt, spell, isChannel and not self.durObj) end
 	self:Show()
 end
 
@@ -260,6 +266,7 @@ function CastBarMixin:Stop(reason)
 	-- INTERRUPTED / FAILED: barra llena en rojo o gris durante un momento
 	self.casting = nil
 	self.durObj = nil
+	if self.onCast then self:onCast() end
 	self.holdUntil = GetTime() + HOLD
 	-- Capa de color a lo ancho (la barra puede seguir con su temporizador debajo:
 	-- no hay forma de detenerlo, así que lo tapamos)

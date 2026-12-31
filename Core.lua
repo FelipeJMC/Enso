@@ -700,6 +700,7 @@ HUI:SetScript("OnEvent", function(self, event, arg1)
 		ns.SetLang(self.db.lang) -- idioma elegido a mano (nil = el del cliente)
 		EnsoCharDB = EnsoCharDB or {} -- datos por personaje
 		self.char = EnsoCharDB
+		self.db.taint = nil -- registro temporal de las barras (quitado en la 1.7.0)
 		self:InitLayouts()
 		self.db.style = self.db.style or {}
 		if self.ApplyStyle then self:ApplyStyle() end -- Style.lua: tema, acento, fuente
@@ -804,7 +805,7 @@ end)
 -- clientes en inglés). Los argumentos instance / always / test también valen.
 HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
 	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla", upgrades = "mejoras",
-	objectives = "objetivos", restore = "volver" }
+	objectives = "objetivos", restore = "volver", rest = "descanso", news = "novedades" }
 HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
 local CMD_EN = {}
 for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end

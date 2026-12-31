@@ -1,6 +1,6 @@
 -- Enso · Placas de nombre: su página en la configuración.
 --
---   AJUSTES RÁPIDOS   cuatro placas de muestra y los cinco ajustes de siempre
+--   AJUSTES RÁPIDOS   placas de muestra, qué significa cada color y lo básico
 --   DISEÑADOR         una placa de verdad: se pulsa una pieza, se mueve y se
 --                     cambia todo lo suyo
 --
@@ -26,13 +26,13 @@ local PART_NAME = { health = L["VIDA"], name = L["NOMBRE"], level = L["NIVEL"], 
 	target = L["OBJETIVO"], cast = L["LANZAMIENTO"], casttarget = L["A QUIÉN APUNTA"], debuffs = L["DEBUFFS"], buffs = L["BENEFICIOS"],
 	cc = L["CONTROL"], mark = L["MARCA"], quest = L["MISIÓN"], icons = L["ICONOS"] }
 local PART_DESC = {
-	health = L["La barra de vida: medidas, borde, textura y color. Sin ella, la placa queda en solo nombre."],
+	health = L["La barra de vida: medidas, borde, textura y color. PRIORIDAD POR COLOR distingue lanzadores, jefes y tenientes."],
 	name = L["El nombre. La hermandad solo sale cuando la placa es solo nombre."],
 	level = L["El nivel, con el color de dificultad del juego. En POP va dentro de un círculo."],
 	hptext = L["La vida en porcentaje, en cifra o las dos."],
 	rank = L["El dragón de élite, raro y jefe, a la izquierda de la barra."],
 	target = L["Cómo se distingue tu objetivo: borde, flechas y tamaño. Aquí también se atenúan las demás placas."],
-	cast = L["La barra de lanzamiento. Un color si lo puedes cortar y otro, con rayas y escudo, si no."],
+	cast = L["La barra de lanzamiento: un color si se puede cortar, otro si es urgente y gris con rayas si no se puede."],
 	casttarget = L["A quién va el lanzamiento, junto al tiempo."],
 	debuffs = L["Los perjuicios, encima del nombre."],
 	buffs = L["Los beneficios del enemigo, una fila más arriba."],
@@ -47,6 +47,8 @@ local VALUE = {
 	colorMode = { AUTO = L["AUTO"], REACTION = L["REACCIÓN"], CLASS = L["CLASE"], CUSTOM = L["PROPIO"], DIFFICULTY = L["DIFICULTAD"] },
 	mode = { PCT = "%", NUM = L["CIFRA"], BOTH = L["LOS DOS"], NONE = L["NADA"] },
 	texture = CF.BAR_TEX_NAMES,
+	prio = { INSTANCE = L["MAZMORRAS"], ALWAYS = L["SIEMPRE"], NONE = "NO" },
+	tint = { ALL = L["TODOS"], IMPORTANT = L["URGENTES"], NONE = "NO" },
 	font = {},
 }
 for _, it in ipairs(CF.FontItems()) do VALUE.font[it[1]] = it[2] end
@@ -207,6 +209,7 @@ end
 function OPT.Repaint()
 	local f = OPT.frame
 	PP.PaintSample(f, HUI.look, OPT.ut, OPT.state, Getter(OPT.ut))
+	U.Stage(OPT.box):Show(f, OPT.ut, function() return { "CENTER", ZOOM, 0, -14 } end)
 	for part, z in pairs(OPT.zones) do
 		local r = part == "target" and f.arrowL or PP.Region(f, part)
 		z:ClearAllPoints()
@@ -337,16 +340,43 @@ end
 local QUICK = {
 	{ "hptext", L["TEXTO DE VIDA"], { { "PCT", L["PORCENTAJE"] }, { "NUM", L["CIFRA"] }, { "BOTH", L["LOS DOS"] }, { "NONE", L["NADA"] } } },
 	{ "debuffs", L["DEBUFFS"], { { "MINE", L["LOS MÍOS"] }, { "ALL", L["TODOS"] }, { "NONE", L["NINGUNO"] } } },
+	{ "prio", L["PRIORIDAD POR COLOR"], { { "INSTANCE", L["MAZMORRAS"] }, { "ALWAYS", L["SIEMPRE"] }, { "NONE", "NO" } } },
+	{ "tint", L["AVISO DE CORTE"], { { "ALL", L["TODOS"] }, { "IMPORTANT", L["URGENTES"] }, { "NONE", "NO" } } },
 	{ "friends", L["ALIADOS"], { { "NAME", L["SOLO NOMBRE"] }, { "BAR", L["CON BARRA"] }, { "NONE", L["NADA"] } } },
 }
--- Las cuatro muestras de los ajustes rápidos
+-- Las muestras de los ajustes rápidos
 local SHOW = {
 	{ "ENEMY_NPC", L["ENEMIGO"], { others = true, quest = true, rank = "normal" } },
+	{ "ENEMY_NPC", L["LANZADOR"], { others = true, caster = true, rank = "normal" } },
 	{ "ENEMY_NPC", L["ÉLITE · TU OBJETIVO"], { target = true, cast = true, auras = true, rank = "elite" } },
 	{ "ENEMY_PLAYER", L["JUGADOR ENEMIGO"], { others = true, rank = "normal" } },
 	{ "FRIEND_PLAYER", L["ALIADO"], { others = true, rank = "normal" } },
 }
 local WIDE = 1104
+-- Qué significa cada color, con los que tenga puestos el usuario
+local LEGEND = { { "health", "casterColor", L["Lanzador"] }, { "health", "chiefColor", L["Jefe o teniente"] },
+	{ "cast", "color", L["Se puede cortar"] }, { "cast", "urgentColor", L["Urgente de cortar"] },
+	{ "cast", "lockedColor", L["No se puede cortar"] } }
+local function BuildLegend(p, y)
+	OPT.legend = {}
+	local x = 0
+	for i, g in ipairs(LEGEND) do
+		local t = p:CreateTexture(nil, "ARTWORK")
+		t:SetTexture(M.white)
+		t:SetSize(18, 8)
+		t:SetPoint("TOPLEFT", x, y - 2)
+		local l = U.Label(p, g[3], 9)
+		l:SetPoint("LEFT", t, "RIGHT", 6, 0)
+		OPT.legend[i] = t
+		x = x + 190
+	end
+end
+local function PaintLegend()
+	for i, g in ipairs(LEGEND) do
+		local c = PC.Get(DB().looks, HUI.look, "ENEMY_NPC", g[1], g[2])
+		OPT.legend[i]:SetVertexColor(c[1], c[2], c[3], 1)
+	end
+end
 
 local function BuildQuick(p)
 	local ctl, y = {}, 0
@@ -375,7 +405,9 @@ local function BuildQuick(p)
 		local t = U.Label(box, s[2], 8)
 		t:SetPoint("BOTTOM", box, "BOTTOM", x, 10)
 	end
-	y = y - 214
+	y = y - 204
+	BuildLegend(p, y)
+	y = y - 34
 
 	U.Section(p, L["AJUSTES RÁPIDOS"], y)
 	y = y - 24
@@ -410,7 +442,7 @@ function OPT.Status()
 	OPT.status:SetTextColor(unpack(by and C.warn or C.dim))
 end
 
-local STATES = { { "target", L["OBJETIVO"] }, { "cast", L["LANZANDO"] }, { "locked", L["NO CORTABLE"] }, { "quest", L["MISIÓN"] },
+local STATES = { { "target", L["OBJETIVO"] }, { "cast", L["LANZANDO"] }, { "urgent", L["URGENTE"] }, { "locked", L["NO CORTABLE"] }, { "caster", L["LANZADOR"] }, { "quest", L["MISIÓN"] },
 	{ "mark", L["MARCA"] }, { "auras", L["ICONOS DE AURAS"] } }
 
 local function BuildDesigner(p)
@@ -445,9 +477,6 @@ local function BuildDesigner(p)
 	box:SetPoint("TOPLEFT", 0, y)
 	OPT.box = box
 	local f = PP.Create(box, true)
-	f:SetScale(ZOOM)
-	f:ClearAllPoints()
-	f:SetPoint("CENTER", box, "CENTER", 0, -14 / ZOOM)
 	OPT.frame = f
 	local top = CreateFrame("Frame", nil, f)
 	top:SetFrameLevel(f:GetFrameLevel() + 39)
@@ -466,12 +495,13 @@ local function BuildDesigner(p)
 	y = y - 270
 	-- Qué enseña la muestra
 	for i, st in ipairs(STATES) do
-		local b = U.Button(p, st[2], 126, 22, function()
+		local step = W / #STATES
+		local b = U.Button(p, st[2], step - 4, 22, function()
 			OPT.state[st[1]] = not OPT.state[st[1]]
 			CF:RefreshPlatePage()
 		end)
-		b:SetPoint("TOPLEFT", (i - 1) * 130, y)
-		HUI:FitText(b.text, 118, 6)
+		b:SetPoint("TOPLEFT", (i - 1) * step, y)
+		HUI:FitText(b.text, step - 10, 6)
 		OPT.stateChips[st[1]] = b
 	end
 	y = y - 30
@@ -575,9 +605,10 @@ function CF:RefreshPlatePage()
 	if not p then return end
 	if p.tabIndex == 2 then return RefreshDesigner() end
 	for _, c in ipairs(OPT.quick) do c:Refresh() end
+	PaintLegend()
 	OPT.Status()
-	-- (con placas muy grandes no cabrían las cuatro)
-	local k = math.min(1.15 * PC.QuickGet(DB(), HUI.look, "scale"), 1.45)
+	-- (con placas muy grandes no cabrían todas)
+	local k = math.min(1.15 * PC.QuickGet(DB(), HUI.look, "scale"), 1.2)
 	for _, f in ipairs(OPT.samples) do
 		PP.PaintSample(f, HUI.look, f.ut, f.state, Getter(f.ut))
 		local s = k * (f.state.target and PC.Get(DB().looks, HUI.look, f.ut, "target", "scale") or 1)

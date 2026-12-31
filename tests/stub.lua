@@ -82,7 +82,7 @@ function W:SetVertexColor(r, g, b, a) self.alpha, self.vc = a, { r, g, b } end
 function W:SetVertexColorFromBoolean(v, yes, no)
 	if stub.issecret(v) then self.fromBool = { v, yes, no } return end
 	local c = v and yes or no
-	self.fromBool, self.vc = nil, { c.r, c.g, c.b }
+	self.fromBool, self.vc, self.fromColor = nil, { c.r, c.g, c.b }, c
 end
 function W:SetAlphaFromBoolean(v, yes, no)
 	if stub.issecret(v) then self.alphaFromBool = { v, yes, no } return end

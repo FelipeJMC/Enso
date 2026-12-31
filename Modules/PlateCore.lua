@@ -28,6 +28,7 @@ PC.COLORS = {
 	HAS = Hex("2fb7c9"), LOSING = Hex("f2c230"), LOST = Hex("ff5fa2"),
 	GOLD = Hex("ffc93c"), SILVER = Hex("d6e8fa"), BOSS = Hex("ff5a4a"), QUEST = Hex("ffd54a"),
 	LOCKED = Hex("8b929c"), LOCKED2 = Hex("6c737d"),
+	CASTER = Hex("4c7dff"), CHIEF = Hex("a35bff"), URGENT = Hex("b6f02a"),
 }
 local K = PC.COLORS
 local BLACK, WHITE = { 0, 0, 0 }, { 1, 1, 1 }
@@ -52,6 +53,8 @@ local OWN = {
 		Num("border", L["GROSOR DEL BORDE"], 0, 4, 0.5), Color("borderColor", L["COLOR DEL BORDE"]),
 		Num("back", L["FONDO"], 0, 1, 0.05),
 		Pick("colorMode", L["COLOR DE BARRA"], { "AUTO", "REACTION", "CLASS", "CUSTOM" }), Color("color", L["COLOR PROPIO"]),
+		Pick("prio", L["PRIORIDAD POR COLOR"], { "INSTANCE", "ALWAYS", "NONE" }),
+		Color("casterColor", L["LANZADORES"]), Color("chiefColor", L["JEFES Y TENIENTES"]),
 		Bool("threat", L["COLOR DE AMENAZA"]), Bool("absorb", L["ABSORCIÓN"]), Num("exec", L["EJECUCIÓN %"], 0, 50, 1) },
 	name = { Font(), Outline(), Pick("align", L["ALINEACIÓN"], { "LEFT", "CENTER" }),
 		Pick("colorMode", L["COLOR"], { "AUTO", "CLASS", "CUSTOM" }), Color("color", L["COLOR PROPIO"]), Bool("guild", L["HERMANDAD"]) },
@@ -63,7 +66,8 @@ local OWN = {
 		Num("scale", L["TAMAÑO DEL OBJETIVO"], 1, 1.6, 0.05), Num("dim", L["OPACIDAD DE LAS DEMÁS"], 0.2, 1, 0.02),
 		Num("far", L["OPACIDAD SI ESTÁ LEJOS"], 0.2, 1, 0.05) },
 	cast = { Num("h", L["ALTO"], 3, 30, 1), Font(), Outline(), Bool("icon", L["ICONO"]), Bool("name", L["NOMBRE"]), Bool("time", L["TIEMPO"]),
-		Color("color", L["SE PUEDE CORTAR"]), Color("lockedColor", L["NO SE PUEDE CORTAR"]) },
+		Color("color", L["SE PUEDE CORTAR"]), Color("urgentColor", L["URGENTE DE CORTAR"]), Color("lockedColor", L["NO SE PUEDE CORTAR"]),
+		Pick("tint", L["TEÑIR LA BARRA DE VIDA"], { "ALL", "IMPORTANT", "NONE" }) },
 	casttarget = { Bool("onlyMe", L["SOLO SI SOY YO"]), Bool("pet", L["AVISAR SI ES TU MASCOTA"]) },
 	debuffs = { Num("icon", L["TAMAÑO DEL ICONO"], 10, 40, 1), Num("max", L["CUÁNTOS"], 1, 10, 1), Bool("mine", L["SOLO MÍOS"]) },
 	buffs = { Num("icon", L["TAMAÑO DEL ICONO"], 10, 40, 1), Num("max", L["CUÁNTOS"], 1, 10, 1), Bool("purge", L["SOLO PURGABLES"]) },
@@ -88,13 +92,14 @@ end
 ---------------------------------------------------------------------------
 local BASE = {
 	health = { border = 1, borderColor = BLACK, back = 0.62, colorMode = "AUTO", color = K.HOSTILE,
-		threat = false, absorb = true, exec = 0 },
+		prio = "NONE", casterColor = K.CASTER, chiefColor = K.CHIEF, threat = false, absorb = true, exec = 0 },
 	name = { outline = "THIN", align = "LEFT", colorMode = "AUTO", color = WHITE, guild = true },
 	level = { outline = "THIN", circle = false, colorMode = "DIFFICULTY", color = WHITE },
 	hptext = { mode = "PCT", outline = "THIN", color = WHITE },
 	rank = { border = true },
 	target = { borderColor = WHITE, arrows = false, arrowColor = Hex("3fd0e0"), scale = 1.1, dim = 0.86, far = 0.5 },
-	cast = { outline = "THIN", icon = false, name = true, time = true, lockedColor = K.LOCKED },
+	cast = { outline = "THIN", icon = false, name = true, time = true, lockedColor = K.LOCKED,
+		urgentColor = K.URGENT, tint = "NONE" },
 	casttarget = { onlyMe = false, pet = true },
 	debuffs = { icon = 17, max = 6, mine = true },
 	buffs = { icon = 17, max = 4, purge = true },
@@ -130,7 +135,7 @@ for _, part in ipairs(PC.PARTS) do
 	if part ~= "name" and part ~= "mark" and part ~= "target" then NAME_ONLY[part] = { show = false } end
 end
 local UT = {
-	ENEMY_NPC = { health = { threat = true } },
+	ENEMY_NPC = { health = { threat = true, prio = "INSTANCE" }, cast = { tint = "ALL" } },
 	ENEMY_PLAYER = { quest = { show = false }, rank = { show = false } },
 	FRIEND_PLAYER = NAME_ONLY,
 	FRIEND_NPC = NAME_ONLY,
@@ -255,6 +260,7 @@ function PC.Scale(db)
 	return math.max(PC.SCALE[1], math.min(PC.SCALE[2], v))
 end
 local ENEMIES, FRIENDS = { "ENEMY_NPC", "ENEMY_PLAYER" }, { "FRIEND_PLAYER", "FRIEND_NPC" }
+local NPC = { "ENEMY_NPC" }
 -- get(pieza, opción) → valor; set(pieza, opción, valor)
 local QUICK = {
 	hptext = { ENEMIES, function(get) return get("hptext", "show") and get("hptext", "mode") or "NONE" end,
@@ -267,6 +273,8 @@ local QUICK = {
 			set("debuffs", "show", v ~= "NONE")
 			if v ~= "NONE" then set("debuffs", "mine", v == "MINE") end
 		end },
+	prio = { NPC, function(get) return get("health", "prio") end, function(set, v) set("health", "prio", v) end },
+	tint = { NPC, function(get) return get("cast", "tint") end, function(set, v) set("cast", "tint", v) end },
 	friends = { FRIENDS, function(get) return get("health", "show") and "BAR" or get("name", "show") and "NAME" or "NONE" end,
 		function(set, v)
 			set("health", "show", v == "BAR")
@@ -379,12 +387,29 @@ function PC.ClassColor(class)
 	return c and { c.r, c.g, c.b } or nil
 end
 
--- i = { friend, player, class, reaction, tapped, gray, threat }, sin secretos
+-- Papel de un enemigo en el combate. El juego deja leer estos datos también en
+-- mazmorras (el nombre no). i = { rank = clasificación, boss, lieutenant,
+-- level, me = tu nivel, dungeon = mazmorra a nivel máximo, power = tipo de
+-- recurso }. En mazmorras a nivel máximo los tenientes van un nivel por encima
+-- de los demás; quien usa maná es lanzador
+function PC.Role(i)
+	if i.rank == "boss" or i.boss or i.lieutenant then return "CHIEF" end
+	if i.dungeon and (i.rank == "elite" or i.rank == "rareelite") and i.level and i.me and i.level > i.me then return "CHIEF" end
+	if i.power == 0 then return "CASTER" end
+end
+
+-- Opción de VIDA con el color de cada papel
+PC.ROLE_COLOR = { CHIEF = "chiefColor", CASTER = "casterColor" }
+
+-- i = { friend, player, class, reaction, tapped, gray, threat, role }, sin
+-- secretos. role = color de su papel (nil = sin él): cede ante la amenaza que
+-- pide actuar, no ante «la tienes tú», que es lo normal si eres tanque
 function PC.BarColor(i, mode, custom)
 	if mode == "CUSTOM" and custom then return custom end
 	if i.tapped then return K.TAPPED end
-	if i.threat then return K[i.threat] end
+	if i.threat and not (i.role and i.threat == "HAS" and mode ~= "REACTION") then return K[i.threat] end
 	if i.gray then return K.TAPPED end
+	if i.role and mode ~= "REACTION" then return i.role end
 	if i.player and mode ~= "REACTION" then
 		local c = PC.ClassColor(i.class)
 		if c then return c end

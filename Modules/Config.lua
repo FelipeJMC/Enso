@@ -756,107 +756,227 @@ local function PreviewBox(parent, w, h, title)
 	bg:SetTexture(M.white)
 	bg:SetVertexColor(0.058, 0.062, 0.080, 1)
 	BD(box, HB.line)
-	for x = 20, w - 1, 20 do
-		local t = box:CreateTexture(nil, "BORDER")
+	-- (una casilla más por lado: Stage la desplaza con el plano)
+	local grid = CreateFrame("Frame", nil, box)
+	grid:SetSize(w + 40, h + 40)
+	grid:SetPoint("TOPLEFT", -20, 0)
+	grid:SetFrameLevel(box:GetFrameLevel())
+	box.grid = grid
+	local function Line(gw, gh, x, y)
+		local t = grid:CreateTexture(nil, "BORDER")
 		t:SetTexture(M.white)
 		t:SetVertexColor(1, 1, 1, 0.035)
-		t:SetSize(1, h)
-		t:SetPoint("TOPLEFT", x, 0)
+		t:SetSize(gw, gh)
+		t:SetPoint("TOPLEFT", x, y)
 	end
-	for yy = 10, h - 1, 20 do
-		local t = box:CreateTexture(nil, "BORDER")
-		t:SetTexture(M.white)
-		t:SetVertexColor(1, 1, 1, 0.035)
-		t:SetSize(w, 1)
-		t:SetPoint("TOPLEFT", 0, -yy)
-	end
+	for x = 0, w + 39, 20 do Line(1, h + 40, x, 20) end
+	for y = -10, h + 39, 20 do Line(w + 40, 1, 0, -y) end
 	local tag = HUI:CreateText(box, 8, C.dim, true)
 	tag:SetPoint("TOPLEFT", 8, -6)
 	tag:SetText(title or L["VISTA PREVIA · PULSA O ARRASTRA UNA PIEZA"])
+	box.tag = tag
 	return box
 end
 
--- Zoom automático: mide todo lo visible de la vista previa f (también lo
--- desplazado fuera del marco, las auras y los demás miembros), la centra en
--- su recuadro y la agranda lo que quepa (entre 0.5 y maxS). Mientras se
--- arrastra (pieza o deslizador) espera a que sueltes para no mover nada
--- bajo el ratón.
-local FIT_PAD_X, FIT_PAD_TOP, FIT_PAD_BOT = 28, 30, 18
-local function FitPreview(f, box, maxS)
-	if not (f and box and box:IsVisible() and f:IsVisible()) or f.mdDocked then return end
-	if IsMouseButtonDown("LeftButton") then
-		box.fitWait = { f, maxS }
-		if not box.fitHooked then
-			box.fitHooked = true
-			box:HookScript("OnUpdate", function(bx)
-				if bx.fitWait and not IsMouseButtonDown("LeftButton") then
-					local w = bx.fitWait
-					bx.fitWait = nil
-					FitPreview(w[1], bx, w[2])
-				end
-			end)
-		end
-		return
+-- PLANO de un diseñador: la muestra se centra al abrirlo (o al cambiar de
+-- marco) y desde ahí se queda quieta aunque cambies ajustes. Se recorre con
+-- las barras o arrastrando el fondo; − y + la acercan y CENTRAR la devuelve.
+--   V:Show(f, clave, medir)  en cada repintado. Otra clave = otra muestra
+--   medir() → { punto, escala, x, y }: dónde va respecto al centro del
+--             recuadro; nil si aún no se puede saber
+--   V.onPlace()  tras colocarla (zonas que dependen de la escala)
+local FIT_PAD_X, FIT_PAD_TOP, FIT_PAD_BOT = 28, 34, 22
+local ZOOM_MIN, ZOOM_MAX, ZOOM_STEP = 0.5, 3, 1.25
+local function Stage(box)
+	if box.view then return box.view end
+	local V = { zoom = 1, x = 0, y = 0 }
+	box.view = V
+	local w, h = box:GetWidth(), box:GetHeight()
+	box.tag:SetText(L["VISTA PREVIA · PULSA O ARRASTRA UNA PIEZA · ARRASTRA EL FONDO PARA MOVER EL PLANO"])
+	local top = CreateFrame("Frame", nil, box)
+	top:SetAllPoints()
+	top:SetFrameLevel(box:GetFrameLevel() + 200) -- por encima de las piezas
+
+	-- Lo que mide el cursor desde que se aprieta hasta que se suelta
+	local pull = CreateFrame("Frame", nil, box)
+	pull:Hide()
+	local function Cursor()
+		local x, y = GetCursorPosition()
+		local s = box:GetEffectiveScale()
+		return x / s, y / s
 	end
+	pull:SetScript("OnUpdate", function(s)
+		if not IsMouseButtonDown("LeftButton") then return s:Hide() end
+		local x, y = Cursor()
+		s.move(x - s.cx, y - s.cy)
+		V:Place()
+	end)
+	local function Pull(move)
+		pull.cx, pull.cy = Cursor()
+		pull.move = move
+		pull:Show()
+	end
+
+	-- Hasta dónde se puede llevar el plano, a cada lado del centro
+	function V:Range()
+		local k = math.max(1, self.zoom) - 0.5
+		return w * k, h * k
+	end
+
+	-- Barras: abajo y a la derecha
+	local function Bar(across)
+		local len = (across and w or h) - 24
+		local track = CreateFrame("Frame", nil, top)
+		track:SetSize(across and len or 6, across and 6 or len)
+		if across then track:SetPoint("BOTTOMLEFT", 6, 4) else track:SetPoint("TOPRIGHT", -4, -6) end
+		local rail = track:CreateTexture(nil, "BACKGROUND")
+		rail:SetAllPoints()
+		rail:SetTexture(M.white)
+		rail:SetVertexColor(unpack(HB.input))
+		local t = CreateFrame("Button", nil, track)
+		t.bg = t:CreateTexture(nil, "ARTWORK")
+		t.bg:SetAllPoints()
+		t.bg:SetTexture(M.white)
+		t.bg:SetVertexColor(unpack(HB.edge))
+		t:SetHitRectInsets(-4, -4, -4, -4)
+		t:SetScript("OnEnter", function(s) s.bg:SetVertexColor(unpack(C.accent)) end)
+		t:SetScript("OnLeave", function(s) s.bg:SetVertexColor(unpack(HB.edge)) end)
+		t:SetScript("OnMouseDown", function(_, button)
+			if button ~= "LeftButton" then return end
+			local x0, y0 = V.x, V.y
+			local rx, ry = V:Range()
+			local size = across and w or h
+			local r = across and rx or ry
+			local free = len - len * size / (size + 2 * r)
+			Pull(function(dx, dy)
+				if across then V.x = x0 - dx * 2 * r / free else V.y = y0 - dy * 2 * r / free end
+			end)
+		end)
+		return t, function()
+			local rx, ry = V:Range()
+			local size, r = across and w or h, across and rx or ry
+			local long = len * size / (size + 2 * r)
+			local at = (len - long) * (across and r - V.x or r + V.y) / (2 * r)
+			t:SetSize(across and long or 6, across and 6 or long)
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", across and at or 0, across and 0 or -at)
+		end
+	end
+	local barX, barY
+	V.thumbX, barX = Bar(true)
+	V.thumbY, barY = Bar(false)
+
+	local center = Button(top, L["CENTRAR"], 80, 20, function() V:Fit() end)
+	center:SetPoint("TOPRIGHT", -16, -6)
+	local plus = Button(top, "+", 24, 20, function() V:Zoom(ZOOM_STEP) end)
+	plus:SetPoint("RIGHT", center, "LEFT", -4, 0)
+	local pct = HUI:CreateText(top, 9, C.text, true)
+	pct:SetPoint("RIGHT", plus, "LEFT", -4, 0)
+	pct:SetWidth(38)
+	local minus = Button(top, "-", 24, 20, function() V:Zoom(1 / ZOOM_STEP) end)
+	minus:SetPoint("RIGHT", pct, "LEFT", -4, 0)
+
+	function V:Place()
+		local rx, ry = self:Range()
+		self.x, self.y = math.max(-rx, math.min(rx, self.x)), math.max(-ry, math.min(ry, self.y))
+		barX()
+		barY()
+		pct:SetText(string.format("%d%%", self.zoom * 100 + 0.5))
+		-- la cuadrícula acompaña al plano
+		box.grid:SetPoint("TOPLEFT", self.x % 20 - 20, self.y % 20)
+		local f, b = self.f, self.base
+		if not (f and b) or f.mdDocked then return end
+		local sc = b[2] * self.zoom
+		f:SetScale(sc)
+		f:ClearAllPoints()
+		f:SetPoint(b[1], box, "CENTER", (b[3] * self.zoom + self.x) / sc, (b[4] * self.zoom + self.y) / sc)
+		if self.onPlace then self.onPlace() end
+	end
+	function V:Zoom(k)
+		local z = math.max(ZOOM_MIN, math.min(ZOOM_MAX, self.zoom * k))
+		if math.abs(z - 1) < 0.03 then z = 1 end
+		-- lo que está en el centro del recuadro sigue en el centro
+		self.x, self.y = self.x * z / self.zoom, self.y * z / self.zoom
+		self.zoom = z
+		self:Place()
+	end
+	function V:Fit()
+		if not self.f or self.f.mdDocked then return end
+		self.zoom, self.x, self.y = 1, 0, 0
+		self.base = self.measure() or self.base
+		self:Place()
+		-- y al siguiente fotograma, cuando el juego ya colocó todo
+		local f, key = self.f, self.key
+		C_Timer.After(0, function()
+			if V.f ~= f or V.key ~= key or f.mdDocked or V.zoom ~= 1 or V.x ~= 0 or V.y ~= 0 then return end
+			V.base = V.measure() or V.base
+			V:Place()
+		end)
+	end
+	function V:Show(f, key, measure)
+		if self.f ~= f or self.key ~= key then self.f, self.key, self.base = f, key, nil end
+		self.measure = measure
+		if self.base then self:Place() else self:Fit() end
+	end
+
+	box:EnableMouse(true)
+	box:SetScript("OnMouseDown", function(_, button)
+		if button ~= "LeftButton" then return end
+		local x0, y0 = V.x, V.y
+		Pull(function(dx, dy) V.x, V.y = x0 + dx, y0 + dy end)
+	end)
+	box:HookScript("OnHide", function() pull:Hide() end)
+	box:HookScript("OnShow", function() V:Fit() end) -- al volver, centrada
+	V:Place()
+	return V
+end
+
+-- Medida de lo que se VE en la muestra f (también lo desplazado fuera del
+-- marco, las auras y los demás miembros): la escala con la que cabe, hasta
+-- maxS, y dónde ponerla para que quede centrada.
+local function FitPreview(f, box, maxS)
+	if not (f and box:IsVisible() and f:IsVisible()) or f.mdDocked then return end
 	local E, Eb = f:GetEffectiveScale(), box:GetEffectiveScale()
 	local bw, bh = box:GetWidth(), box:GetHeight()
 	local capW, capH = bw * Eb * 3, bh * Eb * 3
 	local l, r, b, t
+	-- Retail: un texto con un dato protegido (la vida) tiene también las
+	-- medidas protegidas y compararlas da error. Cada objeto se mide aparte: si
+	-- uno no se deja, los demás cuentan igual
 	local function Add(o)
-		local ok, x, y, w, h = pcall(o.GetRect, o)
-		if not (ok and x and w and w > 0.5 and h > 0.5) then return end
-		local es = E
-		if o.GetEffectiveScale then
-			local ok2, v = pcall(o.GetEffectiveScale, o)
-			if ok2 and v then es = v end
-		end
+		local x, y, w, h = o:GetRect()
+		if not (x and w and w > 0.5 and h > 0.5) then return end
+		local es = o.GetEffectiveScale and o:GetEffectiveScale() or E
 		x, y, w, h = x * es, y * es, w * es, h * es
 		if w > capW or h > capH then return end -- (fondos enormes: fuera)
-		l = l and math.min(l, x) or x
-		b = b and math.min(b, y) or y
-		r = r and math.max(r, x + w) or x + w
-		t = t and math.max(t, y + h) or y + h
+		local l2, b2 = l and math.min(l, x) or x, b and math.min(b, y) or y
+		local r2, t2 = r and math.max(r, x + w) or x + w, t and math.max(t, y + h) or y + h
+		l, r, b, t = l2, r2, b2, t2
 	end
-	-- Solo lo que se VE: texturas y textos con alfa efectivo (piezas
-	-- apagadas a alfa 0, como la barra de lanzamiento o auras ocultas, no
-	-- cuentan) y no el rectángulo de los marcos contenedores, que puede ser
-	-- más grande que lo que dibujan.
-	local function Alpha(o)
-		local ok, a = pcall(o.GetEffectiveAlpha, o)
-		return ok and a or 1
+	local function Seen(o) return o:IsVisible() and (not o.GetEffectiveAlpha or o:GetEffectiveAlpha() > 0.02) end
+	-- Texturas y textos a la vista, no el rectángulo de los marcos que los
+	-- contienen: puede ser más grande que lo que dibujan
+	local function Region(rg)
+		if not Seen(rg) then return end
+		if rg.GetText then
+			local s = rg:GetText()
+			if s == nil or s == "" then return end
+		end
+		Add(rg)
 	end
 	local function Walk(o)
-		if not o:IsVisible() or Alpha(o) < 0.02 then return end
-		for _, rg in ipairs({ o:GetRegions() }) do
-			if rg:IsVisible() and Alpha(rg) > 0.02 then
-				-- (texto vacío fuera; el secreto no se compara: cuenta)
-				local empty = false
-				if rg.GetText then
-					local ok, e = pcall(function() local x = rg:GetText() return x == nil or x == "" end)
-					empty = ok and e
-				end
-				if not empty then Add(rg) end
-			end
-		end
-		for _, ch in ipairs({ o:GetChildren() }) do Walk(ch) end
+		if not Seen(o) then return end
+		for _, rg in ipairs({ o:GetRegions() }) do pcall(Region, rg) end
+		for _, ch in ipairs({ o:GetChildren() }) do pcall(Walk, ch) end
 	end
 	pcall(Walk, f)
-	if not l or r - l < 1 or t - b < 1 then return end
-	local s0 = f:GetScale()
-	local k = math.min((bw - 2 * FIT_PAD_X) * Eb / (r - l), (bh - FIT_PAD_TOP - FIT_PAD_BOT) * Eb / (t - b))
-	local sc = math.max(0.5, math.min(maxS or 2, s0 * k))
-	-- centro de lo medido respecto al centro del marco, en unidades del marco
 	local fx, fy = f:GetCenter()
-	if not fx then return end
+	if not (l and fx) or r - l < 1 or t - b < 1 then return end
+	local k = math.min((bw - 2 * FIT_PAD_X) * Eb / (r - l), (bh - FIT_PAD_TOP - FIT_PAD_BOT) * Eb / (t - b))
+	local sc = math.max(0.5, math.min(maxS, f:GetScale() * k))
+	-- centro de lo medido respecto al del marco, en unidades del marco
 	local ox, oy = (l + r) / 2 / E - fx, (b + t) / 2 / E - fy
-	f:SetScale(sc)
-	f:ClearAllPoints()
-	f:SetPoint("CENTER", box, "CENTER", -ox, -oy - (FIT_PAD_TOP - FIT_PAD_BOT) / 2 / sc)
-end
--- Ahora y al siguiente fotograma (cuando el juego ya colocó todo)
-local function FitPreviewSoon(f, box, maxS)
-	FitPreview(f, box, maxS)
-	C_Timer.After(0, function() FitPreview(f, box, maxS) end)
+	return { "CENTER", sc, -ox * sc, -oy * sc - (FIT_PAD_TOP - FIT_PAD_BOT) / 2 }
 end
 
 -- Zona clicable sobre una pieza de la vista previa. Con drag se puede
@@ -1001,8 +1121,8 @@ end
 
 -- Piezas para las páginas que viven en su propio archivo (PlateOptions.lua)
 CF.ui = { Button = Button, Choice = Choice, Slider = Slider, Cycler = Cycler, Label = Label, Section = Section,
-	PreviewBox = PreviewBox, HitZone = HitZone, SelBox = SelBox, ColCard = ColCard, PageTabs = PageTabs,
-	COL_L = COL_L, COL_RX = COL_RX, COL_RW = COL_RW }
+	PreviewBox = PreviewBox, Stage = Stage, FitPreview = FitPreview, HitZone = HitZone, SelBox = SelBox, ColCard = ColCard, PageTabs = PageTabs,
+	BG = BG, BD = BD, Edge = EdgeColor, HB = HB, COL_L = COL_L, COL_RX = COL_RX, COL_RW = COL_RW }
 -- Botón elegido o no (off = apagado: texto gris)
 function CF.ui.Pick(b, on, off)
 	b:SetColor(on and SEL or nil)
@@ -1131,116 +1251,6 @@ function HUI:BindingAction(what)
 		local cx = self.modules.Console
 		if cx and cx.ToggleTeleports then cx:ToggleTeleports() end
 	elseif what == "QUICKBIND" then self:QuickKeybind()
-	end
-end
-
----------------------------------------------------------------------------
--- KEYBINDS
----------------------------------------------------------------------------
-local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
-	LMETA = true, RMETA = true, UNKNOWN = true }
-
-local function BindingText(cmd)
-	local k1, k2 = GetBindingKey(cmd)
-	if not k1 then return "—" end
-	local t = GetBindingText and GetBindingText(k1) or k1
-	if k2 then t = t .. "  /  " .. (GetBindingText and GetBindingText(k2) or k2) end
-	return t
-end
-
-function CF:BuildKeybinds(p)
-	Section(p, L["TECLAS DE LAS BARRAS DE ACCIÓN"], 0)
-	local l1 = Label(p, L["Pasa el ratón sobre cualquier botón de las barras y pulsa la tecla que quieras."], 8)
-	l1:SetPoint("TOPLEFT", 0, -20)
-	local l2 = Label(p, L["Clic derecho del ratón o SUPR sobre un botón = quitar su tecla. Rueda del ratón también se puede asignar."], 8)
-	l2:SetPoint("TOPLEFT", 0, -34)
-	local quick = Button(p, L["MODO TECLAS RÁPIDO"], 190, 24, function() HUI:QuickKeybind() end)
-	quick:SetPoint("TOPLEFT", 0, -54)
-	quick:SetPrimary()
-	local blizz = Button(p, L["TODOS LOS ATAJOS (BLIZZARD)"], 210, 24, function()
-		if InCombatLockdown() then return end
-		CF.frame:Hide()
-		if Settings and Settings.OpenToCategory and Settings.KEYBINDINGS_CATEGORY_ID then
-			pcall(Settings.OpenToCategory, Settings.KEYBINDINGS_CATEGORY_ID)
-		end
-	end)
-	blizz:SetPoint("LEFT", quick, "RIGHT", 8, 0)
-	local bar3 = Button(p, L["BARRA 3 → BANK B"], 160, 24, function() StaticPopup_Show("ENSO_MIGRATE_BAR3") end)
-	bar3:SetPoint("LEFT", blizz, "RIGHT", 8, 0)
-	bar3:SetScript("OnEnter", function(self)
-		self.bg:SetVertexColor(unpack(HB.hover))
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:AddLine(L["Pasar hechizos y teclas de la barra 3 a BANK B"], 1, 1, 1)
-		GameTooltip:AddLine(L["Por personaje · los hechizos se intercambian"], 0.6, 0.6, 0.6)
-		GameTooltip:Show()
-	end)
-	bar3:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(self.col or HB.ctl)) GameTooltip:Hide() end)
-
-	Section(p, L["ATAJOS DE ENSO"], -96)
-	local l3 = Label(p, L["Clic en la tecla y pulsa la combinación (Mayús/Ctrl/Alt + tecla) · clic derecho = borrar · ESC = cancelar."], 8)
-	l3:SetPoint("TOPLEFT", 0, -116)
-
-	self.bindRows = {}
-	for i, def in ipairs(BINDINGS) do
-		local cmd, label = def[1], def[2]
-		local y = -136 - (i - 1) * 28
-		local name = Label(p, label, 9, C.text)
-		name:SetPoint("TOPLEFT", 0, y - 5)
-		local key = Button(p, "—", 200, 22, function() end)
-		key:SetPoint("TOPLEFT", 300, y)
-		key:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-		key.cmd = cmd
-		key:SetScript("OnClick", function(self, button)
-			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-			HUI:Sound("click")
-			if button == "RightButton" then
-				CF:StopCapture()
-				for _, k in ipairs({ GetBindingKey(self.cmd) }) do SetBinding(k) end
-				SaveBindings(GetCurrentBindingSet())
-				CF:RefreshKeybinds()
-			else
-				CF:StartCapture(self)
-			end
-		end)
-		key:SetScript("OnKeyDown", function(self, k)
-			if CF.capturing ~= self then return end
-			if k == "ESCAPE" then CF:StopCapture() return end
-			if MODIFIER_KEYS[k] then return end
-			local combo = (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
-				.. (IsShiftKeyDown() and "SHIFT-" or "") .. k
-			-- Quitar las teclas anteriores de este atajo y asignar la nueva
-			for _, old in ipairs({ GetBindingKey(self.cmd) }) do SetBinding(old) end
-			if SetBinding(combo, self.cmd) then
-				SaveBindings(GetCurrentBindingSet())
-				HUI:Print(label .. " → " .. combo)
-			end
-			CF:StopCapture()
-		end)
-		self.bindRows[i] = key
-	end
-end
-
-function CF:StartCapture(btn)
-	self:StopCapture()
-	self.capturing = btn
-	btn.text:SetText(L["PULSA UNA TECLA..."])
-	btn:SetColor({ C.accent[1] * 0.7, C.accent[2] * 0.7, C.accent[3] * 0.7, 1 })
-	btn:EnableKeyboard(true)
-end
-
-function CF:StopCapture()
-	local btn = self.capturing
-	self.capturing = nil
-	if btn then
-		btn:EnableKeyboard(false)
-		btn:SetColor(nil)
-	end
-	self:RefreshKeybinds()
-end
-
-function CF:RefreshKeybinds()
-	for _, key in ipairs(self.bindRows or {}) do
-		if self.capturing ~= key then key.text:SetText(BindingText(key.cmd)) end
 	end
 end
 
@@ -2245,8 +2255,9 @@ function CF:BuildUnits(p)
 	local function Connector() if HUI.UF and HUI.UF.ApplyConnector then HUI.UF:ApplyConnector() end end
 	local function Parts() if HUI.UF and HUI.UF.ApplyParts then HUI.UF:ApplyParts() end end
 	-- Pestañas: DISEÑADOR (UF-1/UF-2) · GRUPO Y BANDA · OTROS MARCOS · LANZAMIENTO · AJUSTES · TAMAÑO
-	local subs = PageTabs(p, { "UF-1 · UF-2", L["GRUPO Y BANDA"], L["TOT · MASCOTA · FOCO · JEFES"], L["LANZAMIENTO"], L["AJUSTES"] })
+	local subs = PageTabs(p, { "UF-1 · UF-2", L["GRUPO Y BANDA"], L["TOT · MASCOTA · FOCO · JEFES"], L["LANZAMIENTO"], L["AJUSTES"], L["BUFFS Y DEBUFFS"] })
 	self.unitsPage = p
+	self:BuildAurasPage(subs[6])
 	self:BuildUFDesigner(subs[1])
 	self:BuildMemberDesigner(subs[2], "gd", { "party", "20", "40" }, L["GRUPO Y BANDA"])
 	self:BuildMemberDesigner(subs[3], "om", { "tot", "pet", "focus", "boss" }, L["OTROS MARCOS"])
@@ -2675,6 +2686,62 @@ function CF:RefreshSizeCard(SC)
 	SC.card.title:SetText(L["TAMAÑO"] .. "  ·  " .. (SC.labelFn and SC.labelFn(cur) or cur))
 end
 
+-- Tus buffs y debuffs en el diseñador: dónde van y, fuera del marco, cómo mover
+-- su panel (Modules/Buffs.lua). El resto de sus opciones, en su pestaña
+function CF:AuraPlace(d, y)
+	local BF = HUI.modules.Buffs
+	self.ufdPlace, self.ufdAway = {}, {}
+	if not BF then return end
+	for _, part in ipairs(BF.PARTS) do
+		local items = { { "FRAME", L["EN EL MARCO"] }, { "PANEL", L["PANEL PROPIO"] } }
+		if part == "debuffs" then items[3] = { "BLIZZARD", L["EL DEL JUEGO"] } end
+		local c = Choice(d, items, math.floor((COL_RW - 4 * #items) / #items), function() return BF:Where(part) end, function(v)
+			if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
+			local reload = BF:SetWhere(part, v)
+			CF:RefreshUFDesigner()
+			if reload or HUI.auraNeedReload then HUI.auraNeedReload = nil CF:NeedReload() end
+		end)
+		c:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + 2, y)
+		self.ufdPlace[part] = c
+	end
+	y = y - 34
+	local note = Label(d, "", 9)
+	note:SetPoint("TOPLEFT", COL_RX, y)
+	note:SetWidth(COL_RW)
+	note:SetJustifyH("LEFT")
+	note:SetWordWrap(true)
+	self.ufdAway.note = note
+	local move = Button(d, L["MOVERLO"], COL_RW, 26, function() BF:Move(CF.ufdSel) end)
+	move:SetPrimary()
+	local near = Button(d, L["JUNTO AL MINIMAPA"], COL_RW, 22, function() BF:Near(CF.ufdSel) end)
+	local more = Button(d, L["TAMAÑO, FILAS Y DIRECCIÓN"], COL_RW, 22, function() CF:SelectTab(CF.unitsPage, 6) end)
+	for i, b in ipairs({ move, near, more }) do
+		b:SetPoint("TOPLEFT", COL_RX, y - 48 - (i - 1) * 32)
+		self.ufdAway[i] = b
+	end
+end
+-- → "PANEL" o "BLIZZARD" si la pieza elegida es tuya y no va en el marco
+function CF:RefreshAuraPlace(unit, sel)
+	local BF = HUI.modules.Buffs
+	local mine = unit == "player" and self.ufdPlace[sel] ~= nil
+	self.ufdShow.label:SetShown(not mine)
+	ShowRow(self.ufdShow.ctl, not mine)
+	for part, c in pairs(self.ufdPlace) do
+		c:SetShown(mine and part == sel)
+		c:Refresh()
+	end
+	local where = mine and BF:Where(sel)
+	local away = mine and where ~= "FRAME" and where or nil
+	if self.ufdAway.note then
+		self.ufdAway.note:SetText(away == "PANEL"
+			and L["Van en un panel aparte. Pulsa MOVERLO y arrástralo a donde quieras: la rueda cambia su tamaño y ESC termina."]
+			or L["Los pone el juego. Se mueven con su modo de edición."])
+		self.ufdAway.note:SetShown(away ~= nil)
+		for _, b in ipairs(self.ufdAway) do b:SetShown(away == "PANEL") end
+	end
+	return away
+end
+
 -- Diseñador de UF: vista previa, piezas e inspector
 ---------------------------------------------------------------------------
 -- DISEÑADOR de UF-1 / UF-2 (pestaña de UNIT FRAMES): izquierda la vista
@@ -2777,6 +2844,9 @@ function CF:BuildUFDesigner(d)
 		end)
 	show:SetPoint("TOPLEFT", d, "TOPLEFT", COL_RX + COL_RW - 46, ry)
 	self.ufdRows[#self.ufdRows + 1] = show
+	self.ufdShow = { label = ml, ctl = show }
+	-- Tus buffs y debuffs: en vez de MOSTRAR, dónde van
+	self:AuraPlace(d, ry)
 	ry = ry - 30
 	self.ufdGeom = {}
 	for i, def in ipairs({ { "size", L["TAMAÑO"], 0.5, 2, 0.05, "%.2f" }, { "dx", L["DESPLAZ. X"], -150, 150, 1, "%d" },
@@ -3045,7 +3115,7 @@ end
 function CF:PaintCirclePreview()
 	local UFm, face = HUI.UF, self.cdFace
 	if not (UFm and face and face:IsVisible()) then return end
-	face:SetScale(math.min(1.4, 250 / UFm.CircleS()))
+	Stage(self.circBox):Show(face, "circle", function() return { "CENTER", math.min(1.4, 250 / UFm.CircleS()), 0, 0 } end)
 	UFm:CirclePaintSample(face, self.cdSample or "warn")
 end
 
@@ -3462,19 +3532,15 @@ function CF:RefreshMemberDesigner(S)
 	end
 	local f = S.previews[kind]
 	if f then GDm:RefreshPreview(kind) end
-	-- Zoom automático (no en lanzamiento: abajo tiene el suyo)
-	if f and not f.mdDocked and f.mdHome and not (HUI.UF and HUI.UF.CAST_KINDS and HUI.UF.CAST_KINDS[kind]) then
-		FitPreviewSoon(f, S.box, f.mdHome[2][1] + 0.6)
-	end
-	-- Lanzamiento: la barra cambia de ancho y alto; la vista previa se
-	-- encoge lo justo para que quepa entera (con el rombo y el texto)
-	if f and not f.mdDocked and f.mdHome and HUI.UF and HUI.UF.CAST_KINDS[kind] then
+	if f and f.mdHome then
 		local bx, pv = f.mdHome[1], f.mdHome[2]
-		local w, h = f:GetWidth() or 1, f:GetHeight() or 1
-		local sc = math.min(pv[1], (bx:GetWidth() - 90) / math.max(1, w), (bx:GetHeight() - 110) / math.max(1, h))
-		f:SetScale(math.max(0.5, sc))
-		f:ClearAllPoints()
-		f:SetPoint("CENTER", bx, "CENTER", (pv[2] + 20) / f:GetScale(), pv[3] / f:GetScale())
+		local cast = HUI.UF and HUI.UF.CAST_KINDS and HUI.UF.CAST_KINDS[kind]
+		Stage(bx):Show(f, kind, function()
+			if not cast then return FitPreview(f, bx, pv[1] + 0.6) end
+			-- Lanzamiento: entera, con el rombo y el texto
+			local sc = math.min(pv[1], (bx:GetWidth() - 90) / math.max(1, f:GetWidth()), (bx:GetHeight() - 110) / math.max(1, f:GetHeight()))
+			return { "CENTER", math.max(0.5, sc), pv[2] + 20, pv[3] }
+		end)
 	end
 	for key, hb in pairs(S.hits) do
 		local r = f and not f.mdDocked and GDm:Region(f, kind, key)
@@ -3767,11 +3833,19 @@ function CF:LayoutClassPreview()
 	local S = self.cld
 	if not (S and S.P and S.box) then return end
 	local f, box = S.P.frame, S.box
-	local fw, fh = f:GetWidth() or 1, f:GetHeight() or 1
-	local sc = math.max(0.5, math.min(1.6, (box:GetWidth() - 60) / fw, (box:GetHeight() - 56) / fh))
-	f:SetScale(sc)
-	f:ClearAllPoints()
-	f:SetPoint("TOP", box, "TOP", 0, -36 / sc)
+	local V = Stage(box)
+	V.onPlace = function() CF:LayoutClassHits() end
+	V:Show(f, "class", function()
+		local fw, fh = f:GetWidth() or 1, f:GetHeight() or 1
+		return { "TOP", math.max(0.5, math.min(1.6, (box:GetWidth() - 60) / fw, (box:GetHeight() - 60) / fh)), 0, box:GetHeight() / 2 - 36 }
+	end)
+	self:RefreshClassHide()
+end
+-- Zonas de cada sección y contorno de la elegida: dependen de la escala
+function CF:LayoutClassHits()
+	local S = self.cld
+	local f = S.P.frame
+	local sc = f:GetScale()
 	local ranges = S.P.ranges or {}
 	for key, hb in pairs(S.hits) do
 		local r = ranges[key]
@@ -3796,7 +3870,6 @@ function CF:LayoutClassPreview()
 	else
 		sb:Hide()
 	end
-	self:RefreshClassHide()
 end
 
 -- Iconos para ocultar botones sueltos (salen de lo que conoces)
@@ -4446,8 +4519,8 @@ function CF:RefreshUFDesigner()
 	local pv = self.ufdPreview
 	local fa = pv and pv.fakeAura and pv.fakeAura[unit]
 	local regions = sk and { portrait = sk.pf, name = sk.name, level = sk.lv or sk.level, hpText = sk.hpText,
-		power = sk.power, xp = sk.xpRest, combat = sk.combat, buffs = fa and fa.buffs.row,
-		debuffs = fa and fa.debuffs.row, classPower = pv.fakeCP,
+		power = sk.power, xp = sk.xpRest, combat = sk.combat, buffs = fa and UFm:PartShown(unit, "buffs") and fa.buffs.row or nil,
+		debuffs = fa and UFm:PartShown(unit, "debuffs") and fa.debuffs.row or nil, classPower = pv.fakeCP,
 		elite = pv.classDragon and pv.classDragon:IsShown() and pv.classDragon } or {}
 	for key, hb in pairs(self.ufdHits or {}) do
 		local r = regions[key]
@@ -4474,7 +4547,8 @@ function CF:RefreshUFDesigner()
 	local desc = UFm.DESIGN_DESC[sel] or ""
 	if only and only ~= unit then desc = desc .. "  " .. L["(No existe en este marco.)"] end
 	self.ufdDesc:SetText(desc)
-	local movable = UFm.DESIGN_MOVE[sel] and true or false
+	local away = self:RefreshAuraPlace(unit, sel)
+	local movable = UFm.DESIGN_MOVE[sel] and not away or false
 	local wide = UFm.AURA_PART[sel] and true or false
 	for i, g in ipairs(self.ufdGeom) do
 		g.label:SetShown(movable)
@@ -4484,11 +4558,11 @@ function CF:RefreshUFDesigner()
 			else g.slider:SetRange(wide and -150 or -60, wide and 150 or 60) end
 		end
 	end
-	if self.ufdFixed then self.ufdFixed:SetShown(not movable) end
-	self:RefreshExtraRows(self.ufdExtra, UFm.AuraKind(unit), (not only or only == unit) and sel or nil)
+	if self.ufdFixed then self.ufdFixed:SetShown(not movable and not away) end
+	self:RefreshExtraRows(self.ufdExtra, UFm.AuraKind(unit), (not only or only == unit) and not away and sel or nil)
 	self:RefreshSizeCard(self.ufdSize)
 	if self.ufdCastGo then self.ufdCastGo:SetShown(sel == "cast") end
-	if pv and self.ufdBox then FitPreviewSoon(pv, self.ufdBox, 1.8) end
+	if pv and self.ufdBox then Stage(self.ufdBox):Show(pv, unit, function() return FitPreview(pv, CF.ufdBox, 1.8) end) end
 	self:RefreshAppearance(self.ufdApp)
 	for _, row in ipairs(self.ufdRows) do row:Refresh() end
 	for _, sl in ipairs(self.ufdSliders) do sl:Refresh() end
@@ -4499,6 +4573,7 @@ function CF:RefreshUnits()
 	for _, r in ipairs(self.unitRows) do r:Refresh() end
 	self.gapSlider:Refresh()
 	for _, sl in ipairs(self.sizeSliders or {}) do sl:Refresh() end
+	self:RefreshAurasPage()
 	self:RefreshUFDesigner()
 	for _, S in pairs(self.mdes or {}) do self:RefreshMemberDesigner(S) end
 end
@@ -6546,11 +6621,11 @@ local MODULE_NAMES = {
 	UnitFrames = L["Jugador, objetivo y jefes"], Console = L["Consola"], ActionBars = L["Barras de acción"],
 	Plates = L["Placas de nombre"], Camp = L["Campamento"], Party = L["Marcos de grupo"], Cooldowns = L["Reutilizaciones"],
 	Extras = L["Botón extra y de zona"], Combat = L["Temporizador de combate"], Arcade = L["Minijuegos en vuelo"], Raid = L["Marcos de banda"], Minimap = L["Minimapa"], Loot = L["Ventana de botín"], LootRoll = L["Tiradas de grupo"],
-	DamageMeter = L["Aspecto del medidor de Blizzard"], Buffs = "Buffs", Bags = L["Aspecto de las bolsas y el banco de Blizzard"], Inventory = L["Bolsas"], Bank = L["Banco"], Stock = L["Objetos de tus personajes"], Reminders = L["Recordatorios"], Threat = L["Amenaza"], Fishing = L["Pesca con doble clic"], Mythic = L["Temporizador de Mítica+"], Skyriding = L["Vigor (vuelo dinámico)"], RaidCDs = L["Resurrecciones y ansia"], QoL = L["Comodidades (correo, avisos, estadísticas…)"], Character = L["Panel de personaje"], Ammo = L["Munición"], Drawer = L["Drawer (calendario, temporizador, volumen)"],
+	DamageMeter = L["Aspecto del medidor de Blizzard"], Buffs = L["Tus buffs y debuffs en su panel"], Bags = L["Aspecto de las bolsas y el banco de Blizzard"], Inventory = L["Bolsas"], Bank = L["Banco"], Stock = L["Objetos de tus personajes"], Reminders = L["Recordatorios"], Threat = L["Amenaza"], Fishing = L["Pesca con doble clic"], Mythic = L["Temporizador de Mítica+"], Skyriding = L["Vigor (vuelo dinámico)"], RaidCDs = L["Resurrecciones y ansia"], QoL = L["Comodidades (correo, avisos, estadísticas…)"], Character = L["Panel de personaje"], Ammo = L["Munición"], Drawer = L["Drawer (calendario, temporizador, volumen)"],
 	Consumables = L["Consumibles"], Markers = L["Marcas de objetivo"], Meter = L["Medidor de daño"], Tooltip = "Tooltips",
 	Swing = L["Golpe y disparo automático"], Uprank = L["Subir rangos en las barras (Forever)"],
 	Gather = L["Recolección en el tooltip (Forever)"], LootFeed = L["Botín y oro por hora"],
-	LevelUp = L["Aviso de subida de nivel"], Stance = L["Aspecto, forma y armas"],
+	LevelUp = L["Aviso de subida de nivel"], Rest = L["Pantalla de descanso"], Stance = L["Aspecto, forma y armas"],
 	DialogKeys = L["Teclas para diálogos (espacio, 1-9)"], Quickdraw = L["Quickdraw (anillo de acciones)"],
 	CombatText = L["Texto de combate"],
 	Skins = L["Aspecto de mapa, hechizos y menús"], Quests = L["Misiones automáticas"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["Click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["Profesiones"], MountBar = L["Monturas"],
@@ -6665,36 +6740,13 @@ end
 ---------------------------------------------------------------------------
 -- PROFILES
 ---------------------------------------------------------------------------
--- Serialización simple (tablas de cadenas/números/booleanos)
-local function Serialize(v)
-	local t = type(v)
-	if t == "table" then
-		local parts = {}
-		for k, val in pairs(v) do
-			local key = type(k) == "number" and ("[" .. k .. "]") or ("[" .. string.format("%q", k) .. "]")
-			parts[#parts + 1] = key .. "=" .. Serialize(val)
-		end
-		return "{" .. table.concat(parts, ",") .. "}"
-	elseif t == "string" then
-		return string.format("%q", v)
-	elseif t == "number" or t == "boolean" then
-		return tostring(v)
-	end
-	return "nil"
-end
-
-local function Deserialize(str)
-	local body = str:match("^HUI1:(.+)$")
-	if not body then return nil, L["no es un perfil de Enso"] end
-	local fn, err = loadstring("return " .. body)
-	if not fn then return nil, err end
-	setfenv(fn, {}) -- sin acceso a nada: solo datos
-	local ok, data = pcall(fn)
-	if not ok or type(data) ~= "table" then return nil, L["datos inválidos"] end
-	return data
-end
-
 function CF:BuildProfiles(p)
+	local subs = PageTabs(p, { L["MIS PERFILES"], L["COMPARTIR"] })
+	self:BuildProfileList(subs[1])
+	self:BuildShare(subs[2]) -- Modules/SharePage.lua
+end
+
+function CF:BuildProfileList(p)
 	-- PERFILES GUARDADOS (2026-12-10): una copia de todo con nombre
 	-- «Personaje - Clase - Spec - Estilo - fecha»; se elige en la lista y
 	-- CARGAR la aplica (recarga). Se guardan en la cuenta.
@@ -6833,51 +6885,10 @@ function CF:BuildProfiles(p)
 	end
 	local reset = Button(p, L["RESTABLECER EL ACTIVO"], 170, 20, function() StaticPopup_Show("ENSO_RESET_ALL") end)
 	reset:SetPoint("TOPLEFT", x + 16, -210)
-
-	Section(p, L["EXPORTAR / IMPORTAR (ESTILO + DISEÑO ACTIVO)"], -246)
-	local box = CreateFrame("EditBox", nil, p)
-	box:SetSize(CW, 60)
-	box:SetPoint("TOPLEFT", 0, -266)
-	box:SetMultiLine(true)
-	box:SetAutoFocus(false)
-	box:SetFont(M.font, HUI:FS(9), "")
-	box:SetTextInsets(6, 6, 6, 6)
-	box:SetMaxLetters(0)
-	BG(box, C.bgHi)
-	BD(box)
-	box:SetScript("OnEscapePressed", box.ClearFocus)
-	self.exportBox = box
-	local exp = Button(p, L["EXPORTAR"], 100, 22, function()
-		local data = { v = 1, style = HUI.db.style, layout = HUI.layout }
-		box:SetText("HUI1:" .. Serialize(data))
-		box:HighlightText()
-		box:SetFocus()
-		HUI:Print(L["Copia el texto con Ctrl+C."])
-	end)
-	exp:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
-	local imp = Button(p, L["IMPORTAR"], 100, 22, function()
-		local data, err = Deserialize(box:GetText() or "")
-		if not data then return HUI:Print(L["No se pudo importar: "] .. tostring(err)) end
-		if type(data.style) == "table" then
-			for k, v in pairs(data.style) do HUI.db.style[k] = v end
-		end
-		if type(data.layout) == "table" then
-			for _, k in ipairs({ "positions", "scales", "alphas", "hidden" }) do
-				if type(data.layout[k]) == "table" then
-					wipe(HUI.layout[k])
-					for key, v in pairs(data.layout[k]) do HUI.layout[k][key] = v end
-				end
-			end
-		end
-		HUI:Print(L["Perfil importado. Recarga la interfaz para aplicarlo."])
-		CF:NeedReload()
-	end)
-	imp:SetPoint("LEFT", exp, "RIGHT", 6, 0)
-	local hint = Label(p, L["Para importar: pega el texto (Ctrl+V) y pulsa IMPORTAR."], 8)
-	hint:SetPoint("LEFT", imp, "RIGHT", 10, 0)
 end
 
 function CF:RefreshProfiles()
+	ns.SharePage.Refresh()
 	if self.RefreshSaved then self:RefreshSaved() end
 	self.layoutChoice:Refresh()
 	self.roleAuto:Refresh()
@@ -8317,6 +8328,7 @@ local PAGE_BY_KEY = {
 	console = "BARS", stance = "BARS", pet = "BARS", menu = "BARS", classpanel = "CLASS PANEL",
 	consumables = "CONSUMABLES",
 	unitframes = "UNIT FRAMES", ufplayer = "UNIT FRAMES", uftarget = "UNIT FRAMES", ufcircle = "CIRCLE", unittot = "UNIT FRAMES", unitpet = "UNIT FRAMES", party = "UNIT FRAMES",
+	buffs = "UNIT FRAMES", debuffs = "UNIT FRAMES",
 	bosses = "UNIT FRAMES", raid20 = "UNIT FRAMES", raid40 = "UNIT FRAMES", unitfocus = "UNIT FRAMES",
 	questlist = "OBJECTIVES", databar = "GENERAL", meter = "UTILITIES", meter2 = "UTILITIES", tooltip = "TOOLTIP", mythic = "MYTHIC+", cxmap = "BARS",
 	lootroll = "UTILITIES", mirrortimer = "UTILITIES", friendtoast = "UTILITIES",
@@ -8343,7 +8355,7 @@ function HUI:OpenSettingsFor(frame) CF:OpenFor(frame) end
 
 -- Pestaña de la página para algunos paneles (y qué marco elegir en ella)
 local TAB_BY_KEY = { databar = 2, unitframes = 1, ufplayer = 1, uftarget = 1, party = 2, raid20 = 2, raid40 = 2,
-	unittot = 3, unitpet = 3, unitfocus = 3, bosses = 3, cast_player = 4, cast_target = 4, cast_focus = 4 }
+	buffs = 6, debuffs = 6, unittot = 3, unitpet = 3, unitfocus = 3, bosses = 3, cast_player = 4, cast_target = 4, cast_focus = 4 }
 local GD_KIND_BY_KEY = { party = { "gd", "party" }, raid20 = { "gd", "20" }, raid40 = { "gd", "40" },
 	unittot = { "om", "tot" }, unitpet = { "om", "pet" }, unitfocus = { "om", "focus" }, bosses = { "om", "boss" },
 	cast_player = { "cb", "cast_player" }, cast_target = { "cb", "cast_target" }, cast_focus = { "cb", "cast_focus" } }

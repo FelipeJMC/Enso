@@ -211,7 +211,7 @@ test("espera: nada suelto actúa sobre el juego", function()
 	has("Modules/Config.lua", 2)    -- atajos y botón del minimapa
 	local ab = assert(io.open(stub.root .. "Modules/ActionBars.lua")):read("*a")
 	assert(not ab:find("Ofrecerlo una vez por personaje", 1, true), "la barra 3 ya no se ofrece sola")
-	assert(ab:find('RegisterCommand("bar3"', 1, true), "el comando sigue")
+	assert(not ab:find("BAR3", 1, true) and not ab:find("TaintWatch", 1, true), "ni la migración ni el vigilante")
 end)
 
 ---------------------------------------------------------------------------

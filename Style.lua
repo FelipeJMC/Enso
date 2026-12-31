@@ -313,6 +313,9 @@ local PROFILE_KEYS = {
 	"friendtoast", "combat", "cdmCenter", "arrangePreset", "skins", "unlock", "configScale", "bank",
 	"professions", "reminders", "quests", "fishing", "skyriding",
 }
+-- Lo que no es de cada estilo pero sí de tu interfaz: va en los perfiles con
+-- nombre (2026-12-31; los de antes no lo traen y no lo tocan)
+local EXTRA_KEYS = { "circle", "classpanel", "zone", "roleAuto", "rest" }
 local function DeepCopy(v)
 	if type(v) ~= "table" then return v end
 	local t = {}
@@ -400,14 +403,38 @@ function HUI:SavedProfiles()
 	self.db.savedProfiles = self.db.savedProfiles or {}
 	return self.db.savedProfiles
 end
-function HUI:SaveNamedProfile()
+-- Módulos encendidos: { [clave en EnsoDB] = sí / no }
+local NOT_MODULES = { installer = true, config = true, news = true }
+function HUI:ModulesOn()
+	local on = {}
+	for _, name in ipairs(self.moduleOrder or {}) do
+		local key = name:lower()
+		local cfg = self.db[key]
+		if not NOT_MODULES[key] then on[key] = not (type(cfg) == "table" and cfg.enabled == false) end
+	end
+	return on
+end
+function HUI:SetModulesOn(on)
+	for _, name in ipairs(self.moduleOrder or {}) do
+		local key = name:lower()
+		local want, cfg = on[key], self.db[key]
+		if type(want) == "boolean" and not NOT_MODULES[key] and (type(cfg) == "table" or cfg == nil and not want) then
+			self.db[key] = cfg or {}
+			self.db[key].enabled = want
+		end
+	end
+end
+-- why: por qué se guardó («Antes de importar»), delante del nombre
+function HUI:SaveNamedProfile(why)
 	local db = self.db
-	local p = { name = self:ProfileLabel(), time = time(), style = DeepCopy(db.style), data = {} }
+	local p = { name = (why and why .. " - " or "") .. self:ProfileLabel(), time = time(), style = DeepCopy(db.style), data = {} }
 	p.style.lookSaved = nil -- lo de los otros estilos no viaja en el perfil
 	for _, k in ipairs(PROFILE_KEYS) do p.data[k] = DeepCopy(db[k]) end
 	-- placas: ya separan sus cambios por estilo, por eso no van en PROFILE_KEYS
 	p.data.plates = DeepCopy(db.plates)
 	if p.data.plates then p.data.plates.before = nil end -- ajustes del juego de antes: no viajan
+	p.extra, p.on = {}, self:ModulesOn()
+	for _, k in ipairs(EXTRA_KEYS) do p.extra[k] = DeepCopy(db[k]) end
 	local list = self:SavedProfiles()
 	list[#list + 1] = p
 	return p, #list
@@ -431,9 +458,13 @@ function HUI:LoadNamedProfile(p)
 		db.plates = DeepCopy(p.data.plates)
 		db.plates.before, db.plates.asked = old.before, old.asked
 	end
+	if type(p.extra) == "table" then
+		for _, k in ipairs(EXTRA_KEYS) do db[k] = DeepCopy(p.extra[k]) end
+	end
+	if type(p.on) == "table" then self:SetModulesOn(p.on) end
 	-- y pasa a ser el perfil de su estilo
 	self:SaveLookProfile(self:LookKey(st.look))
-	if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end
+	self:Reload()
 end
 
 function HUI:SetLook(look, noReload)

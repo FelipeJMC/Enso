@@ -24,7 +24,7 @@ docs/curseforge/avatar-400.png (400×400 PNG)
 
 ## Game versions
 
-Retail 12.x (Midnight) and WoW Forever. Release type: Beta.
+Retail 12.x (Midnight) and WoW Forever. Release type: Release (from 1.7.0).
 
 ## License
 
@@ -97,13 +97,19 @@ Ensō saves your Edit Mode layout, bars, scale, chat tabs and the settings it to
 
 ### Nameplates
 
-Ensō's own nameplates come already designed for each style: rank dragon and border, casts you can interrupt in orange, your debuffs, crowd control, quest progress and threat colours. Five quick settings cover the usual changes, and a full designer lets you move every piece per unit type. They stay off if you use another nameplate addon.
+Ensō's own nameplates come already designed for each style: rank dragon and border, casts you can interrupt in orange, your debuffs, crowd control, quest progress and threat colours. Seven quick settings cover the usual changes, and a full designer lets you move every piece per unit type. They stay off if you use another nameplate addon. In dungeons, casters, bosses and lieutenants have their own colour, and the health bar is tinted while an enemy casts something you can interrupt.
 
 ### Quest list
 
 ![Quest list in the ZEN and POP styles](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
 
 Ensō's own quest list for ZEN and POP. The quest you are working on is shown larger at the top and changes by itself as you progress, or you can pin one with a click. Quests in your zone come first, those ready to turn in show where, and quest items get their own buttons. Size, font and content are adjustable, and you can go back to Blizzard's tracker at any time. It steps aside if you use Kaliel's Tracker, Questie, Sorha Quest Log or EllesmereUI's tracker.
+
+### Keybinds, profiles and rest screen
+
+- **Keybinds page:** your bars with the icon and key of every button. Click one and press the key. If something else uses it, you are told before anything changes. For all your characters or just one.
+- **Share your profile:** one text carries style, positions, frames, nameplates, quests and bars. Choose which parts to use; a copy of yours is saved first. Your name, gold, characters and keybinds are never included.
+- **Rest screen:** when you go away, your character, the time, and unread whispers, mail, durability and bags. It closes when you move or enter combat.
 
 ### Auction house upgrades (WoW Forever)
 
@@ -181,13 +187,19 @@ Antes de cambiar nada, Ensō guarda tu diseño del Modo Edición, las barras, la
 
 ### Placas de nombre
 
-Las placas de Ensō vienen ya diseñadas para cada estilo: dragón y borde de rango, en naranja los lanzamientos que puedes cortar, tus debuffs, control de masas, avance de misión y colores de amenaza. Cinco ajustes rápidos cubren lo habitual y un diseñador completo mueve cada pieza por tipo de unidad. Si usas otro addon de placas, no se encienden.
+Las placas de Ensō vienen ya diseñadas para cada estilo: dragón y borde de rango, en naranja los lanzamientos que puedes cortar, tus debuffs, control de masas, avance de misión y colores de amenaza. Siete ajustes rápidos cubren lo habitual y un diseñador completo mueve cada pieza por tipo de unidad. Si usas otro addon de placas, no se encienden. En mazmorras, los lanzadores, los jefes y los tenientes llevan su propio color, y la barra de vida se tiñe mientras un enemigo lanza algo que puedes cortar.
 
 ### Lista de misiones
 
 ![Lista de misiones en los estilos ZEN y POP](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
 
 Lista de misiones propia de Ensō para ZEN y POP. La misión en la que estás sale arriba, más grande, y cambia sola según avanzas, o fijas la que quieras con un clic. Primero van las de tu zona, las listas para entregar dicen dónde y los objetos de misión tienen sus propios botones. Tamaño, letra y contenido se ajustan, y puedes volver al seguimiento de Blizzard cuando quieras. Se aparta si usas Kaliel's Tracker, Questie, Sorha Quest Log o el de EllesmereUI.
+
+### Teclas, perfiles y pantalla de descanso
+
+- **Página de teclas:** tus barras con el icono y la tecla de cada botón. Clic en uno y pulsa la tecla. Si ya la usa otra cosa, te lo dice antes de cambiar nada. Para todos tus personajes o solo para uno.
+- **Comparte tu perfil:** un solo texto lleva estilo, posiciones, marcos, placas, misiones y barras. Eliges qué partes usar y antes se guarda una copia de lo tuyo. Nunca incluye tu nombre, tu oro, tus personajes ni tus teclas.
+- **Pantalla de descanso:** al quedarte ausente, tu personaje, la hora y los susurros sin leer, el correo, la durabilidad y las bolsas. Se cierra al moverte o entrar en combate.
 
 ### Mejoras en la subasta (WoW Forever)
 
