@@ -1208,6 +1208,7 @@ local BINDINGS = {
 	{ "ENSO_TELEPORTS", L["TELETRANSPORTES DE M+"] },
 	{ "ENSO_QUICKBIND", L["MODO TECLAS RÁPIDO"] },
 	{ "CLICK Enso_Quickdraw:LeftButton", L["QUICKDRAW (MANTENER)"] },
+	{ "CLICK Enso_WorkshopNext:LeftButton", L["TALLER: SIGUIENTE PASO"] },
 }
 if HUI.IS_FOREVER then
 	BINDINGS[#BINDINGS + 1] = { "CLICK Enso_CampButton:LeftButton", L["CAMPAMENTO: SIGUIENTE PASO"] }
@@ -6443,6 +6444,15 @@ function CF:BuildAuto(p)
 	end
 	y = y - 6
 
+	if HUI.modules.Workshop then
+		Section(p, L["TALLER DE PROFESIONES"], y) y = y - 22
+		Button(p, L["ABRIR EL TALLER"], 160, 22, function() HUI.modules.Workshop:Open() end):SetPoint("TOPLEFT", 0, y)
+		local function W(k) return function() return HUI.db.workshop[k] ~= false end, function(v) HUI.db.workshop[k] = v end end
+		Add(Choice(p, { { true, L["RUEDA EN EL BOTÓN"] }, { false, L["SIN RUEDA"] } }, 136, W("wheel")), 324)
+		y = y - 26
+		Note(L["Desencantar en cadena, cola de recetas con sus materiales y avisos de profesiones. Con una tecla (KEYBINDS), cada pulsación hace el siguiente paso."])
+	end
+
 	local function S() HUI.db.scenes = HUI.db.scenes or {} return HUI.db.scenes end
 	Section(p, L["CINEMÁTICAS"], y) y = y - 22
 	Add(Choice(p, { { "OFF", L["VER TODAS"] }, { "SEEN", L["SALTAR VISTAS"] }, { "ALL", L["SALTAR TODAS"] } }, 136,
@@ -6629,7 +6639,7 @@ local MODULE_NAMES = {
 	DialogKeys = L["Teclas para diálogos (espacio, 1-9)"], Quickdraw = L["Quickdraw (anillo de acciones)"],
 	CombatText = L["Texto de combate"],
 	Skins = L["Aspecto de mapa, hechizos y menús"], Quests = L["Misiones automáticas"], Merchant = L["Vendedor ancho (20 por página)"], ClickCast = L["Click cast (ratón y teclas)"], Scenes = L["Cinemáticas y cabeza parlante"], Professions = L["Profesiones"], MountBar = L["Monturas"],
-	Upgrades = L["Mejoras en la subasta (Forever)"],
+	Upgrades = L["Mejoras en la subasta (Forever)"], Workshop = L["Taller de profesiones"],
 }
 
 -- Módulos que solo hacen algo en un cliente: en el otro no se listan
@@ -6906,28 +6916,29 @@ function CF:BuildHelp(p)
 	local function Esc(t) return (tostring(t or ""):gsub("|", "||")) end
 	local base = {
 		{ "", "/enso", L["abrir esta configuración"] },
-		{ "unlock", "/enso unlock · lock", L["modo de edición (o la tecla MOVE)"] },
-		{ "reset", "/enso reset", L["restablecer el diseño activo"] },
-		{ "drawer", "/enso drawer [pestaña]", L["calendario, temporizador, volumen, CPU"] },
-		{ "test", "/enso test party|boss|raid", L["vistas de prueba"] },
-		{ "chat", "/enso chat", L["crear pestañas Party/Whisper/Guild/Loot"] },
-		{ "np", "/enso np", L["activar/desactivar placas de nombre"] },
-		{ "chatfont", "/enso chatfont", L["fuente del chat HUI/Blizzard"] },
-		{ "perf", "/enso perf", L["medir CPU del addon"] },
-		{ "debug", "/enso debug", L["guardar diagnóstico (luego /reload)"] },
+		{ "unlock", nil, L["modo de edición (o la tecla MOVE)"] },
+		{ "lock", nil, L["fijar los paneles"] },
+		{ "reset", nil, L["restablecer el diseño activo"] },
+		{ "drawer", nil, L["calendario, temporizador, volumen, CPU"] },
+		{ "test", nil, L["vistas de prueba: grupo, jefe, banda (party, boss, raid)"] },
+		{ "chat", nil, L["crear pestañas Party/Whisper/Guild/Loot"] },
+		{ "np", nil, L["activar/desactivar placas de nombre"] },
+		{ "chatfont", nil, L["fuente del chat HUI/Blizzard"] },
+		{ "perf", nil, L["medir CPU del addon"] },
+		{ "debug", nil, L["guardar diagnóstico (luego /reload)"] },
 	}
-	local seen, rows = { lock = true }, {}
+	local seen, rows = {}, {}
 	for _, e in ipairs(base) do
 		seen[e[1]] = true
-		rows[#rows + 1] = { e[2], e[3] }
+		rows[#rows + 1] = { e[2] or HUI:CommandLabel(e[1]), e[3] }
 	end
 	local extra = {}
 	for cmd, def in pairs(HUI.commands or {}) do
-		if not seen[cmd] then extra[#extra + 1] = { "/enso " .. cmd, def.help or "" } end
+		if not seen[cmd] then extra[#extra + 1] = { HUI:CommandLabel(cmd), def.help or "" } end
 	end
 	table.sort(extra, function(x, y) return x[1] < y[1] end)
 	for _, e in ipairs(extra) do rows[#rows + 1] = e end
-	local CMD_W = 190
+	local CMD_W = 250 -- caben los dos nombres
 	local y = -20
 	for _, r in ipairs(rows) do
 		local c = Label(p, Esc(r[1]), 9, C.accent)
@@ -6935,6 +6946,7 @@ function CF:BuildHelp(p)
 		c:SetWidth(CMD_W - 8)
 		c:SetJustifyH("LEFT")
 		c:SetWordWrap(false)
+		HUI:FitText(c, CMD_W - 8, 7)
 		local d = Label(p, Esc(r[2]), 9, C.text)
 		d:SetPoint("TOPLEFT", CMD_W, y)
 		d:SetWidth(CW - CMD_W)

@@ -2271,9 +2271,14 @@ function INV:Build()
 		self.modeKeys[m[1]] = k
 		prev = k
 	end
+	if HUI.modules.Workshop and not (HUI.db.workshop and HUI.db.workshop.enabled == false) then
+		local k = IconKey(f, "hammer", L["Taller: desencantar en cadena y cola de recetas"], function() HUI.modules.Workshop:Open() end)
+		k:SetPoint("RIGHT", prev, "LEFT", -3, 0)
+		prev = k
+	end
 
 	local search = CreateFrame("EditBox", nil, f)
-	search:SetSize(150, 18)
+	search:SetSize(125, 18)
 	search:SetPoint("RIGHT", prev, "LEFT", -8, 0)
 	search:SetAutoFocus(false)
 	search:SetFont(M.font, HUI:FS(10), "")

@@ -35,6 +35,7 @@ local GROUPS = {
 		{ "ENSO_QUICKBIND", L["Asignar sobre las barras"] } } },
 	{ L["Viaje y chat"], { { "ENSO_TELEPORTS", HUI.IS_FOREVER and L["Piedras y hechizos de viaje"] or L["Teletransportes de Mítica+"] },
 		{ "ENSO_CHATCOPY", L["Copiar el chat"] } } },
+	{ L["Profesiones"], { { "CLICK Enso_WorkshopNext:LeftButton", L["Taller: siguiente paso"] } }, col = 2 }, -- debajo de «En combate»
 }
 if HUI.IS_FOREVER then table.insert(GROUPS[3][2], 2, { "CLICK Enso_CampButton:LeftButton", L["Campamento: siguiente paso"] }) end
 local OWN = {}
@@ -297,13 +298,16 @@ local function BuildOwn(p)
 	local gap = 32
 	local cw = (FULL - 2 * gap) / 3
 	KP.ownRows = 0
+	local used = {} -- alto ya ocupado en cada columna
 	for g, def in ipairs(GROUPS) do
-		local x = (g - 1) * (cw + gap)
+		local col = def.col or g
+		local x, top = (col - 1) * (cw + gap), used[col] or 0
 		local t = U.Label(p, def[1], 9, C.dim)
-		KP.own[#KP.own + 1] = { frame = t, x = x, dy = -24 }
-		KP.ownRows = math.max(KP.ownRows, #def[2])
+		KP.own[#KP.own + 1] = { frame = t, x = x, dy = -24 - top }
+		used[col] = top + #def[2] * 32 + 26
+		KP.ownRows = math.max(KP.ownRows, math.ceil((top + #def[2] * 32) / 32))
 		for i, r in ipairs(def[2]) do
-			local dy = -42 - (i - 1) * 32
+			local dy = -42 - top - (i - 1) * 32
 			local l = U.Label(p, r[2], 10, C.text)
 			l:SetWidth(cw - 142)
 			l:SetJustifyH("LEFT")

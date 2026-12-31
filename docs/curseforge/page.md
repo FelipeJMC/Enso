@@ -115,6 +115,15 @@ Ensō's own quest list for ZEN and POP. The quest you are working on is shown la
 - **Share your profile:** one text carries style, positions, frames, nameplates, quests and bars. Choose which parts to use; a copy of yours is saved first. Your name, gold, characters and keybinds are never included.
 - **Rest screen:** when you go away, your character, the time, and unread whispers, mail, durability and bags. It closes when you move or enter combat.
 
+### Profession workshop
+
+One window and one key for your professions. Open it with the hammer in the bags or `/enso workshop`.
+
+- **Chain disenchanting:** your greens in a list, with filters. Each press does one item and prepares the next. Protected, pinned and equipment set items are never touched.
+- **Milling and prospecting (Retail):** a whole stack per press.
+- **Recipe queue:** line up recipes and see which materials are missing and where you have them, on other characters too. It never buys anything.
+- **Notices:** skill caps in Forever; concentration and weekly knowledge in Retail; and cooldowns that are ready on any of your characters.
+
 ### Auction house upgrades (WoW Forever)
 
 A tab inside the auction house lists the items that upgrade your character, with their net cost and whether your gold covers them after setting aside training and your mount. It opens and scans by itself when you arrive, with no 15-minute wait. Click an item to open Blizzard's buy view, where you confirm: Ensō never buys on its own. It also adds a tooltip line and a column in the search. `/enso upgrades`.
@@ -134,7 +143,7 @@ A tab inside the auction house lists the items that upgrade your character, with
 - `/enso` opens the settings (HUB).
 - `/enso install` opens the installer.
 - `/enso restore` puts your previous interface back.
-- `/enso help` lists every command.
+- `/enso help` lists every command. Each one has an English and a Spanish name, and both work.
 
 ### Feedback
 
@@ -208,6 +217,15 @@ Lista de misiones propia de Ensō para ZEN y POP. La misión en la que estás sa
 - **Página de teclas:** tus barras con el icono y la tecla de cada botón. Clic en uno y pulsa la tecla. Si ya la usa otra cosa, te lo dice antes de cambiar nada. Para todos tus personajes o solo para uno.
 - **Comparte tu perfil:** un solo texto lleva estilo, posiciones, marcos, placas, misiones y barras. Eliges qué partes usar y antes se guarda una copia de lo tuyo. Nunca incluye tu nombre, tu oro, tus personajes ni tus teclas.
 - **Pantalla de descanso:** al quedarte ausente, tu personaje, la hora y los susurros sin leer, el correo, la durabilidad y las bolsas. Se cierra al moverte o entrar en combate.
+
+### Taller de profesiones
+
+Una ventana y una tecla para tus profesiones. Se abre con el martillo de las bolsas o con `/enso taller`.
+
+- **Desencantar en cadena:** tus verdes en una lista, con filtros. Cada pulsación hace una pieza y prepara la siguiente. Lo protegido, lo fijado y lo de un conjunto no se toca nunca.
+- **Moler y prospectar (Retail):** un montón entero por pulsación.
+- **Cola de recetas:** pon varias seguidas y mira qué materiales faltan y dónde los tienes, también en otros personajes. Nunca compra nada.
+- **Avisos:** topes de habilidad en Forever; concentración y conocimiento de la semana en Retail; y reutilizaciones listas en cualquiera de tus personajes.
 
 ### Mejoras en la subasta (WoW Forever)
 

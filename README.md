@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.7.1 · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
+  Versión 1.8.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -23,7 +23,8 @@
 
 ## Índice
 
-- [Novedades en 1.7](#novedades-en-17)
+- [Novedades en 1.8](#novedades-en-18)
+- [Lo que llegó en la 1.7](#lo-que-llegó-en-la-17)
 - [Lo que llegó de la 1.4 a la 1.6](#lo-que-llegó-de-la-14-a-la-16)
 - [Qué es](#qué-es)
 - [Cómo se ve](#cómo-se-ve)
@@ -42,7 +43,15 @@
 
 ---
 
-## Novedades en 1.7
+## Novedades en 1.8
+
+- **Taller de profesiones** (`/enso taller`, el martillo de las bolsas o una tecla): un solo botón hace el siguiente paso.
+- **Desencantar en cadena:** tus verdes en una lista, con filtros. Cada pulsación hace uno y prepara el siguiente. En Retail, moler y prospectar por montones enteros.
+- **Cola de recetas:** qué materiales faltan y qué personaje los tiene. En Forever los saca del banco. Nunca compra.
+- **Avisos de profesiones:** topes de habilidad, concentración, conocimiento de la semana y reutilizaciones de todos tus personajes.
+- **Comandos en español y en inglés**, los dos en cualquier cliente.
+
+## Lo que llegó en la 1.7
 
 - **Página de teclas nueva** (HUB › KEYBINDS): tus barras con el icono y la tecla de cada botón. Clic en un botón y pulsa la tecla; si ya la usa otra cosa, te dice cuál antes de cambiarla. Sugiere teclas libres, deja deshacer y sirve para todos tus personajes o solo para uno.
 - **Compartir el perfil completo** (HUB › PROFILES › COMPARTIR): un solo texto con el estilo, las posiciones, los marcos, las placas, las misiones, las barras y el círculo. Eliges qué partes salen y cuáles entran, y antes de importar se guarda una copia de lo tuyo.
@@ -105,7 +114,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.7.1.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.8.0.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -295,6 +304,7 @@ De serie, **PODER** y **RECURSO DE CLASE** van junto a las filas de Cooldowns. E
 | **Loot · Group loot · Loot log** | Ventana de botín, tiradas de grupo (tamaño y prueba en HUB › UTILITIES) y registro de botín con oro por hora. |
 | Vendedor | Vendedor ancho (20 objetos por página), compra en cantidad con Alt + clic y objetos ya conocidos en verde (**Known**). |
 | **Profesiones (en Data bar)** | Las dos principales con su barra de progreso (sin nada al pasar el ratón); clic en la flecha despliega las secundarias (cocina, pesca, arqueología). Clic: abrir la profesión (pesca: pescar); clic derecho: su segunda habilidad. Sin Data bar vuelven al panel Professions. Habilidad necesaria en los nodos de recolección (Forever). |
+| **Taller** | Profesiones con una sola tecla: desencantar en cadena, moler y prospectar por montones (Retail), cola de recetas con sus materiales y avisos. Lo protegido, lo fijado y lo de un conjunto nunca entra en la lista, y se cierra solo en combate. `/enso taller`, con `desencantar`, `moler`, `cola` o `avisos` para ir directo a una pestaña. |
 | **Mount** | Monturas de utilidad (subasta y vendedor) a un clic. Solo en Retail (en Forever no existen esas monturas). |
 | **Mejoras en la subasta** | Solo en Forever: pestaña en la casa de subastas, que se abre y escanea sola al llegar (sin la espera de 15 min; se puede apagar), con las piezas que mejoran a tu personaje, su costo neto y si caben en tu oro (apartando entrenador y montura), línea en el tooltip y columna en la búsqueda. Clic en una pieza: la abre en la vista de compra de Blizzard, donde confirmas tú. Nunca compra sola. `/enso mejoras`; ajustes en HUB › UPGRADES. |
 
@@ -354,6 +364,7 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 | `/enso click` | Configurar *click cast* |
 | `/enso qd` | Rellenar el anillo Quickdraw |
 | `/enso bags` · `/enso char` · `/enso drawer` · `/enso arcade` | Abrir Inventory, Character, Drawer o Arcade |
+| `/enso taller` · `cola` · `avisos` | Taller de profesiones · su cola · sus avisos |
 | `/enso buscar <texto>` | Buscar un objeto en todos tus personajes |
 | `/enso chat` | Crear las pestañas Party / Whisper / Guild / Loot |
 | `/enso chatfont` | Alternar la fuente del chat entre la UI y Blizzard |
@@ -374,6 +385,8 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 | `/enso perf` | Medir el uso de CPU del addon |
 | `/enso blocked` | Acciones bloqueadas por el juego («Interface action failed because of an AddOn»): qué addon y qué función, con la hora y si fue en combate. Al ocurrir también se avisa en el chat |
 
+> Cada comando tiene nombre en español y en inglés, y los dos valen en cualquier cliente: `/enso bolsas` o `/enso bags`, `/enso mover` o `/enso unlock`. `/enso ayuda` los lista.
+
 ---
 
 ## Atajos de teclado
@@ -387,7 +400,8 @@ En **HUB › KEYBINDS** ves tus barras con la tecla de cada botón: clic en uno 
 - teletransportes;
 - asignación rápida de teclas;
 - campamento (Camp, Forever);
-- anillo Quickdraw (Quickdraw).
+- anillo Quickdraw (Quickdraw);
+- taller de profesiones: siguiente paso.
 
 ---
 

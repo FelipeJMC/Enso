@@ -687,6 +687,8 @@ local defaults = {
 	reminders = { enabled = true, mode = "instance", consumables = true, raidBuffs = true },
 	professions = { enabled = true },
 	mountbar = { enabled = true },
+	-- taller (Modules/Workshop.lua); chars = reutilizaciones y concentración por personaje
+	workshop = { enabled = true, quality = 2, level = 0, bind = "ALL", keepBetter = true, wheel = true, notify = true },
 	camp = { enabled = true, place = "player" },
 	upgrades = { enabled = true, tooltip = true, column = true, warn = true, autoOpen = true, scanOnOpen = true, nextLevels = false, minGain = 0.5, trainLevels = 2, mount = true, mountGold = 50 },
 }
@@ -801,43 +803,68 @@ HUI:RegisterCommand("test", L["modos de prueba: /enso test <party|boss|...>"], f
 	end
 end)
 
--- Nombres en inglés de los comandos (funcionan siempre; la ayuda los usa en
--- clientes en inglés). Los argumentos instance / always / test también valen.
+-- Cada comando tiene nombre en español y en inglés, y valen los dos en
+-- cualquier cliente. CMD_ALIAS = inglés de los que nacieron en español;
+-- CMD_ES = español de los que nacieron en inglés.
 HUI.CMD_ALIAS = { fishing = "pesca", mounts = "monturas", search = "buscar", consumables = "consumibles",
 	bank = "banco", reminders = "recordatorios", camp = "campamento", template = "plantilla", upgrades = "mejoras",
-	objectives = "objetivos", restore = "volver", rest = "descanso", news = "novedades" }
-HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba" }
-local CMD_EN = {}
-for en, es in pairs(HUI.CMD_ALIAS) do CMD_EN[es] = en end
+	objectives = "objetivos", restore = "volver", rest = "descanso", news = "novedades", workshop = "taller", wings = "alas" }
+HUI.CMD_ES = { bolsas = "bags", personaje = "char", configuracion = "config", instalar = "install", municion = "ammo",
+	botin = "loot", banda = "raid", cajon = "drawer", minijuegos = "arcade", placas = "np", teclas = "kb", fuente = "chatfont",
+	marcos = "uf", amigos = "toast", golpe = "swing", anillo = "qd", clic = "click", prueba = "test", combate = "ct",
+	edicion = "editmode", nivel = "levelup", estilo = "style", rendimiento = "perf", bloqueos = "blocked", diagnostico = "debug",
+	mover = "unlock", bloquear = "lock", reiniciar = "reset", ayuda = "help" }
+-- Primera palabra detrás del comando (menos en «buscar», que es texto libre)
+HUI.ARG_ALIAS = { instance = "instancia", always = "siempre", test = "prueba", update = "actualizar", join = "juntar",
+	scan = "escaneo", reiniciar = "reset", columnas = "cols", columns = "cols" }
+HUI.TEST_ALIAS = { grupo = "party", banda = "raid", jefe = "boss", lanzamiento = "cast", tiradas = "lootroll", objectives = "objetivos" }
+local ES_OF, EN_OF = {}, {}
+for en, es in pairs(HUI.CMD_ALIAS) do EN_OF[es] = en end
+for es, en in pairs(HUI.CMD_ES) do ES_OF[en] = es end
+
+-- → nombre en español, nombre en inglés
+function HUI:CommandNames(cmd) return ES_OF[cmd] or cmd, EN_OF[cmd] or cmd end
+
+-- «/enso bolsas · bags»: primero el del idioma de la interfaz
+function HUI:CommandLabel(cmd)
+	local es, en = self:CommandNames(cmd)
+	if es == en then return "/enso " .. cmd end
+	if ns.LANG == "en" then es, en = en, es end
+	return "/enso " .. es .. " · " .. en
+end
+
+local TILDES = { ["á"] = "a", ["é"] = "e", ["í"] = "i", ["ó"] = "o", ["ú"] = "u", ["Á"] = "a", ["É"] = "e", ["Í"] = "i", ["Ó"] = "o", ["Ú"] = "u" }
 
 SLASH_ENSO1 = "/enso"
 SLASH_ENSO2 = "/hui" -- (el comando de antes sigue valiendo)
 SlashCmdList.ENSO = function(msg)
 	msg = (msg or ""):lower():trim()
 	local cmd, rest = msg:match("^(%S*)%s*(.-)$")
-	cmd = HUI.CMD_ALIAS[cmd] or cmd
+	cmd = (cmd or ""):gsub("\195[\128-\191]", TILDES)
+	cmd = HUI.CMD_ALIAS[cmd] or HUI.CMD_ES[cmd] or cmd
 	-- en espera no hay módulos: solo el instalador y la vuelta atrás
 	if HUI:Waiting() and cmd ~= "volver" and not (cmd == "install" and not HUI.db.off) then
 		if msg == "" or cmd == "install" then return HUI:OpenWaiting() end
 		return HUI:WaitingNotice()
 	end
-	if HUI.commands[cmd] and cmd ~= "test" then
-		rest = rest:gsub("^(%S+)", function(a) return HUI.ARG_ALIAS[a] or a end)
+	if HUI.commands[cmd] and cmd ~= "buscar" then
+		local names = cmd == "test" and HUI.TEST_ALIAS or HUI.ARG_ALIAS
+		rest = rest:gsub("^(%S+)", function(a) return names[a] end)
 	end
 	if HUI.commands[cmd] then
 		HUI.commands[cmd].func(rest)
-	elseif msg == "unlock" then
+	elseif cmd == "unlock" then
 		HUI:SetLocked(false)
-	elseif msg == "lock" then
+	elseif cmd == "lock" then
 		HUI:SetLocked(true)
-	elseif msg == "reset" then
+	elseif cmd == "reset" then
 		HUI:ResetAll()
 	elseif msg == "" and HUI.ToggleConfig then
 		HUI:ToggleConfig() -- /enso sin nada = configuración
 	else
-		HUI:Print(L["Comandos: /enso unlock · /enso lock · /enso reset"])
+		HUI:Print(L["Comandos: %s"]:format(HUI:CommandLabel("unlock") .. "  " .. HUI:CommandLabel("lock") .. "  " .. HUI:CommandLabel("reset")))
 		for c, def in pairs(HUI.commands) do
-			HUI:Print("  /enso " .. (ns.LANG == "en" and CMD_EN[c] or c) .. " — " .. def.help)
+			HUI:Print("  " .. HUI:CommandLabel(c) .. " — " .. def.help)
 		end
 	end
 end

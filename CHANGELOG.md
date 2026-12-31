@@ -1,3 +1,21 @@
+**1.8.0**
+
+- New profession workshop, for Retail and WoW Forever. Open it with the hammer in the bags, `/enso workshop` or a key of your own (HUB › KEYBINDS). The big button, that key and the mouse wheel over the button all do the next step.
+- Chain disenchanting: everything you can disenchant in one list. Each press does one item and prepares the next, because the game asks for one real press per spell. Only greens by default, with filters for quality, item level and binding. It never touches protected, pinned or equipment set items, and leaves out what could be useful to you.
+- Milling and prospecting (Retail): a whole stack per press. Open the profession once so Ensō learns the recipes.
+- Recipe queue: press “Add to queue” below the profession window. It shows which materials are missing and where you have them, on other characters too. Click a material to search for it in the auction house; Ensō never buys. In Forever a button takes them out of the bank.
+- Notices: skill caps in Forever; full concentration, unspent and weekly knowledge in Retail; and recipes whose cooldown is ready, on all your characters.
+- Every command now has a Spanish and an English name, and both work in any client. The HELP page lists them.
+
+---
+
+- Taller de profesiones nuevo, para Retail y WoW Forever. Se abre con el martillo de las bolsas, con `/enso taller` o con una tecla tuya (HUB › KEYBINDS). El botón grande, esa tecla y la rueda del ratón encima del botón hacen el siguiente paso.
+- Desencantar en cadena: todo lo que se puede desencantar en una lista. Cada pulsación hace una pieza y prepara la siguiente, porque el juego pide una pulsación real por hechizo. De serie solo verdes, con filtros de calidad, nivel de objeto y ligado. Nunca toca lo protegido, lo fijado ni lo de un conjunto, y aparta lo que podría servirte.
+- Moler y prospectar (Retail): un montón entero por pulsación. Abre la profesión una vez para que Ensō aprenda las recetas.
+- Cola de recetas: pulsa «Añadir a la cola» debajo de la ventana de profesión. Enseña qué materiales faltan y dónde los tienes, también en otros personajes. Clic en un material lo busca en la subasta; Ensō nunca compra. En Forever un botón los saca del banco.
+- Avisos: topes de habilidad en Forever; concentración llena y conocimiento sin gastar o pendiente de la semana en Retail; y recetas con la reutilización lista, en todos tus personajes.
+- Todos los comandos tienen ahora nombre en español y en inglés, y valen los dos en cualquier cliente. La página HELP los lista.
+
 **1.7.1**
 
 - Fixed an error when opening Blizzard's Edit Mode from the Esc menu. The Enso button is now a section of its own at the bottom of that menu.

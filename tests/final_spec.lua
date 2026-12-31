@@ -2,7 +2,7 @@ local T = ...
 local stub, test, eq = T.stub, T.test, T.eq
 
 ---------------------------------------------------------------------------
--- 1.7.0: página de teclas, compartir perfil, pantalla de descanso y novedades,
+-- 1.7.0 y siguientes: página de teclas, compartir perfil, pantalla de descanso y novedades,
 -- construidas de verdad sobre Config.lua y usadas como en el juego
 ---------------------------------------------------------------------------
 local FILES = { "Modules/BarCensus.lua", "Modules/Config.lua", "Modules/KeysCore.lua", "Modules/KeysPage.lua",
@@ -311,9 +311,23 @@ test("novedades: los botones llevan a cada cosa y la lista completa va y vuelve"
 		local W, NW = news()
 		local went, tab
 		W.HUI.ToggleConfig = function(_, s) went = s end
-		W.CF.pages, W.CF.SelectTab = { PROFILES = {} }, function(_, _, i) tab = i end
+		W.ns.Workshop = { Open = function(_, t) tab = t end }
 		NW:Open() NW:ShowAll(true) eq(NW.list.shown, false, "lista completa") NW:ShowAll(false) eq(NW.list.shown, true, "volver")
-		NW.ITEMS[1].run() eq(went, "NAMEPLATES", "placas") NW.ITEMS[2].run() eq(went, "KEYBINDS", "teclas") NW.ITEMS[3].run() eq(went, "PROFILES", "perfiles") eq(tab, 2, "en compartir")
-		NW.frame:Hide() NW.ITEMS[4].run() eq(W.ns.Rest.frame.shown, true, "descanso") W.ns.Rest:Close() eq(NW.frame.shown, true, "y al cerrarla, de vuelta")
+		NW.ITEMS[1].run() eq(tab, "dis", "desencantar") NW.ITEMS[2].run() eq(tab, "queue", "cola") NW.ITEMS[3].run() eq(tab, "notes", "avisos")
+		NW.ITEMS[4].run() eq(went, "HELP", "comandos")
 	end)
+end)
+
+test("página de teclas: los atajos de Enso caben en el ancho y no se pisan", function()
+	local W, KP = keysPage({ look = "ZEN" })
+	local U, seen = W.CF.ui, {}
+	for _, e in ipairs(KP.own) do
+		if e.key then
+			assert(e.x + 134 <= U.COL_RX + U.COL_RW, "se sale: " .. e.key.cmd)
+			local at = e.x .. ":" .. e.dy
+			eq(seen[at], nil, "dos en el mismo sitio " .. at)
+			seen[at] = e.key.cmd
+			assert(-e.dy + 26 <= 42 + KP.ownRows * 32, "por debajo del recuadro: " .. e.key.cmd)
+		end
+	end
 end)

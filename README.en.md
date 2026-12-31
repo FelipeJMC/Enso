@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Version 1.7.1 · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
+  Version 1.8.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
 </p>
 
 <p align="center">
@@ -23,7 +23,8 @@
 
 ## Contents
 
-- [What's new in 1.7](#whats-new-in-17)
+- [What's new in 1.8](#whats-new-in-18)
+- [What came in 1.7](#what-came-in-17)
 - [What came in 1.4 to 1.6](#what-came-in-14-to-16)
 - [What it is](#what-it-is)
 - [What it looks like](#what-it-looks-like)
@@ -42,7 +43,15 @@
 
 ---
 
-## What's new in 1.7
+## What's new in 1.8
+
+- **Profession workshop** (`/enso workshop`, the hammer in the bags or a key): a single button does the next step.
+- **Chain disenchanting:** your greens in a list, with filters. Each press does one and prepares the next. In Retail, milling and prospecting by whole stacks.
+- **Recipe queue:** which materials are missing and which character has them. In Forever it takes them out of the bank. It never buys.
+- **Profession notices:** skill caps, concentration, weekly knowledge and cooldowns on all your characters.
+- **Commands in Spanish and English**, both in any client.
+
+## What came in 1.7
 
 - **New keybinds page** (HUB › KEYBINDS): your bars with the icon and key of every button. Click a button and press the key; if something else already uses it, you are told what before anything changes. It suggests free keys, lets you undo, and works for all your characters or just one.
 - **Share your whole profile** (HUB › PROFILES › SHARE): a single text with style, positions, frames, nameplates, quests, bars and circle. You choose which parts go out and which come in, and a copy of yours is saved before importing.
@@ -105,7 +114,7 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 ### Option A · Release ZIP (the easiest)
 
 1. **Close the game completely** (logging out to character select is not enough).
-2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.7.1.zip`**.
+2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.8.0.zip`**.
 3. **Unzip** the file into your game's `Interface/AddOns` folder (how to find it: step 5 of Option A2). It already contains the **`Enso`** folder with the right name; check that it ends up like step 6 of Option A2.
 
 ### Option A2 · Source ZIP
@@ -168,7 +177,7 @@ Open it again with **`/enso install`** or the **INSTALLER** button in the HUB he
 2. You pick the style in the installer: **ZEN** (modern and clean: no boxes on the HUD, white text with a black outline, thin bars and a central circle that doubles as the cast bar; it is the default) or **POP** (bright colours, no panel codes, colour labels by family, capsule bars with a sheen, round portraits with a class ring and the Nunito font, no Console —Bar 1 / Bar 2 stand alone with their label— and the RING central circle). **TÁCTICO** and **ESTELAR** have been frozen since 2026-12-22: their code is still in the addon, but they are no longer offered. Switch whenever you like with the **STYLE** button in the header (reloads the UI). Each style has **its own profile**: colours, font and bars, and also the frames with their designers, positions and each panel's settings, so what you change in one doesn't touch the others; data (gold, alts, marked mounts…) is shared. The first time you enter a style it starts from what you had. In **HUB > PROFILES**, **SAVE PROFILE** saves a copy of everything (style, frames, positions and panels) named "Character - Class - Spec - Style - date" (on Forever the spec is the talent tree with the most points); saved profiles are picked from the drop-down list and **LOAD** applies them right away (reloads the UI). **DELETE** asks for confirmation. They are stored account-wide, so they work for any character.
 3. In **STYLE** pick the palette, accent colour, scale and font.
 4. In **MODULES** turn on or off the modules you want to use.
-5. To **move panels** type **`/enso unlock`** (or press **MOVE** on the console). **Unlock mode** appears, with a grid, snapping, undo and ready-made layouts (CENTERED, HEALER, FOCUS, **COMPACT** and **WINGS**). COMPACT sets Console to B · LARGE with your cast and the Cooldown Manager above it, between Player and Target; WINGS leaves a slim Console and places each panel according to **your template** (the one you arranged by hand; `/enso alas save` captures it again, `/enso alas` applies it). At another resolution or scale each panel keeps its relationship: stuck to its edge if it was close to one, or at its distance from the centre (compressed if the screen is narrower). When you're done press **LOCK**.
+5. To **move panels** type **`/enso unlock`** (or press **MOVE** on the console). **Unlock mode** appears, with a grid, snapping, undo and ready-made layouts (CENTERED, HEALER, FOCUS, **COMPACT** and **WINGS**). COMPACT sets Console to B · LARGE with your cast and the Cooldown Manager above it, between Player and Target; WINGS leaves a slim Console and places each panel according to **your template** (the one you arranged by hand; `/enso wings save` captures it again, `/enso wings` applies it). At another resolution or scale each panel keeps its relationship: stuck to its edge if it was close to one, or at its distance from the centre (compressed if the screen is narrower). When you're done press **LOCK**.
 6. The action bars must be set to **12 buttons** in Blizzard's **Edit Mode**. With **HUB › BARS › BLIZZARD EDIT MODE = ENSO LAYOUT** (on by default) Ensō creates Edit Mode layouts **"Enso Clasico / A / B"** (one per Console layout) that already set them to 12 and place the Cooldown Manager and other Blizzard pieces next to your panels. If you prefer your own layout, set each bar to 12 by hand and choose **LEAVE AS IS**.
 
 > 💡 Some options need `/reload`. File changes (addon updates, new textures) need a **full game restart**.
@@ -295,6 +304,7 @@ By default, **POWER** and **CLASS RESOURCE** sit with the Cooldowns rows. In **H
 | **Loot · Group loot · Loot log** | Loot window, group rolls (size and test in HUB › UTILITIES) and a loot log with gold per hour. |
 | Vendor | Wide vendor (20 items per page), bulk buy with Alt + click and already-known items in green (**Known**). |
 | **Professions (in Data bar)** | The two primary ones with their progress bar (nothing on mouseover); clicking the arrow unfolds the secondary ones (cooking, fishing, archaeology). Click: open the profession (fishing: fish); right click: its second skill. Without Data bar they go back to the Professions panel. Required skill on gathering nodes (Forever). |
+| **Workshop** | Professions with a single key: chain disenchanting, milling and prospecting by stacks (Retail), a recipe queue with its materials, and notices. Protected, pinned and equipment set items never enter the list, and it closes by itself in combat. `/enso workshop`, with `disenchant`, `mill`, `queue` or `notices` to go straight to a tab. |
 | **Mount** | Utility mounts (auction house and vendor) in one click. Retail only (those mounts don't exist on Forever). |
 | **Auction house upgrades** | Forever only: a tab in the auction house that opens and scans by itself when you arrive (no 15-minute wait; can be turned off), with the items that upgrade your character, their net cost and whether your gold covers them (setting aside training and mount), a tooltip line and a column in the search. Click an item to open it in Blizzard's buy view, where you confirm. It never buys on its own. `/enso upgrades`; settings in HUB › UPGRADES. |
 
@@ -354,6 +364,7 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 | `/enso click` | Set up *click cast* |
 | `/enso qd` | Fill the Quickdraw ring |
 | `/enso bags` · `/enso char` · `/enso drawer` · `/enso arcade` | Open Inventory, Character, Drawer or Arcade |
+| `/enso workshop` · `queue` · `notices` | Profession workshop · its queue · its notices |
 | `/enso search <text>` | Search for an item across all your characters |
 | `/enso chat` | Create the Party / Whisper / Guild / Loot tabs |
 | `/enso chatfont` | Toggle the chat font between the UI's and Blizzard's |
@@ -374,7 +385,7 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 | `/enso perf` | Measure the addon's CPU usage |
 | `/enso blocked` | Actions blocked by the game ("Interface action failed because of an AddOn"): which addon and which function, with the time and whether it was in combat. When it happens there's also a chat warning |
 
-> The Spanish names of the commands (`buscar`, `banco`, `recordatorios`…) work too.
+> Every command has an English and a Spanish name, and both work in any client: `/enso bags` or `/enso bolsas`, `/enso unlock` or `/enso mover`. `/enso help` lists them.
 
 ---
 
@@ -389,7 +400,8 @@ In **HUB › KEYBINDS** you see your bars with the key of every button: click on
 - teleports;
 - quick key binding;
 - camp (Camp, Forever);
-- the Quickdraw ring.
+- the Quickdraw ring;
+- profession workshop: next step.
 
 ---
 

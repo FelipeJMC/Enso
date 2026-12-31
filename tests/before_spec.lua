@@ -455,4 +455,46 @@ test("Core: un panel en su sitio de serie se coloca, con zona de juego y sin ell
 	end
 end)
 
+---------------------------------------------------------------------------
+-- Comandos: cada uno con su nombre en español y en inglés
+---------------------------------------------------------------------------
+-- Los que se escriben igual en los dos, siglas y diagnósticos
+local SAME = { chat = true, cdm = true, cx = true, rs = true, bf = true }
+test("comandos: todos los del addon tienen nombre en los dos idiomas", function()
+	local HUI = new()
+	local miss = {}
+	for line in io.lines(stub.root .. "Enso.toc") do
+		local path = line:gsub("\r", ""):match("^([%w_\\/]+%.lua)$")
+		local f = path and assert(io.open(stub.root .. path:gsub("\\", "/")))
+		for cmd in (f and f:read("*a") or ""):gmatch('HUI:RegisterCommand%("([^"]+)", L') do
+			local es, en = HUI:CommandNames(cmd)
+			if es == en and not SAME[cmd] then miss[#miss + 1] = cmd end
+		end
+		if f then f:close() end
+	end
+	eq(table.concat(miss, " "), "", "sin su otro nombre")
+end)
+test("comandos: valen los dos nombres, con y sin tilde, y no se pisan", function()
+	local HUI, env = new()
+	env.addon()
+	HUI.db.style.look = "MINIMAL"
+	local got = {}
+	for _, c in ipairs({ "bags", "buscar", "ammo", "alas", "editmode", "raid", "uf", "test" }) do
+		HUI:RegisterCommand(c, "", function(a) got[#got + 1] = c .. ":" .. (a or "") end)
+	end
+	local function say(s) got = {} env.SlashCmdList.ENSO(s) return got[1] end
+	eq(say("bolsas"), "bags:", "español") eq(say("bags"), "bags:", "inglés")
+	eq(say("munición 200 50"), "ammo:200 50", "con tilde") eq(say("municion 200 50"), "ammo:200 50", "sin tilde")
+	eq(say("wings save"), "alas:save", "alas en inglés")
+	eq(say("edición update"), "editmode:actualizar", "orden en inglés") eq(say("uf join"), "uf:juntar", "juntar")
+	eq(say("banda always"), "raid:siempre", "siempre")
+	eq(say("search test"), "buscar:test", "lo que se busca no se traduce")
+	eq(say("prueba grupo"), "test:party", "modos de prueba")
+	for es, en in pairs(HUI.CMD_ES) do assert(not HUI.CMD_ALIAS[es], es .. " está en las dos listas") assert(not HUI.CMD_ES[en], en .. " da dos vueltas") end
+	local locked
+	function HUI:SetLocked(v) locked = v end
+	env.SlashCmdList.ENSO("mover") eq(locked, false, "mover") env.SlashCmdList.ENSO("bloquear") eq(locked, true, "bloquear")
+	eq(HUI:CommandLabel("bags"), "/enso bolsas · bags", "español primero") eq(HUI:CommandLabel("chat"), "/enso chat", "igual en los dos")
+end)
+
 return new

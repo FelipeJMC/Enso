@@ -13,36 +13,32 @@ local C, M = HUI.colors, HUI.media
 local NW = HUI:NewModule("News")
 ns.News = NW
 
-NW.VERSION = "1.7.0"
+NW.VERSION = "1.8.0"
 
 local CF = HUI.modules.Config
 local U = CF.ui
 local HB = U.HB
 
 -- Cada una con su botón para ir a verla
+local function Workshop(tab) if ns.Workshop then ns.Workshop:Open(tab) end end
 NW.ITEMS = {
-	{ title = L["Placas que dicen a quién ir"], text = L["En mazmorras, un color para lanzadores y otro para jefes y tenientes. Si hay que cortar, la barra se tiñe."],
-		button = L["Abrir"], run = function() HUI:ToggleConfig("NAMEPLATES") end },
-	{ title = L["Teclas más fáciles"], text = L["Ves todas tus barras con su tecla. Haz clic en un botón y pulsa la que quieras."],
-		button = L["Abrir"], run = function() HUI:ToggleConfig("KEYBINDS") end },
-	{ title = L["Comparte tu perfil completo"], text = L["Un solo texto lleva estilo, posiciones, marcos, placas y misiones."],
-		button = L["Abrir"], run = function()
-			HUI:ToggleConfig("PROFILES")
-			CF:SelectTab(CF.pages.PROFILES, 2)
-		end },
-	{ title = L["Pantalla de descanso"], text = L["Al quedarte ausente, tu personaje, la hora y lo que tienes pendiente."],
-		button = L["Verla"], run = function() ns.Rest:Open(true, function() NW:Open() end) end },
+	{ title = L["Desencanta en cadena"], text = L["Tus verdes en una lista y un solo botón o tecla: cada pulsación hace uno y prepara el siguiente."],
+		button = L["Abrir"], run = function() Workshop("dis") end },
+	{ title = L["Cola de recetas"], text = L["Pon varias recetas seguidas y mira qué materiales faltan y qué personaje los tiene."],
+		button = L["Abrir"], run = function() Workshop("queue") end },
+	{ title = L["Avisos de tus profesiones"], text = L["Topes de habilidad, concentración, conocimiento de la semana y recetas listas otra vez."],
+		button = L["Abrir"], run = function() Workshop("notes") end },
+	{ title = L["Comandos en español e inglés"], text = L["Cada comando tiene los dos nombres y valen en cualquier cliente. La lista está en HELP."],
+		button = L["Abrir"], run = function() HUI:ToggleConfig("HELP") end },
 }
 NW.CHANGES = {
-	L["Placas: color propio para lanzadores y para jefes y tenientes, y la barra se tiñe mientras lanzan algo que se puede cortar, con otro color si es urgente."],
-	L["Tus buffs y debuffs, en tu marco o en un panel aparte que mueves y cambias de tamaño (UNIT FRAMES, BUFFS Y DEBUFFS)."],
-	L["Página de teclas nueva: icono y tecla de cada botón, teclas libres a mano y deshacer. Si una tecla ya la usa otra cosa, te lo dice antes de cambiarla."],
-	L["Teclas para todos tus personajes o solo para este."],
-	L["Perfil completo en un texto, por partes. Antes de importar se guarda una copia de lo tuyo. Los textos de versiones anteriores siguen valiendo."],
-	L["Los perfiles con nombre guardan también el círculo, la zona de juego y los módulos encendidos."],
-	L["Pantalla de descanso al quedarte ausente. Se apaga en la configuración, en MODULES."],
-	L["Esta ventana, una vez por versión. Vuelve a abrirla con /enso novedades."],
-	L["Fuera lo que ya no hacía falta: el botón «BARRA 3» y el registro temporal de las barras."],
+	L["Taller de profesiones: se abre con el martillo de las bolsas, con /enso taller o con una tecla. El botón, la tecla y la rueda encima del botón hacen el siguiente paso."],
+	L["Desencantar: filtros de calidad, nivel de objeto y ligado. Nunca toca lo protegido, lo fijado ni lo de un conjunto, y aparta lo que podría servirte."],
+	L["Retail: moler y prospectar un montón entero por pulsación."],
+	L["Cola de recetas: «Añadir a la cola» debajo de la ventana de profesión. Dice qué falta y dónde lo tienes, y busca los materiales en la subasta. Nunca compra."],
+	L["Forever: un botón saca del banco los materiales que faltan."],
+	L["Avisos de profesiones, también de las reutilizaciones de tus otros personajes. Se apagan en el propio taller."],
+	L["Todos los comandos tienen nombre en español y en inglés."],
 }
 
 local W, H, PAD = 640, 608, 26
