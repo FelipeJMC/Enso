@@ -30,6 +30,10 @@ local TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "Shoppin
 
 local styled = {}
 
+-- El juego usa a ratos estos tooltips dentro de marcos PROHIBIDOS (widgets del
+-- mapa y de las placas): mientras tanto, tocarlos a ellos o a sus piezas da error
+local function Forbidden(o) return o.IsForbidden and o:IsForbidden() end
+
 local function Opt(k)
 	local db = HUI.db.tooltip
 	return db and db[k]
@@ -39,7 +43,9 @@ end
 -- Estilo
 ---------------------------------------------------------------------------
 local function SetBorder(tt, r, g, b)
-	for _, line in ipairs(tt.huiBorder or {}) do line:SetVertexColor(r, g, b, 1) end
+	for _, line in ipairs(tt.huiBorder or {}) do
+		if not Forbidden(line) then line:SetVertexColor(r, g, b, 1) end
+	end
 end
 
 local function ResetBorder(tt)
@@ -48,6 +54,7 @@ end
 
 local function HideNineSlice(tt)
 	local nine = tt.NineSlice
+	if Forbidden(tt) or (nine and Forbidden(nine)) then return end
 	if nine then nine:SetAlpha(0) end
 	if tt.SetBackdrop then pcall(tt.SetBackdrop, tt, nil) end
 end
@@ -81,6 +88,7 @@ local function Tune(tt, fade)
 end
 
 local function Animate(tt)
+	if Forbidden(tt) then return end
 	if Opt("anim") == false or tt.huiAnim == false then return end
 	if tt.huiHideT and GetTime() - tt.huiHideT < 0.3 then
 		if tt.huiAnim then tt.huiAnim:Stop() end
@@ -128,6 +136,7 @@ end)
 -- de los objetos ni los de clase o reacción) y los grises de las demás líneas
 local ES_LABEL = { 0.50, 0.65, 0.78 }
 local function EstelarTint(tt)
+	if Forbidden(tt) then return end
 	local name = tt.GetName and tt:GetName()
 	if not name then return end
 	local okN, n = pcall(tt.NumLines, tt)
@@ -186,6 +195,7 @@ local function StyleTooltip(tt)
 	end
 	if HUI.isEstelar and tt.Show then hooksecurefunc(tt, "Show", EstelarTint) end
 end
+TT.Style = StyleTooltip -- (pruebas)
 
 local function StyleFonts()
 	for _, name in ipairs({ "GameTooltipHeaderText", "GameTooltipText", "GameTooltipTextSmall",

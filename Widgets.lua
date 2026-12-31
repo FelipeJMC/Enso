@@ -418,12 +418,18 @@ function HUI:RegisterSection(f, code, title)
 	for _, t in ipairs(f.huiDeco or {}) do self:PaintDeco(t) end
 end
 
+-- Marcos que el juego vuelve PROHIBIDOS a ratos (tooltips dentro de widgets):
+-- mientras lo están, tocarlos a ellos o a sus texturas da error
+local function Forbidden(o) return o.IsForbidden and o:IsForbidden() end
+
 local function ShowDeco(t)
+	if Forbidden(t) then return end
 	t:SetShown(not t.huiOff and not t.huiTiny)
 	if t.huiOnShow then t.huiOnShow(t:IsShown()) end
 end
 
 function HUI:PaintDeco(t)
+	if Forbidden(t) then return end
 	local col = self:FrameColor(self:SectionOf(t.huiOwner))
 	t.huiOff = not col
 	if col then t:SetVertexColor(col[1], col[2], col[3], t.huiHudAlpha) end
@@ -450,6 +456,7 @@ function HUI:RecolorFrames() self:RecolorHud() end
 -- Llama a fn(lado menor) ahora y cada vez que el marco cambie de tamaño
 local function OnFit(f, fn)
 	local function Fit(frame, w, h)
+		if Forbidden(frame) then return end
 		w, h = w or frame:GetWidth(), h or frame:GetHeight()
 		if issecretvalue and (issecretvalue(w) or issecretvalue(h)) then return end -- tooltip con tamaño secreto
 		fn(math.min(w or 0, h or 0))
@@ -475,6 +482,7 @@ local function PanelTabs(self, f)
 		list[#list + 1] = t
 	end
 	OnFit(f, function(m)
+		if Forbidden(tab) then return end
 		tab:SetWidth(math.min(26, math.floor(m / 3)))
 		Tiny(list, m < 36)
 	end)
@@ -613,6 +621,7 @@ function HUI:TactileSurface(frame, inset)
 	grain:SetVertexColor(1, 1, 1, 0.06)
 	local function Fit()
 		-- El tamaño del tooltip puede ser secreto (Midnight): entonces no se toca
+		if Forbidden(frame) or Forbidden(grain) then return end
 		local fw, fh = frame:GetWidth(), frame:GetHeight()
 		if issecretvalue and (issecretvalue(fw) or issecretvalue(fh)) then return end
 		local w, h = (fw or 0) - inset * 2, (fh or 0) - inset * 2

@@ -278,8 +278,18 @@ end
 ---------------------------------------------------------------------------
 -- GM-1 · menú del juego
 ---------------------------------------------------------------------------
+-- El fondo va en un marco propio que baja más que el menú: así el botón ENSO
+-- (nuestro, fuera de la lista de Blizzard) queda dentro como una sección más
+local menuHost
 local function GameMenuButtons()
 	local gm = GameMenuFrame
+	local btn = HUI.menuButton
+	if btn and menuHost and not menuHost.placed then
+		menuHost.placed = true
+		btn:ClearAllPoints()
+		btn:SetPoint("TOP", gm, "BOTTOM", 0, 14)
+		menuHost:SetPoint("BOTTOMRIGHT", gm, "BOTTOMRIGHT", 0, -56)
+	end
 	if gm.buttonPool and gm.buttonPool.EnumerateActive then
 		for b in gm.buttonPool:EnumerateActive() do SkinTextButton(b) end
 	end
@@ -295,7 +305,11 @@ function SK:GameMenu()
 	Chrome(gm)
 	if gm.Header then Fade(gm.Header) end
 	if GameMenuFrameHeader then Fade(GameMenuFrameHeader) end
-	Plate(gm, "GM-1", "MENU")
+	menuHost = CreateFrame("Frame", nil, gm)
+	menuHost:SetFrameLevel(gm:GetFrameLevel())
+	menuHost:SetPoint("TOPLEFT", gm, "TOPLEFT")
+	menuHost:SetPoint("BOTTOMRIGHT", gm, "BOTTOMRIGHT")
+	Plate(menuHost, "GM-1", "MENU")
 	pcall(GameMenuButtons)
 	gm:HookScript("OnShow", function() pcall(GameMenuButtons) end)
 	if gm.InitButtons then hooksecurefunc(gm, "InitButtons", function() pcall(GameMenuButtons) end) end

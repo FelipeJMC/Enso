@@ -1,3 +1,15 @@
+**1.7.1**
+
+- Fixed an error when opening Blizzard's Edit Mode from the Esc menu. The Enso button is now a section of its own at the bottom of that menu.
+- Data bar: in ZEN, a cell no longer tries to widen during combat, which the game blocks. It adjusts when combat ends.
+- Fixed errors when hovering over some of the game's own tooltips.
+
+---
+
+- Corregido un error al abrir el Modo Edición de Blizzard desde el menú Esc. El botón Enso es ahora una sección propia al final de ese menú.
+- Barra de datos: en ZEN, una celda ya no intenta ensancharse en combate, que el juego lo bloquea. Se ajusta al terminar.
+- Corregidos los errores al pasar el ratón por algunos tooltips del propio juego.
+
 **1.7.0**
 
 - Nameplates tell you who to go for: in dungeons and raids, casters are blue and bosses and lieutenants purple. While an enemy casts something you can interrupt, its health bar turns orange, or lime if the game marks that spell as important. Threat warnings still win. Colours and when they apply are yours to change (HUB › NAMEPLATES).

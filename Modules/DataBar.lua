@@ -620,9 +620,11 @@ function DataBar.FitCell(cell, w)
 end
 
 -- MINIMAL: ensancha la celda hasta que quepa su valor (solo crece, así no
--- baila con cada segundo); recoloca la barra fuera de combate
+-- baila con cada segundo); recoloca la barra fuera de combate. En combate no
+-- se toca: hay celdas con botón seguro y el juego bloquea cambiarles el ancho
 function DataBar.GrowCell(cell)
 	if not cell.minUsed then return end
+	if InCombatLockdown() then DataBar.growLater = true return end
 	local vw = cell.value:GetStringWidth() or 0
 	if issecretvalue and issecretvalue(vw) then return end
 	local need = math.ceil(cell.minUsed + vw)
@@ -632,10 +634,20 @@ function DataBar.GrowCell(cell)
 			DataBar.growPending = true
 			C_Timer.After(0.2, function()
 				DataBar.growPending = nil
-				if not InCombatLockdown() and DataBar.ApplyDock then DataBar:ApplyDock() end
+				if InCombatLockdown() then DataBar.growLater, DataBar.dockLater = true, true return end
+				if DataBar.ApplyDock then DataBar:ApplyDock() end
 			end)
 		end
 	end
+end
+
+-- Al salir de combate: lo que quedó por ensanchar y recolocar
+function DataBar:GrowPending()
+	if not self.growLater then return end
+	local dock = self.dockLater
+	self.growLater, self.dockLater = nil, nil
+	for _, cell in pairs(self.cells or {}) do self.GrowCell(cell) end
+	if dock and not self.growPending then self:ApplyDock() end
 end
 
 local function CreateCell(bar, def, prev)
@@ -1649,7 +1661,10 @@ function DataBar:Enable()
 	C_Timer.After(1, function() DataBar:ApplyBarLook() end)
 	local regen = CreateFrame("Frame")
 	regen:RegisterEvent("PLAYER_REGEN_ENABLED")
-	regen:SetScript("OnEvent", function() if DataBar.designPending then DataBar:ApplyDesign() end end)
+	regen:SetScript("OnEvent", function()
+		if DataBar.designPending then DataBar:ApplyDesign() end
+		DataBar:GrowPending()
+	end)
 
 	-- Eventos
 	local ev = CreateFrame("Frame")

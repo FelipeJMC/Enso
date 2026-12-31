@@ -8400,30 +8400,22 @@ function CF:Enable()
 	ev:SetScript("OnEvent", function() if CF.section == "KEYBINDS" then CF:RefreshKeybinds() end end)
 end
 
--- Botón ENSO en el menú del juego (Esc / GM-1), justo debajo de "Opciones".
--- Blizzard rehace la lista en cada apertura (InitButtons); tras ella se añade el
--- nuestro y se corren los siguientes un puesto.
+-- Botón ENSO del menú del juego (Esc): uno propio, pegado debajo del menú.
+-- Nunca con menu:AddButton ni tocando sus botones: Blizzard relee esa lista en
+-- cada apertura, y lo que escribe un addon contamina todas las entradas
+-- («Modo Edición» acababa comparando un color secreto y daba error).
 function CF:GameMenuButton()
 	local gm = GameMenuFrame
-	if not (gm and gm.InitButtons and gm.AddButton and gm.buttonPool) then return end
-	hooksecurefunc(gm, "InitButtons", function(menu)
-		local ok, err = pcall(function()
-			local after = 0
-			for b in menu.buttonPool:EnumerateActive() do
-				if b.layoutIndex and b:GetText() == GAMEMENU_OPTIONS then after = b.layoutIndex end
-			end
-			local btn = menu:AddButton("Enso", function()
-				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
-				HideUIPanel(menu)
-				HUI:ToggleConfig("GENERAL")
-			end)
-			for b in menu.buttonPool:EnumerateActive() do
-				if b ~= btn and b.layoutIndex and b.layoutIndex > after then b.layoutIndex = b.layoutIndex + 1 end
-			end
-			btn.layoutIndex = after + 1
-			btn.topPadding = nil
-			menu:MarkDirty()
-		end)
-		if not ok then geterrorhandler()(err) end
+	if not gm then return end
+	local ok, btn = pcall(CreateFrame, "Button", nil, gm, "GameMenuFrameButtonTemplate")
+	if not (ok and btn) then btn = CreateFrame("Button", nil, gm, "UIPanelButtonTemplate") end
+	HUI.menuButton = btn -- (Skins lo mete dentro del panel)
+	btn:SetSize(200, 36)
+	btn:SetPoint("TOP", gm, "BOTTOM", 0, -4)
+	btn:SetText("Enso")
+	btn:SetScript("OnClick", function()
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+		HideUIPanel(gm)
+		HUI:ToggleConfig("GENERAL")
 	end)
 end

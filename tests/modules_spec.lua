@@ -683,3 +683,92 @@ test("marco de Blizzard aparcado: si vuelve en combate no se ve, y al salir se a
 	pet:SetParent(container)
 	eq(pet:GetParent(), hidden, "fuera de combate vuelve enseguida")
 end)
+
+---------------------------------------------------------------------------
+-- Lo que el juego bloquea: celdas en combate y tooltips prohibidos (1.7.1)
+---------------------------------------------------------------------------
+test("Data bar: en combate la celda no se ensancha; al salir, sí", function()
+	local _, env, modules = new({ files = { "Modules/DataBar.lua" } })
+	local DB, fight, docks = modules.DataBar, true, 0
+	env.InCombatLockdown = function() return fight end
+	DB.bar, DB.ApplyDock = stub.CreateFrame("Frame"), function() docks = docks + 1 end
+	local cell = { minUsed = 60, w = 100, value = { GetStringWidth = function() return 90 end } }
+	cell.GetWidth = function(s) return s.w end
+	cell.SetWidth = function(s, w) if fight then error("bloqueado") end s.w = w end
+	DB.cells = { gold = cell }
+	DB.GrowCell(cell)
+	eq(cell.w, 100, "en combate, quieta")
+	fight = false
+	DB:GrowPending()
+	eq(cell.w, 150, "al salir cabe el valor")
+	env.C_Timer.fire()
+	eq(docks, 1, "y la barra se recoloca una vez")
+	-- el combate empieza entre ensanchar y recolocar: no se pierde
+	cell.value.GetStringWidth = function() return 140 end
+	DB.GrowCell(cell)
+	fight = true env.C_Timer.fire()
+	eq(docks, 1, "en combate no se recoloca")
+	fight = false DB:GrowPending() env.C_Timer.fire()
+	eq(docks, 2, "al salir, sí")
+	DB:GrowPending() env.C_Timer.fire()
+	eq(docks, 2, "sin nada pendiente no hace nada")
+end)
+
+-- Marco que el juego puede volver prohibido: tocarlo (él o sus piezas) da error
+local function forbiddable()
+	local state = { off = false }
+	local function guard(o)
+		return setmetatable({ IsForbidden = function() return state.off end }, { __index = function(_, k)
+			local v = o[k]
+			if type(v) ~= "function" then return v end
+			return function(_, ...)
+				if state.off then error("objeto prohibido: " .. k) end
+				return v(o, ...)
+			end
+		end, __newindex = function(_, k, v) o[k] = v end })
+	end
+	return state, guard
+end
+test("tooltip: si el juego lo vuelve prohibido no se toca", function()
+	local HUI, _, modules = new({ files = { "Modules/Tooltip.lua" } })
+	local state, guard = forbiddable()
+	local raw = stub.CreateFrame("Frame")
+	raw.HasScript = function() return true end
+	raw.GetName = function() return "EmbeddedItemTooltip" end
+	raw.SetBackdrop = false
+	local alpha, painted = 0, 0
+	raw.NineSlice = guard({ SetAlpha = function() alpha = alpha + 1 end })
+	local tt = guard(raw)
+	HUI.CreateBackground = function() end
+	HUI.CreateBorder = function(_, f) f.huiBorder = { guard({ SetVertexColor = function() painted = painted + 1 end }) } end
+	modules.Tooltip.Style(tt)
+	eq(alpha, 1, "normal: se le quita el marco") eq(painted, 1, "y se pinta el borde")
+	state.off = true
+	raw.scripts.OnShow(tt) raw.scripts.OnTooltipCleared(tt)
+	eq(alpha, 1, "prohibido: marco sin tocar") eq(painted, 1, "borde sin tocar")
+	state.off = false
+	raw.scripts.OnShow(tt) raw.scripts.OnTooltipCleared(tt)
+	eq(alpha, 2, "vuelve a ser normal") eq(painted, 2, "y se pinta otra vez")
+end)
+test("adornos: un marco prohibido que cambia de tamaño no da error", function()
+	local HUI = new({ look = "TACTICAL", files = { "Widgets.lua" }, globals = { Enum = {} } })
+	local state, guard = forbiddable()
+	local raw, sized = stub.CreateFrame("Frame"), 0
+	raw.CreateTexture = function()
+		local t = guard({ IsShown = function() return true end, SetShown = function() end, SetVertexColor = function() end,
+			SetTexture = function() end, SetPoint = function() end, SetSize = function() end, SetWidth = function() sized = sized + 1 end })
+		return t
+	end
+	raw.GetWidth, raw.GetHeight = function() return 200 end, function() return 100 end
+	local f = guard(raw)
+	HUI.FrameColor = function() end
+	f.huiIsPanel = true
+	pcall(HUI.CreateBorder, HUI, f) -- (basta con los adornos: el borde usa más cosas del juego)
+	eq(sized, 1, "adornos puestos")
+	state.off = true
+	raw.scripts.OnSizeChanged(f, 150, 48)
+	eq(sized, 1, "prohibido: sin tocar")
+	state.off = false
+	raw.scripts.OnSizeChanged(f, 150, 48)
+	eq(sized, 2, "normal: se ajusta")
+end)
