@@ -772,3 +772,84 @@ test("adornos: un marco prohibido que cambia de tamaño no da error", function()
 	raw.scripts.OnSizeChanged(f, 150, 48)
 	eq(sized, 2, "normal: se ajusta")
 end)
+
+---------------------------------------------------------------------------
+-- Data bar: el martillo del taller junto a las profesiones
+---------------------------------------------------------------------------
+local function profBar(list)
+	local HUI, env, modules = new({ files = { "Modules/DataBar.lua" } })
+	local DB, opened = modules.DataBar, {}
+	env.GameTooltip_Hide = function() end
+	HUI.db.workshop = {}
+	modules.Professions = { Scan = function() return list end }
+	modules.Workshop = { Toggle = function(_, tab) opened[#opened + 1] = tab or "abrir" end }
+	DB:BuildProfs(stub.CreateFrame("Frame"))
+	DB:RebuildProfs()
+	return DB, HUI, opened, env
+end
+local function prof(name, primary)
+	return { name = name, primary = primary, level = 10, max = 75, mod = 0, spells = {}, icon = 1 }
+end
+
+test("Data bar: el martillo del taller va tras las profesiones y lo abre", function()
+	local without = { prof("Herrería", true), prof("Cocina", false) }
+	local DB, HUI, opened = profBar(without)
+	local k = DB.profShop
+	eq(k.shown, true, "a la vista")
+	local w = DB.profW
+	k.scripts.OnClick(k, "LeftButton")
+	k.scripts.OnClick(k, "RightButton")
+	eq(table.concat(opened, " "), "abrir queue", "clic y clic derecho")
+	HUI.db.workshop.barButton = false
+	DB:RebuildProfs()
+	eq(k.shown, false, "se puede quitar")
+	eq(w - DB.profW, DB.SHOP_W, "y no deja hueco")
+	HUI.db.workshop = { enabled = false }
+	DB:RebuildProfs()
+	eq(k.shown, false, "con el taller apagado no sale")
+end)
+test("Data bar: sin profesiones no hay martillo; con solo secundarias, sí", function()
+	local DB = profBar({})
+	eq(DB.profShop.shown, false, "sin profesiones")
+	eq(DB.profW <= 1, true, "sin hueco")
+	DB = profBar({ prof("Cocina", false) })
+	eq(DB.profShop.shown, true, "solo secundarias")
+end)
+
+---------------------------------------------------------------------------
+-- Globos de ayuda: cerrarlos llamando a HelpTip:Hide hacía correr el código de
+-- Blizzard a nombre de Enso; el aviso «talentos sin gastar» (al subir de nivel)
+-- dejaba marcadas las barras al abrir talentos (bloqueos en combate, 2027-01-01)
+---------------------------------------------------------------------------
+test("globos de ayuda: se ocultan sin ejecutar funciones de Blizzard", function()
+	local called, active = {}, {}
+	local function tip(parent, text)
+		local f = { info = { text = text }, shown = true }
+		function f:GetParent() return parent end
+		function f:Hide() self.shown = false end
+		function f:Close() called[#called + 1] = "Close" end
+		function f:Matches() called[#called + 1] = "Matches" return true end
+		active[#active + 1] = f
+		return f
+	end
+	local HelpTip = { framePool = { EnumerateActive = function()
+		local i = 0
+		return function() i = i + 1 return active[i] end
+	end } }
+	function HelpTip:Show() return true end
+	function HelpTip:Hide() called[#called + 1] = "Hide" end
+	local HUI, env, modules = new({ files = { "Modules/QoL.lua" }, globals = { HelpTip = HelpTip, SetCVar = function() end } })
+	HUI.db.qol = { tutorials = true }
+	modules.QoL:ApplyTutorials()
+	local mine, other = tip(env.UIParent, "Talentos sin gastar"), tip(env.UIParent, "otro")
+	HelpTip:Show(env.UIParent, { text = "Talentos sin gastar" })
+	env.C_Timer.fire()
+	eq(mine.shown, false, "el globo se va")
+	eq(other.shown, true, "los demás no se tocan")
+	eq(table.concat(called, " "), "", "ninguna función de Blizzard")
+	-- el juego lo cerró antes: sin datos ya no se toca
+	mine.shown, mine.info = true, nil
+	HelpTip:Show(env.UIParent, { text = "Talentos sin gastar" })
+	env.C_Timer.fire()
+	eq(mine.shown, true, "ya cerrado")
+end)

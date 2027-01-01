@@ -117,12 +117,18 @@ Ensō's own quest list for ZEN and POP. The quest you are working on is shown la
 
 ### Profession workshop
 
-One window and one key for your professions. Open it with the hammer in the bags or `/enso workshop`.
+One window and one key for your professions. Open it with the hammer on the data bar or in the bags, or with `/enso workshop`.
 
 - **Chain disenchanting:** your greens in a list, with filters. Each press does one item and prepares the next. Protected, pinned and equipment set items are never touched.
 - **Milling and prospecting (Retail):** a whole stack per press.
 - **Recipe queue:** line up recipes and see which materials are missing and where you have them, on other characters too. It never buys anything.
 - **Notices:** skill caps in Forever; concentration and weekly knowledge in Retail; and cooldowns that are ready on any of your characters.
+
+### A game for your flights
+
+![The griffin game: title, boss warning and two moments of the fight](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/grifo-en.jpg)
+
+**GRIFFIN** is a 16-bit shoot 'em up that opens when you take a flight path. Ride a griffin against goblins and harpies, collect upgrades and bring down an airship. It fits the length of your flight and closes when you arrive. It hides in combat, and you can turn it off. Snake and Stack are there too. `/enso arcade griffin`.
 
 ### Auction house upgrades (WoW Forever)
 
@@ -220,12 +226,18 @@ Lista de misiones propia de Ensō para ZEN y POP. La misión en la que estás sa
 
 ### Taller de profesiones
 
-Una ventana y una tecla para tus profesiones. Se abre con el martillo de las bolsas o con `/enso taller`.
+Una ventana y una tecla para tus profesiones. Se abre con el martillo de la barra de datos o de las bolsas, o con `/enso taller`.
 
 - **Desencantar en cadena:** tus verdes en una lista, con filtros. Cada pulsación hace una pieza y prepara la siguiente. Lo protegido, lo fijado y lo de un conjunto no se toca nunca.
 - **Moler y prospectar (Retail):** un montón entero por pulsación.
 - **Cola de recetas:** pon varias seguidas y mira qué materiales faltan y dónde los tienes, también en otros personajes. Nunca compra nada.
 - **Avisos:** topes de habilidad en Forever; concentración y conocimiento de la semana en Retail; y reutilizaciones listas en cualquiera de tus personajes.
+
+### Un juego para tus vuelos
+
+![El juego del grifo: portada, aviso del jefe y dos momentos de la pelea](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/grifo.jpg)
+
+**GRIFO** es un juego de naves en 16 bits que se abre al tomar un vuelo. A lomos de un grifo contra goblins y arpías, recoges mejoras y derribas un dirigible. Se ajusta a lo que dura el vuelo y se cierra al llegar. En combate se oculta, y se puede apagar. También están Serpiente y Pila. `/enso arcade grifo`.
 
 ### Mejoras en la subasta (WoW Forever)
 

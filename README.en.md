@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Version 1.8.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
+  Version 1.9.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · All rights reserved
 </p>
 
 <p align="center">
@@ -43,7 +43,16 @@
 
 ---
 
-## What's new in 1.8
+## What's new in 1.9
+
+![The griffin game: title, boss warning and two moments of the fight](docs/grifo-en.jpg)
+
+- **GRIFFIN, a shoot 'em up for your flights:** ride a griffin against goblins and harpies, with an airship at the end. Four shot levels, bombs, a shield and a best score. If Ensō already timed the route, the boss arrives before you land; on arrival you get your result and it closes by itself.
+- It opens when you take off, like the other mini-games, or with `/enso arcade griffin`. Snake and Stack are still there.
+- **The workshop, one click away:** a hammer on the data bar. Right-click for the recipe queue.
+- **Fixed:** action bars could get blocked when opening talents with unspent points.
+
+## What came in 1.8
 
 - **Profession workshop** (`/enso workshop`, the hammer in the bags or a key): a single button does the next step.
 - **Chain disenchanting:** your greens in a list, with filters. Each press does one and prepares the next. In Retail, milling and prospecting by whole stacks.
@@ -114,7 +123,7 @@ The two styles of 1.0, with every panel marked. Everything can be moved and resi
 ### Option A · Release ZIP (the easiest)
 
 1. **Close the game completely** (logging out to character select is not enough).
-2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.8.0.zip`**.
+2. Under **Releases** (right-hand column of this GitHub page) open the latest version and download **`Enso-v1.9.0.zip`**.
 3. **Unzip** the file into your game's `Interface/AddOns` folder (how to find it: step 5 of Option A2). It already contains the **`Enso`** folder with the right name; check that it ends up like step 6 of Option A2.
 
 ### Option A2 · Source ZIP
@@ -333,7 +342,7 @@ By default, **POWER** and **CLASS RESOURCE** sit with the Cooldowns rows. In **H
 | **Unlock mode** | Move mode: grid, snapping, undo, per-panel scale (grows from the centre, without shifting) and opacity, layouts and profiles A / B / C. **Coordinates** of the selected panel in a small box attached to it (above, or below if it doesn't fit): X (its centre from the centre of the screen) and Y (its base from the bottom) can be typed; Enter applies, Tab moves to the other, Esc leaves it as it was (Ctrl+Z undoes). |
 | **Rest screen** | When you go away (not inside dungeons or raids): your character, the time and what is waiting. Turned off in MODULES. |
 | **Drawer** | *Drawer*: calendar and reminders, timer, volume, CPU and memory. |
-| **Arcade** | Arcade: mini-games on an LCD screen for the waits. Size from 80 % to 200 % with − / + in the header or Ctrl + mouse wheel. |
+| **Arcade** | Mini-games for your flights: they open when you take off (AUTO key) and close when you arrive. **Griffin**, a 16-bit shoot 'em up: arrows, WASD or mouse; it fires on its own; Space or click drops a bomb; P pauses. **Snake** and **Stack**, on an LCD screen. Change the size with − / + in the header or Ctrl + mouse wheel. In combat it hides and pauses. |
 | **Camp** | One-click camp (Forever). |
 | Fishing | Double right click to fish with the equipped pole (Forever). |
 | Ranks | Automatically swaps spell ranks on the bars when you learn a new one (Forever). |
@@ -364,6 +373,7 @@ All of them start with **`/enso`**. Type just `/enso` to open the settings.
 | `/enso click` | Set up *click cast* |
 | `/enso qd` | Fill the Quickdraw ring |
 | `/enso bags` · `/enso char` · `/enso drawer` · `/enso arcade` | Open Inventory, Character, Drawer or Arcade |
+| `/enso arcade griffin` · `snake` · `stack` | Open a mini-game directly |
 | `/enso workshop` · `queue` · `notices` | Profession workshop · its queue · its notices |
 | `/enso search <text>` | Search for an item across all your characters |
 | `/enso chat` | Create the Party / Whisper / Guild / Loot tabs |

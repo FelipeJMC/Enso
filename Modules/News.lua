@@ -13,35 +13,34 @@ local C, M = HUI.colors, HUI.media
 local NW = HUI:NewModule("News")
 ns.News = NW
 
-NW.VERSION = "1.8.0"
+NW.VERSION = "1.9.0"
 
 local CF = HUI.modules.Config
 local U = CF.ui
 local HB = U.HB
 
 -- Cada una con su botón para ir a verla
+local function Griffin()
+	local AR = HUI.modules.Arcade
+	if not (AR and AR:Open("grifo")) then HUI:ToggleConfig("MODULES") end
+end
 local function Workshop(tab) if ns.Workshop then ns.Workshop:Open(tab) end end
 NW.ITEMS = {
-	{ title = L["Desencanta en cadena"], text = L["Tus verdes en una lista y un solo botón o tecla: cada pulsación hace uno y prepara el siguiente."],
-		button = L["Abrir"], run = function() Workshop("dis") end },
-	{ title = L["Cola de recetas"], text = L["Pon varias recetas seguidas y mira qué materiales faltan y qué personaje los tiene."],
-		button = L["Abrir"], run = function() Workshop("queue") end },
-	{ title = L["Avisos de tus profesiones"], text = L["Topes de habilidad, concentración, conocimiento de la semana y recetas listas otra vez."],
-		button = L["Abrir"], run = function() Workshop("notes") end },
-	{ title = L["Comandos en español e inglés"], text = L["Cada comando tiene los dos nombres y valen en cualquier cliente. La lista está en HELP."],
-		button = L["Abrir"], run = function() HUI:ToggleConfig("HELP") end },
+	{ title = L["Un juego de naves para los vuelos"], text = L["A lomos de un grifo contra goblins y arpías, con un dirigible al final. Dura lo que tu vuelo y se cierra al llegar."],
+		button = L["Jugar"], run = Griffin },
+	{ title = L["El taller, a un clic"], text = L["Un martillo en la barra de datos abre el taller de profesiones. Clic derecho: la cola de recetas."],
+		button = L["Abrir"], run = function() Workshop() end },
 }
 NW.CHANGES = {
-	L["Taller de profesiones: se abre con el martillo de las bolsas, con /enso taller o con una tecla. El botón, la tecla y la rueda encima del botón hacen el siguiente paso."],
-	L["Desencantar: filtros de calidad, nivel de objeto y ligado. Nunca toca lo protegido, lo fijado ni lo de un conjunto, y aparta lo que podría servirte."],
-	L["Retail: moler y prospectar un montón entero por pulsación."],
-	L["Cola de recetas: «Añadir a la cola» debajo de la ventana de profesión. Dice qué falta y dónde lo tienes, y busca los materiales en la subasta. Nunca compra."],
-	L["Forever: un botón saca del banco los materiales que faltan."],
-	L["Avisos de profesiones, también de las reutilizaciones de tus otros personajes. Se apagan en el propio taller."],
-	L["Todos los comandos tienen nombre en español y en inglés."],
+	L["Grifo: flechas, WASD o ratón; dispara solo, y Espacio o clic lanza una bomba. Si Ensō ya midió la ruta, el jefe llega antes de aterrizar."],
+	L["/enso arcade grifo · /enso minijuegos griffin lo abre cuando quieras. Serpiente y Pila siguen ahí, también por su nombre."],
+	L["El martillo de la barra de datos se puede quitar en los ajustes del taller."],
+	L["Arreglado: las barras de acción podían quedarse bloqueadas al abrir los talentos con puntos sin gastar."],
 }
 
-local W, H, PAD = 640, 608, 26
+-- Alto justo para las tarjetas; de dos a cuatro
+local W, PAD = 640, 26
+local H = 176 + 108 * #NW.ITEMS
 
 local function DB()
 	if type(HUI.db.news) ~= "table" then HUI.db.news = {} end
@@ -95,7 +94,7 @@ function NW:Build()
 	local w = W - 2 * PAD
 	local list = CreateFrame("Frame", nil, f)
 	list:SetPoint("TOPLEFT", PAD, -92)
-	list:SetSize(w, 330)
+	list:SetSize(w, H - 176)
 	self.list = list
 	for i, it in ipairs(self.ITEMS) do
 		local card = CreateFrame("Frame", nil, list)
@@ -117,7 +116,7 @@ function NW:Build()
 	end
 	local all = CreateFrame("Frame", nil, f)
 	all:SetPoint("TOPLEFT", PAD, -92)
-	all:SetSize(w, 438)
+	all:SetSize(w, H - 170)
 	all:Hide()
 	self.all = all
 	local prev

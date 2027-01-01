@@ -6450,6 +6450,13 @@ function CF:BuildAuto(p)
 		local function W(k) return function() return HUI.db.workshop[k] ~= false end, function(v) HUI.db.workshop[k] = v end end
 		Add(Choice(p, { { true, L["RUEDA EN EL BOTÓN"] }, { false, L["SIN RUEDA"] } }, 136, W("wheel")), 324)
 		y = y - 26
+		local get, set = W("barButton")
+		Add(Choice(p, { { true, L["BOTÓN EN LA BARRA DE DATOS"] }, { false, L["SIN BOTÓN EN LA BARRA"] } }, 200, get, function(v)
+			set(v)
+			local db = HUI.modules.DataBar
+			if db and db.bar then db:RebuildProfs() end
+		end))
+		y = y - 26
 		Note(L["Desencantar en cadena, cola de recetas con sus materiales y avisos de profesiones. Con una tecla (KEYBINDS), cada pulsación hace el siguiente paso."])
 	end
 

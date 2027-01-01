@@ -681,6 +681,12 @@ function WS:Open(tab, keep) -- keep = vuelve tras un combate: lo obtenido sigue
 	self:SetTab(tab or (self.tab == "dis" and not self:CanDisenchant() and "queue") or self.tab)
 end
 
+-- Botón de la barra de datos: abre; otra vez (en la misma pestaña), cierra
+function WS:Toggle(tab)
+	if self:IsOpen() and not InCombatLockdown() and (not tab or tab == self.tab) then return self.frame:Hide() end
+	self:Open(tab)
+end
+
 ---------------------------------------------------------------------------
 -- Eventos
 ---------------------------------------------------------------------------

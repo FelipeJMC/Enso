@@ -1,3 +1,21 @@
+**1.9.0**
+
+- New flight game: GRIFFIN, a 16-bit shoot 'em up. Ride a griffin against goblins and harpies, with four shot levels, bombs, a shield and a three-phase airship boss. Move with arrows, WASD or the mouse; it fires on its own, and Space or click drops a bomb.
+- It fits your flight: if Ensō already timed the route, the boss arrives before you land. On arrival you get your result and the window closes by itself.
+- It opens when you take off, like the other mini-games, or with `/enso arcade griffin`. Snake and Stack are still there, also by name.
+- Data bar: a hammer next to your professions opens the workshop. Right-click opens the recipe queue. You can remove it in the workshop settings.
+- Fixed: action bars could get blocked (“Interface action failed because of an AddOn”) after opening talents with unspent points while tutorials were hidden.
+- This version adds images and sounds: if you update with the game open, close it and start it again.
+
+---
+
+- Juego nuevo para los vuelos: GRIFO, naves en 16 bits. A lomos de un grifo contra goblins y arpías, con cuatro niveles de disparo, bombas, escudo y un dirigible como jefe en tres fases. Se mueve con flechas, WASD o ratón; dispara solo, y Espacio o clic lanza una bomba.
+- Se ajusta a tu vuelo: si Ensō ya midió la ruta, el jefe llega antes de aterrizar. Al llegar sale el resultado y la ventana se cierra sola.
+- Se abre al despegar, como los otros minijuegos, o con `/enso arcade grifo`. Serpiente y Pila siguen ahí, también por su nombre.
+- Barra de datos: un martillo junto a tus profesiones abre el taller. Con clic derecho, la cola de recetas. Se puede quitar en los ajustes del taller.
+- Corregido: las barras de acción podían quedarse bloqueadas («Interface action failed because of an AddOn») al abrir los talentos con puntos sin gastar, con los tutoriales ocultos.
+- Esta versión trae imágenes y sonidos nuevos: si actualizas con el juego abierto, ciérralo y vuelve a abrirlo.
+
 **1.8.0**
 
 - New profession workshop, for Retail and WoW Forever. Open it with the hammer in the bags, `/enso workshop` or a key of your own (HUB › KEYBINDS). The big button, that key and the mouse wheel over the button all do the next step.

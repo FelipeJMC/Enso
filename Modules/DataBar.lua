@@ -854,6 +854,7 @@ end
 ---------------------------------------------------------------------------
 local PROF_W, PROF_ICON, CHEV_W = 172, 20, 18
 local FLY_ROW, FLY_W = 32, 212
+DataBar.SHOP_W = 28 -- martillo del taller (Workshop.lua), tras las profesiones
 
 local function ProfTip(b)
 	local e = b.entry
@@ -1006,6 +1007,31 @@ function DataBar:BuildProfs(bar)
 	chev:Hide()
 	self.profChev = chev
 
+	-- Martillo: el taller, sin escribir /enso taller
+	local shop = CreateFrame("Button", nil, blk)
+	shop:SetSize(self.SHOP_W, BAR_H)
+	shop:RegisterForClicks("AnyUp")
+	shop.icon = HUI:CreateIcon(shop, "hammer", 15, C.text)
+	shop.icon:SetPoint("CENTER")
+	local hl = shop:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(C.ink[1], C.ink[2], C.ink[3], 0.10)
+	shop:SetScript("OnClick", function(_, button)
+		GameTooltip_Hide()
+		HUI.modules.Workshop:Toggle(button == "RightButton" and "queue" or nil)
+	end)
+	shop:SetScript("OnEnter", function(b)
+		if DataBar.docked then GameTooltip:SetOwner(b, "ANCHOR_TOP", 0, 4)
+		else GameTooltip:SetOwner(b, "ANCHOR_BOTTOM", 0, -4) end
+		GameTooltip:AddLine(L["Taller de profesiones"], 1, 1, 1)
+		GameTooltip:AddLine(L["Clic: abrir o cerrar"], 0.6, 0.6, 0.6)
+		GameTooltip:AddLine(L["Clic derecho: cola de recetas"], 0.6, 0.6, 0.6)
+		GameTooltip:Show()
+	end)
+	shop:SetScript("OnLeave", GameTooltip_Hide)
+	shop:Hide()
+	self.profShop = shop
+
 	local fly = CreateFrame("Frame", "Enso_IPProfFly", UIParent)
 	fly:SetFrameStrata("DIALOG")
 	fly:SetSize(FLY_W, FLY_ROW + 8)
@@ -1041,6 +1067,11 @@ function DataBar:ProfsOn()
 	return self.profBlock and HUI.modules.Professions and not (cfg and cfg.enabled == false)
 end
 
+function DataBar:ShopOn()
+	local cfg = HUI.db.workshop
+	return HUI.modules.Workshop ~= nil and not (cfg and (cfg.enabled == false or cfg.barButton == false))
+end
+
 function DataBar:RebuildProfs()
 	if not self.profBlock then return end
 	if InCombatLockdown() then self.profPending = true self:RefreshProfs() return end
@@ -1070,6 +1101,11 @@ function DataBar:RebuildProfs()
 	self.profChev:SetPoint("LEFT", self.profBlock, "LEFT", w, 0)
 	self.profChev:SetShown(n2 > 0)
 	if n2 > 0 then w = w + CHEV_W end
+	local shop = #list > 0 and self:ShopOn()
+	self.profShop:ClearAllPoints()
+	self.profShop:SetPoint("LEFT", self.profBlock, "LEFT", w, 0)
+	self.profShop:SetShown(shop)
+	if shop then w = w + self.SHOP_W end
 	self.profBlock:SetWidth(math.max(1, w))
 	self.profW = w
 	self.profBlock:SetShown(w > 1 and self:ItemShown("profs"))

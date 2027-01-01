@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  Versión 1.8.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
+  Versión 1.9.0 · Retail (Midnight 12.x) · WoW Forever · Español / English · Todos los derechos reservados
 </p>
 
 <p align="center">
@@ -43,7 +43,16 @@
 
 ---
 
-## Novedades en 1.8
+## Novedades en 1.9
+
+![El juego del grifo: portada, aviso del jefe y dos momentos de la pelea](docs/grifo.jpg)
+
+- **GRIFO, un juego de naves para los vuelos:** a lomos de un grifo contra goblins y arpías, con un dirigible al final. Cuatro niveles de disparo, bombas, escudo y récord. Si Ensō ya midió la ruta, el jefe llega antes de aterrizar; al llegar sale el resultado y se cierra solo.
+- Se abre al despegar, como los otros minijuegos, o con `/enso arcade grifo`. Serpiente y Pila siguen ahí.
+- **El taller, a un clic:** un martillo en la barra de datos. Clic derecho, la cola de recetas.
+- **Arreglado:** las barras de acción podían quedarse bloqueadas al abrir los talentos con puntos sin gastar.
+
+## Lo que llegó en la 1.8
 
 - **Taller de profesiones** (`/enso taller`, el martillo de las bolsas o una tecla): un solo botón hace el siguiente paso.
 - **Desencantar en cadena:** tus verdes en una lista, con filtros. Cada pulsación hace uno y prepara el siguiente. En Retail, moler y prospectar por montones enteros.
@@ -114,7 +123,7 @@ Los dos estilos de la 1.0, con cada panel marcado. Todo se mueve y se cambia de 
 ### Opción A · ZIP del release (la más sencilla)
 
 1. **Cierra el juego por completo** (no basta con salir al menú de personajes).
-2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.8.0.zip`**.
+2. En **Releases** (columna derecha de esta página de GitHub) abre la última versión y descarga **`Enso-v1.9.0.zip`**.
 3. **Descomprime** el archivo dentro de la carpeta `Interface/AddOns` de tu juego (cómo encontrarla: paso 5 de la Opción A2). Ya trae la carpeta **`Enso`** con el nombre correcto; comprueba que quede como en el paso 6 de la Opción A2.
 
 ### Opción A2 · ZIP del código
@@ -333,7 +342,7 @@ De serie, **PODER** y **RECURSO DE CLASE** van junto a las filas de Cooldowns. E
 | **Unlock mode** | Modo mover: rejilla, imán, deshacer, escala (crece desde el centro, sin desplazarse) y opacidad por panel, distribuciones y perfiles A / B / C. **Coordenadas** del panel elegido en una cajita pegada a él (encima, o debajo si no cabe): X (su centro desde el centro de la pantalla) e Y (su base desde abajo) se escriben; Enter aplica, Tab pasa a la otra, Esc deja como estaba (Ctrl+Z deshace). |
 | **Pantalla de descanso** | Al quedarte ausente (no dentro de mazmorras ni bandas): tu personaje, la hora y lo pendiente. Se apaga en MODULES. |
 | **Drawer** | *Drawer*: calendario y recordatorios, temporizador, volumen, CPU y memoria. |
-| **Arcade** | Arcade: minijuegos en pantalla LCD para las esperas. Tamaño de 80 % a 200 % con − / + en la cabecera o Ctrl + rueda. |
+| **Arcade** | Minijuegos para los vuelos: se abren al despegar (tecla AUTO) y se cierran al llegar. **Grifo**, naves en 16 bits: flechas, WASD o ratón; dispara solo; Espacio o clic lanza una bomba; P pausa. **Serpiente** y **Pila**, en pantalla LCD. El tamaño se cambia con − / + en la cabecera o Ctrl + rueda. En combate se oculta y se pausa. |
 | **Camp** | Campamento en un clic (Forever). |
 | Pesca | Doble clic derecho para pescar con la caña equipada (Forever). |
 | Rangos | Cambio automático de rangos de hechizo en las barras al aprender uno nuevo (Forever). |
@@ -364,6 +373,7 @@ Todos empiezan por **`/enso`**. Escribe solo `/enso` para abrir la configuració
 | `/enso click` | Configurar *click cast* |
 | `/enso qd` | Rellenar el anillo Quickdraw |
 | `/enso bags` · `/enso char` · `/enso drawer` · `/enso arcade` | Abrir Inventory, Character, Drawer o Arcade |
+| `/enso arcade grifo` · `serpiente` · `pila` | Abrir un minijuego directamente |
 | `/enso taller` · `cola` · `avisos` | Taller de profesiones · su cola · sus avisos |
 | `/enso buscar <texto>` | Buscar un objeto en todos tus personajes |
 | `/enso chat` | Crear las pestañas Party / Whisper / Guild / Loot |

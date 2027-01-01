@@ -373,6 +373,18 @@ function QL:ApplyErrors()
 	end
 end
 
+-- Cerrar un globo con el Hide del propio marco, nunca con HelpTip:Hide ni con
+-- sus métodos: esos corren a nombre de Enso y, en el aviso «talentos sin
+-- gastar», dejaban marcadas las barras de acción (bloqueos en combate). Con el
+-- Hide del marco, su OnHide lo lanza el juego y el cierre queda limpio.
+local function HideTip(parent, text)
+	local found
+	for f in HelpTip.framePool:EnumerateActive() do
+		if f.info and f.info.text == text and f:GetParent() == parent then found = f break end
+	end
+	if found then found:Hide() end
+end
+
 function QL:ApplyTutorials()
 	local db = HUI.db.qol or {}
 	if self:Get("tutorials") then
@@ -388,7 +400,7 @@ function QL:ApplyTutorials()
 					Call(C_CVar.SetCVarBitfield, info.cvarBitfield, info.bitfieldFlag, true)
 				end
 				if info.cvar then Call(SetCVar, info.cvar, info.cvarValue or "1") end
-				C_Timer.After(0, function() Call(HelpTip.Hide, HelpTip, parent, info.text) end)
+				C_Timer.After(0, function() Call(HideTip, parent, info.text) end)
 			end)
 		end
 	elseif db.tutSet then

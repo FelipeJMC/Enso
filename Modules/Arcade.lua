@@ -1,7 +1,7 @@
 -- Enso · AR-1 Arcade: minijuegos para la espera de los vuelos
 --
 --  ● AR-1 ARCADE                                   [AUTO] [×]
---  [SERPIENTE] [PILA]
+--  [SERPIENTE] [PILA] [GRIFO]
 --  ┌──────────── pantalla LCD 20×20 ────────────┐  PUNTOS
 --  │                                             │  1250
 --  │                                             │  RÉCORD
@@ -13,8 +13,10 @@
 -- · PILA: juego propio de bloques que caen (piezas de 4 casillas y, de vez
 --   en cuando, una BOMBA de una casilla que vuela un 3×3 al caer). Las filas
 --   completas desaparecen; cada 10 filas sube el nivel.
+-- · GRIFO: naves visto desde arriba, con su propia pantalla (Grifo.lua).
 -- · Se abre sola al despegar en un vuelo (tecla AUTO) y al aterrizar se pausa
---   y se cierra. /enso arcade la abre cuando quieras.
+--   y se cierra. /enso arcade (minijuegos) la abre cuando quieras, y con el
+--   nombre de un juego va directo a ese: /enso arcade grifo.
 -- · El tiempo de cada ruta se aprende: el primer vuelo se mide y en los
 --   siguientes se muestra la cuenta atrás.
 -- · Teclado: solo se "come" las teclas del juego mientras juegas; el resto
@@ -34,6 +36,7 @@ local COLS, ROWS = 20, 20
 local SW, SH = COLS * CELL, ROWS * CELL
 local PAD, HEAD_H, TABS_H, SIDE_W, ETA_H = 10, 26, 26, 104, 20
 local PCELL = 10 -- casillas de la vista previa
+local OWN_MIN_W = 302 -- lo que piden la cabecera y las pestañas
 local SCALE_MIN, SCALE_MAX, SCALE_STEP, SCALE_DEF = 0.8, 2.0, 0.1, 1.25
 
 local random, floor, max, min = math.random, math.floor, math.max, math.min
@@ -323,15 +326,26 @@ Pila.help = function() return L["IZQ/DER: mover · ARRIBA: girar\nABAJO: bajar �
 local GAMES = { snake = Snake, pila = Pila }
 local ORDER = { "snake", "pila" }
 local NAMES = { snake = "SERPIENTE", pila = "PILA" }
+local DEFAULT = "snake" -- para quien nunca eligió
+
+-- Juego hecho en otro archivo. Con game.own trae su pantalla en vez de las
+-- celdas y sus rótulos: Size, StepZoom, Place, Frame, Bomb, Land, Leave, Release
+-- y SetTime (ver Grifo.lua)
+function AR:AddGame(key, game, name, default)
+	GAMES[key], NAMES[key], ORDER[#ORDER + 1] = game, name, key
+	if default then DEFAULT = key end
+end
 
 ---------------------------------------------------------------------------
 -- Estado de partida
 ---------------------------------------------------------------------------
-AR.state = "idle" -- idle · play · pause · over
+AR.state = "idle" -- idle · play · pause · over · landed (resultado del vuelo)
 
 function AR:Game() return GAMES[self.gameKey or "snake"] end
 
 function AR:Start()
+	-- en los juegos de acción, el último golpe de tecla no debe empezar otra
+	if self:Game().own and self.state ~= "idle" and GetTime() - (self.overAt or 0) < (self.state == "landed" and 2 or 0.8) then return end
 	self:Game():Reset()
 	self.state = "play"
 	self.newBest = false
@@ -339,23 +353,26 @@ function AR:Start()
 	self:Refresh()
 end
 
-function AR:GameOver()
+function AR:Finish(state)
 	local g = self:Game()
-	self.state = "over"
+	self.state, self.overAt = state, GetTime()
 	local best = DB().best
 	if g.score > (best[g.key] or 0) then
 		best[g.key] = g.score
 		self.newBest = true
 		HUI:Sound("done")
-	else
+	elseif state == "over" then
 		HUI:Sound("alert")
 	end
 	self:Refresh()
 end
+function AR:GameOver() self:Finish("over") end
 
 function AR:Pause(on)
 	if on and self.state == "play" then self.state = "pause"
 	elseif not on and self.state == "pause" then self.state = "play" end
+	local g = self:Game()
+	if g.Release then g:Release() end
 	self:Refresh()
 end
 
@@ -367,10 +384,20 @@ function AR:Select(key)
 		local best = DB().best
 		if g.score and g.score > (best[g.key] or 0) then best[g.key] = g.score end
 	end
+	if self:Game().Leave then self:Game():Leave() end
 	self.gameKey = key
 	DB().game = key
 	self.state = "idle"
+	self:ApplyScale(true)
 	self:Refresh()
+	self:UpdateETA()
+end
+
+-- Clic en la pantalla de un juego propio
+function AR:OnClick()
+	if self.state == "pause" then self:Pause(false)
+	elseif self.state == "play" then self:Game():Bomb()
+	else self:Start() end
 end
 
 -- Teclas: true = la usamos (no pasa al juego/atajos)
@@ -394,6 +421,7 @@ end
 -- Pintado
 ---------------------------------------------------------------------------
 function AR:Render()
+	if self:Game().own then return end -- se dibuja solo en cada fotograma
 	local ink = C.ink
 	for _, t in ipairs(self.cells) do t:SetVertexColor(ink[1], ink[2], ink[3], 0.035) end
 	for _, t in ipairs(self.prev) do t:SetVertexColor(ink[1], ink[2], ink[3], 0.035) end
@@ -431,10 +459,10 @@ function AR:Refresh()
 	local hasPrev = g.Preview ~= nil
 	self.prevLabel:SetShown(hasPrev)
 	self.prevBox:SetShown(hasPrev)
-	self.help:SetText(g.help())
+	self.help:SetText(g.help and g.help() or "")
 
 	local st = self.state
-	self.overlay:SetShown(st ~= "play")
+	self.overlay:SetShown(st ~= "play" and not g.own)
 	if st == "idle" then
 		self.ovTitle:SetText(L[NAMES[g.key]])
 		self.ovText:SetText(L["ESPACIO = EMPEZAR"])
@@ -477,6 +505,7 @@ function AR:FlightStart()
 	if self.flying then return end
 	self.flying = true
 	self.flightStart = GetTime()
+	if self:Game().own and self.state == "over" then self.state = "idle" end
 	self.route = (self.pendingAt and GetTime() - self.pendingAt < 15) and self.pendingRoute or nil
 	self.pendingRoute = nil
 	if self.off or not DB().auto or InCombatLockdown() then return end
@@ -501,11 +530,20 @@ function AR:FlightEnd()
 		end
 	end
 	self.route = nil
-	if self.state == "play" then self:Pause(true) end
-	if self.autoOpened and self.frame:IsShown() then
+	-- con pantalla propia el vuelo cierra la partida; las demás esperan en pausa
+	local g, shown = self:Game(), self.frame:IsShown()
+	local done = g.own and (self.state == "play" or self.state == "pause")
+	if done then
+		g:Land()
+		self:Finish("landed")
+		if not shown then self:Forget() end
+	elseif self.state == "play" then
+		self:Pause(true)
+	end
+	if self.autoOpened and shown then
 		self.landed = GetTime()
-		C_Timer.After(2, function()
-			if not AR.flying and AR.autoOpened then
+		C_Timer.After(done and 6 or 2, function()
+			if not AR.flying and AR.autoOpened and (not done or AR.state == "landed") then
 				AR.autoOpened = false
 				AR.frame:Hide()
 			end
@@ -513,8 +551,29 @@ function AR:FlightEnd()
 	end
 end
 
+-- El resultado ya se vio: la próxima vez, la portada
+function AR:Forget()
+	self.state = "idle"
+	self:Game():Leave()
+end
+
+-- Segundos que faltan para llegar, o nil si la ruta no está medida
+function AR:FlightLeft()
+	local r = self.flying and self.route and DB().routes[self.route]
+	if type(r) ~= "table" or r.t <= 0 then return nil end
+	return r.t - (GetTime() - self.flightStart)
+end
+
 function AR:UpdateETA()
 	local bar, text = self.etaBar, self.etaText
+	local g = self:Game()
+	if g.SetTime then
+		local left = self:FlightLeft()
+		if left then g:SetTime(L["LLEGADA EN"], Clock(left))
+		elseif self.flying then g:SetTime(L["VOLANDO"], Clock(GetTime() - self.flightStart))
+		else g:SetTime("", "") end
+		return
+	end
 	if not self.flying then
 		text:SetText(self.landed and GetTime() - self.landed < 3 and L["ATERRIZADO"] or L["EN TIERRA · /enso arcade"])
 		text:SetTextColor(unpack(C.dim))
@@ -540,25 +599,41 @@ end
 function AR:ApplyScale(keepCenter)
 	local f = self.frame
 	if not f then return end
-	local db = DB()
+	local db, g = DB(), self:Game()
 	local s = floor(min(SCALE_MAX, max(SCALE_MIN, db.scale)) * 100 + 0.5) / 100
 	db.scale = s
 	local cx, cy = f:GetCenter()
 	local e0 = f:GetEffectiveScale()
-	f:SetScale(((HUI.db.style and HUI.db.style.uiScale) or 1) * s)
+	-- con pantalla propia la ventana no escala: crece la pantalla, a pasos enteros
+	f:SetScale(((HUI.db.style and HUI.db.style.uiScale) or 1) * (g.own and SCALE_DEF or s))
+	local e1 = f:GetEffectiveScale()
+	if g.own then
+		local w, h = g:Size()
+		f:SetSize(max(OWN_MIN_W, w / e1 + 2 * PAD), HEAD_H + TABS_H + h / e1 + PAD)
+	else
+		f:SetSize(self.lcdW, self.lcdH)
+	end
 	if keepCenter and cx then
 		-- Mantiene el centro en el mismo sitio de la pantalla
-		local e1 = f:GetEffectiveScale()
 		f:ClearAllPoints()
 		f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * e0 / e1, cy * e0 / e1)
 		local _, _, _, x, y = f:GetPoint(1)
 		db.pos = { "CENTER", "BOTTOMLEFT", x, y }
 	end
-	if self.sizeText then self.sizeText:SetText(floor(s * 100 + 0.5) .. "%") end
+	self.sizeText:SetText(g.own and "×" .. g:Zoom() or floor(s * 100 + 0.5) .. "%")
+
+	for _, part in ipairs({ self.screen, self.side, self.etaText }) do part:SetShown(not g.own) end
+	if g.own then self.etaBar:Hide() end
+	for _, other in pairs(GAMES) do
+		if other.screen then other.screen:SetShown(other == g) end
+	end
+	-- se crea y se coloca al abrir la ventana
+	if g.own and f:IsShown() then g:Place(f, HEAD_H + TABS_H) end
 end
 
 function AR:StepScale(dir)
-	DB().scale = DB().scale + dir * SCALE_STEP
+	local g = self:Game()
+	if g.own then g:StepZoom(dir) else DB().scale = DB().scale + dir * SCALE_STEP end
 	self:ApplyScale(true)
 end
 
@@ -587,7 +662,7 @@ end
 
 function AR:Build()
 	local db = DB()
-	self.gameKey = GAMES[db.game] and db.game or "snake"
+	self.gameKey = GAMES[db.game] and db.game or DEFAULT
 
 	local W = PAD + SW + 10 + SIDE_W + PAD
 	local H = HEAD_H + TABS_H + SH + 6 + ETA_H + PAD
@@ -603,6 +678,7 @@ function AR:Build()
 		self:StopMovingOrSizing()
 		local p, _, rp, x, y = self:GetPoint(1)
 		DB().pos = { p, rp, x, y }
+		AR:ApplyScale(false)
 	end)
 	local pos = db.pos
 	if type(pos) == "table" and pos[1] then
@@ -611,8 +687,7 @@ function AR:Build()
 		f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
 	end
 	f:Hide()
-	self.frame = f
-	self:ApplyScale(false)
+	self.frame, self.lcdW, self.lcdH = f, f:GetWidth(), f:GetHeight()
 
 	-- Cabecera: AUTO · ×
 	local close = Key(f, 18, "×", function() f:Hide() end, L["Cerrar"])
@@ -632,7 +707,6 @@ function AR:Build()
 	self.sizeText:SetJustifyH("CENTER")
 	local smaller = Key(f, 18, "-", function() AR:StepScale(-1) end, L["Achicar ventana"])
 	smaller:SetPoint("RIGHT", self.sizeText, "LEFT", -4, 0)
-	self:ApplyScale(false)
 
 	-- Ctrl + rueda sobre la ventana también cambia el tamaño
 	f:EnableMouseWheel(true)
@@ -667,8 +741,8 @@ function AR:Build()
 	end
 
 	-- Mensaje sobre la pantalla (empezar / pausa / fin)
-	local ov = CreateFrame("Frame", nil, scr)
-	ov:SetAllPoints()
+	local ov = CreateFrame("Frame", nil, f)
+	ov:SetAllPoints(scr)
 	ov:SetFrameLevel(scr:GetFrameLevel() + 5)
 	local shade = ov:CreateTexture(nil, "BACKGROUND")
 	shade:SetPoint("LEFT")
@@ -686,6 +760,7 @@ function AR:Build()
 	local side = CreateFrame("Frame", nil, f)
 	side:SetPoint("TOPLEFT", scr, "TOPRIGHT", 10, 0)
 	side:SetSize(SIDE_W, SH)
+	self.side = side
 	local function Label(text, y)
 		local l = HUI:CreateText(side, 8, C.dim, true)
 		l:SetPoint("TOPLEFT", 0, y)
@@ -740,15 +815,23 @@ function AR:Build()
 		if not InCombatLockdown() then self:SetPropagateKeyboardInput(not used) end
 	end)
 
+	f:SetScript("OnKeyUp", function(_, key)
+		local g = AR:Game()
+		if g.KeyUp then g:KeyUp(key) end
+	end)
+
 	local acc, etaAcc = 0, 1
 	f:SetScript("OnUpdate", function(_, dt)
 		dt = min(dt, 0.25)
-		if AR.state == "play" then
+		local own = AR:Game().own
+		if own then
+			AR:Game():Frame(dt, AR.state, AR:FlightLeft())
+		elseif AR.state == "play" then
 			AR:Game():Update(dt)
 			AR.dirty = true
 		end
 		acc = acc + dt
-		if AR.dirty and acc >= 0.03 then
+		if AR.dirty and not own and acc >= 0.03 then
 			acc = 0
 			AR:Render()
 			local g = AR:Game()
@@ -759,15 +842,29 @@ function AR:Build()
 	end)
 	f:SetScript("OnShow", function()
 		HUI:Sound("open")
+		AR:ApplyScale(false)
 		AR:Refresh()
 		AR:UpdateETA()
 	end)
 	f:SetScript("OnHide", function()
-		if AR.state == "play" then AR.state = "pause" end
+		if AR.state == "play" then AR:Pause(true) end
+		if AR.state == "landed" then AR:Forget() end
 		AR.autoOpened = false
 	end)
 
+	self:ApplyScale(false)
 	self:Refresh()
+end
+
+-- Con el nombre de un juego va a ese y no cierra nada; sin él, abre y cierra.
+-- → false si el módulo está apagado
+local BY_NAME = { grifo = "grifo", griffin = "grifo", serpiente = "snake", snake = "snake", pila = "pila", stack = "pila" }
+function AR:Open(game)
+	if self.off or not self.frame then return false end
+	if InCombatLockdown() then HUI:Print(L["No disponible en combate."]) return true end
+	if game then self:Select(game) end
+	self.frame:SetShown(game ~= nil or not self.frame:IsShown())
+	return true
 end
 
 function AR:Enable()
@@ -775,7 +872,7 @@ function AR:Enable()
 	self:HookTaxi()
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "PLAYER_ENTERING_WORLD",
-		"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED")
+		"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED")
 	ev:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_CONTROL_LOST" or event == "PLAYER_ENTERING_WORLD" then
 			C_Timer.After(0.5, function() if UnitOnTaxi("player") then AR:FlightStart() end end)
@@ -787,16 +884,16 @@ function AR:Enable()
 		elseif event == "PLAYER_REGEN_ENABLED" then
 			if AR.combatHidden and AR.flying and not AR.off then AR.frame:Show() end
 			AR.combatHidden = false
+		elseif AR.frame:IsShown() then
+			AR:ApplyScale(false) -- cambió el tamaño de la pantalla o de la interfaz
 		end
 	end)
 	-- Por si se pierde un evento: comprobación lenta durante el vuelo
 	C_Timer.NewTicker(2, function()
 		if AR.flying and not UnitOnTaxi("player") then AR:FlightEnd() end
 	end)
-	HUI:RegisterCommand("arcade", L["abrir/cerrar AR-1 (minijuegos)"], function()
-		if AR.off then return end
-		if InCombatLockdown() then return HUI:Print(L["No disponible en combate."]) end
-		AR.frame:SetShown(not AR.frame:IsShown())
+	HUI:RegisterCommand("arcade", L["abrir o cerrar los minijuegos, o ir a uno: grifo · griffin, serpiente · snake, pila · stack"], function(arg)
+		AR:Open(BY_NAME[arg or ""])
 	end)
 end
 
