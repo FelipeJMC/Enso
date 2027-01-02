@@ -13,29 +13,41 @@ local C, M = HUI.colors, HUI.media
 local NW = HUI:NewModule("News")
 ns.News = NW
 
-NW.VERSION = "1.9.0"
+NW.VERSION = "1.10.0"
 
 local CF = HUI.modules.Config
 local U = CF.ui
 local HB = U.HB
 
 -- Cada una con su botón para ir a verla
-local function Griffin()
-	local AR = HUI.modules.Arcade
-	if not (AR and AR:Open("grifo")) then HUI:ToggleConfig("MODULES") end
+local function Play(game)
+	return function()
+		local AR = HUI.modules.Arcade
+		if not (AR and AR:Open(game)) then HUI:ToggleConfig("MODULES") end
+	end
 end
-local function Workshop(tab) if ns.Workshop then ns.Workshop:Open(tab) end end
+-- El diseñador o la página de un panel
+local function Settings(panel) return function() CF:OpenFor(panel) end end
+local CHAT = { GetName = function() return "Enso_Chat" end }
 NW.ITEMS = {
-	{ title = L["Un juego de naves para los vuelos"], text = L["A lomos de un grifo contra goblins y arpías, con un dirigible al final. Dura lo que tu vuelo y se cierra al llegar."],
-		button = L["Jugar"], run = Griffin },
-	{ title = L["El taller, a un clic"], text = L["Un martillo en la barra de datos abre el taller de profesiones. Clic derecho: la cola de recetas."],
-		button = L["Abrir"], run = function() Workshop() end },
+	{ title = L["Grupo y banda nuevos"], text = L["Dos diseños por estilo, a elegir por separado para el grupo, la banda de 20 y la de 40. Los de antes siguen ahí: DISEÑO › ANTERIOR."],
+		button = L["Elegir"], run = Settings({ huiKey = "party" }) },
+	{ title = L["La letra del chat, a tu gusto"], text = L["Fuente, tamaño, negrita, cursiva, contorno, sombra y espacio entre líneas, con una muestra al lado."],
+		button = L["Ver"], run = Settings(CHAT) },
+	{ title = L["Serpiente: el templo perdido"], text = L["Come ocho frutas, sal por la reja y entra en la siguiente sala. Un choque te quita un corazón, pero la partida sigue."],
+		button = L["Jugar"], run = Play("snake") },
+	{ title = L["Pila: la mina goblin"], text = L["Cargas nuevas, dinamita que estalla en cadena y una vagoneta que llenar. Ves las tres siguientes y puedes guardar una."],
+		button = L["Jugar"], run = Play("pila") },
 }
 NW.CHANGES = {
-	L["Grifo: flechas, WASD o ratón; dispara solo, y Espacio o clic lanza una bomba. Si Ensō ya midió la ruta, el jefe llega antes de aterrizar."],
-	L["/enso arcade grifo · /enso minijuegos griffin lo abre cuando quieras. Serpiente y Pila siguen ahí, también por su nombre."],
-	L["El martillo de la barra de datos se puede quitar en los ajustes del taller."],
-	L["Arreglado: las barras de acción podían quedarse bloqueadas al abrir los talentos con puntos sin gastar."],
+	L["Grupo y banda: tu objetivo lleva borde blanco, lo que puedes disipar tiñe el marco y el nombre ya no se pisa con nada."],
+	L["Banda: cada columna es un grupo de verdad, con su número. El recurso sale solo en los sanadores; se cambia en el diseñador."],
+	L["Cada diseño guarda sus piezas y medidas. Lo que tenías está sin tocar en ANTERIOR."],
+	L["Los dos tienen ahora dibujos, portada, efectos y sonidos como Grifo, y al aterrizar enseñan el resultado."],
+	L["Serpiente: flechas o WASD, y Espacio para correr. Pila: arriba gira, Espacio suelta y C guarda."],
+	L["Los récords empiezan de cero porque cambian las reglas. El de antes sale en la portada."],
+	L["El botón de los minijuegos dice ahora AUTO: SÍ o AUTO: NO. Si no se abren solos al despegar, míralo ahí."],
+	L["/enso arcade serpiente · /enso arcade snake, /enso arcade pila · /enso arcade stack los abren cuando quieras."],
 }
 
 -- Alto justo para las tarjetas; de dos a cuatro

@@ -7,6 +7,7 @@
 local _, ns = ...
 local G = {}
 ns.GrifoCore = G
+local Pool, Add, Drop = ns.ArcadePool.New, ns.ArcadePool.Add, ns.ArcadePool.Drop
 
 local floor, max, min, sqrt, abs, sin, cos = math.floor, math.max, math.min, math.sqrt, math.abs, math.sin, math.cos
 
@@ -52,34 +53,6 @@ local GUN_X = { -61, 61, -49, 49 }
 local WARN, ENTER, DYING = 3, 2.6, 2.6
 G.PART_LEN = { spark = 0.16, ring = 0.4, blast = 0.45, plank = 0.8, plume = 0.9, smoke = 0.7 }
 G.POP_LEN, G.CARD = 0.8, 2.6           -- rótulo de puntos; rótulo de ronda
-
--- Aumento de serie: el mayor que no pase del 70 % del alto de la pantalla
-function G.Zoom(physH)
-	return max(1, min(6, floor(physH * 0.7 / G.H)))
-end
-
----------------------------------------------------------------------------
--- Listas de tamaño fijo: los primeros n están en juego y el resto espera. No
--- se crea nada durante la partida.
----------------------------------------------------------------------------
-local function Pool(size)
-	local p = { n = 0, size = size }
-	for i = 1, size do p[i] = {} end
-	return p
-end
-
-local function Add(p, x, y)
-	if p.n >= p.size then return nil end
-	p.n = p.n + 1
-	local o = p[p.n]
-	o.x, o.y, o.px, o.py = x, y, x, y
-	return o
-end
-
-local function Drop(p, i)
-	p[i], p[p.n] = p[p.n], p[i]
-	p.n = p.n - 1
-end
 
 -- Sin rnd solo hay paisaje; con rnd (azar entre 0 y 1) es una partida
 function G.New(rnd)

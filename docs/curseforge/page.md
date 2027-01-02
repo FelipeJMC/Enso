@@ -103,6 +103,19 @@ Ensō's own nameplates come already designed for each style: rank dragon and bor
 
 Every frame has its own designer: click a piece to show, hide, resize or move it. Your buffs and debuffs can sit on your frame or in a panel of their own, which you can move anywhere and resize, with your choice of icons per row, rows and direction.
 
+### Party and raid
+
+Each style has two designs, chosen separately for party, raids up to 20 and raids of 21 to 40:
+
+- **ZEN:** LINE, a thin bar under the name with no box, or CANVAS, where the whole tile is the health bar.
+- **POP:** PANEL, one quiet panel per group, or CAPSULE, a circle and a capsule.
+
+Your target has a white border, and debuffs you can dispel tint the frame in the color of their type. In raids each column is a real group with its number.
+
+### Chat
+
+Your own look, ready-made tabs and whisper and guild alerts. Choose the font, size, bold, italic, outline, shadow and line spacing, with a live sample.
+
 ### Quest list
 
 ![Quest list in the ZEN and POP styles](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
@@ -124,11 +137,15 @@ One window and one key for your professions. Open it with the hammer on the data
 - **Recipe queue:** line up recipes and see which materials are missing and where you have them, on other characters too. It never buys anything.
 - **Notices:** skill caps in Forever; concentration and weekly knowledge in Retail; and cooldowns that are ready on any of your characters.
 
-### A game for your flights
+### Games for your flights
 
 ![The griffin game: title, boss warning and two moments of the fight](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/grifo-en.jpg)
 
-**GRIFFIN** is a 16-bit shoot 'em up that opens when you take a flight path. Ride a griffin against goblins and harpies, collect upgrades and bring down an airship. It fits the length of your flight and closes when you arrive. It hides in combat, and you can turn it off. Snake and Stack are there too. `/enso arcade griffin`.
+**GRIFFIN** is a 16-bit shoot 'em up that opens when you take a flight path. Ride a griffin against goblins and harpies, collect upgrades and bring down an airship. It fits the length of your flight and closes when you arrive. It hides in combat, and you can turn it off. `/enso arcade griffin`.
+
+![Snake in the temple and Stack in the goblin mine](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/minijuegos-en.jpg)
+
+**SNAKE** crosses the rooms of a lost temple: eat eight fruits and the gate opens. **STACK** is a goblin mine with its own loads, dynamite that chains and a cart to fill. `/enso arcade snake` · `/enso arcade stack`.
 
 ### Auction house upgrades (WoW Forever)
 
@@ -212,6 +229,19 @@ Las placas de Ensō vienen ya diseñadas para cada estilo: dragón y borde de ra
 
 Cada marco tiene su diseñador: pulsa una pieza para mostrarla, ocultarla, cambiar su tamaño o moverla. Tus buffs y debuffs pueden ir en tu marco o en un panel propio, que mueves a donde quieras y cambias de tamaño, con los iconos por fila, las filas y la dirección que elijas.
 
+### Grupo y banda
+
+Cada estilo tiene dos diseños, a elegir por separado para el grupo, la banda de hasta 20 y la de 21 a 40:
+
+- **ZEN:** LÍNEA, una barra fina bajo el nombre y sin caja, o LIENZO, donde la casilla entera es la vida.
+- **POP:** PANEL, un panel sobrio por grupo, o CÁPSULA, un círculo y una cápsula.
+
+Tu objetivo lleva borde blanco, y lo que puedes disipar tiñe el marco con el color de su tipo. En banda, cada columna es un grupo de verdad, con su número.
+
+### Chat
+
+Aspecto propio, pestañas preparadas y avisos de susurro y hermandad. Eliges fuente, tamaño, negrita, cursiva, contorno, sombra y espacio entre líneas, con una muestra.
+
 ### Lista de misiones
 
 ![Lista de misiones en los estilos ZEN y POP](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/misiones.jpg)
@@ -233,11 +263,15 @@ Una ventana y una tecla para tus profesiones. Se abre con el martillo de la barr
 - **Cola de recetas:** pon varias seguidas y mira qué materiales faltan y dónde los tienes, también en otros personajes. Nunca compra nada.
 - **Avisos:** topes de habilidad en Forever; concentración y conocimiento de la semana en Retail; y reutilizaciones listas en cualquiera de tus personajes.
 
-### Un juego para tus vuelos
+### Juegos para tus vuelos
 
 ![El juego del grifo: portada, aviso del jefe y dos momentos de la pelea](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/grifo.jpg)
 
-**GRIFO** es un juego de naves en 16 bits que se abre al tomar un vuelo. A lomos de un grifo contra goblins y arpías, recoges mejoras y derribas un dirigible. Se ajusta a lo que dura el vuelo y se cierra al llegar. En combate se oculta, y se puede apagar. También están Serpiente y Pila. `/enso arcade grifo`.
+**GRIFO** es un juego de naves en 16 bits que se abre al tomar un vuelo. A lomos de un grifo contra goblins y arpías, recoges mejoras y derribas un dirigible. Se ajusta a lo que dura el vuelo y se cierra al llegar. En combate se oculta, y se puede apagar. `/enso arcade grifo`.
+
+![Serpiente en el templo y Pila en la mina goblin](https://raw.githubusercontent.com/FelipeJMC/Enso/main/docs/minijuegos.jpg)
+
+**SERPIENTE** recorre las salas de un templo perdido: come ocho frutas y se abre la reja. **PILA** es una mina goblin con cargas propias, dinamita que estalla en cadena y una vagoneta que llenar. `/enso arcade serpiente` · `/enso arcade pila`.
 
 ### Mejoras en la subasta (WoW Forever)
 

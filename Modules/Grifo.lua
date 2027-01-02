@@ -1,164 +1,26 @@
--- Enso · GRIFO: juego de naves visto desde arriba, otra pestaña del arcade
+-- Enso · GRIFO: juego de naves visto desde arriba, una pestaña del arcade
 --
--- Aquí van el dibujo y los mandos; las reglas están en GrifoCore.lua y el sitio
--- de cada dibujo en la hoja, en GrifoArt.lua (lo genera tools/grifo/gen.py).
---
--- La pantalla mide 224×288 y se amplía por pasos enteros: cada píxel del juego
--- ocupa n×n píxeles del monitor. Por eso no hereda la escala de la interfaz y
--- todo se coloca en píxeles enteros del monitor.
+-- Aquí van el dibujo y los mandos; las reglas están en GrifoCore.lua, la pantalla
+-- común en ArcadeScreen.lua y el sitio de cada dibujo en la hoja, en GrifoArt.lua
+-- (lo genera tools/grifo/gen.py).
 
 local _, ns = ...
 local HUI = ns.HUI
 local L = ns.L
-local G, ART = ns.GrifoCore, ns.GrifoArt
+local G, ART, S = ns.GrifoCore, ns.GrifoArt, ns.ArcadeScreen
 local AR = HUI.modules.Arcade
-local PATH = "Interface\\AddOns\\Enso\\Media\\Grifo\\"
 
 local floor, max, min, sin, pairs, ipairs, random = math.floor, math.max, math.min, math.sin, pairs, ipairs, math.random
+local Show, Hide, Anim, Label, Fill = S.Show, S.Hide, S.Anim, S.Label, S.Fill
+local Sprite, Sprites = S.GrifoSprite, S.GrifoSprites
+local WHITE, GOLD, DIRS = S.WHITE, S.GOLD, S.DIRS
 
-local Grifo = { key = "grifo", own = true, score = 0, held = {}, input = {} }
+local Grifo = S.Mix({ key = "grifo", name = "GRIFO", logoName = "logo", input = {} })
 
 local BAR_X, BAR_W = 42, 140 -- barra de vida del jefe
 
-local DIRS = {
-	UP = { 0, -1 }, W = { 0, -1 }, DOWN = { 0, 1 }, S = { 0, 1 },
-	LEFT = { -1, 0 }, A = { -1, 0 }, RIGHT = { 1, 0 }, D = { 1, 0 },
-}
-
----------------------------------------------------------------------------
--- Tamaño: pasos enteros, del monitor de verdad
----------------------------------------------------------------------------
-local function PhysH()
-	local _, h = GetPhysicalScreenSize()
-	return h and h > 0 and h or 768
-end
-
-function Grifo:Zoom()
-	local z = HUI.db.arcade.zoom
-	local h = PhysH()
-	if type(z) ~= "number" then return G.Zoom(h) end
-	-- que quepa aunque se eligiera en un monitor más grande
-	return max(1, min(6, floor(h * 0.9 / G.H), floor(z)))
-end
-
-function Grifo:StepZoom(dir)
-	HUI.db.arcade.zoom = self:Zoom() + dir
-	HUI.db.arcade.zoom = self:Zoom()
-end
-
--- Lo que ocupa, en unidades de la pantalla entera (768 de alto)
-function Grifo:Size()
-	local e = self:Zoom() * 768 / PhysH()
-	return G.W * e, G.H * e
-end
-
----------------------------------------------------------------------------
--- Pantalla (se crea la primera vez que se ve)
----------------------------------------------------------------------------
-local function Pixel(t, file, wrap)
-	t:SetTexture(PATH .. file, wrap, wrap, "NEAREST")
-	if t.SetSnapToPixelGrid then
-		t:SetSnapToPixelGrid(false)
-		t:SetTexelSnappingBias(0)
-	end
-	return t
-end
-
--- Pone un dibujo de la hoja y lo enseña; Hide lo quita
-local function Show(t, at)
-	if t.off then t.off = false t:Show() end
-	if t.at == at then return end
-	t.at = at
-	local w, h, k = ART.sheetW, ART.sheetH, t.zoom or 1 -- zoom: doble o triple tamaño
-	t:SetSize(at[3] * k, at[4] * k)
-	t:SetTexCoord(at[1] / w, (at[1] + at[3]) / w, at[2] / h, (at[2] + at[4]) / h)
-end
-
-local function Hide(t)
-	if not t.off then t.off = true t:Hide() end
-end
-
-local function Sprite(layer, drawLayer, sub)
-	local t = Pixel(layer:CreateTexture(nil, drawLayer, nil, sub), "sprites.tga")
-	t.off = true
-	t:Hide()
-	return t
-end
-
-local function Sprites(layer, n, drawLayer, sub)
-	local list = {}
-	for i = 1, n do list[i] = Sprite(layer, drawLayer, sub) end
-	return list
-end
-
--- Rótulo con la letra propia (las del dibujo «font»), de 6 píxeles por letra.
--- Cada uno va en su marco: se mueve y se esconde entero. align: 0 empieza en x,
--- 0.5 centrado, 1 acaba en x
-local LETTER = "[%z\1-\127\194-\244][\128-\191]*"
-local function Label(layer, size, x, y, align, color, zoom)
-	zoom = zoom or 1
-	local box = CreateFrame("Frame", nil, layer)
-	box:SetSize(1, 1)
-	local l = { text = "", count = 0, box = box, glyphs = Sprites(box, size, "OVERLAY", 0) }
-	for _, t in ipairs(l.glyphs) do t.zoom = zoom end
-	function l:Color(c)
-		if self.color == c then return end
-		self.color = c
-		for _, t in ipairs(self.glyphs) do t:SetVertexColor(c[1], c[2], c[3]) end
-	end
-	function l:At(px, py)
-		if px == self.x and py == self.y then return end
-		self.x, self.y = px, py
-		box:SetPoint("TOPLEFT", layer, "TOPLEFT", px, -py)
-	end
-	function l:Set(text)
-		if text == self.text then return end
-		self.text, self.count = text, 0
-		for ch in tostring(text):gmatch(LETTER) do
-			self.count = self.count + 1
-			local t = self.glyphs[self.count]
-			if t then
-				local at = ART.font[ch]
-				t.glyph = at
-				if at then Show(t, at) else Hide(t) end
-			end
-		end
-		local left = -floor(self.count * 6 * align) * zoom
-		for i, t in ipairs(self.glyphs) do
-			if i > self.count then Hide(t)
-			elseif t.glyph then
-				-- las letras con tilde miden 3 píxeles más por arriba
-				t:SetPoint("TOPLEFT", box, "TOPLEFT", left + (i - 1) * 6 * zoom, (t.glyph[4] - 9) * zoom)
-			end
-		end
-	end
-	l:Color(color)
-	l:At(x, y)
-	return l
-end
-
-local WHITE, GOLD, CORAL, SKY = { 1, 1, 1 }, { 1, 0.85, 0.42 }, { 1, 0.5, 0.4 }, { 0.66, 0.85, 1 }
-
-local function Fill(layer, sub, r, g, b, a)
-	local t = layer:CreateTexture(nil, "OVERLAY", nil, sub)
-	t:SetColorTexture(r, g, b, a or 1)
-	t:Hide()
-	return t
-end
-
-function Grifo:Create(f)
-	local scr = CreateFrame("Frame", nil, f)
-	scr:SetIgnoreParentScale(true)
-	scr:SetSize(G.W, G.H)
-	scr:SetClipsChildren(true)
-	scr:EnableMouse(true)
-	scr:SetScript("OnMouseDown", function(_, button)
-		if button == "LeftButton" then AR:OnClick() end
-	end)
-	-- lo que sobresale se recorta en los hijos: las texturas van en uno
-	local layer = CreateFrame("Frame", nil, scr)
-	layer:SetAllPoints(scr)
-	self.ground = Pixel(layer:CreateTexture(nil, "BACKGROUND"), "ground.tga", "REPEAT")
+function Grifo:Create(layer)
+	self.ground = S.Pixel(layer:CreateTexture(nil, "BACKGROUND"), "Grifo\\ground.tga", "REPEAT")
 	self.ground:SetAllPoints(layer)
 	-- de abajo arriba: sombras, nubes, objetos, enemigos y jefe, disparos,
 	-- grifo, explosiones y adornos, balas (siempre a la vista), destello
@@ -183,20 +45,12 @@ function Grifo:Create(f)
 	self.flash:SetAllPoints(layer)
 	self.alarm = Fill(layer, 4, 0.9, 0.05, 0.05)
 	self.alarm:SetAllPoints(layer)
-	self.shade = Fill(layer, 5, 0.03, 0.02, 0.08, 0.5)
-	self.shade:SetAllPoints(layer)
 
 	-- marcadores
 	self.hearts = Sprites(layer, G.HEARTS, "OVERLAY", 6)
 	self.bombIcons = Sprites(layer, G.BOMBS, "OVERLAY", 6)
 	for i, t in ipairs(self.hearts) do t:SetPoint("TOPLEFT", layer, "TOPLEFT", 4 + (i - 1) * 12, -(G.H - 13)) end
 	for i, t in ipairs(self.bombIcons) do t:SetPoint("TOPLEFT", layer, "TOPLEFT", G.W - 2 - i * 11, -(G.H - 13)) end
-	self.scoreLabel = Label(layer, 6, 5, 3, 0, CORAL)
-	self.scoreText = Label(layer, 7, 5, 12, 0, WHITE)
-	self.bestLabel = Label(layer, 8, G.W / 2, 3, 0.5, CORAL)
-	self.bestText = Label(layer, 7, G.W / 2, 12, 0.5, WHITE)
-	self.timeLabel = Label(layer, 14, G.W - 5, 3, 1, CORAL)
-	self.timeText = Label(layer, 7, G.W - 5, 12, 1, GOLD)
 	self.pops = {}
 	for i = 1, G.MAX.pops do self.pops[i] = Label(layer, 10, 0, 0, 0.5, GOLD) end
 
@@ -218,28 +72,8 @@ function Grifo:Create(f)
 	-- rótulos grandes: aviso del jefe, rondas, portada, pausa y resultado
 	self.hazard = Sprites(layer, 6, "OVERLAY", 6)
 	self.warning = Label(layer, 10, G.W / 2, 112, 0.5, GOLD, 3)
-	self.card = Label(layer, 24, G.W / 2, 104, 0.5, GOLD, 2)
-	self.sub = Label(layer, 30, G.W / 2, 128, 0.5, WHITE)
 	self.logo = Sprite(layer, "OVERLAY", 6)
-	self.lines = {}
-	for i = 1, 5 do self.lines[i] = Label(layer, 34, G.W / 2, 0, 0.5, WHITE) end
-	self.layer, self.screen = layer, scr
-end
-
--- Centrada en la ventana, a `top` del borde de arriba, en píxeles enteros
-function Grifo:Place(f, top)
-	if not self.screen then self:Create(f) end
-	local z, h = self:Zoom(), PhysH()
-	local e, fs = z * 768 / h, f:GetEffectiveScale()
-	local function Snap(v) return floor(v * h / 768 + 0.5) * 768 / h end
-	local left, up = (f:GetLeft() or 0) * fs, (f:GetTop() or 0) * fs
-	local x = Snap(left + (f:GetWidth() * fs - G.W * e) / 2)
-	local y = Snap(up - top * fs)
-	self.zoom = z
-	self.screen:SetScale(e)
-	self.screen:ClearAllPoints()
-	self.screen:SetPoint("TOPLEFT", f, "TOPLEFT", (x - left) / e, (y - up) / e)
-	return self.screen
+	self:CreateHUD(layer, 6, { L["MOVER: FLECHAS, WASD O RATÓN"], L["BOMBA: ESPACIO O CLIC"], L["PAUSA: P   CERRAR: ESC"] })
 end
 
 ---------------------------------------------------------------------------
@@ -247,38 +81,25 @@ end
 ---------------------------------------------------------------------------
 function Grifo:Key(k)
 	if DIRS[k] then
-		self.held[k] = self.held[k] or 1
+		self:Press(k)
 		self.mouse = false
 		return true
 	elseif k == "SPACE" then
-		-- con la tecla pulsada WoW la repite: una bomba por pulsación
-		if not self.space then self.space = true self:Bomb() end
+		if self:Press(k) then self:Bomb() end -- una bomba por pulsación
 		return true
 	end
 	return false
 end
 
-function Grifo:KeyUp(k)
-	self.held[k] = nil
-	if k == "SPACE" then self.space = false end
-end
-
 function Grifo:Bomb() G.Bomb(self.world) end
-
-function Grifo:Release()
-	for k in pairs(self.held) do self.held[k] = nil end
-	self.space = true -- el Espacio de empezar o seguir no gasta una bomba
-end
 
 function Grifo:ReadInput()
 	local held, input = self.held, self.input
-	if GetCurrentKeyBoardFocus() then self:Release() end
-	if self.space and not IsKeyDown("SPACE") then self.space = false end
+	self:CheckKeys()
 	local dx, dy = 0, 0
-	for k, seen in pairs(held) do
-		-- por si WoW no avisa al soltar (cambiar de ventana con la tecla pulsada)
-		if IsKeyDown(k) then held[k] = 2 elseif seen == 2 then held[k] = nil end
-		if held[k] then dx, dy = dx + DIRS[k][1], dy + DIRS[k][2] end
+	for k in pairs(held) do
+		local d = DIRS[k]
+		if d then dx, dy = dx + d[1], dy + d[2] end
 	end
 	input.dx, input.dy = max(-1, min(1, dx)), max(-1, min(1, dy))
 
@@ -310,30 +131,15 @@ function Grifo:Reset()
 	self:Release()
 end
 
--- Al cambiar de juego: la próxima vez, solo paisaje
-function Grifo:Leave() self.world, self.result = nil, nil end
-
 -- El vuelo terminó con la partida en marcha: cuenta los premios
 function Grifo:Land()
-	self.result = G.Land(self.world)
-	self.result.at, self.result.shown = GetTime(), 0
-	self.score = self.result.total
+	local r = G.Land(self.world)
+	self:SetResult(r.total, { L["PUNTOS"] .. "  " .. r.score, L["DIRIGIBLE"] .. "  +" .. r.boss,
+		L["CORAZONES"] .. " " .. r.left .. "  +" .. r.hearts, L["TOTAL"] .. "  " .. r.total })
 end
 
-local SOUNDS = { "boom", "hit", "up", "coin", "bomb", "warning", "win" }
-function Grifo:Play(ev)
-	local now = GetTime()
-	for _, name in ipairs(SOUNDS) do
-		if ev[name] then
-			ev[name] = nil
-			-- muchas explosiones a la vez suenan como una
-			if name ~= "boom" or now - (self.boomAt or 0) > 0.09 then
-				if name == "boom" then self.boomAt = now end
-				HUI:Sound("grifo_" .. name)
-			end
-		end
-	end
-end
+local SOUNDS = {}
+for _, name in ipairs({ "boom", "hit", "up", "coin", "bomb", "warning", "win" }) do SOUNDS[name] = "grifo_" .. name end
 
 local STILL, DEMO = {}, {}
 -- Cada fotograma: antes de empezar y al acabar el mundo sigue; en pausa, nada.
@@ -346,7 +152,11 @@ function Grifo:Frame(dt, state, left)
 		w.left = left
 		G.Advance(w, dt, self:ReadInput())
 		self.score = w.score
-		self:Play(w.ev)
+		-- muchas explosiones a la vez suenan como una
+		if w.ev.boom then
+			if GetTime() - (self.boomAt or 0) > 0.09 then self.boomAt = GetTime() else w.ev.boom = nil end
+		end
+		self:Play(w.ev, SOUNDS)
 		if w.over then AR:GameOver() end
 	elseif state == "idle" then
 		DEMO.tx, DEMO.ty = G.W / 2 + 46 * sin(w.t * 0.9), 226 + 8 * sin(w.t * 1.7)
@@ -357,9 +167,6 @@ function Grifo:Frame(dt, state, left)
 	self:Draw()
 	self:DrawHUD(AR.state)
 end
-
--- Dibujo de una animación según el tiempo
-local function Anim(list, t, fps) return list[floor(t * fps) % #list + 1] end
 
 local ENEMY = {
 	harpy = { ART.harpy, ART.harpyHit, ART.harpyShadow[1], 8 },
@@ -373,10 +180,7 @@ local shakeX, shakeY = 0, 0
 
 -- Centrado en x, y; en píxeles enteros del monitor
 local function Put(t, at, x, y)
-	Show(t, at)
-	local k = t.zoom or 1
-	t:SetPoint("TOPLEFT", layer, "TOPLEFT", floor((x + shakeX - at[3] * k / 2) * z + 0.5) / z,
-		-floor((y + shakeY - at[4] * k / 2) * z + 0.5) / z)
+	S.Put(t, layer, z, at, x + shakeX, y + shakeY)
 end
 
 -- Pinta los que están en juego y esconde el resto
@@ -484,13 +288,6 @@ end
 ---------------------------------------------------------------------------
 local POP = { feather = L["MÁS DISPARO"], shield = L["ESCUDO"], bomb = L["BOMBA"] }
 
--- Líneas de la portada, la pausa y los resultados: { texto, y, color }
-function Grifo:Say(i, text, y, color)
-	local l = self.lines[i]
-	l:Set(text)
-	if y then l:At(G.W / 2, y) l:Color(color or WHITE) end
-end
-
 function Grifo:DrawHUD(state)
 	local game = w.rnd ~= nil -- sin partida no hay marcadores
 	local play = state == "play"
@@ -500,14 +297,7 @@ function Grifo:DrawHUD(state)
 	for i, t in ipairs(self.bombIcons) do
 		if game and i <= w.bombs then Show(t, ART.bombIcon[1]) else Hide(t) end
 	end
-	local best = HUI.db.arcade.best.grifo or 0
-	if self.lastScore ~= w.score or self.lastBest ~= best or self.lastGame ~= game then -- solo si cambia
-		self.lastScore, self.lastBest, self.lastGame = w.score, best, game
-		self.scoreLabel:Set(game and L["PUNTOS"] or "")
-		self.scoreText:Set(game and ("%06d"):format(w.score) or "")
-		self.bestLabel:Set(L["RÉCORD"])
-		self.bestText:Set(("%06d"):format(max(best, w.score)))
-	end
+	self:DrawScore(w.score, game)
 	for i, l in ipairs(self.pops) do
 		local p = w.pops[i]
 		if i <= w.pops.n then
@@ -544,72 +334,12 @@ function Grifo:DrawHUD(state)
 
 	-- rótulo de ronda, o lo que toque
 	local card, sub = "", ""
-	if state == "pause" then card = L["PAUSA"]
-	elseif state == "over" then card = L["FIN DE LA PARTIDA"]
-	elseif state == "landed" then card = L["¡HAS LLEGADO!"]
-	elseif warn then sub = L["SE ACERCA UN DIRIGIBLE"]
+	if warn then sub = L["SE ACERCA UN DIRIGIBLE"]
 	elseif b and b.state == "dying" and play then card = L["¡DERRIBADO!"]
 	elseif game and w.card > 0 and play then
 		card, sub = L["RONDA"] .. " " .. w.round, w.round == 1 and L["EL RÍO DEL BOSQUE"] or L["VIENEN MÁS"]
 	end
-	self.card:At(G.W / 2, play and 104 or 84)
-	self.card:Set(card)
-	self.sub:At(G.W / 2, warn and 144 or 128)
-	self.sub:Set(sub)
-
-	if state ~= self.said then
-		self.said = state
-		for _, l in ipairs(self.lines) do l:Set("") end
-		if state ~= "landed" then self:SayState(state) end
-	end
-	self.shade:SetShown(not play)
-	if state == "idle" then Show(self.logo, ART[L["GRIFO"] == "GRIFO" and "logoES" or "logoEN"][1]) else Hide(self.logo) end
-	if state == "idle" or state == "over" then
-		self.lines[1].box:SetAlpha(GetTime() % 1 < 0.65 and 1 or 0) -- «pulsa…» parpadea
-	else
-		self.lines[1].box:SetAlpha(1)
-	end
-	if state == "landed" then self:DrawResult() end
+	self:DrawState(state, card, sub, warn and 144)
 end
 
-function Grifo:SayState(state)
-	if state == "idle" then
-		local logo = ART[L["GRIFO"] == "GRIFO" and "logoES" or "logoEN"][1]
-		self.logo:SetPoint("TOPLEFT", layer, "TOPLEFT", floor((G.W - logo[3]) / 2), -56)
-		self:Say(1, L["PULSA ESPACIO O CLIC"], 116, GOLD)
-		self:Say(2, L["MOVER: FLECHAS, WASD O RATÓN"], 146)
-		self:Say(3, L["BOMBA: ESPACIO O CLIC"], 158)
-		self:Say(4, L["PAUSA: P   CERRAR: ESC"], 170)
-	elseif state == "pause" then
-		self:Say(2, L["SEGUIR: P, ESPACIO O CLIC"], 116)
-	elseif state == "over" then
-		self:Say(2, L["PUNTOS"] .. " " .. w.score, 116)
-		if AR.newBest then self:Say(3, L["¡NUEVO RÉCORD!"], 132, CORAL) end
-		self:Say(1, L["OTRA: ESPACIO O CLIC"], 160, SKY)
-	end
-end
-
--- Resultado del vuelo: una línea cada vez
-function Grifo:DrawResult()
-	local r = self.result
-	if not r then return end
-	local n = min(5, floor((GetTime() - r.at) / 0.45))
-	while r.shown < n do
-		r.shown = r.shown + 1
-		local i = r.shown
-		if i == 1 then self:Say(1, L["PUNTOS"] .. "  " .. r.score, 116)
-		elseif i == 2 then self:Say(2, L["DIRIGIBLE"] .. "  +" .. r.boss, 130)
-		elseif i == 3 then self:Say(3, L["CORAZONES"] .. " " .. r.left .. "  +" .. r.hearts, 144)
-		elseif i == 4 then self:Say(4, L["TOTAL"] .. "  " .. r.total, 164, GOLD)
-		elseif AR.newBest then self:Say(5, L["¡NUEVO RÉCORD!"], 180, CORAL) end
-		if i < 5 then HUI:Sound("grifo_coin") end
-	end
-end
-
-function Grifo:SetTime(label, value)
-	if not self.timeText then return end
-	self.timeLabel:Set(label)
-	self.timeText:Set(value)
-end
-
-AR:AddGame("grifo", Grifo, "GRIFO", true)
+AR:AddGame("grifo", Grifo, true)

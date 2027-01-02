@@ -309,16 +309,15 @@ end)
 test("novedades: los botones llevan a cada cosa y la lista completa va y vuelve", function()
 	strict(function()
 		local W, NW = news()
-		local went, tab = nil, "?"
+		local went
 		W.HUI.ToggleConfig = function(_, s) went = s end
-		W.ns.Workshop = { Open = function(_, t) tab = t end }
 		NW:Open() NW:ShowAll(true) eq(NW.list.shown, false, "lista completa") NW:ShowAll(false) eq(NW.list.shown, true, "volver")
 		local game
 		W.HUI.modules.Arcade = { Open = function(_, g) game = g return true end }
-		NW.ITEMS[1].run() eq(game, "grifo", "el juego")
+		NW.ITEMS[3].run() eq(game, "snake", "Serpiente") NW.ITEMS[4].run() eq(game, "pila", "Pila")
 		W.HUI.modules.Arcade = nil
-		NW.ITEMS[1].run() eq(went, "MODULES", "con los minijuegos apagados, a encenderlos")
-		NW.ITEMS[2].run() eq(NW.frame.shown ~= nil and tab, nil, "el taller, por su pestaña de siempre")
+		NW.ITEMS[1].run() eq(went, "UNIT FRAMES", "al diseñador de grupo") NW.ITEMS[2].run() eq(went, "CHAT", "a la letra del chat")
+		NW.ITEMS[3].run() eq(went, "MODULES", "con los minijuegos apagados, a encenderlos")
 	end)
 end)
 

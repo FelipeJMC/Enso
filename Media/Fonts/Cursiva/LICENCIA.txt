@@ -1,0 +1,6 @@
+Cursivas generadas inclinando las fuentes de la carpeta de arriba (tools/gen_cursiva.py).
+Cada una conserva los derechos y la licencia SIL Open Font License 1.1 de su fuente original:
+los textos *OFL.txt de Media/Fonts.
+
+Slanted versions of the fonts in the parent folder. Each one keeps the copyright and the
+SIL Open Font License 1.1 of its original: see the *OFL.txt files in Media/Fonts.

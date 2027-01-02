@@ -33,8 +33,9 @@ HUI.FONTS = {
 	{ key = "FIRAMONO", fit = 0.94, name = "Fira Mono",
 		regular = FONT_PATH .. "FiraMono-Medium.ttf", bold = FONT_PATH .. "FiraMono-Medium.ttf" },
 	-- Descargadas de Google Fonts (google/fonts, OFL). Oswald: grosores fijos
-	-- 500 / 600 sacados de su fuente variable (el juego no elige grosor).
-	{ key = "OSWALD", fit = 0.88, name = "Oswald",
+	-- 500 / 600 sacados de su fuente variable (el juego no elige grosor) y caja un 13 % más
+	-- alta para que quepan las tildes (tools/ajusta_tildes.py).
+	{ key = "OSWALD", fit = 0.994, name = "Oswald",
 		regular = FONT_PATH .. "Oswald-Medium.ttf", bold = FONT_PATH .. "Oswald-SemiBold.ttf" },
 	{ key = "BARLOW", fit = 1.02, name = "Barlow Condensed",
 		regular = FONT_PATH .. "BarlowCondensed-Medium.ttf", bold = FONT_PATH .. "BarlowCondensed-SemiBold.ttf" },

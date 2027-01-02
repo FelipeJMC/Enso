@@ -18,10 +18,14 @@ local L = ns.L
 local C, M = HUI.colors, HUI.media
 
 local RD = HUI:NewModule("Raid")
+local MS = HUI.MemberSkins -- diseños nuevos; nil/ANTERIOR = las pieles de aquí
+-- Se eligió otro diseño y los marcos de verdad esperan a la recarga
+local function Stale(key) return RD.built and RD.built[key] ~= MS:Key(key) end
 
 local W, H, GAP = 96, 36, 4 -- medidas por defecto
 -- Medidas de cada cabecera: key = "20" (RD-1) o "40" (RD-2)
 local function Dims(key)
+	if MS:Style(key) then return MS:Dim(key, "w"), MS:Dim(key, "h") end
 	local c = HUI.db.raid or {}
 	return c["w" .. key] or W, c["h" .. key] or H
 end
@@ -29,6 +33,7 @@ local COLUMNS = { ["20"] = 4, ["40"] = 8 }
 -- SEPARACIÓN (HUB-1): entre miembros de un grupo (filas) y entre grupos
 -- (columnas). db.raid.gap20/gap40 y cgap20/cgap40; por defecto GAP.
 local function Gaps(key)
+	if MS:Style(key) then return MS:Dim(key, "gap"), MS:Dim(key, "cgap") end
 	local c = HUI.db.raid or {}
 	return c["gap" .. key] or GAP, c["cgap" .. key] or GAP
 end
@@ -80,7 +85,7 @@ local function ApplyGD(b, preview)
 	if GD() and not (InCombatLockdown() and not b.isPreview) then
 		GD():Apply(b, b.designKind or "20", preview)
 		-- zona de clic = también las piezas desplazadas fuera (Party.lua)
-		if not b.isPreview and GD().FitHit then GD():FitHit(b, { b.hp, b.power, b.role }) end
+		if not b.isPreview and GD().FitHit then GD():FitHit(b, { b.port, b.hp, b.power, b.role }) end
 		return true
 	end
 	RD.pendingDesign = true
@@ -206,13 +211,16 @@ end
 
 local function Style(b)
 	if skinned[b] then return end
-	if HUI.isAlegre and AG() then StyleAlegre(b) else Style0(b) end
+	-- b.huiStyle: el diseño de su cabecera ("LINE"..., o "OLD")
+	local new = b.huiStyle ~= "OLD" and b.huiStyle or nil
+	if new then MS:Skin(b, b.designKind, new) elseif HUI.isAlegre and AG() then StyleAlegre(b) else Style0(b) end
 	-- Hecho solo cuando ya tiene fondo, textos y barra: si algo de lo opcional
 	-- falla, el miembro se sigue viendo
 	skinned[b] = true
 	if not b.isPreview then
 		pcall(HUI.AttachRaidMark, HUI, b, 14, -2)
-		local ok, err = pcall(HUI.AttachPrediction, HUI, b.hp)
+		local ok, err = true, nil
+		if not new then ok, err = pcall(HUI.AttachPrediction, HUI, b.hp) end
 		if not ok then RD.lastError = "prediction: " .. tostring(err) end
 		RD:AddScripts(b)
 		ok, err = pcall(RD.AddDispel, RD, b)
@@ -226,6 +234,13 @@ function RD:AddDispel(b)
 	if b.dispel then return end
 	if InCombatLockdown() then pendingDispel[b] = true return end
 	pendingDispel[b] = nil
+	if b.mstyle then
+		local u = b:GetAttribute("unit")
+		MS:AddDispel(b, u)
+		if u then MS:DispelUnit(b, u) end
+		ApplyGD(b)
+		return
+	end
 	b.dispel = HUI:CreateAuraContainer(b, { filter = "HARMFUL|RAID", size = 13, max = 3, perLine = 3,
 		growLeft = true, debuff = true })
 	if b.dispel then
@@ -267,6 +282,7 @@ end
 local function UpdateMember(b)
 	local u = b:GetAttribute("unit")
 	if not u or not UnitExists(u) then return end
+	if b.mstyle then return MS:Update(b, u) end
 	if b.alegre then b.name:SetText(UnitName(u)) else b.name:SetText(HUI:SafeUpper(UnitName(u))) end
 	if b.level and GD() then GD():PaintLevel(b.level, u, b.alegre) end
 	b.hp:SetMinMaxValues(0, UnitHealthMax(u))
@@ -308,7 +324,8 @@ local function InitConfig(w, h)
 	]], w, h)
 end
 
-local function CreateHeader(name, columns, visibility, key)
+-- group: solo ese grupo de la banda (diseños nuevos: una cabecera por grupo)
+local function CreateHeader(name, columns, visibility, key, group)
 	local h = CreateFrame("Frame", name, UIParent, "SecureGroupHeaderTemplate")
 	h:SetFrameStrata("LOW")
 	h:SetAttribute("template", "SecureUnitButtonTemplate")
@@ -318,9 +335,18 @@ local function CreateHeader(name, columns, visibility, key)
 	h:SetAttribute("showParty", false)
 	h:SetAttribute("showPlayer", true)
 	h:SetAttribute("showSolo", false)
-	h:SetAttribute("groupBy", "GROUP")
-	h:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
-	h:SetAttribute("groupFilter", "1,2,3,4,5,6,7,8")
+	h.huiGroup, h.huiStyle = group, MS:Key(key)
+	if group then
+		h:SetAttribute("groupFilter", tostring(group))
+		-- vacía no ocupa: la siguiente se le pega
+		h:SetAttribute("minWidth", 0.1)
+		h:SetAttribute("minHeight", 0.1)
+		h:SetSize(0.1, 0.1)
+	else
+		h:SetAttribute("groupBy", "GROUP")
+		h:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
+		h:SetAttribute("groupFilter", "1,2,3,4,5,6,7,8")
+	end
 	local gy, gx = Gaps(key)
 	h:SetAttribute("point", "TOP")
 	h:SetAttribute("yOffset", -gy)
@@ -345,11 +371,11 @@ end
 function RD:ScanChildren()
 	self.byUnit = {}
 	for _, h in ipairs(self.headers) do
-		local i = 1
+		local i, count = 1, 0
 		local base = h:GetName() .. "UnitButton"
 		local b = h:GetAttribute("child" .. i) or _G[base .. i]
 		while b do
-			b.designKind = h.sizeKey
+			b.designKind, b.huiStyle = h.sizeKey, h.huiStyle
 			if not b.huiClicks and not InCombatLockdown() then
 				b.huiClicks = true
 				b:RegisterForClicks("AnyUp")
@@ -360,13 +386,12 @@ function RD:ScanChildren()
 			end
 			if not ok then RD.lastError = "style: " .. tostring(err) end
 			local u = b:GetAttribute("unit")
+			if u then count = count + 1 end
 			if u and skinned[b] then
 				-- La cabecera reasigna unidades: el contenedor sigue al miembro
 				if b.dispel and b.dispelUnit ~= u then
 					b.dispelUnit = u
-					pcall(b.dispel.SetUnit, b.dispel, u)
-					pcall(b.dispel.SetEnabled, b.dispel, true)
-					pcall(b.dispel.UpdateAllAuras, b.dispel)
+					MS:DispelUnit(b, u)
 				end
 				if b.buffBlock and b.buffUnit ~= u then
 					b.buffUnit = u
@@ -380,15 +405,29 @@ function RD:ScanChildren()
 			i = i + 1
 			b = h:GetAttribute("child" .. i) or _G[base .. i]
 		end
+		h.huiCount = count
+		self:UpdateHead(h)
 	end
 	self:ApplyFonts()
+end
+
+-- «Grupo 3» encima de su cabecera (y su panel, en PANEL)
+function RD:UpdateHead(h)
+	if h.huiHead then h.huiHead:Set(h.huiCount or 0, MS:GroupName(h.huiStyle, h.huiGroup)) end
 end
 
 -- LETRA BANDA (HUB-1): miembros de las dos cabeceras y la vista previa
 function RD:ApplyFonts()
 	local mult = HUI.db.raid and HUI.db.raid.font or 1
 	for _, h in ipairs(self.headers or {}) do HUI:ApplyFontScale(h, mult) end
-	if self.preview then HUI:ApplyFontScale(self.preview, mult) end
+	-- otra letra, otro ancho: el nombre se vuelve a ajustar
+	for _, list in pairs(self.byUnit or {}) do
+		for _, b in ipairs(list) do if b.mstyle then MS:Fit(b) end end
+	end
+	if self.preview then
+		if not self.preview.skin then HUI:ApplyFontScale(self.preview, mult)
+		elseif self.preview:IsShown() then MS:PaintPreview(self.preview.skin, mult) end
+	end
 end
 
 function RD:Build()
@@ -396,21 +435,36 @@ function RD:Build()
 	self.holder40 = CreateHolder("raid40", L["RD-2  ·  RAID (21 A 40)"], 8, { "BOTTOMLEFT", "BOTTOMLEFT", 20, 300 })
 
 	-- (una banda de 5 o menos usa PF-1, como un grupo: Party.lua)
-	local h20 = CreateHeader("Enso_Raid20Header", 4, "[petbattle] hide; [@raid21,exists] hide; [@raid6,exists] show; hide", "20")
-	h20:SetPoint("TOPLEFT", self.holder20, "TOPLEFT")
-	local h40 = CreateHeader("Enso_Raid40Header", 8, "[petbattle] hide; [@raid21,exists] show; hide", "40")
-	h40:SetPoint("TOPLEFT", self.holder40, "TOPLEFT")
-	self.headers = { h20, h40 }
-	-- Las cabeceras cuelgan de UIParent: siguen la escala de su soporte
-	-- (rueda del modo edición o ESCALA RD-1 / RD-2 de HUB-1)
-	for _, pair in ipairs({ { self.holder20, h20 }, { self.holder40, h40 } }) do
-		local holder, hd = pair[1], pair[2]
-		hd:SetScale(holder:GetScale())
-		hooksecurefunc(holder, "SetScale", function(_, sc)
-			if InCombatLockdown() then RD.pendingScale = true return end
-			hd:SetScale(sc)
-		end)
+	self.headers, self.built = {}, {}
+	for _, d in ipairs({
+		{ "20", self.holder20, "[petbattle] hide; [@raid21,exists] hide; [@raid6,exists] show; hide" },
+		{ "40", self.holder40, "[petbattle] hide; [@raid21,exists] show; hide" },
+	}) do
+		local key, holder, vis = d[1], d[2], d[3]
+		local name = "Enso_Raid" .. key .. "Header"
+		MS:Seed(key)
+		self.built[key] = MS:Key(key)
+		if MS:Style(key) then
+			-- Una cabecera por grupo, encadenadas de izquierda a derecha
+			local _, gx = Gaps(key)
+			local prev
+			for g = 1, 8 do
+				local h = CreateHeader(name .. g, 1, vis, key, g)
+				if prev then h:SetPoint("TOPLEFT", prev, "TOPRIGHT", gx, 0) else h:SetPoint("TOPLEFT", holder, "TOPLEFT") end
+				h.huiPrev, prev = prev, h
+				h.huiHead = MS:Head(h, h, key, h.huiStyle)
+				self.headers[#self.headers + 1] = h
+			end
+		else
+			local h = CreateHeader(name, COLUMNS[key], vis, key)
+			h:SetPoint("TOPLEFT", holder, "TOPLEFT")
+			self.headers[#self.headers + 1] = h
+		end
+		-- Las cabeceras cuelgan de UIParent: siguen la escala de su soporte
+		-- (rueda del modo edición o ESCALA RD-1 / RD-2 de HUB-1)
+		hooksecurefunc(holder, "SetScale", function() RD:FollowScale() end)
 	end
+	self:FollowScale()
 
 	local ev = CreateFrame("Frame")
 	HUI:SafeRegister(ev, "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "UNIT_HEALTH", "UNIT_MAXHEALTH",
@@ -426,24 +480,29 @@ function RD:Build()
 			RD:FlushScripts()
 			RD:ScanChildren() -- (clic derecho de los botones creados en combate)
 			if RD.pendingSize or RD.pendingDesign then RD:ApplySize() end
-			if RD.pendingScale then
-				RD.pendingScale = false
-				RD.headers[1]:SetScale(RD.holder20:GetScale())
-				RD.headers[2]:SetScale(RD.holder40:GetScale())
-			end
+			if RD.pendingScale then RD:FollowScale() end
 		elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_LEVEL_UP" then
-			for _, list in pairs(RD.byUnit or {}) do for _, b in ipairs(list) do pcall(UpdateMember, b) end end
+			for u, list in pairs(RD.byUnit or {}) do
+				for _, b in ipairs(list) do
+					if b.mstyle and event == "PLAYER_TARGET_CHANGED" then pcall(MS.Target, MS, b, u) else pcall(UpdateMember, b) end
+				end
+			end
 		elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
 			-- Solo la barra de recurso (llega muy a menudo)
 			local list = unit and RD.byUnit and RD.byUnit[unit]
 			if list then
 				for _, b in ipairs(list) do
-					if b.power and b.power:IsShown() then pcall(HUI.UpdatePowerBar, HUI, b.power, unit) end
+					if b.mstyle then pcall(MS.Power, MS, b, unit)
+					elseif b.power and b.power:IsShown() then pcall(HUI.UpdatePowerBar, HUI, b.power, unit) end
 				end
 			end
 		else
 			local list = unit and RD.byUnit and RD.byUnit[unit]
-			if list then for _, b in ipairs(list) do pcall(UpdateMember, b) end end
+			-- (nombre y nivel: todo; lo demás es vida, que llega muy a menudo)
+			local all = event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL"
+			for _, b in ipairs(list or {}) do
+				if b.mstyle and not all then pcall(MS.Health, MS, b, unit) else pcall(UpdateMember, b) end
+			end
 		end
 	end)
 
@@ -468,6 +527,14 @@ function RD:Build()
 	self:ScanChildren()
 end
 
+function RD:FollowScale()
+	if InCombatLockdown() then self.pendingScale = true return end
+	self.pendingScale = false
+	for _, h in ipairs(self.headers or {}) do
+		h:SetScale((h.sizeKey == "20" and self.holder20 or self.holder40):GetScale())
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Tamaño en vivo (HUB-1): los botones son seguros → solo fuera de combate
 ---------------------------------------------------------------------------
@@ -477,35 +544,49 @@ function RD:ApplySize()
 	self.pendingSize, self.pendingDesign = false, false
 	for _, hd in ipairs(self.headers) do
 		local key = hd.sizeKey
-		local w, h = Dims(key)
-		hd:SetAttribute("initialConfigFunction", InitConfig(w, h))
-		local i = 1
-		local base = hd:GetName() .. "UnitButton"
-		local b = hd:GetAttribute("child" .. i) or _G[base .. i]
-		while b do
-			b:SetSize(w, h)
-			b.designKind = key
-			if b.name then b.name:SetWidth(NameW(b, w)) end
-			if b.power then PlaceBars(b) end
-			if skinned[b] then ApplyGD(b) b.huiGDDone = true end
-			i = i + 1
-			b = hd:GetAttribute("child" .. i) or _G[base .. i]
+		if not Stale(key) then
+			local w, h = Dims(key)
+			hd:SetAttribute("initialConfigFunction", InitConfig(w, h))
+			local i = 1
+			local base = hd:GetName() .. "UnitButton"
+			local b = hd:GetAttribute("child" .. i) or _G[base .. i]
+			while b do
+				b:SetSize(w, h)
+				b.designKind = key
+				if b.mstyle then
+					MS:Layout(b)
+				else
+					if b.name then b.name:SetWidth(NameW(b, w)) end
+					if b.power then PlaceBars(b) end
+				end
+				if skinned[b] then ApplyGD(b) b.huiGDDone = true end
+				if b.mstyle then pcall(UpdateMember, b) end
+				i = i + 1
+				b = hd:GetAttribute("child" .. i) or _G[base .. i]
+			end
+			local holder = key == "20" and self.holder20 or self.holder40
+			local gy, gx = Gaps(key)
+			holder:SetSize(COLUMNS[key] * (w + gx) - gx, 5 * (h + gy) - gy)
+			hd:SetAttribute("columnSpacing", gx)
+			-- Cambiar un atributo hace que la cabecera recoloque a los miembros
+			hd:SetAttribute("yOffset", -gy)
+			if hd.huiPrev then
+				hd:ClearAllPoints()
+				hd:SetPoint("TOPLEFT", hd.huiPrev, "TOPRIGHT", gx, 0)
+			end
+			self:UpdateHead(hd)
 		end
-		local holder = key == "20" and self.holder20 or self.holder40
-		local gy, gx = Gaps(key)
-		holder:SetSize(COLUMNS[key] * (w + gx) - gx, 5 * (h + gy) - gy)
-		hd:SetAttribute("columnSpacing", gx)
-		-- Cambiar un atributo hace que la cabecera recoloque a los miembros
-		hd:SetAttribute("yOffset", -gy)
 	end
-	if self.preview then
+	if self.preview and self.preview.skin then
+		self:ApplyFonts()
+	elseif self.preview then
 		local w, h = Dims("20")
 		local gy, gx = Gaps("20")
 		for i, b in ipairs(self.preview.members) do
 			b:SetSize(w, h)
 			b.name:SetWidth(NameW(b, w))
 			PlaceBars(b)
-			ApplyGD(b)
+			ApplyGD(b, true)
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
 			b:ClearAllPoints()
 			b:SetPoint("TOPLEFT", col * (w + gx), -row * (h + gy))
@@ -550,11 +631,22 @@ local function FakeMember(b, i)
 end
 
 function RD:TogglePreview()
-	if not self.preview then
+	local key = MS:Key("20")
+	local on = self.preview and self.preview:IsShown()
+	if self.preview and not on and self.preview.key ~= key then self.preview = nil end -- otro diseño: otra muestra
+	if not self.preview and key ~= "OLD" then
 		local p = CreateFrame("Frame", nil, self.holder20)
 		p:SetAllPoints()
 		p:SetFrameLevel(self.holder20:GetFrameLevel() + 5)
-		p.members = {}
+		p.key, p.skin = key, MS:CreatePreview(p, "20", 20)
+		p.skin:SetPoint("TOPLEFT")
+		p:Hide()
+		self.preview = p
+	elseif not self.preview then
+		local p = CreateFrame("Frame", nil, self.holder20)
+		p:SetAllPoints()
+		p:SetFrameLevel(self.holder20:GetFrameLevel() + 5)
+		p.members, p.key = {}, key
 		for i = 1, 20 do
 			local b = CreateFrame("Frame", nil, p)
 			b.isPreview = true
@@ -564,16 +656,17 @@ function RD:TogglePreview()
 			local col, row = math.floor((i - 1) / 5), (i - 1) % 5
 			b:SetPoint("TOPLEFT", col * (pw + gx), -row * (ph + gy))
 			p.members[i] = b
-			b.designKind = "20"
+			b.designKind, b.huiStyle = "20", "OLD"
 			Style(b)
-			ApplyGD(b)
+			ApplyGD(b, true) -- con buffs de muestra
 			FakeMember(b, i)
 		end
 		self.preview = p
 		p:Hide()
 		self:ApplyFonts()
 	end
-	self.preview:SetShown(not self.preview:IsShown())
+	self.preview:SetShown(not on)
+	self:ApplyFonts()
 	HUI:Print(L["Vista previa de banda "] .. (self.preview:IsShown() and L["ACTIVADA (repite para salir)."] or L["desactivada."]))
 end
 
@@ -591,8 +684,14 @@ end
 
 -- Un miembro de muestra para el diseñador (key = "20" o "40")
 function RD:CreateDesignPreview(parent, key)
+	self.dpreviews = self.dpreviews or {}
+	if MS:Style(key) then
+		self.dpreviews[key] = MS:CreatePreview(parent, key, 10)
+		self:PaintDesignPreview(key)
+		return self.dpreviews[key]
+	end
 	local b = CreateFrame("Frame", nil, parent)
-	b.isPreview, b.designKind = true, key
+	b.isPreview, b.designKind, b.huiStyle = true, key, "OLD"
 	b:SetSize(Dims(key))
 	Style(b)
 	b.dispel = GD():FakeDispel(b, 13, true)
@@ -621,7 +720,7 @@ function RD:CreateDesignPreview(parent, key)
 	b.ghosts = {}
 	for i = 2, 10 do
 		local g = CreateFrame("Frame", nil, b.mdGhost)
-		g.isPreview, g.designKind = true, key
+		g.isPreview, g.designKind, g.huiStyle = true, key, "OLD"
 		g:SetSize(Dims(key))
 		Style(g)
 		FakeMember(g, i)
@@ -630,7 +729,6 @@ function RD:CreateDesignPreview(parent, key)
 		if g.alegre then g.dispel:SetFrameLevel(g:GetFrameLevel() + 8) end
 		b.ghosts[#b.ghosts + 1] = g
 	end
-	self.dpreviews = self.dpreviews or {}
 	self.dpreviews[key] = b
 	self:PaintDesignPreview(key)
 	return b
@@ -638,6 +736,7 @@ end
 
 function RD:PaintDesignPreview(key)
 	local b = self.dpreviews[key]
+	if b.mstyle then return MS:PaintPreview(b, HUI.db.raid and HUI.db.raid.font) end
 	local w, h = Dims(key)
 	b:SetSize(w, h)
 	b.name:SetWidth(NameW(b, w))
@@ -694,10 +793,11 @@ HUI:RegisterCommand("raid", L["diagnóstico de los marcos de banda (RD-1 / RD-2)
 	local function YN(v) return v and L["SÍ"] or "NO" end
 	HUI:Print(string.format(L["Banda: %s · miembros %d · combate %s · Blizzard visible %s"],
 		YN(d.inRaid), d.members or 0, YN(d.combat), YN(d.blizzard)))
-	for i = 1, 2 do
+	for i, h in ipairs(self.headers or {}) do
 		local e = d["header" .. i]
-		if e then
-			HUI:Print(string.format("RD-%d: %s %s · %dx%d · %s/%s · %d/%d/%d · %s", i,
+		-- (una cabecera por grupo: solo las que tienen gente)
+		if e and (not h.huiGroup or e.kidsShown > 0) then
+			HUI:Print(string.format("%s: %s %s · %dx%d · %s/%s · %d/%d/%d · %s", h.sizeKey .. (h.huiGroup and " · " .. h.huiGroup or ""),
 				L["visible"], YN(e.visible), e.w, e.h, tostring(e.left), tostring(e.top),
 				e.kids, e.kidsShown, e.styled, e.units[1] or "-"))
 		end

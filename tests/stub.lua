@@ -128,6 +128,7 @@ function W:SetSize(w, h) self.w, self.h = w, h end
 function W:SetWidth(w) self.w = w end
 function W:SetHeight(h) self.h = h end
 function W:GetWidth() return self.w or 0 end
+function W:GetSize() return self.w or 0, self.h or 0 end
 function W:GetHeight() return self.h or 0 end
 function W:SetAlpha(a) self.alphaV = a end
 function W:SetScale(v) self.scaleV = v end
@@ -146,6 +147,7 @@ function W:SetScaleTo(x, y) self.scaleTo = { x, y } end
 
 -- letra: guarda archivo, tamaño y contorno; un texto mide media letra por carácter
 function W:SetFont(file, size, flags) self.fontFile, self.fontSize, self.fontFlags = file, size, flags end
+function W:GetFont() return self.fontFile, self.fontSize, self.fontFlags end
 function W:GetStringWidth() return #(type(self.text) == "string" and self.text or "") * (self.fontSize or 10) * 0.5 end
 function W:SetScrollChild(c) self.scrollChild = c end
 function W:SetVerticalScroll(v) self.scrollY = v end

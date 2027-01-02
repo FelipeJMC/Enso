@@ -1,3 +1,35 @@
+**1.10.0**
+
+- New party and raid frames, with two designs per style. ZEN: **LINE** (no box, a thin bar under the name) and **CANVAS** (the whole tile is the health bar). POP: **PANEL** (one dark panel per group) and **CAPSULE** (a circle and a capsule). Choose one for party, one for raids up to 20 and one for 21 to 40, in HUB › UNIT FRAMES › PARTY AND RAID › DESIGN.
+- Your frames change to the new design when you update. What you had, with its moved pieces and sizes, is untouched in DESIGN › PREVIOUS. Each design keeps its own.
+- On the new designs your target has a white border, debuffs you can dispel tint the frame in the color of their type, health under 35% turns red, and names shorten before they touch anything else.
+- New raid designs: each column is a real group with its number. Only healers show their resource, which you can change.
+- Chat text (HUB › CHAT › FONT): font, size from 8 to 28, bold, italic, outline, shadow and line spacing, with a live sample. It applies to every tab and to the box where you type.
+- Snake is now a 16-bit game: the lost temple. The snake glides through five different rooms. Eat 8 fruits and the gate to the next one opens. Three hearts: a crash costs one and shortens the tail, but the game goes on. Streaks up to ×4, a golden pear, a hot pepper that breaks jars, mushrooms, and Space to run.
+- Stack is now a goblin mine, with its own pit and loads of 3 to 6 blocks. Dynamite chains, every 10 rows a full cart leaves and the level goes up, you see the next three loads and can hold one with C.
+- Both have a title screen, effects and sounds like Griffin, and show your result when you land. Best scores start from zero because the rules changed; your old one is on the title screen.
+- The mini-games button says AUTO: ON or AUTO: OFF and tells you in chat. Before, it only changed color and was easy to turn off by accident.
+- Buffs and debuffs on frames: the position list now says TOP LEFT and BOTTOM LEFT. They were there as TOP and BOTTOM, which made it look like only the right side had corners. Nothing you placed moves.
+- `/enso test party` and `/enso test raid` show sample buffs on every member, so you can see how they fit. Before, only your own frame had any.
+- Oswald font: capital letters with accents (Á, É, Ñ) are no longer cut off.
+- This version adds images, sounds and fonts: if you update with the game open, close it and start it again.
+
+---
+
+- Grupo y banda nuevos, con dos diseños por estilo. ZEN: **LÍNEA** (sin caja, una barra fina bajo el nombre) y **LIENZO** (la casilla entera es la vida). POP: **PANEL** (un panel oscuro por grupo) y **CÁPSULA** (un círculo y una cápsula). Eliges uno para el grupo, otro para la banda de hasta 20 y otro para la de 21 a 40, en HUB › UNIT FRAMES › GRUPO Y BANDA › DISEÑO.
+- Al actualizar, tus marcos pasan al diseño nuevo. Lo que tenías, con sus piezas movidas y sus medidas, está sin tocar en DISEÑO › ANTERIOR. Cada diseño guarda lo suyo.
+- En los diseños nuevos, tu objetivo lleva borde blanco, lo que puedes disipar tiñe el marco con el color de su tipo, la vida por debajo del 35 % sale en rojo y el nombre se acorta antes de tocar nada.
+- Diseños nuevos de banda: cada columna es un grupo de verdad, con su número. El recurso sale solo en los sanadores, y se puede cambiar.
+- La letra del chat (HUB › CHAT › LETRA): fuente, tamaño de 8 a 28, negrita, cursiva, contorno, sombra y espacio entre líneas, con una muestra. Vale para todas las pestañas y para donde escribes.
+- Serpiente es ahora un juego en 16 bits: el templo perdido. La serpiente se desliza por cinco salas distintas. Come 8 frutas y se abre la reja de la siguiente. Tres corazones: un choque quita uno y acorta la cola, pero la partida sigue. Racha hasta ×4, pera dorada, un pimiento que rompe vasijas, setas, y Espacio para correr.
+- Pila es ahora una mina goblin, con pozo propio y cargas de 3 a 6 bloques. La dinamita estalla en cadena, cada 10 filas sale una vagoneta llena y sube el nivel, ves las tres cargas siguientes y guardas una con C.
+- Los dos tienen portada, efectos y sonidos como Grifo, y enseñan el resultado al aterrizar. Los récords empiezan de cero porque cambian las reglas; el de antes sale en la portada.
+- El botón de los minijuegos dice AUTO: SÍ o AUTO: NO y avisa en el chat. Antes solo cambiaba de color y era fácil apagarlo sin querer.
+- Buffs y debuffs en los marcos: la lista de posiciones dice ahora ARRIBA IZQ. y ABAJO IZQ. Ya estaban, como ARRIBA y ABAJO, y parecía que solo había esquinas a la derecha. Nada de lo que colocaste se mueve.
+- `/enso test party` y `/enso test raid` enseñan buffs de ejemplo en todos los miembros, para ver cómo quedan. Antes solo salían en tu marco.
+- Letra Oswald: las mayúsculas con tilde y la Ñ ya no salen cortadas.
+- Esta versión trae imágenes, sonidos y letras nuevas: si actualizas con el juego abierto, ciérralo y vuelve a abrirlo.
+
 **1.9.2**
 
 - Fixed: after a few loot rolls in a group, the center of the screen stopped responding to the mouse. You couldn't turn the camera or loot there. An invisible Blizzard frame grew with every roll.

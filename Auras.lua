@@ -285,7 +285,8 @@ function HUI:CreateAuraContainer(parent, opts)
 				maxFrameCount = opts.max or 8,
 				sortMethod = opts.sort or (AuraContainerSortMethod and AuraContainerSortMethod.Default) or 0,
 				sortDirection = (AuraContainerSortDirection and AuraContainerSortDirection.Normal) or 0,
-				initializeFrame = function(button) pcall(StyleAuraButton, button, go) end,
+				-- (opts.paint: el botón lo viste quien lo pide, no como icono)
+				initializeFrame = function(button) pcall(go.paint or StyleAuraButton, button, go) end,
 				layout = layout,
 			})
 		end
@@ -340,7 +341,9 @@ local FLOW = {
 	-- dentro del marco, abajo a la izquierda (banda)
 	INSIDE = { "BOTTOMLEFT", "BOTTOMLEFT", 3, 3, "BOTTOMLEFT", false, true },
 }
-HUI.BUFF_ANCHORS = { "TOP", "BOTTOM", "TOP_RIGHT", "BOTTOM_RIGHT", "LEFT", "RIGHT", "INSIDE" }
+-- TOP y BOTTOM van pegados a la esquina IZQUIERDA (las claves se quedan así:
+-- son las que hay guardadas en los perfiles)
+HUI.BUFF_ANCHORS = { "TOP", "TOP_RIGHT", "BOTTOM", "BOTTOM_RIGHT", "LEFT", "RIGHT", "INSIDE" }
 
 -- Distribución elegida en el diseñador (UF-1 / UF-2): iconos por fila,
 -- filas, hacia dónde crece en horizontal (AUTO · LEFT · RIGHT) y en vertical

@@ -2538,18 +2538,32 @@ function CF:SizeDefs(kind)
 			reset = function() ClearLayoutScale("bosses", "Enso_Bosses") end,
 			buttons = { { L["VER JEFES"], function() if HUI.tests.boss then HUI.tests.boss() end end } } }
 	end
-	-- Grupo y banda: en vivo fuera de combate
-	local function G(label, minV, maxV, step, db, key, default, mod, fontRow)
+	-- Grupo y banda: en vivo fuera de combate. dim = la misma medida en los
+	-- diseños nuevos, que guardan las suyas cada uno (MemberSkins.lua)
+	local MS = HUI.MemberSkins
+	local function G(label, minV, maxV, step, db, key, default, mod, fontRow, dim)
 		return { label, minV, maxV, step,
-			function() local t = HUI.db[db] or {} return t[key] or default end,
+			function()
+				if dim and MS and MS:Style(kind) then return MS:Dim(kind, dim) end
+				local t = HUI.db[db] or {} return t[key] or default
+			end,
 			function(v)
 				HUI.db[db] = HUI.db[db] or {}
-				HUI.db[db][key] = v
+				if dim and MS and MS:Style(kind) then MS:SetDim(kind, dim, v) else HUI.db[db][key] = v end
 				local m = HUI.modules[mod]
 				if fontRow then
 					if m and m.ApplyFonts then m:ApplyFonts() end
 				elseif m and m.ApplySize then m:ApplySize() end
 			end, fontRow and "%.2f" or "%d" }
+	end
+	-- ALTO VIDA: no en LIENZO (la vida es toda la casilla) ni, en banda, en ANTERIOR
+	local function HpRow(r, old)
+		r.when = function()
+			local st = MS and MS:Style(kind)
+			if not st then return old or false end
+			return st ~= "CANVAS"
+		end
+		return r
 	end
 	local function ApplyMod(name)
 		local m = HUI.modules[name]
@@ -2561,16 +2575,21 @@ function CF:SizeDefs(kind)
 			rows = {
 				LayoutScaleRow(L["ESCALA GRUPO"], "party", "Enso_Party"),
 				G(L["LETRA GRUPO"], 0.6, 1.8, 0.05, "party", "font", 1, "Party", true),
-				G(L["ANCHO GRUPO"], 80, 260, 2, "party", "width", 130, "Party"),
-				G(L["ALTO GRUPO"], 20, 60, 1, "party", "height", 32, "Party"),
-				G(L["ALTO VIDA GRUPO"], 3, 30, 1, "party", "hpHeight", 7, "Party"),
-				G(L["ALTO PODER GRUPO"], 0, 10, 1, "party", "pwHeight", 3, "Party"),
-				G(L["ANCHO PODER GRUPO (%)"], 20, 100, 5, "party", "pwWidth", 100, "Party"),
-				G(L["SEPARACIÓN GRUPO"], 0, 20, 1, "party", "gap", 5, "Party"),
+				G(L["ANCHO GRUPO"], 80, 260, 2, "party", "width", 130, "Party", nil, "w"),
+				G(L["ALTO GRUPO"], 20, 60, 1, "party", "height", 32, "Party", nil, "h"),
+				HpRow(G(L["ALTO VIDA GRUPO"], 3, 30, 1, "party", "hpHeight", 7, "Party", nil, "hp"), true),
+				G(L["ALTO PODER GRUPO"], 0, 10, 1, "party", "pwHeight", 3, "Party", nil, "pw"),
+				G(L["ANCHO PODER GRUPO (%)"], 20, 100, 5, "party", "pwWidth", 100, "Party", nil, "pww"),
+				G(L["SEPARACIÓN GRUPO"], 0, 20, 1, "party", "gap", 5, "Party", nil, "gap"),
 			},
 			reset = function()
-				for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight", "pwWidth" }) do
-					if HUI.db.party then HUI.db.party[k] = nil end
+				if MS and MS:Style(kind) then
+					MS:ResetDims(kind)
+					HUI.db.party.font = nil
+				else
+					for _, k in ipairs({ "width", "height", "hpHeight", "gap", "font", "pwHeight", "pwWidth" }) do
+						if HUI.db.party then HUI.db.party[k] = nil end
+					end
 				end
 				ClearLayoutScale("party", "Enso_Party")
 				ApplyMod("Party")
@@ -2585,15 +2604,17 @@ function CF:SizeDefs(kind)
 			rows = {
 				LayoutScaleRow(L["ESCALA " .. tag], "raid" .. kind, "Enso_raid" .. kind),
 				G(L["LETRA BANDA"], 0.6, 1.8, 0.05, "raid", "font", 1, "Raid", true),
-				G(L["ANCHO " .. tag], 50, 200, 2, "raid", "w" .. kind, 96, "Raid"),
-				G(L["ALTO " .. tag], 16, 64, 1, "raid", "h" .. kind, 36, "Raid"),
-				G(L["ALTO PODER BANDA"], 0, 8, 1, "raid", "pwHeight", 2, "Raid"),
-				G(L["ANCHO PODER BANDA (%)"], 20, 100, 5, "raid", "pwWidth", 100, "Raid"),
-				G(L["SEPARACIÓN MIEMBROS"], 0, 20, 1, "raid", "gap" .. kind, 4, "Raid"),
-				G(L["SEPARACIÓN GRUPOS"], 0, 40, 1, "raid", "cgap" .. kind, 4, "Raid"),
+				G(L["ANCHO " .. tag], 50, 200, 2, "raid", "w" .. kind, 96, "Raid", nil, "w"),
+				G(L["ALTO " .. tag], 16, 64, 1, "raid", "h" .. kind, 36, "Raid", nil, "h"),
+				G(L["ALTO PODER BANDA"], 0, 8, 1, "raid", "pwHeight", 2, "Raid", nil, "pw"),
+				G(L["ANCHO PODER BANDA (%)"], 20, 100, 5, "raid", "pwWidth", 100, "Raid", nil, "pww"),
+				G(L["SEPARACIÓN MIEMBROS"], 0, 20, 1, "raid", "gap" .. kind, 4, "Raid", nil, "gap"),
+				G(L["SEPARACIÓN GRUPOS"], 0, 40, 1, "raid", "cgap" .. kind, 4, "Raid", nil, "cgap"),
+				HpRow(G(L["ALTO VIDA"], 2, 30, 1, "raid", "hp" .. kind, 6, "Raid", nil, "hp")),
 			},
 			reset = function()
-				for _, k in ipairs({ "w" .. kind, "h" .. kind, "gap" .. kind, "cgap" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end
+				if MS and MS:Style(kind) then MS:ResetDims(kind)
+				else for _, k in ipairs({ "w" .. kind, "h" .. kind, "gap" .. kind, "cgap" .. kind }) do if HUI.db.raid then HUI.db.raid[k] = nil end end end
 				ClearLayoutScale("raid" .. kind, "Enso_raid" .. kind)
 				ApplyMod("Raid")
 			end,
@@ -2628,6 +2649,7 @@ function CF:SizeCard(d, y, kinds, kindFn, labelFn, after)
 				if after then after() end
 			end, r[7])
 			sl:SetPoint("TOPLEFT", x + 110, gy)
+			l.huiWhen, sl.huiWhen = r.when, r.when
 			g.items[#g.items + 1] = l
 			g.items[#g.items + 1] = sl
 			g.sliders[#g.sliders + 1] = sl
@@ -2681,7 +2703,7 @@ function CF:RefreshSizeCard(SC)
 	local cur = SC.kindFn()
 	for kind, g in pairs(SC.groups) do
 		local on = kind == cur
-		for _, it in ipairs(g.items) do it:SetShown(on) end
+		for _, it in ipairs(g.items) do it:SetShown(on and (not it.huiWhen or it.huiWhen())) end
 		if on then for _, sl in ipairs(g.sliders) do sl:Refresh() end end
 	end
 	SC.card.title:SetText(L["TAMAÑO"] .. "  ·  " .. (SC.labelFn and SC.labelFn(cur) or cur))
@@ -3270,7 +3292,7 @@ end
 
 -- Opciones de más de una pieza (BUFFS): POSICIÓN, TIEMPO y SOLO TUYOS.
 -- getKind/getPart() = tipo y pieza elegidos. Devuelve la lista de filas y la y.
-local ANCHOR_NAMES = { TOP = L["ARRIBA"], BOTTOM = L["ABAJO"], LEFT = L["IZQUIERDA"], RIGHT = L["DERECHA"],
+local ANCHOR_NAMES = { TOP = L["ARRIBA IZQ."], BOTTOM = L["ABAJO IZQ."], LEFT = L["IZQUIERDA"], RIGHT = L["DERECHA"],
 	TOP_RIGHT = L["ARRIBA DCHA."], BOTTOM_RIGHT = L["ABAJO DCHA."],
 	INSIDE = L["DENTRO"] }
 -- layout = true: además POR FILA, FILAS y CRECE (UF-1 / UF-2)
@@ -3283,6 +3305,21 @@ function CF:ExtraRows(d, x, y, w, getKind, getPart, after, layout)
 		after()
 		-- el contenedor de Blizzard no deja cambiar cuántos caben: al recargar
 		if HUI.auraNeedReload then HUI.auraNeedReload = nil CF:NeedReload() end
+	end
+	-- Grupo y banda nuevos (nivel, recurso, objetivo): una opción por pieza, en
+	-- el mismo sitio que la primera de los buffs (nunca salen juntas)
+	if not layout then
+		for _, o in ipairs({
+			{ "when", L["CUÁNDO"], { { "DIFF", L["SI ES DISTINTO"] }, { "ALWAYS", L["SIEMPRE"] } } },
+			{ "who", L["DE QUIÉN"], { { "ALL", L["TODOS"] }, { "HEAL", L["SANADORES"] } } },
+			{ "arrows", L["FLECHAS"], { { true, L["SÍ"] }, { false, "NO" } } },
+		}) do
+			local l = Label(d, o[2])
+			l:SetPoint("TOPLEFT", x, y - 4)
+			local ctl = Cycler(d, w - 96, o[3], function() return Opt(o[1]) end, function(v) Set(o[1], v) end)
+			ctl:SetPoint("TOPLEFT", x + 96, y)
+			rows[#rows + 1] = { field = o[1], label = l, ctl = ctl }
+		end
 	end
 	local al = Label(d, L["POSICIÓN"])
 	al:SetPoint("TOPLEFT", x, y - 4)
@@ -3383,6 +3420,25 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 	tabs:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
 	S.rows[#S.rows + 1] = tabs
 	y = y - 30
+	-- Grupo y banda: DISEÑO (los dos del estilo y ANTERIOR), cada uno el suyo.
+	-- La muestra cambia al momento; los marcos de verdad, al recargar
+	local MS = HUI.MemberSkins
+	local designs = MS and MS.MEMBER[kinds[1]] and MS:Options()
+	if designs then
+		S.skins = true
+		local sl = Label(d, L["DISEÑO"])
+		sl:SetPoint("TOPLEFT", 0, y - 5)
+		local pick = Choice(d, designs, 120, function() return MS:Choice(S.kind) end, function(v)
+			if v == MS:Choice(S.kind) then return end
+			MS:SetChoice(S.kind, v)
+			CF:NewMemberPreview(S, S.kind)
+			CF:NeedReload()
+			CF:RefreshMemberDesigner(S)
+		end)
+		pick:SetPoint("TOPLEFT", d, "TOPLEFT", 70, y)
+		S.rows[#S.rows + 1] = pick
+		y = y - 30
+	end
 	S.chips = {}
 	local per = math.floor((COL_L + 6) / 156)
 	for i, key in ipairs(parts) do
@@ -3394,7 +3450,7 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 		b.text:SetPoint("CENTER", 4, 0)
 		b.led = HUI:CreateLED(b, 5)
 		b.led:SetPoint("LEFT", 6, 0)
-		b.key = key
+		b.key, b.huiAt = key, { col * 156, y - row * 26 }
 		S.chips[i] = b
 	end
 	y = y - 26 * math.ceil(#parts / per) - 4
@@ -3402,22 +3458,14 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 	box:SetPoint("TOPLEFT", 0, y)
 	S.box = box
 	box:HookScript("OnShow", function() C_Timer.After(0, function() CF:RefreshMemberDesigner(S) end) end)
-	for _, k in ipairs(kinds) do
-		local f = MDCreatePreview(k, box)
-		if f then
-			local pv = MD_PREVIEW[k] or { 2.4, 0, 0 }
-			f:SetScale(pv[1])
-			f:ClearAllPoints()
-			f:SetPoint("CENTER", box, "CENTER", pv[2] / pv[1], pv[3] / pv[1])
-			f.mdHome = { box, pv }
-			S.previews[k] = f
-		end
-	end
+	for _, k in ipairs(kinds) do self:NewMemberPreview(S, k) end
 	S.hits = {}
 	for i, key in ipairs(parts) do
-		S.hits[key] = HitZone(box, box:GetFrameLevel() + 40 + i, GDm.LABEL[key], GDm.DESC[key],
+		-- las piezas grandes, por debajo: no tapan a los textos
+		local z = (key == "mark" or key == "hp" or key == "power") and 0 or i
+		S.hits[key] = HitZone(box, box:GetFrameLevel() + 40 + z, GDm.LABEL[key], GDm.DESC[key],
 			function() Pick(key) end, {
-				can = function() return Avail(key) end,
+				can = function() return Avail(key) and not GDm.ONLYSHOW[key] end,
 				get = function() return select(3, GDm:Get(S.kind, key)) end,
 				set = function(dx, dy)
 					GDm:Set(S.kind, key, "dx", dx, true)
@@ -3513,13 +3561,40 @@ function CF:BuildMemberDesigner(d, id, kinds, title)
 		function(k) return GDm.KIND_LABEL[k] or k end, function() CF:RefreshMemberDesigner(S) end)
 end
 
+-- Vista previa de un tipo de marco (otra vez al cambiar de DISEÑO)
+function CF:NewMemberPreview(S, k)
+	local old = S.previews[k]
+	if old then old:Hide() end
+	local f = MDCreatePreview(k, S.box)
+	if not f then return end
+	local pv = MD_PREVIEW[k] or { 2.4, 0, 0 }
+	f:SetScale(pv[1])
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", S.box, "CENTER", pv[2] / pv[1], pv[3] / pv[1])
+	f.mdHome = { S.box, pv }
+	S.previews[k] = f
+end
+
 function CF:RefreshMemberDesigner(S)
 	local GDm = HUI.GroupDesign
 	if not (GDm and S and S.chips) then return end
+	local function Avail(key) return GDm:HasPart(S.kind, key) end
+	-- (diseños: cada uno tiene sus piezas)
+	if S.skins and not Avail(S.sel) then S.sel = "name" end
 	local kind, sel = S.kind, S.sel
-	local function Avail(key) return GDm:HasPart(kind, key) end
+	GDm.sel = sel
+	local seat = 0
 	for _, b in ipairs(S.chips) do
 		local avail = Avail(b.key)
+		if S.skins then
+			-- solo las que tiene este diseño, sin huecos
+			b:SetShown(avail)
+			if avail then
+				seat = seat + 1
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", S.chips[seat].huiAt[1], S.chips[seat].huiAt[2])
+			end
+		end
 		local shown = avail and (GDm:Get(kind, b.key))
 		b.led:SetVertexColor(unpack(shown and C.led or C.ledOff))
 		local on = b.key == sel
@@ -3564,14 +3639,14 @@ function CF:RefreshMemberDesigner(S)
 	else
 		box:Hide()
 	end
-	S.title:SetText(GDm.LABEL[sel] .. "  ·  " .. GDm.KIND_LABEL[kind])
+	S.title:SetText(GDm.LABEL[sel] .. "  ·  " .. HUI:ShowLabel(GDm.KIND_LABEL[kind]))
 	local desc = GDm.DESC[sel] or ""
 	if not Avail(sel) then desc = desc .. "  " .. L["(No existe en este marco.)"] end
 	S.desc:SetText(desc)
 	local avail = Avail(sel)
 	local R = GDm:Range(kind)
 	for _, g in ipairs(S.geom) do
-		local on = avail and not (g.field == "size" and GDm.NOSIZE[sel])
+		local on = avail and not GDm.ONLYSHOW[sel] and not (g.field == "size" and GDm.NOSIZE[sel])
 		g.label:SetShown(on)
 		g.slider:SetShown(on)
 		if g.slider.SetRange then
@@ -5515,7 +5590,7 @@ function CF:BuildChat(p)
 		function() return math.floor(cf1:GetHeight() + 0.5) end, "%d")
 	Size(L["ESCALA"], CH and CH.S_MIN or 0.6, CH and CH.S_MAX or 1.6, 0.05, "scale",
 		function() return 1 end, "%.2f")
-	-- Letra y desvanecido (antes en GENERAL)
+	-- Desvanecido (antes en GENERAL)
 	local function ChatRow(label, items, w, get, set)
 		local l = Label(p, label)
 		l:SetPoint("TOPLEFT", 0, y - 4)
@@ -5524,9 +5599,6 @@ function CF:BuildChat(p)
 		self.chatSizers[#self.chatSizers + 1] = c
 		y = y - 26
 	end
-	ChatRow(L["LETRA"], { { true, L["LA DE LA UI"] }, { false, "BLIZZARD" } }, 120,
-		function() return HUI.db.chat.font ~= false end,
-		function(v) HUI.db.chat.font = v if CH and CH.ApplyFonts then CH:ApplyFonts() end end)
 	ChatRow(L["SIN USO"], { { true, L["SE DESVANECE"] }, { false, L["SIEMPRE VISIBLE"] } }, 120,
 		function() return HUI.db.chat.fade ~= false end,
 		function(v) HUI.db.chat.fade = v end)
@@ -5538,6 +5610,8 @@ function CF:BuildChat(p)
 	local rn = Label(p, L["Vuelve al tamaño del Edit Mode / de arrastrar la esquina (al recargar)."], 8)
 	rn:SetPoint("LEFT", reset, "RIGHT", 10, 0)
 	y = y - 34
+
+	if CH and CH.BuildFontSection then y = CH:BuildFontSection(p, y, self.chatSizers) end -- ChatFont.lua
 
 	Section(p, L["PESTAÑAS ACTUALES"], y) y = y - 22
 	local hint = Label(p, L["General y Registro de combate son fijas. BORRAR devuelve sus mensajes a General."], 8)

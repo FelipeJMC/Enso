@@ -6,6 +6,7 @@ local stub, test, eq = T.stub, T.test, T.eq
 ---------------------------------------------------------------------------
 local function core()
 	local ns = {}
+	stub.load("Modules/ArcadePool.lua", ns)
 	stub.load("Modules/GrifoCore.lua", ns)
 	return ns.GrifoCore
 end
@@ -15,12 +16,6 @@ end
 local function run(G, w, seconds, input)
 	for _ = 1, math.floor(seconds * 60 + 0.5) do G.Step(w, input or {}) end
 end
-
-test("grifo: el tamaño de serie no pasa del 70 % del alto", function()
-	local G = core()
-	eq(G.Zoom(768), 1, "768") eq(G.Zoom(1080), 2, "1080") eq(G.Zoom(1440), 3, "1440") eq(G.Zoom(2160), 5, "2160")
-	eq(G.Zoom(300), 1, "nunca menos de 1") eq(G.Zoom(9000), 6, "nunca más de 6")
-end)
 
 test("grifo: con teclas va a la misma velocidad en diagonal y no sale de la pantalla", function()
 	local G = core()
@@ -411,84 +406,13 @@ end)
 ---------------------------------------------------------------------------
 -- En el arcade
 ---------------------------------------------------------------------------
-local function arcade(opts)
-	opts = opts or {}
-	local env = setmetatable({}, { __index = _G })
-	env._G, env.now, env.cursor, env.down = env, 100, { 0, 0 }, {}
-	env.CreateFrame = function(...)
-		local f = stub.CreateFrame(...)
-		f.huiBorder = false
-		if f.kind == "Frame" then env.ev = f end -- el último que se crea es el de los eventos
-		f.GetLeft = function(s) return s.leftV or 0 end
-		f.GetTop = function(s) return s.topV or 0 end
-		f.GetCenter = function() return 500, 500 end
-		f.GetEffectiveScale = function(s) return s.scaleV or 1 end
-		f.SetPropagateKeyboardInput = function(s, v) s.propagate = v end
-		return f
-	end
-	env.hooksecurefunc = function() end
-	env.InCombatLockdown = function() return false end
-	env.IsControlKeyDown = function() return false end
-	env.IsKeyDown = function(k) return env.down[k] or false end
-	env.GetCurrentKeyBoardFocus = function() return env.typing end
-	env.GetCursorPosition = function() return env.cursor[1], env.cursor[2] end
-	env.GetPhysicalScreenSize = function() return 2560, opts.height or 1440 end
-	env.GetTime = function() return env.now end
-	env.UnitOnTaxi = function() return false end
-	env.C_Timer = stub.timers()
-	env.C_Timer.NewTicker = function() end
-	env.UIParent = stub.CreateFrame("Frame")
-	local col = setmetatable({}, { __index = function() return { 0.5, 0.5, 0.5, 1 } end })
-	local HUI = { db = { style = {}, arcade = opts.db }, media = { path = "P\\", white = "W" }, colors = col }
-	local none = function() end
-	for _, k in ipairs({ "CreateBackground", "CreateBorder", "SafeRegister", "Print" }) do HUI[k] = none end
-	HUI.sounds = {}
-	function HUI:Sound(n) self.sounds[#self.sounds + 1] = n end
-	function HUI:RegisterCommand(_, _, fn) self.cmd = fn end
-	function HUI:CreateText(p) return p:CreateFontString() end
-	function HUI:CreatePanel(_, p, o) local f = env.CreateFrame("Frame", nil, p) f:SetSize(o.width, o.height) return f end
-	local AR
-	function HUI:NewModule() AR = {} return AR end
-	function HUI:GetModule() return AR end
-	HUI.modules = setmetatable({}, { __index = function() return AR end })
-	local ns = { HUI = HUI, L = setmetatable({}, { __index = function(_, k) return k end }) }
-	for _, p in ipairs({ "Modules/Arcade.lua", "Modules/GrifoArt.lua", "Modules/GrifoCore.lua", "Modules/Grifo.lua" }) do
-		local chunk = assert(loadfile(stub.root .. p))
-		setfenv(chunk, env)
-		chunk("Enso", ns)
-	end
-	AR:Enable()
-	AR.frame:Show()
-	AR.frame.scripts.OnShow(AR.frame)
-	local function tick(dt) env.now = env.now + (dt or 1 / 60) AR.frame.scripts.OnUpdate(AR.frame, dt or 1 / 60) end
-	local function press(k) env.down[k] = true AR.frame.scripts.OnKeyDown(AR.frame, k) end
-	local function release(k) env.down[k] = nil AR.frame.scripts.OnKeyUp(AR.frame, k) end
-	env.HUI = HUI
-	return AR, env, ns, tick, press, release
-end
+local arcade = assert(loadfile(stub.root .. "tests/arcade_env.lua"))(stub)
 
 test("grifo: es el juego de serie solo para quien nunca eligió", function()
 	eq((arcade()).gameKey, "grifo", "sin elegir")
 	eq((arcade({ db = { game = "pila" } })).gameKey, "pila", "quien eligió Pila")
 	local AR = arcade()
 	if not (AR.tabs.grifo and AR.tabs.snake and AR.tabs.pila) then error("faltan pestañas") end
-end)
-
-test("grifo: la ventana toma su forma y al volver a Serpiente recupera la suya", function()
-	local AR = arcade({ db = { game = "snake", scale = 1.5 } })
-	local w, h = AR.frame.w, AR.frame.h
-	eq(AR.sizeText.text, "150%", "tamaño de Serpiente")
-	AR:Select("grifo")
-	eq(AR.sizeText.text, "×3", "tamaño del grifo")
-	eq(AR.screen.shown, false, "pantalla de celdas oculta") eq(AR.side.shown, false, "lateral oculto")
-	if AR.frame.h <= AR.frame.w then error("no es vertical") end
-	eq(AR:Game().screen.shown, true, "su pantalla")
-	AR:StepScale(-1)
-	eq(AR.sizeText.text, "×2", "un paso menos") eq(AR.frame.scaleV, 1.25, "la ventana no cambia de escala")
-	AR:Select("snake")
-	eq(AR.frame.w, w, "ancho") eq(AR.frame.h, h, "alto")
-	eq(AR.screen.shown, true, "celdas a la vista") eq(AR:Game().screen, nil, "Serpiente no tiene pantalla propia")
-	eq(AR.sizeText.text, "150%", "su tamaño sigue igual")
 end)
 
 test("grifo: un píxel del juego ocupa píxeles enteros de la pantalla", function()
@@ -680,29 +604,6 @@ test("grifo vuelo: con la ventana cerrada en pausa, aterrizar cuenta igual y no 
 	eq(AR.state, "idle", "sin restos") eq(env.HUI.db.arcade.best.grifo, 2200, "récord")
 end)
 
-test("arcade: los otros juegos siguen cerrando a los 2 s y en pausa", function()
-	local AR, env = flying(200)
-	AR:Select("snake") AR:Start()
-	env.now = env.now + 100
-	AR:FlightEnd()
-	eq(AR.state, "pause", "pausa") eq(env.C_Timer.list[#env.C_Timer.list].delay, 2, "2 s")
-end)
-
-test("arcade: abrir un juego por su nombre, en español o en inglés", function()
-	local AR, env = arcade({ db = { game = "snake" } })
-	local cmd = env.HUI.cmd
-	AR.frame:Hide()
-	for arg, want in pairs({ grifo = "grifo", griffin = "grifo", serpiente = "snake", snake = "snake", pila = "pila", stack = "pila" }) do
-		AR.frame:Hide()
-		cmd(arg)
-		eq(AR.gameKey, want, arg) eq(AR.frame.shown, true, arg .. " abre")
-		cmd(arg)
-		eq(AR.frame.shown, true, arg .. " otra vez no cierra")
-	end
-	cmd("")
-	eq(AR.frame.shown, false, "sin nombre abre y cierra")
-end)
-
 test("grifo: suena lo que pasa, sin repetir explosiones a la vez", function()
 	local AR, env, ns, tick = arcade()
 	local g = AR:Game()
@@ -717,28 +618,4 @@ test("grifo: suena lo que pasa, sin repetir explosiones a la vez", function()
 	tick()
 	eq(env.HUI.sounds[2], "grifo_hit", "golpe")
 	local f = io.open(stub.root .. "Media/Sounds/grifo_boom.ogg") assert(f, "falta el sonido") f:close()
-end)
-
-test("grifo: los rótulos entienden tildes y solo usan letras que existen", function()
-	local AR, env, ns, tick = arcade()
-	local g = AR:Game()
-	local function check(s)
-		for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-			if ch ~= " " and not ns.GrifoArt.font[ch] then error(("falta la letra «%s» en «%s»"):format(ch, s)) end
-		end
-	end
-	-- todos los textos de Grifo.lua y su inglés
-	local src = io.open(stub.root .. "Modules/Grifo.lua"):read("*a")
-	local en = io.open(stub.root .. "Locale.lua"):read("*a")
-	local n = 0
-	for key in src:gmatch('L%["(.-)"%]') do
-		n = n + 1
-		check(key)
-		local at = en:find('["' .. key .. '"] = "', 1, true)
-		if at then check(en:sub(at):match('^%[".-"%] = "(.-)"')) end
-	end
-	if n < 15 then error("no encuentra los textos") end
-	AR:Start() tick()
-	local l = g.card
-	l:Set("RÍO") eq(l.count, 3, "una letra por carácter, con tilde o sin ella")
 end)

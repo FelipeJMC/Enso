@@ -19,10 +19,17 @@ local L = ns.L
 local C, M = HUI.colors, HUI.media
 
 local PF = HUI:NewModule("Party")
+local MS = HUI.MemberSkins -- diseños nuevos; nil/ANTERIOR = las pieles de aquí
+-- Diseño de los marcos creados ("LINE"... o "OLD"). Al elegir otro, los de
+-- verdad esperan a la recarga: hasta entonces no se tocan
+local function Stale() return PF.built and PF.built ~= MS:Key("party") end
 
 -- Medidas por defecto (HUI.db.party.width/height/hpHeight/gap/pwHeight)
 local DEF_W, DEF_H, DEF_HP, DEF_GAP, DEF_PW = 130, 34, 7, 5, 3
 local function Dims()
+	if MS:Style("party") then
+		return MS:Dim("party", "w"), MS:Dim("party", "h"), MS:Dim("party", "hp"), MS:Dim("party", "gap"), MS:Dim("party", "pw")
+	end
 	local c = HUI.db.party or {}
 	local W, H, HP, GAP, PW = c.width or DEF_W, c.height or DEF_H, c.hpHeight or DEF_HP, c.gap or DEF_GAP, c.pwHeight or DEF_PW
 	if HUI.isAlegre then
@@ -50,9 +57,10 @@ GD.KINDS = { "party", "20", "40" }
 GD.KIND_LABEL = { party = "PF-1", ["20"] = "RD-1", ["40"] = "RD-2", tot = "TOT", pet = L["MASCOTA"],
 	focus = L["FOCO"], boss = L["JEFES"], cast_player = "UF-1", cast_target = "UF-2", cast_focus = "UF-3", uf1 = "UF-1", uf2 = "UF-2" }
 GD.KIND_PARTS = {
-	party = { "name", "level", "role", "leader", "status", "hp", "power", "dispel", "buffs" },
-	["20"] = { "name", "level", "role", "status", "hp", "power", "dispel", "buffs" },
-	["40"] = { "name", "level", "role", "status", "hp", "power", "dispel", "buffs" },
+	-- (pct, val, mark y group: solo los diseños nuevos, MemberSkins.lua)
+	party = { "name", "level", "role", "leader", "status", "pct", "val", "hp", "power", "mark", "group", "dispel", "buffs" },
+	["20"] = { "name", "level", "role", "leader", "status", "pct", "val", "hp", "power", "mark", "group", "dispel", "buffs" },
+	["40"] = { "name", "level", "role", "leader", "status", "pct", "val", "hp", "power", "mark", "group", "dispel", "buffs" },
 	-- barras de lanzamiento (UnitFrames.lua) y buffs en UF-1 (diseñador de UF)
 	cast_player = { "icon", "text", "time", "shield", "bar" },
 	cast_target = { "icon", "text", "time", "shield", "bar" },
@@ -76,6 +84,7 @@ GD.LABEL = {
 	hp = L["VIDA"], power = L["RECURSO"], dispel = L["DISIPABLES"],
 	portrait = L["RETRATO"], port = L["RETRATO"], hpText = L["TEXTO DE VIDA"], led = "LED", code = L["CÓDIGO"],
 	pct = L["PORCENTAJE"], cast = L["LANZAMIENTO"], buffs = L["BUFFS"], debuffs = L["DEBUFFS"],
+	val = L["CIFRA DE VIDA"], mark = L["OBJETIVO"], group = L["ETIQUETA"],
 	icon = L["ICONO"], text = L["HECHIZO"], time = L["TIEMPO"], shield = L["ESCUDO"], bar = L["BARRA"],
 }
 GD.DESC = {
@@ -92,7 +101,10 @@ GD.DESC = {
 	hpText = L["Vida en número o porcentaje."],
 	led = L["Luz de estado: verde amistoso, roja hostil."],
 	code = L["Número del marco."],
-	pct = L["Porcentaje de vida del jefe."],
+	pct = L["Porcentaje de vida."],
+	val = L["Vida en número, junto al porcentaje."],
+	mark = L["Cómo se distingue tu objetivo: borde blanco y, en LÍNEA, dos flechas."],
+	group = L["Etiqueta con el número del grupo."],
 	cast = L["Barra de lanzamiento del jefe, pegada debajo."],
 	buffs = L["Buffs del miembro (apagados de serie). Elige dónde van, si se ve el tiempo y si solo los tuyos."],
 	icon = L["Icono del hechizo. Con DIAMOND, tamaño y posición son los de ROMBO (CAST)."],
@@ -102,6 +114,7 @@ GD.DESC = {
 	bar = L["La barra de progreso (las demás piezas no la siguen). El alto se cambia en TAMAÑO."],
 }
 GD.NOSIZE = { hp = true, power = true, bar = true }
+GD.ONLYSHOW = { mark = true, group = true } -- solo mostrar u ocultar
 GD.RANGE = { -80, 80, -40, 40 }
 GD.KIND_RANGE = { boss = { -150, 150, -60, 60 }, tot = { -120, 120, -50, 50 }, pet = { -120, 120, -50, 50 },
 	focus = { -120, 120, -50, 50 }, cast_player = { -150, 150, -60, 60 }, cast_target = { -150, 150, -60, 60 },
@@ -111,7 +124,10 @@ GD.DEFAULT_OFF = { buffs = true, debuffs = true }
 -- ...salvo en UF-2 (encendidos con AURAS EN UF-2)
 GD.KIND_DEFAULT_ON = { uf2 = { buffs = true, debuffs = true } }
 local AURA_EXTRA = { "anchor", "timer", "mine", "perLine", "rows", "growH", "growV" }
-GD.EXTRA = { buffs = AURA_EXTRA, debuffs = AURA_EXTRA }
+GD.EXTRA = { buffs = AURA_EXTRA, debuffs = AURA_EXTRA, level = { "when" }, power = { "who" }, mark = { "arrows" } }
+-- Opciones de los diseños nuevos: nivel SIEMPRE / SI ES DISTINTO, recurso de
+-- TODOS / SANADORES, flechas del objetivo (solo LÍNEA)
+local SKIN_FIELD = { when = true, who = true, arrows = true }
 -- Distribución (POR FILA, FILAS, CRECE): solo UF-1 y UF-2
 local LAYOUT_FIELD = { perLine = true, rows = true, growH = true, growV = true }
 local LAYOUT_KIND = {
@@ -123,6 +139,7 @@ GD.PART_ANCHOR = { uf1 = { debuffs = "TOP" }, uf2 = { buffs = "TOP_RIGHT" } }
 function GD:OffByDefault(kind, part)
 	local on = self.KIND_DEFAULT_ON[kind]
 	if on and on[part] then return false end
+	if MS:OffByDefault(kind, part) then return true end
 	return self.DEFAULT_OFF[part] and true or false
 end
 GD.KIND_ANCHOR = { party = "RIGHT", ["20"] = "INSIDE", ["40"] = "INSIDE", uf1 = "BOTTOM", uf2 = "BOTTOM_RIGHT" }
@@ -135,10 +152,14 @@ function GD:HasExtra(kind, part, field)
 	-- SOLO TUYOS: grupo, banda y debuffs de UF-2 (en enemigos)
 	if field == "mine" and (kind == "uf1" or (kind == "uf2" and part == "buffs")) then return false end
 	if LAYOUT_FIELD[field] and not LAYOUT_KIND[kind] then return false end
+	if SKIN_FIELD[field] then
+		local st = MS:Style(kind)
+		if not st or (field == "arrows" and st ~= "LINE") then return false end
+	end
 	for _, f in ipairs(self.EXTRA[part] or {}) do if f == field then return true end end
 	return false
 end
-local EXTRA_DEFAULT = { timer = true, growH = "AUTO", growV = "OUT" }
+local EXTRA_DEFAULT = { timer = true, growH = "AUTO", growV = "OUT", when = "DIFF", arrows = true }
 function GD:Opt(kind, part, field)
 	local d = self:Slot(kind, part)
 	local v = d and d[field]
@@ -147,6 +168,7 @@ function GD:Opt(kind, part, field)
 		local pa = self.PART_ANCHOR[kind]
 		return (pa and pa[part]) or self.KIND_ANCHOR[kind] or "BOTTOM"
 	end
+	if field == "who" then return kind == "party" and "ALL" or "HEAL" end
 	if field == "mine" then return kind ~= "uf1" and not (kind == "uf2" and part == "buffs") end
 	local lk = LAYOUT_KIND[kind] and LAYOUT_KIND[kind][part]
 	if lk and lk[field] then return lk[field] end
@@ -154,17 +176,19 @@ function GD:Opt(kind, part, field)
 end
 function GD:Range(kind) return self.KIND_RANGE[kind] or self.RANGE end
 function GD:HasPart(kind, part)
+	if MS.MEMBER[kind] and not MS:HasPart(kind, part, MS:Style(kind)) then return false end
 	for _, p in ipairs(self.KIND_PARTS[kind] or {}) do if p == part then return true end end
 	return false
 end
 
 local function Root(kind)
-	if kind == "party" then
-		HUI.db.party = HUI.db.party or {}
-		return HUI.db.party, "design"
-	elseif kind == "20" or kind == "40" then
-		HUI.db.raid = HUI.db.raid or {}
-		return HUI.db.raid, "design" .. kind
+	if MS.MEMBER[kind] then
+		-- cada diseño guarda las suyas: design_LINE, design20_LINE...
+		local st = MS:Style(kind)
+		local tail = (kind == "party" and "" or kind) .. (st and "_" .. st or "")
+		local sec = kind == "party" and "party" or "raid"
+		HUI.db[sec] = HUI.db[sec] or {}
+		return HUI.db[sec], "design" .. tail
 	end
 	HUI.db.unitframes = HUI.db.unitframes or {}
 	return HUI.db.unitframes, "gd_" .. kind
@@ -205,7 +229,7 @@ function GD:Set(kind, part, field, v, quiet)
 		local d = self:Slot(kind, part, true)
 		if field == "show" and self:OffByDefault(kind, part) then d.show = v and true or nil
 		elseif field == "show" then if v == false then d.show = false else d.show = nil end
-		elseif field == "anchor" or field == "timer" or field == "mine" or LAYOUT_FIELD[field] then
+		elseif field == "anchor" or field == "timer" or field == "mine" or LAYOUT_FIELD[field] or SKIN_FIELD[field] then
 			d[field] = nil
 			if v ~= self:Opt(kind, part, field) then d[field] = v end
 		elseif field == "size" then d.size = (v ~= 1) and v or nil
@@ -221,7 +245,8 @@ end
 
 function GD:Reset(kind)
 	local db, key = Root(kind)
-	db[key] = nil
+	-- (diseños nuevos: vacío, no nil, que volvería a heredar los buffs de antes)
+	db[key] = MS:Style(kind) and {} or nil
 	local unit = self.KIND_UNIT[kind]
 	if unit and HUI.UF then
 		for _, k in ipairs({ "portScale_", "portX_", "portY_" }) do HUI.db.unitframes[k .. unit] = nil end
@@ -294,7 +319,7 @@ local function Place(r, dx, dy, div, moved)
 	if not r.huiGDPts or #r.huiGDPts == 0 then return end
 	r:ClearAllPoints()
 	for _, pt in ipairs(r.huiGDPts) do
-		local a = moved and moved[pt[2]]
+		local a = moved and not r.huiGDFollow and moved[pt[2]]
 		local ax, ay = a and a[1] or 0, a and a[2] or 0
 		r:SetPoint(pt[1], pt[2], pt[3], (pt[4] or 0) + (dx - ax) / div, (pt[5] or 0) + (dy - ay) / div)
 	end
@@ -319,6 +344,8 @@ function GD:Apply(f, kind, preview)
 		local r = part ~= "buffs" and self:Region(f, kind, part)
 		if part == "buffs" then
 			self:ApplyBuffs(f, kind, preview)
+		elseif r and self.ONLYSHOW[part] then
+			r:SetAlpha((self:Get(kind, part)) and 1 or off)
 		elseif r then
 			local show, size, dx, dy = self:Get(kind, part)
 			if r.SetAlpha then r:SetAlpha(show and 1 or off) end
@@ -335,11 +362,13 @@ function GD:Apply(f, kind, preview)
 					r.huiGDSize = r.huiGDSize or { r:GetSize() }
 					r:SetSize(r.huiGDSize[1] * size, r.huiGDSize[2] * size)
 				end
-				Place(r, dx, dy, 1, moved)
+				-- (nombre, nivel y corona de los diseños nuevos: MS:Fit)
+				if not r.huiOwnPlace then Place(r, dx, dy, 1, moved) end
 			end
 		end
 	end
 	HUI:ApplyFrameLook(f, kind) -- letra y textura propias de este tipo de marco
+	if f.mstyle then MS:Fit(f) end
 end
 
 -- Nivel de un miembro (grupo y banda): apagado si es el tuyo, resaltado si
@@ -389,10 +418,14 @@ end
 local function FitHitParty(f) GD:FitHit(f, { f.port, f.hp, f.power, f.role, f.leader }) end
 
 -- BUFFS de un miembro: bloque de auras (o de muestra en la vista previa),
--- creado la primera vez que se enciende
+-- creado la primera vez que se enciende. f.buffSample (/enso test party): un
+-- marco de verdad enseña los de muestra y esconde los suyos hasta que acabe
 function GD:ApplyBuffs(f, kind, preview)
 	local show, size, dx, dy = self:Get(kind, "buffs")
-	local o = f.buffBlock
+	local slot, other = "buffBlock", f.buffFake
+	if f.buffSample then preview, slot, other = true, "buffFake", f.buffBlock end
+	if other then other:SetShown(false) end
+	local o = f[slot]
 	if not o and (show or preview) then
 		local opts = CopyTable(self.BUFF_OPTS[kind] or self.BUFF_OPTS.party)
 		if preview then
@@ -401,7 +434,7 @@ function GD:ApplyBuffs(f, kind, preview)
 			opts.unit = f.buffUnit or f.unit or (f.GetAttribute and f:GetAttribute("unit"))
 			o = HUI:CreateBuffBlock(f, opts)
 		end
-		f.buffBlock = o
+		f[slot] = o
 	end
 	if not o then return end
 	if preview then
@@ -413,7 +446,9 @@ function GD:ApplyBuffs(f, kind, preview)
 	end
 	o:SetTimer(self:Opt(kind, "buffs", "timer"))
 	o:SetFilter(self:Opt(kind, "buffs", "mine") and "HELPFUL|PLAYER" or "HELPFUL")
-	o:Place(self:Opt(kind, "buffs", "anchor"), size, dx, dy)
+	local anchor = self:Opt(kind, "buffs", "anchor")
+	-- (diseños nuevos: a la derecha se deja sitio a un icono de disipable)
+	o:Place(anchor, size, dx + (f.mstyle and MS:BuffShift(f, anchor) or 0), dy)
 end
 
 -- Debuffs de muestra (vista previa: magia, maldición, enfermedad)
@@ -640,14 +675,18 @@ local function CreateMember(container, unit, index)
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", GameTooltip_Hide)
-	PF.Skin(f, W, H, HP, PW)
+	if MS:Style("party") then MS:Skin(f, "party") else PF.Skin(f, W, H, HP, PW) end
 	HUI:AttachRaidMark(f, 16, 0)
 	f.huiMarkAt = function() return f.port or f end
 	-- Debuffs que TÚ puedes disipar (borde del color del tipo), a la derecha
 	-- (ALEGRE: a la izquierda del retrato, creciendo hacia fuera)
-	f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
-		size = 18, max = 3, perLine = 3, debuff = true, growLeft = f.alegre or nil })
-	if f.dispel then
+	if f.mstyle then
+		MS:AddDispel(f, unit)
+	else
+		f.dispel = HUI:CreateAuraContainer(f, { unit = unit, filter = "HARMFUL|RAID",
+			size = 18, max = 3, perLine = 3, debuff = true, growLeft = f.alegre or nil })
+	end
+	if f.dispel and not f.mstyle then
 		PF.PlaceDispel(f)
 		-- por encima de la vida (el rastro la sube y el agua va encima): el
 		-- diseñador puede llevar los disipables sobre la barra
@@ -832,6 +871,7 @@ end
 function PF:UpdateHealth(f)
 	if self.test then return end
 	local u = f.unit
+	if f.mstyle then return MS:Health(f, u) end
 	if not UnitExists(u) then return end
 	f.hp:SetMinMaxValues(0, UnitHealthMax(u))
 	HUI:SetBar(f.hp, UnitHealth(u), u)
@@ -853,6 +893,7 @@ end
 function PF:UpdateInfo(f)
 	if self.test then return end
 	local u = f.unit
+	if f.mstyle then return MS:Update(f, u) end
 	if not UnitExists(u) then return end
 	-- (ALEGRE: el nombre tal cual, como la captura; si no, en mayúsculas)
 	if f.alegre or HUI.isMinimal then f.name:SetText(UnitName(u)) else f.name:SetText(HUI:SafeUpper(UnitName(u))) end
@@ -873,6 +914,7 @@ end
 
 function PF:UpdatePower(f)
 	if self.test or not f.power:IsShown() then return end
+	if f.mstyle then return MS:Power(f, f.unit) end
 	HUI:UpdatePowerBar(f.power, f.unit)
 end
 
@@ -891,6 +933,14 @@ end
 
 function PF:UpdateAll()
 	for _, f in ipairs(self.frames) do self:UpdateInfo(f) end
+	self:UpdateHead()
+end
+
+-- PANEL: el panel de detrás, tan alto como miembros haya
+function PF:UpdateHead()
+	if not self.head then return end
+	local n = self.test and #self.frames or IsInGroup() and math.min(5, (GetNumSubgroupMembers() or 0) + 1) or 0
+	self.head:Set(n, L["Grupo"])
 end
 
 ---------------------------------------------------------------------------
@@ -955,13 +1005,25 @@ function PF:SetTestMode(on)
 			if f.unit == "player" then UnregisterStateDriver(f, "visibility") else UnregisterUnitWatch(f) end
 			f:SetAttribute("unit", "player")
 			f:Show()
-			PaintFake(f, d)
+			if f.mstyle then
+				d = MS.SAMPLE[i]
+				MS:Fake(f, i)
+			else
+				PaintFake(f, d)
+			end
+			f.buffSample = true
+			GD:ApplyBuffs(f, "party")
 			f:SetAlpha(d.far and OUT_OF_RANGE_ALPHA or 1)
 		end
+		self:UpdateHead()
+		self:ApplyFonts()
 		HUI:Print(L["Prueba de grupo ACTIVADA. Escribe /enso test party otra vez para salir."])
 	else
 		for _, f in ipairs(self.frames) do
 			f:SetAttribute("unit", f.unit)
+			f.buffSample = nil
+			if f.dispFake then f.dispFake:Hide() end
+			GD:ApplyBuffs(f, "party")
 			f:SetAlpha(1)
 			if f.unit == "player" then
 				RegisterStateDriver(f, "visibility", "[group] show; hide")
@@ -990,6 +1052,11 @@ end
 -- Un miembro de muestra (marco normal, no seguro) para el diseñador
 function PF:CreateDesignPreview(parent)
 	PF.AddPortPart()
+	if MS:Style("party") then
+		self.dpreview = MS:CreatePreview(parent, "party", 5)
+		self:PaintDesignPreview()
+		return self.dpreview
+	end
 	local W, H, HP, _, PW = Dims()
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetSize(W, H)
@@ -1037,6 +1104,7 @@ end
 
 function PF:PaintDesignPreview()
 	local f = self.dpreview
+	if f.mstyle then return MS:PaintPreview(f, HUI.db.party and HUI.db.party.font) end
 	local W, H, HP, GAP, PW = Dims()
 	for j, m in ipairs({ f, unpack(f.ghosts or {}) }) do
 		m:SetSize(W, H)
@@ -1064,7 +1132,7 @@ end
 
 -- Aplicar el tamaño de HUB-1 (marcos seguros: solo fuera de combate)
 function PF:ApplySize()
-	if not self.container then return end
+	if not self.container or Stale() then return end
 	if InCombatLockdown() then self.pendingSize = true return end
 	self.pendingSize = false
 	local W, H, HP, GAP, PW = Dims()
@@ -1072,14 +1140,20 @@ function PF:ApplySize()
 		f:SetSize(W, H)
 		f:ClearAllPoints()
 		f:SetPoint("TOPLEFT", self.container, "TOPLEFT", 0, -(i - 1) * (H + GAP))
-		f.name:SetWidth(NameW(f, W))
-		if f.port then f.port:SetSize(H, H) f.port.huiGDSize = nil end
-		PlaceBars(f, H, HP, PW)
-		GD:Apply(f, "party")
-		PlaceCrown(f)
+		if f.mstyle then
+			MS:Apply(f)
+			if self.test then MS:Fake(f, i) else self:UpdateInfo(f) end
+		else
+			f.name:SetWidth(NameW(f, W))
+			if f.port then f.port:SetSize(H, H) f.port.huiGDSize = nil end
+			PlaceBars(f, H, HP, PW)
+			GD:Apply(f, "party")
+			PlaceCrown(f)
+			if not self.test then self:UpdatePower(f) end
+		end
 		FitHitParty(f)
-		if not self.test then self:UpdatePower(f) end
 	end
+	self:UpdateHead()
 	if self.dpreview then self:PaintDesignPreview() end
 	self.container:SetSize(W, #UNITS * (H + GAP) - GAP)
 	self:ApplyFonts()
@@ -1087,18 +1161,25 @@ end
 
 -- LETRA GRUPO (HUB-1): solo texto, vale también en combate
 function PF:ApplyFonts()
-	if self.container then HUI:ApplyFontScale(self.container, HUI.db.party and HUI.db.party.font or 1) end
+	if not self.container then return end
+	HUI:ApplyFontScale(self.container, HUI.db.party and HUI.db.party.font or 1)
+	-- otra letra, otro ancho: el nombre se vuelve a ajustar
+	for _, f in ipairs(self.frames or {}) do if f.mstyle then MS:Fit(f) end end
+	self:UpdateHead()
 end
 
 -- ALEGRE: el retrato es una pieza más del diseñador (mostrar, tamaño,
 -- posición). Solo ahí existe, así que se añade al construir.
 function PF.AddPortPart()
-	if not HUI.isAlegre or GD:HasPart("party", "port") then return end
-	table.insert(GD.KIND_PARTS.party, 1, "port")
+	if not HUI.isAlegre or GD.KIND_PARTS.party[1] == "port" then return end
+	-- (banda: el círculo, solo en los diseños nuevos; MS:HasPart)
+	for kind in pairs(MS.MEMBER) do table.insert(GD.KIND_PARTS[kind], 1, "port") end
 end
 
 function PF:Build()
 	PF.AddPortPart()
+	MS:Seed("party")
+	self.built = MS:Key("party")
 	local W, H, _, GAP = Dims()
 	local c = CreateFrame("Frame", "Enso_Party", UIParent)
 	c:SetSize(W, #UNITS * (H + GAP) - GAP)
@@ -1111,6 +1192,7 @@ function PF:Build()
 		self.frames[i] = f
 		self.byUnit[u] = f
 	end
+	if self.built == "PANEL" then self.head = MS:Head(c, c, "party", "PANEL") end
 
 	HUI:MakeMovable(c, "party", { "LEFT", "LEFT", 24, 80 },
 		{ mouseOnlyUnlocked = true, label = "PF-1  ·  PARTY" })
@@ -1123,7 +1205,8 @@ function PF:Build()
 	HUI:SafeRegister(ev, "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER")
 	HUI:SafeRegister(ev, "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_CONNECTION", "UNIT_FLAGS",
 		"UNIT_NAME_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PARTY_LEADER_CHANGED",
-		"PLAYER_ENTERING_WORLD", "UNIT_LEVEL", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED", "UNIT_PORTRAIT_UPDATE")
+		"PLAYER_ENTERING_WORLD", "UNIT_LEVEL", "PLAYER_LEVEL_UP", "PLAYER_REGEN_ENABLED", "UNIT_PORTRAIT_UPDATE",
+		"PLAYER_TARGET_CHANGED")
 	ev:SetScript("OnEvent", function(_, event, unit)
 		if event:sub(1, 5) == "UNIT_" then
 			local f = unit and PF.byUnit[unit]
@@ -1131,6 +1214,9 @@ function PF:Build()
 			if event == "UNIT_NAME_UPDATE" or event == "UNIT_LEVEL" or event == "UNIT_PORTRAIT_UPDATE" then PF:UpdateInfo(f)
 			elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then PF:UpdatePower(f)
 			else PF:UpdateHealth(f) end
+		elseif event == "PLAYER_TARGET_CHANGED" then
+			if PF.test then return end
+			for _, f in ipairs(PF.frames) do if f.mstyle then MS:Target(f, f.unit) end end
 		elseif event == "PLAYER_REGEN_ENABLED" then
 			if PF.pendingSize then PF:ApplySize() end
 		else

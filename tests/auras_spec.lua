@@ -376,3 +376,113 @@ test("plano: un texto con la vida protegida no descuadra la medida", function()
 	local b = CF.ui.FitPreview(f, box, 1)
 	eq(b[2], 1, "cabe a su tamaño") eq(b[3], -50, "de 400 a 700: el centro es 550") eq(b[4], -31, "de 280 a 370, y el hueco del título")
 end)
+
+test("auras: la lista de posiciones nombra las cuatro esquinas y cada una va a la suya", function()
+	local G = new({ container = true })
+	local CF, page = config(G)
+	local at, GD = "TOP", G.HUI.GroupDesign
+	GD.Opt = function(_, _, _, field) if field == "anchor" then return at end end
+	GD.Set = function(_, _, _, field, v) if field == "anchor" then at = v end end
+	local rows = CF:ExtraRows(page, 0, 0, 300, function() return "uf2" end, function() return "buffs" end, function() end)
+	local cycler
+	for _, r in ipairs(rows) do if r.field == "anchor" then cycler = r.ctl end end
+	local frame = stub.frame("Frame")
+	local block = G.HUI:CreateBuffBlock(frame, { unit = "target", filter = "HELPFUL", size = 20, max = 4, perLine = 4, gap = 2 })
+	local function Name()
+		for _, r in ipairs(cycler.children) do if type(r.text) == "string" and #r.text > 1 then return r.text end end
+	end
+	local want = { TOP = { "ARRIBA IZQ.", "BOTTOMLEFT", "TOPLEFT" }, TOP_RIGHT = { "ARRIBA DCHA.", "BOTTOMRIGHT", "TOPRIGHT" },
+		BOTTOM = { "ABAJO IZQ.", "TOPLEFT", "BOTTOMLEFT" }, BOTTOM_RIGHT = { "ABAJO DCHA.", "TOPRIGHT", "BOTTOMRIGHT" } }
+	local seen = 0
+	for _ = 1, #G.HUI.BUFF_ANCHORS do
+		local w = want[at]
+		if w then
+			seen = seen + 1
+			eq(Name(), w[1], at .. ": nombre")
+			block:Place(at, 1, 0, 0)
+			local pt, _, rp, x = block.c:GetPoint(1)
+			eq(pt, w[2], at .. ": esquina del bloque") eq(rp, w[3], at .. ": esquina del marco") eq(x, 0, at .. ": pegado al borde")
+		end
+		cycler.scripts.OnMouseWheel(cycler, -1)
+	end
+	eq(seen, 4, "las cuatro") eq(at, "TOP", "y da la vuelta")
+end)
+
+---------------------------------------------------------------------------
+-- Grupo y banda de prueba (/enso test party · raid): buffs de muestra en todos
+---------------------------------------------------------------------------
+local function group(file, mod)
+	local G = new({ container = true })
+	local env, HUI = G.env, G.HUI
+	setmetatable(HUI, { __index = function(t, k)
+		if type(k) ~= "string" or not k:match("^%u%l") then return nil end
+		if k:match("^Create") then return function(_, p) return p:CreateTexture() end end
+		return function() end
+	end })
+	HUI.CreatePowerBar = function(_, p) return stub.CreateFrame("StatusBar", nil, p) end
+	HUI.RegisterTest = function(_, k, fn) G.test = fn end
+	HUI.ReadPoints = function(_, r) return {} end
+	HUI.media.path, HUI.UF, HUI.colors.warn, HUI.colors.led = "", nil, { 1, 1, 0 }, { 0, 1, 0 }
+	HUI.db.party, HUI.db.raid = { design = { buffs = { show = true } } }, { design20 = { buffs = { show = true } } }
+	env.CopyTable = function(t) local o = {} for k, v in pairs(t) do o[k] = v end return o end
+	env.RAID_CLASS_COLORS, env.PowerBarColor = {}, {}
+	env.UnitLevel = function() return 25 end
+	for _, n in ipairs({ "RegisterUnitWatch", "UnregisterUnitWatch", "GameTooltip_Hide" }) do env[n] = function() end end
+	loadIn(env, G.ns, "Modules/MemberSkins.lua")
+	loadIn(env, G.ns, "Modules/Party.lua")
+	if file then loadIn(env, G.ns, file) end
+	return G, HUI.modules[mod]
+end
+local function shownIcons(row)
+	local n = 0
+	for _, b in ipairs(row.icons) do if b:IsShown() then n = n + 1 end end
+	return n
+end
+test("grupo de prueba: los cinco enseñan buffs de muestra, y al salir vuelven los de verdad", function()
+	local G, PF = group(nil, "Party")
+	PF.container, PF.frames = stub.frame("Frame"), {}
+	PF.UpdateAll = function() end
+	for i, u in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+		local f = stub.CreateFrame("Button", nil, PF.container)
+		f.unit = u
+		PF.Skin(f, 130, 34, 7, 3)
+		G.HUI.GroupDesign:ApplyBuffs(f, "party")
+		PF.frames[i] = f
+	end
+	G.test()
+	for i, f in ipairs(PF.frames) do
+		eq(f.buffFake.row:IsShown(), true, i .. ": muestra") eq(shownIcons(f.buffFake.row), 6, i .. ": seis iconos")
+		eq(f.buffBlock.c:IsShown(), false, i .. ": los suyos, escondidos")
+	end
+	-- cambiar el diseño con la prueba puesta no saca los de verdad
+	G.HUI.GroupDesign:ApplyBuffs(PF.frames[2], "party")
+	eq(PF.frames[2].buffBlock.c:IsShown(), false, "siguen escondidos")
+	G.test()
+	for i, f in ipairs(PF.frames) do
+		eq(f.buffFake.row:IsShown(), false, i .. ": sin muestra") eq(f.buffBlock.c:IsShown(), true, i .. ": los suyos")
+		eq(f.buffBlock.unit, f.unit, i .. ": de su unidad")
+	end
+end)
+test("grupo de prueba: con los buffs apagados no enseña ninguno", function()
+	local G, PF = group(nil, "Party")
+	G.HUI.db.party.design = {}
+	PF.container, PF.frames = stub.frame("Frame"), {}
+	local f = stub.CreateFrame("Button", nil, PF.container)
+	f.unit = "player"
+	PF.Skin(f, 130, 34, 7, 3)
+	f.buffSample = true
+	local alpha
+	local Make = G.HUI.CreateFakeBuffBlock
+	function G.HUI:CreateFakeBuffBlock(...) local o = Make(self, ...) o.row.SetAlpha = function(_, a) alpha = a end return o end
+	G.HUI.GroupDesign:ApplyBuffs(f, "party")
+	eq(alpha, 0, "invisibles") eq(f.buffBlock, nil, "ni crea los de verdad")
+end)
+test("banda de prueba: los veinte enseñan buffs de muestra", function()
+	local G, RD = group("Modules/Raid.lua", "Raid")
+	RD.holder20 = stub.frame("Frame")
+	G.test()
+	eq(#RD.preview.members, 20, "veinte")
+	for i, b in ipairs(RD.preview.members) do
+		eq(b.buffBlock and b.buffBlock.fake, true, i .. ": de muestra") eq(shownIcons(b.buffBlock.row), 3, i .. ": tres iconos")
+	end
+end)

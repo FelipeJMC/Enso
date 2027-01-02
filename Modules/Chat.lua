@@ -453,10 +453,9 @@ function Chat:SkinFrame(cf)
 
 	cf.huiOrigFont = { cf:GetFont() }
 	cf.huiOrigShadow = { cf:GetShadowColor() }
-	self:ApplyFont(cf)
-
 	SkinTab(TabOf(cf))
 	self:SkinEditBox(cf.editBox or _G[name .. "EditBox"], cf)
+	self:ApplyFont(cf)
 	if cf.ScrollToBottomButton then SkinIconButton(cf.ScrollToBottomButton, "chevrons_down", 11) end
 	self:SkinScrollBar(cf.ScrollBar)
 
@@ -464,26 +463,7 @@ function Chat:SkinFrame(cf)
 	cf:HookScript("OnShow", function() Chat:SetAlert(cf, nil) end)
 end
 
--- Fuente de los mensajes (HUB-1 > GENERAL > CHAT: FUENTE), en vivo:
--- la nuestra o la original de Blizzard (con cirílico/asiático)
-function Chat:ApplyFont(cf)
-	local orig = cf.huiOrigFont
-	if not orig then return end
-	local _, size = cf:GetFont()
-	if HUI.db.chat.font then
-		cf:SetFont(M.font, size or 13, "")
-		cf:SetShadowColor(0, 0, 0, 0.8)
-		cf:SetShadowOffset(1, -1)
-	elseif orig[1] then
-		cf:SetFont(orig[1], size or orig[2] or 13, orig[3] or "")
-		local sh = cf.huiOrigShadow or {}
-		cf:SetShadowColor(sh[1] or 0, sh[2] or 0, sh[3] or 0, sh[4] or 1)
-	end
-end
-
-function Chat:ApplyFonts()
-	for cf in pairs(self.frames or {}) do self:ApplyFont(cf) end
-end
+-- La letra (ApplyFont, ApplyFonts) está en ChatFont.lua
 
 function Chat:SkinAll()
 	if type(CHAT_FRAMES) == "table" then
@@ -1131,7 +1111,7 @@ HUI:RegisterCommand("chatfont", L["alternar fuente del chat UI/Blizzard"], funct
 	local cfg = HUI.db.chat
 	cfg.font = not cfg.font
 	Chat:ApplyFonts()
-	HUI:Print(L["Fuente del chat: "] .. (cfg.font and "Enso (Chakra Petch)" or L["Blizzard (con cirílico/asiático)"]))
+	HUI:Print(L["Fuente del chat: "] .. (cfg.font and "Enso" or L["Blizzard (con cirílico/asiático)"]))
 end)
 
 ---------------------------------------------------------------------------

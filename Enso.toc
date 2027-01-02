@@ -3,7 +3,7 @@
 ## Notes: Calm (ZEN) or colorful (POP) interface built around a central circle. Type /enso to see the commands.
 ## Notes-esES: Interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central. Escribe /enso para ver los comandos.
 ## Notes-esMX: Interfaz tranquila (ZEN) o con color (POP) alrededor de un círculo central. Escribe /enso para ver los comandos.
-## Version: 1.9.2
+## Version: 1.10.0
 ## X-Curse-Project-ID: 1901408
 ## SavedVariables: EnsoDB
 ## SavedVariablesPerCharacter: EnsoCharDB
@@ -27,6 +27,7 @@ Slant.lua
 Modules\DataBar.lua
 Modules\Menu.lua
 Modules\Chat.lua
+Modules\ChatFont.lua
 Modules\FriendToast.lua
 Modules\Objectives.lua
 Modules\QuestCore.lua
@@ -41,6 +42,7 @@ Modules\PlateCore.lua
 Modules\PlateBase.lua
 Modules\PlateParts.lua
 Modules\Plates.lua
+Modules\MemberSkins.lua
 Modules\Party.lua
 Modules\Cooldowns.lua
 Modules\Resources.lua
@@ -81,6 +83,13 @@ Modules\Ammo.lua
 Modules\Drawer.lua
 Modules\Arcade.lua
 Modules\GrifoArt.lua
+Modules\ArcadeArt.lua
+Modules\ArcadeScreen.lua
+Modules\ArcadePool.lua
+Modules\SerpienteCore.lua
+Modules\Serpiente.lua
+Modules\PilaCore.lua
+Modules\Pila.lua
 Modules\GrifoCore.lua
 Modules\Grifo.lua
 Modules\Swing.lua
