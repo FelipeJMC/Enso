@@ -230,44 +230,26 @@ function LR:StopAll()
 	for _, id in ipairs({ unpack(self.active) }) do self:Stop(id) end
 end
 
--- Ventanas de Blizzard: fuera. UIParent (o el marco que sea en cada
--- cliente) abre una GroupLootFrameN por tirada; esos marcos pueden crearse
--- tarde (addon de Blizzard cargado al vuelo), así que se repasa al cargar
--- addons, al entrar al mundo y en cada tirada. A cada ventana se le engancha
--- OnShow → Hide. Solo marcos de Blizzard con nombre conocido (los addons
--- de botín de otros, p. ej. de banda, siguen recibiendo el evento). El
--- contenedor no se oculta: también lleva la tirada de bonificación.
-local function KillLootFrame(g)
-	if not g or g.huiMuted then return end
-	g.huiMuted = true
-	pcall(g.UnregisterAllEvents, g)
-	g:Hide()
-	g:HookScript("OnShow", function(self) self:Hide() end)
-end
-local function IsBlizzLootOwner(fr)
-	if fr == UIParent or fr == GroupLootContainer then return true end
-	local ok, name = pcall(fr.GetName, fr)
-	return ok and type(name) == "string" and (name:find("^GroupLoot") ~= nil)
+-- Ventanas de Blizzard: invisibles y sin ratón, pero ABIERTAS. Blizzard las
+-- apunta en GroupLootContainer, un botón sin dibujo centrado en la pantalla que
+-- crece 100 por ventana, y solo las borra de ahí al acabar la tirada y si la
+-- ventana sigue a la vista. Antes se cerraban al abrirse: el contenedor crecía
+-- con cada tirada hasta tapar toda la columna central (ni cámara, ni botín).
+-- Solo métodos del motor, sin llamar a funciones de Blizzard. El contenedor
+-- lleva también la tirada de bonificación, que tiene su propio ratón.
+local function NoMouse(f)
+	pcall(f.EnableMouse, f, false)
+	for _, c in ipairs({ f:GetChildren() }) do NoMouse(c) end
 end
 local function MuteBlizzard()
-	if UIParent then
-		UIParent:UnregisterEvent("START_LOOT_ROLL")
-		UIParent:UnregisterEvent("CANCEL_LOOT_ROLL")
-	end
-	if GetFramesRegisteredForEvent then
-		for _, e in ipairs({ "START_LOOT_ROLL", "CANCEL_LOOT_ROLL" }) do
-			for _, fr in ipairs({ GetFramesRegisteredForEvent(e) }) do
-				if fr ~= LR.ev and IsBlizzLootOwner(fr) then pcall(fr.UnregisterEvent, fr, e) end
-			end
+	if GroupLootContainer then pcall(GroupLootContainer.EnableMouse, GroupLootContainer, false) end
+	for i = 1, math.max(NUM_GROUP_LOOT_FRAMES or 4, 4) do
+		local g = _G["GroupLootFrame" .. i]
+		if g and not g.huiMuted then
+			g.huiMuted = true
+			g:SetAlpha(0)
+			NoMouse(g)
 		end
-	end
-	for i = 1, math.max(NUM_GROUP_LOOT_FRAMES or 4, 4) do KillLootFrame(_G["GroupLootFrame" .. i]) end
-	-- Por si el juego las abre por otro camino
-	if GroupLootFrame_OpenNewFrame and not LR.hookedOpen then
-		LR.hookedOpen = true
-		hooksecurefunc("GroupLootFrame_OpenNewFrame", function()
-			for i = 1, math.max(NUM_GROUP_LOOT_FRAMES or 4, 4) do KillLootFrame(_G["GroupLootFrame" .. i]) end
-		end)
 	end
 end
 

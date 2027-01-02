@@ -1,3 +1,11 @@
+**1.9.2**
+
+- Fixed: after a few loot rolls in a group, the center of the screen stopped responding to the mouse. You couldn't turn the camera or loot there. An invisible Blizzard frame grew with every roll.
+
+---
+
+- Arreglado: después de varias tiradas de botín en grupo, el centro de la pantalla dejaba de responder al ratón. Ahí no se podía girar la cámara ni coger botín. Un marco invisible de Blizzard crecía con cada tirada.
+
 **1.9.1**
 
 - Quest list: timed quests now show in Ensō's own list, under “Now”, with their countdown. In WoW Forever the game's timer was hidden behind the list. They appear even if you don't track them, and with less than 10 minutes left they get highlighted on their own.
