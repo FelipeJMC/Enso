@@ -86,19 +86,30 @@ function QL:Refresh()
 	if not self.view then return end
 	local now, view, a = GetTime(), self.view, self.anchor
 	local quests, focus, popups
+	self.taken, self.panel = {}, QD.OwnPanel()
 	if self.sample then
-		quests, focus, popups = QD.Sample(18), -1, {}
+		quests, focus, popups = QD.Sample(18, self.sample), -1, {}
 	else
-		quests, popups = QD.Read(), QD.Popups()
+		popups = QD.Popups()
+		quests, self.taken = QD.Read()
+		self.taken = self.taken or {}
+		-- una etapa solo cabe entera en la destacada: sin ella, la enseña Blizzard
+		if self:Get("focus") == "NONE" and quests[1] and quests[1].scenario then
+			self.taken.ScenarioObjectiveTracker = nil
+			table.remove(quests, 1)
+		end
 		QC.Advance(self.F, quests, now)
 		focus = QC.Focus(self.F, quests, self:Get("focus"), now)
 	end
 	local groups = QC.Groups(quests, focus, { ready = self:Get("ready"), combat = self:Get("combat"), inCombat = self.combat })
-	local ready = 0
-	for _, quest in ipairs(quests) do if quest.state == "ready" then ready = ready + 1 end end
+	local ready, total = 0, 0
+	for _, quest in ipairs(quests) do
+		if quest.state == "ready" then ready = ready + 1 end
+		if not (quest.task or quest.scenario) then total = total + 1 end
+	end
 
 	if self.combat and self:Get("combat") == "NONE" then popups = {} end
-	self.model = { groups = groups, total = #quests, ready = ready, popups = popups, closed = HUI.char.quests.closed }
+	self.model = { groups = groups, total = total, ready = ready, popups = popups, closed = HUI.char.quests.closed }
 
 	self:Place()
 	if #groups + #popups > 0 and next(self.hidden) == nil then
@@ -141,7 +152,7 @@ function QL:Paint()
 	if self.ticking or m.closed then return end
 	for _, g in ipairs(m.groups) do
 		for _, quest in ipairs(g.list) do
-			if quest.ends and quest.ends > now and quest.state == "active" then
+			if quest.ends and quest.ends > now and quest.state ~= "failed" then
 				self.ticking = true
 				C_Timer.After(1, function()
 					QL.ticking = nil
@@ -285,24 +296,33 @@ function QL:Details(id)
 	QuestMapFrame_OpenToQuestDetails(id)
 end
 
-local function Untrack(id) if QuestUtil.CanRemoveQuestWatch() then C_QuestLog.RemoveQuestWatch(id) end end
+-- Las que salen sin seguirlas no se pueden dejar de seguir, salvo las del mundo
+local function CanUntrack(quest)
+	if not quest then return false end
+	if quest.extra then return quest.watched or false end
+	return QuestUtil.CanRemoveQuestWatch()
+end
+local function Untrack(quest)
+	if not CanUntrack(quest) then return end
+	if quest.world then QuestUtil.UntrackWorldQuest(quest.id) else C_QuestLog.RemoveQuestWatch(quest.id) end
+end
 
 -- Lo que se puede hacer con una misión: { { texto, función }, ... }
 function QL:Menu(id)
 	local quest, out = self:Quest(id), {}
 	local function Add(text, fn) out[#out + 1] = { text, fn } end
 	if quest and quest.auto and quest.state == "ready" then Add(L["Completar misión"], function() ShowQuestComplete(id) end) end
-	Add(L["Ver detalles"], function() QL:Details(id) end)
+	if not (quest and quest.task) then Add(L["Ver detalles"], function() QL:Details(id) end) end
 	if Super() == id then Add(L["Quitar del mapa"], function() C_SuperTrack.SetSuperTrackedQuestID(0) end)
 	elseif Super() then Add(L["Seguir en el mapa"], function() C_SuperTrack.SetSuperTrackedQuestID(id) end) end
-	if IsInGroup() and C_QuestLog.IsPushableQuest(id) then Add(L["Compartir con el grupo"], function() QuestUtil.ShareQuest(id) end) end
-	if QuestUtil.CanRemoveQuestWatch() then Add(L["Dejar de seguir"], function() Untrack(id) end) end
+	if IsInGroup() and not (quest and quest.task) and C_QuestLog.IsPushableQuest(id) then Add(L["Compartir con el grupo"], function() QuestUtil.ShareQuest(id) end) end
+	if CanUntrack(quest) then Add(L["Dejar de seguir"], function() Untrack(quest) end) end
 	return out
 end
 
 function QL:Click(id, button)
 	local quest = self:Quest(id)
-	if not quest or id < 0 then return end -- (negativas: las de muestra)
+	if not quest or id < 0 then return end -- (negativas: las de muestra y la etapa)
 	if ChatFrameUtil and ChatFrameUtil.TryInsertQuestLinkForQuestID and ChatFrameUtil.TryInsertQuestLinkForQuestID(id) then return end
 	if button == "RightButton" then
 		if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -311,8 +331,9 @@ function QL:Click(id, button)
 			for _, e in ipairs(QL:Menu(id)) do root:CreateButton(e[1], e[2]) end
 		end)
 	elseif button == "LeftButton" then
-		if IsModifiedClick("QUESTWATCHTOGGLE") then Untrack(id)
-		elseif self:Get("focus") == "NONE" then self:Details(id)
+		if IsModifiedClick("QUESTWATCHTOGGLE") then Untrack(quest)
+		elseif self:Get("focus") == "NONE" then
+			if not quest.task then self:Details(id) end
 		else
 			QC.TogglePin(self.F, id)
 			self:Queue()
@@ -338,16 +359,17 @@ function QL:Tooltip(f)
 		tip:SetQuestPartyProgress(quest.id)
 	else
 		tip:SetText(quest.title, 1, 1, 1)
+		if quest.stage then tip:AddLine(quest.stage, 0.6, 0.6, 0.6) end
 		if quest.state == "ready" then
 			tip:AddLine(L["Lista para entregar"] .. (quest.place and " · " .. quest.place or ""), 0.44, 0.84, 0.58)
 		else
 			for _, o in ipairs(quest.objs) do
 				local c = o.done and 0.55 or 0.85
-				tip:AddDoubleLine(o.text, o.need and ("%d/%d"):format(o.have or 0, o.need) or "", c, c, c, c, c, c)
+				tip:AddDoubleLine(o.text, o.pct and ("%d%%"):format(o.pct) or o.need and ("%d/%d"):format(o.have or 0, o.need) or "", c, c, c, c, c, c)
 			end
 		end
 	end
-	if self:Get("focus") ~= "NONE" then
+	if self:Get("focus") ~= "NONE" and not quest.scenario then
 		tip:AddLine(self.F.saved.pin == quest.id and L["Clic: soltar · clic derecho: menú"] or L["Clic: fijar arriba · clic derecho: menú"], 0.6, 0.6, 0.6)
 	end
 	tip:Show()
@@ -380,7 +402,8 @@ local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_WATCH_UP
 	"QUEST_TURNED_IN", "QUEST_POI_UPDATE", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "PLAYER_ENTERING_WORLD",
 	"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "EDIT_MODE_LAYOUTS_UPDATED", "UI_SCALE_CHANGED",
 	"QUEST_AUTOCOMPLETE", "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE", "BAG_UPDATE_DELAYED",
-	"BAG_UPDATE_COOLDOWN" }
+	"BAG_UPDATE_COOLDOWN", "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_COMPLETED", "SCENARIO_CRITERIA_SHOW_STATE_UPDATE",
+	"SCENARIO_BONUS_VISIBILITY_UPDATE", "SCENARIO_SPELL_UPDATE" }
 
 -- Tidy: función que recoloca las secciones de Blizzard tras cada repintado
 function QL:Enable(tidy)
@@ -434,7 +457,7 @@ end
 ---------------------------------------------------------------------------
 -- onSample: la página de configuración, para marcar su botón
 function QL:SetSample(on)
-	self.sample = on and true or nil
+	self.sample = on and GetTime() + 180 or nil -- cuándo acaba la que tiene tiempo
 	if self.onSample then self.onSample() end
 	self:Queue()
 end

@@ -139,6 +139,40 @@ test("misiones: grupos y combate", function()
 	eq(keys({ ready = "BOTTOM", combat = "NONE", inCombat = true }), "", "nada")
 end)
 
+test("misiones: lo que pasa ahora va en su grupo, y se ve también en combate", function()
+	local SC = QC.SCENARIO
+	local all = { q(SC, 0, 2, { scenario = true, extra = true }), q(1, 0, 5), q(2, 5, 5, { state = "ready", ends = 900, zone = false }),
+		q(3, 0, 5, { ends = 300 }), q(4, 0, 1, { task = true, extra = true }), q(5, 0, 1, { task = true, extra = true, zone = false }),
+		q(6, 0, 5, { ends = 50, state = "failed" }) }
+	local function keys(focus, o)
+		local s = {}
+		for _, g in ipairs(QC.Groups(all, focus, o)) do
+			local ids = {}
+			for _, x in ipairs(g.list) do ids[#ids + 1] = x.id end
+			s[#s + 1] = g.key .. table.concat(ids, ",")
+		end
+		return table.concat(s, " ")
+	end
+	eq(keys(SC, { ready = "HIDE", combat = "ZONE" }), "focus" .. SC .. " now3,2,4 zone1,6 away5", "la que antes acaba, primero")
+	eq(keys(1, { ready = "TOP", combat = "ZONE", inCombat = true }), "focus1 now" .. SC .. ",3,2,4 zone6", "peleando")
+end)
+test("misiones: la etapa manda, y una cuenta atrás corta se destaca sola", function()
+	local F = QC.NewFocus({ last = 1 })
+	local a, short, long = q(1, 0, 5), q(2, 0, 5, { ends = 500 }), q(3, 0, 5, { ends = 9000 })
+	eq(QC.Focus(F, { a, short, long }, "LAST", 0), 2, "le quedan menos de 10 min")
+	eq(QC.Focus(F, { a, long }, "LAST", 0), 1, "con horas por delante, no")
+	eq(QC.Focus(F, { a, q(2, 5, 5, { ends = 180, state = "ready" }) }, "LAST", 0), 2, "también si solo falta entregarla")
+	eq(QC.Focus(F, { a, q(4, 0, 1, { ends = 60, task = true, extra = true, zone = false }) }, "LAST", 0), 1, "una del mundo que está lejos, no")
+	eq(QC.Focus(F, { a, short }, "PIN", 0), nil)
+	QC.TogglePin(F, 1)
+	eq(QC.Focus(F, { a, short }, "LAST", 0), 1, "la fijada la eliges tú")
+	local sc = q(QC.SCENARIO, 0, 5, { scenario = true, extra = true })
+	eq(QC.Focus(F, { sc, a, short }, "LAST", 0), QC.SCENARIO) eq(QC.Focus(F, { sc, a }, "PIN", 0), QC.SCENARIO) eq(QC.Focus(F, { sc, a }, "NONE", 0), nil)
+	eq(QC.Focus(F, { sc }, "LAST", 0), QC.SCENARIO) eq(F.saved.pin, 1, "el registro aún sin cargar: no pierde la fijada")
+	QC.Advance(F, { sc, a }, 0) QC.Advance(F, { q(QC.SCENARIO, 2, 5, { scenario = true }), a }, 1)
+	eq(F.saved.last, 1, "una etapa no se recuerda")
+end)
+
 ---------------------------------------------------------------------------
 -- Leer el registro: Modules/QuestData.lua con un juego falso.
 -- G.log = { { id, title, level, header = "Zona", objs = {...}, ... }, ... }
@@ -154,8 +188,10 @@ local function game(log, o)
 	local function find(id) for i, e in ipairs(G.log) do if e.id == id then return e, i * 2 end end end
 	local function at(i) return G.log[i / 2] end -- par: misión; impar: su encabezado
 	local C = {}
-	C.GetNumQuestWatches = function() return #G.log end
-	C.GetQuestIDForQuestWatchIndex = function(i) return G.log[i] and G.log[i].id end
+	local function watched() local t = {} for _, e in ipairs(G.log) do if not e.unwatched then t[#t + 1] = e.id end end return t end
+	C.GetNumQuestWatches = function() return #watched() end
+	C.GetQuestIDForQuestWatchIndex = function(i) return watched()[i] end
+	C.GetQuestTimers = function() return G.timers or {} end
 	C.GetLogIndexForQuestID = function(id) local e, i = find(id) if e and not e.gone then return i end end
 	C.GetInfo = function(i)
 		if i % 2 == 1 then return { title = G.log[(i + 1) / 2].header, isHeader = true } end
@@ -242,6 +278,99 @@ test("misiones: porcentaje y tiempo", function()
 		{ id = 2, header = "A", time = { 0, 0 } } })
 	local r = G.QD.Read()
 	eq(r[1].pct, 72) eq(r[1].ends, 352, "100 + 300 - 48") eq(r[2].ends, nil)
+end)
+-- Forever da el tiempo por GetQuestTimers y lo enseña en un marco aparte, que
+-- quedaba detrás de la lista (2027-01-01)
+test("misiones: las que tienen tiempo salen siempre, aunque no las sigas", function()
+	local G = game({ { id = 1, title = "A", header = "A" }, { id = 2, title = "B", header = "A", unwatched = true, complete = true, place = 20 },
+		{ id = 3, title = "C", header = "A", unwatched = true } })
+	G.timers = { { questID = 2, questTimer = 180 }, { questID = 1, questTimer = 60 }, { questID = 99, questTimer = 5 }, { questID = 3, questTimer = stub.secret() } }
+	local r = G.QD.Read()
+	eq(#r, 2) eq(r[1].id, 1) eq(r[1].ends, 160) eq(r[1].extra, nil, "esta la sigues")
+	eq(r[2].id, 2) eq(r[2].ends, 280) eq(r[2].state, "ready") eq(r[2].place, "Booty Bay") eq(r[2].extra, true)
+end)
+local function task(G, id, t)
+	G.tasks = G.tasks or {}
+	G.tasks[#G.tasks + 1] = id
+	G.task = G.task or {}
+	G.task[id] = t
+	G.env.GetTasksTable = function() return G.tasks end
+	G.env.GetTaskInfo = function(i) local x = G.task[i] if x then return x.here or false, true, x.n or 1, x.name, false end end
+	local C = G.env.C_QuestLog
+	C.IsWorldQuest = function(i) return G.task[i] and G.task[i].world or false end
+	local old = C.GetQuestObjectives
+	C.GetQuestObjectives = function(i) if G.task[i] then return G.task[i].objs or {} end return old(i) end
+	C.GetNumWorldQuestWatches = function() return #(G.wq or {}) end
+	C.GetQuestIDForWorldQuestWatchIndex = function(i) return G.wq[i] end
+	G.env.C_TaskQuest = { GetQuestTimeLeftSeconds = function(i) return G.task[i] and G.task[i].left end }
+end
+test("misiones: eventos de la zona y misiones del mundo", function()
+	local G = game({ { id = 1, title = "A", header = "A" } })
+	task(G, 50, { name = "Defiende el puente", here = true, objs = { obj("2/8 Ogros", 2, 8) } })
+	task(G, 51, { name = "Lejos", objs = { obj("0/1 X", 0, 1) } })
+	task(G, 52, { name = "Del mundo", world = true, left = 1200, objs = { obj("0/1 Y", 0, 1) } })
+	task(G, 53, { name = "Con días", world = true, here = true, left = 90000 })
+	G.wq = { 52 }
+	local r, taken = G.QD.Read()
+	eq(#r, 4, "la seguida, las dos de aquí y la del mundo que sigues")
+	eq(r[2].id, 50) eq(r[2].title, "Defiende el puente") eq(r[2].task, true) eq(r[2].zone, true) eq(r[2].extra, true)
+	eq(r[2].objs[1].text, "Ogros") eq(r[2].objs[1].have, 2) eq(r[2].objs[1].need, 8)
+	eq(r[3].id, 53) eq(r[3].ends, nil, "le quedan días: sin reloj")
+	eq(r[4].id, 52) eq(r[4].zone, false) eq(r[4].ends, 1300) eq(r[4].watched, true) eq(r[3].watched, nil)
+	eq(taken.BonusObjectiveTracker, true) eq(taken.WorldQuestObjectiveTracker, true) eq(taken.ScenarioObjectiveTracker, nil)
+end)
+local function stage(G, o)
+	o = o or {}
+	local info = { o.name or "Asalto", o.at or 2, o.of or 4, o.flags or 0, false, false, false, 0, 0, o.kind or 0, "", nil, 7 }
+	local step = { o.title or "Abre la puerta", o.text or "Encuentra la llave", #(o.crit or {}), false, false, false, false, 0, o.spells, o.weight, nil, o.widgets }
+	G.env.LE_SCENARIO_TYPE_CHALLENGE_MODE, G.env.LE_SCENARIO_TYPE_PROVING_GROUNDS, G.env.LE_SCENARIO_TYPE_USE_DUNGEON_DISPLAY = 1, 2, 3
+	G.env.SCENARIO_FLAG_SUPRESS_STAGE_TEXT = 8
+	G.env.bit = { band = function(a, b) return a % (2 * b) >= b and b or 0 end }
+	G.env.C_Scenario = { GetInfo = function() return unpack(info, 1, 13) end, GetStepInfo = function() return unpack(step, 1, 12) end,
+		GetBonusSteps = function() return o.bonus or {} end, ShouldShowCriteria = function() return o.criteria ~= false end }
+	G.env.C_ScenarioInfo = { GetCriteriaInfo = function(i) return o.crit[i] end, IsTieredEntranceScenario = function() return o.tiers or false end }
+end
+local function crit(text, have, need, o)
+	local c = { description = text, quantity = have, totalQuantity = need, completed = have >= need, duration = 0, elapsed = 0 }
+	for k, v in pairs(o or {}) do c[k] = v end
+	return c
+end
+test("misiones: la etapa de un evento o una mazmorra, con sus objetivos y su reloj", function()
+	local G = game({ { id = 1, title = "A", header = "A" } })
+	stage(G, { crit = { crit("Guardias", 3, 10, { duration = 180, elapsed = 30 }), crit("Llave", 1, 1), crit("Asedio", 40, 100, { isWeightedProgress = true }),
+		crit("4/6 Torres", 4, 6, { isFormatted = true }) } })
+	local r, taken = G.QD.Read()
+	eq(#r, 2)
+	local s = r[1]
+	eq(s.id, G.ns.QuestCore.SCENARIO) eq(s.scenario, true) eq(s.title, "Abre la puerta") eq(s.stage, "Etapa 2 de 4 · Asalto") eq(s.ends, 250, "100 + 180 - 30")
+	eq(#s.objs, 4) eq(s.objs[1].have, 3) eq(s.objs[2].done, true) eq(s.objs[3].pct, 40) eq(s.objs[3].need, nil)
+	eq(s.objs[4].text, "Torres") eq(s.objs[4].have, 4)
+	eq(taken.ScenarioObjectiveTracker, true)
+	stage(G, { kind = 3, of = 1, at = 1, name = "Minas", title = "Jefes", crit = { crit("Jefe", 0, 1) } })
+	eq(G.QD.Read()[1].stage, "Minas", "mazmorra: sin etapas, solo su nombre")
+	stage(G, { weight = 35, crit = {} })
+	s = G.QD.Read()[1] eq(s.pct, 35) eq(s.objs[1].text, "Encuentra la llave")
+	stage(G, { crit = {} })
+	s = G.QD.Read()[1] eq(s.objs[1].text, "Encuentra la llave", "sin lista: lo que hay que hacer") eq(s.pct, nil)
+	stage(G, { bonus = { 3 }, crit = { crit("X", 0, 1) } })
+	r, taken = G.QD.Read() eq(taken.BonusObjectiveTracker, nil, "con objetivos extra de la etapa, esa sección sigue siendo suya")
+end)
+test("misiones: las etapas con panel propio se dejan a Blizzard", function()
+	local G = game({})
+	local one = { crit("X", 0, 1) }
+	for what, o in pairs({ llave = { kind = 1 }, arena = { kind = 2 }, panel = { widgets = 12 }, hechizos = { spells = { {} } }, niveles = { tiers = true },
+		fuera = { of = 0, at = 0 }, acabada = { at = 5 }, secreto = { title = stub.secret() } }) do
+		o.crit = one
+		stage(G, o)
+		local r, taken = G.QD.Read()
+		eq(#r, 0, what) eq(taken.ScenarioObjectiveTracker, nil, what)
+	end
+	stage(G, { crit = one })
+	eq(#G.QD.Read(), 1)
+	G.env.ScenarioObjectiveTracker = { MawBuffsBlock = { IsShown = function() return true end } }
+	eq(#G.QD.Read(), 0, "enseña un bloque que no sabemos pintar")
+	G.env.ScenarioObjectiveTracker = { TopWidgetContainerBlock = { WidgetContainer = { GetNumWidgetsShowing = function() return 2 end } } }
+	eq(#G.QD.Read(), 0, "o un panel del propio evento")
 end)
 test("misiones: falta una función del juego o devuelve un secreto", function()
 	local G = game({ { id = 1, title = "A", header = "A", complete = true, place = 20, item = "item:5", objs = { { text = "3/10 X", type = "monster", finished = false, numFulfilled = stub.secret(), numRequired = stub.secret() } } } })
@@ -421,6 +550,30 @@ test("misiones: tiempo restante", function()
 	eq(D.v.focus.lines[2].text.text, "Quedan 4:12")
 end)
 
+test("misiones: el tiempo se ve también en la que solo falta entregar", function()
+	for _, look in ipairs({ "MINIMAL", "ALEGRE" }) do
+		local t = { state = "ready", place = "Booty Bay", ends = 5180 }
+		local D = draw(look, nil, { q(1, 1, 1, t), q(2, 0, 1) }, { focus = 1 })
+		eq(D.v.focus.lines[2].text.text, "Quedan 3:00", look)
+		D.paint({ q(1, 1, 1, t), q(2, 0, 1) }, 2)
+		eq(rowOf(D, 1).note.text, "Quedan 3:00 · Booty Bay", look) eq(rowOf(D, 1).disc:IsShown(), false)
+		eq(D.v.labels[1].text, "Ahora", look)
+		D.paint({ q(1, 1, 1, { ends = 5030 }) }, 1)
+		eq(D.v.focus.lines[2].text.tc[1] > 0.9, true, look .. " el último minuto, en rojo")
+	end
+end)
+test("misiones: una etapa enseña su número y hasta ocho objetivos", function()
+	for _, look in ipairs({ "MINIMAL", "ALEGRE" }) do
+		local objs = {} for i = 1, 9 do objs[i] = { text = "Jefe " .. i, have = 0, need = 1, done = false } end
+		objs[1] = { text = "Asedio", pct = 40 }
+		local D = draw(look, nil, { q(QC.SCENARIO, 0, 1, { scenario = true, stage = "Etapa 2 de 4 · Asalto", objs = objs, ends = 5180 }) }, { focus = QC.SCENARIO })
+		local l = D.v.focus.lines
+		eq(l[1].text.text, "Etapa 2 de 4 · Asalto", look) eq(l[9].text.text:find("Jefe 8") ~= nil, true) eq(l[10].text.text, "Quedan 3:00")
+		eq((look == "MINIMAL" and l[2].text.text or l[2].count.text):find("40%%") ~= nil, true, look .. " porcentaje")
+	end
+	near((QC.Progress({ objs = { { pct = 40 }, { done = true } } })), 0.7, "cuenta en el total")
+end)
+
 ---------------------------------------------------------------------------
 -- En pantalla: Modules/QuestList.lua, y el sitio de las secciones de Blizzard
 -- (Modules/Objectives.lua)
@@ -490,6 +643,7 @@ local function screen(own, look)
 		m.usedBlocks = {}
 		m.Update, m.MarkDirty, m.EndLayout = tr.Update, tr.MarkDirty, function() end
 		m:SetPoint("TOP", tr, "TOP", 0, -30 * i)
+		for _, k in ipairs({ "ChallengeModeBlock", "ProvingGroundsBlock", "MawBuffsBlock", "TieredEntranceTraitsBlock", "TopWidgetContainerBlock", "BottomWidgetContainerBlock" }) do m[k] = false end
 		env[n], tr.modules[i] = m, m
 	end
 	env.ObjectiveTrackerFrame = tr
@@ -524,7 +678,7 @@ local function screen(own, look)
 	S.cdFrames = 0
 	env.CooldownFrame_Set = function(cd, start, dur) cd.cooldown = { start, dur } end
 	for _, f in ipairs({ "Objectives", "QuestCore", "QuestData", "QuestDraw", "QuestList" }) do loadIn(env, ns, "Modules/" .. f .. ".lua") end
-	ns.QuestData.Read = function() S.reads = S.reads + 1 return S.list end
+	ns.QuestData.Read = function() S.reads = S.reads + 1 return S.list, S.taken end
 	ns.QuestData.Popups = function() return S.popups end
 	function S.load(path) loadIn(env, ns, path) end
 	-- el marco (destacada o fila) que enseña esa misión
@@ -602,6 +756,45 @@ test("misiones: las de Blizzard se apartan y las demás secciones quedan debajo"
 	eq(S.tr.Header:GetAlpha(), 0, "su cabecera tampoco") eq(S.OB.panel:GetAlpha(), 0)
 	S.collapsed = true S.tr:UpdateHeaderPosition()
 	eq(S.tr.Header:GetAlpha(), 1, "plegado: se deja ver para poder abrirlo")
+end)
+test("misiones: el marco de tiempos de Blizzard no queda detrás de la lista", function()
+	local S = screen(OWN)
+	local t = stub.frame("Frame", S.tr)
+	t:SetPoint("TOP", S.tr, "TOP", 0, -10)
+	S.env.QuestTimerFrame = t
+	S.start({ q(1, 0, 5) })
+	eq(t:GetAlpha(), 0) eq(#t.points, 1) eq(t.points[1][4], -5000, "fuera de la pantalla")
+	S = screen({ who = "SKIN" }) t = stub.frame("Frame", S.tr) S.env.QuestTimerFrame = t S.start({ q(1, 0, 5) })
+	eq(t:GetAlpha(), 1, "con el seguimiento de Blizzard, se queda")
+end)
+test("misiones: la sección de Blizzard se aparta mientras la enseña Ensō, y vuelve", function()
+	local S = screen(OWN)
+	local sc = q(-1000000, 0, 2, { scenario = true, extra = true })
+	S.taken = { ScenarioObjectiveTracker = true }
+	S.start({ sc, q(1, 0, 5) })
+	local d = S.tr.modules[1]
+	eq(d:GetAlpha(), 0) eq(d.points[1][4], -5000) eq(S.QL.view.focus.quest, sc) eq(S.QL.model.total, 1, "la etapa no cuenta como misión")
+	S.click(sc.id) eq(S.HUI.char.quests.pin, nil, "no se fija") S.click(sc.id, "RightButton") eq(S.menu, nil, "ni tiene menú")
+	S.list, S.taken = { q(1, 0, 5) }, {} S.fire("SCENARIO_UPDATE") S.tick(0.1)
+	eq(d:GetAlpha(), 1) eq(d.points[1][4], 1880, "otra vez bajo la lista")
+	S = screen({ who = "ENSO", focus = "NONE" }) S.taken = { ScenarioObjectiveTracker = true } S.start({ sc, q(1, 0, 5) })
+	eq(S.tr.modules[1]:GetAlpha(), 1, "sin destacada no cabe: la enseña Blizzard") eq(S.at(sc.id), nil)
+end)
+test("misiones: si el panel del evento llega después, se vuelve a decidir", function()
+	local S = screen(OWN) S.start({ q(1, 0, 5) })
+	local n, panel = S.reads, false
+	S.tr:UpdateHeaderPosition() S.tick(0.1) eq(S.reads, n, "sin cambios no se relee")
+	S.env.ScenarioObjectiveTracker.MawBuffsBlock = { IsShown = function() return panel end }
+	panel = true S.tr:UpdateHeaderPosition() S.tick(0.1) eq(S.reads, n + 1)
+	S.tr:UpdateHeaderPosition() S.tick(0.1) eq(S.reads, n + 1, "una vez")
+end)
+test("misiones: menú de un evento y de una con tiempo que no sigues", function()
+	local S = screen(OWN)
+	S.env.QuestUtil.UntrackWorldQuest = function(id) S.did[#S.did + 1] = "UntrackWorld:" .. id end
+	S.start({ q(1, 0, 5), q(2, 0, 5, { task = true, extra = true }), q(3, 0, 5, { task = true, extra = true, world = true, watched = true }), q(4, 0, 5, { extra = true, ends = 9000 }) })
+	S.click(2, "RightButton") eq(table.concat(S.menu, ","), "Seguir en el mapa", "evento de zona")
+	S.click(3, "RightButton") S.menu["Dejar de seguir"]() eq(S.asked(), "UntrackWorld:3")
+	S.click(4, "RightButton") eq(S.menu["Dejar de seguir"], nil, "no la sigues") eq(S.menu["Ver detalles"] ~= nil, true)
 end)
 test("misiones: una sección protegida no se mueve en combate y se pone al día al salir", function()
 	local S = screen(OWN) S.start({ q(1, 0, 5) })
@@ -1043,7 +1236,7 @@ test("página de misiones: quién las muestra pide recargar y no cambia nada ant
 end)
 test("página de misiones: lista larga, mover y restablecer", function()
 	local S, OPT = options({ width = 320 })
-	OPT.Long() S.tick(0.1) eq(S.QL.view.focus.quest.id, -1, "muestra de 18") eq(S.QL.model.total, 18)
+	OPT.Long() S.tick(0.1) eq(S.QL.view.focus.quest.id, -1, "muestra de 18") eq(S.QL.model.total, 19, "y la que tiene tiempo")
 	S.page.scripts.OnHide(S.page) S.tick(0.1) eq(S.QL.view.focus.quest.id, 1, "al cerrar, las tuyas")
 	OPT.Long() S.fire("PLAYER_REGEN_DISABLED") S.tick(0.1) eq(S.QL.sample, nil, "en combate se quita")
 	S.fire("PLAYER_REGEN_ENABLED")

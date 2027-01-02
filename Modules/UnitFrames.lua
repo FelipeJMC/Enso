@@ -1202,6 +1202,30 @@ end
 -- desplazamiento X / Y sobre donde los deja cada forma. Se guardan los
 -- puntos originales de cada texto (por piel) y se vuelven a poner sumando.
 -- db.unitframes.textOff = { player = { name = { x, y }, ... }, target = {...} }
+-- ZEN, Target: el nivel, las espadas y el dragón cuelgan del principio del nombre,
+-- que cambia de sitio con cada objetivo. Junto al nombre tienen que correrse con
+-- él; si el usuario los lleva a otro lado o a otra línea, no: entonces cuelgan de
+-- un nombre de referencia invisible, el tuyo, que es el que enseña el diseñador.
+-- nil donde no hace falta.
+function UF:NameRefs(f, sk)
+	if f.shape ~= "MINIMAL" or not f.mirror or not (sk.name and sk.level) then return nil end
+	if not sk.nameRef then
+		local n, l = HUI:CreateText(sk, 15, C.text, true), HUI:CreateText(sk, 11, C.dim, true)
+		n:SetPoint("BOTTOMRIGHT", sk, "TOPRIGHT", 0, -(M_NAME - 2))
+		n:SetJustifyH("RIGHT")
+		HUI:AutoFit(n, math.floor(W * 0.55), 9)
+		l:SetPoint("BOTTOMRIGHT", n, "BOTTOMLEFT", -6, 1)
+		l:SetText("00")
+		n:SetAlpha(0)
+		l:SetAlpha(0)
+		sk.nameRef, sk.levelRef = n, l
+	end
+	sk.nameRef:SetText(SafeUpper(UnitName("player")) or "")
+	return { [sk.name] = sk.nameRef, [sk.level] = sk.levelRef }
+end
+-- gap: cuánto puede ir a la derecha antes de pisar el nombre
+function UF:AwayFromName(dx, dy, gap) return dx > gap or math.abs(dy) >= 12 end
+
 UF.TEXT_KEYS = { "name", "level", "hpText", "label", "combat" }
 function UF:ApplyTextOffsets(f)
 	if not f then
@@ -1223,6 +1247,12 @@ function UF:ApplyTextOffsets(f)
 			off[r] = { o and o[1] or 0, o and o[2] or 0 }
 		end
 	end
+	local refs = self:NameRefs(f, sk)
+	local function Away(key, gap)
+		local o = refs and mine[key]
+		return o and self:AwayFromName(o[1] or 0, o[2] or 0, gap) or false
+	end
+	local away = { level = Away("level", 6), combat = Away("combat", 25) }
 	for _, key in ipairs(self.TEXT_KEYS) do
 		local fs = reg[key]
 		if fs then
@@ -1235,9 +1265,12 @@ function UF:ApplyTextOffsets(f)
 				for _, pt in ipairs(fs.huiPts) do
 					-- Anclada a otra pieza: se descuenta lo que esa se movió,
 					-- así mover una no arrastra a la otra
-					local a = off[pt[2]]
+					local to, x = pt[2], pt[4] or 0
+					if away[key] then to = refs[to] or to
+					elseif key == "combat" and away.level then to, x = sk.name, -6 end -- el nivel dejó el hueco
+					local a = off[to]
 					local ax, ay = a and a[1] or 0, a and a[2] or 0
-					fs:SetPoint(pt[1], pt[2], pt[3], ((pt[4] or 0) + dx - ax) / s, ((pt[5] or 0) + dy - ay) / s)
+					fs:SetPoint(pt[1], to, pt[3], (x + dx - ax) / s, ((pt[5] or 0) + dy - ay) / s)
 				end
 			end
 		end
@@ -1686,7 +1719,13 @@ function UF:ClassDragon(f, cl)
 	if sk and f.shape == "MINIMAL" and sk.level then
 		h:ClearAllPoints()
 		h:SetSize(18 * size, 18 * size)
-		h:SetPoint("RIGHT", sk.level, "LEFT", -2 + dx, dy)
+		-- (va con el nivel, también con lo que lo hayas movido)
+		local _, lx, ly = self:PartGeom("target", "level")
+		if sk.levelRef and self:AwayFromName(lx + dx, ly + dy, 22) then
+			h:SetPoint("RIGHT", sk.levelRef, "LEFT", -2 + lx + dx, ly + dy)
+		else
+			h:SetPoint("RIGHT", sk.level, "LEFT", -2 + dx, dy)
+		end
 		h:Show()
 		return
 	end
@@ -5368,6 +5407,8 @@ function UF:ApplyDesign(f)
 	ScaleText(sk.name, Size("name"))
 	ScaleText(sk.hpText, Size("hpText"))
 	if sk.lv then sk.lv:SetScale(Size("level")) else ScaleText(sk.level, Size("level")) end
+	ScaleText(sk.nameRef, Size("name"))
+	ScaleText(sk.levelRef, Size("level"))
 	if sk.combat then
 		local c = 10 * Size("combat")
 		sk.combat:SetSize(c, c)

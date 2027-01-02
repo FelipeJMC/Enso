@@ -47,7 +47,8 @@ local SIZE = {
 	ALEGRE = { pad = 9, top = 10, head = 29, axis = 32, row = 31, rowNote = 40, name = 13, note = 11.5, count = 12.5, disc = 16, label = 12.5, labelH = 25,
 		popup = 38, place = 11.5, title = 12.5, lvl = 24, lvlText = 11, hero = 15.5, level = 12.5, line = 12.5, lineCount = 13, more = 11.5 },
 }
-local MAX_LINES = 4
+local MAX_LINES, MAX_STAGE = 4, 8 -- objetivos a la vista; en una etapa, más
+local LAST_MINUTE = 60
 local AWAY = 0.6
 local MORE_H = 20
 local FADE, GLIDE = 0.2, 0.3
@@ -195,7 +196,7 @@ function QW.Clock(sec)
 end
 
 local function Pct(v) return ("%d%%"):format(math.floor(v + 0.5)) end
-local function Count(o) return o.need and ("%d/%d"):format(o.have or 0, o.need) or "" end
+local function Count(o) return o.pct and not o.done and Pct(o.pct) or o.need and ("%d/%d"):format(o.have or 0, o.need) or "" end
 
 -- Objetivos en el orden en que importan: primero lo que falta
 local function Sorted(quest)
@@ -271,7 +272,7 @@ function QW.New(parent, look, name, on)
 		f.check:SetSize(26, 26)
 		f.check:SetPoint("CENTER", f.ring.base, "CENTER")
 	end
-	for i = 1, MAX_LINES + 1 do -- + el tiempo
+	for i = 1, MAX_STAGE + 2 do -- + la etapa y el tiempo
 		local l = { text = Text(f), count = Text(f) }
 		if v.pop then l.bar = Bar(f, 5, true) end
 		f.lines[i] = l
@@ -439,29 +440,39 @@ end
 ---------------------------------------------------------------------------
 -- Destacada. Devuelve su alto
 ---------------------------------------------------------------------------
--- Líneas de texto: { text, count, frac, dim }
+-- Tiempo que queda, o nil; y si es el último minuto
+local function Left(quest)
+	if not quest.ends or quest.state == "failed" then return nil end
+	local s = quest.ends - GetTime()
+	return L["Quedan %s"]:format(QW.Clock(s)), s < LAST_MINUTE
+end
+
+-- Líneas de texto: { text, count, frac, dim, failed = en rojo }
 function View:FocusLines(quest)
 	local out = {}
+	local function Time()
+		local text, last = Left(quest)
+		if text then out[#out + 1] = { text = text, count = "", failed = last } end
+		return out
+	end
 	if quest.state == "ready" then
 		local place = self.get("place") and quest.place
 		local _, have, need = QC.Progress(quest)
 		out[1] = { text = L["Lista para entregar"] .. (place and " · " .. place or ""), frac = 1,
 			count = need and ("%d/%d"):format(have, need) or "" }
-		return out
+		return Time()
 	elseif quest.state == "failed" then
 		out[1] = { text = L["Fallida"], frac = 0, count = "", failed = true }
 		return out
 	end
+	if quest.stage then out[1] = { text = quest.stage, count = "" } end
 	for i, o in ipairs(Sorted(quest)) do
-		if i > MAX_LINES then break end
-		out[i] = { text = o.text, count = quest.pct and i == 1 and Pct(quest.pct) or Count(o),
+		if i > (quest.scenario and MAX_STAGE or MAX_LINES) then break end
+		out[#out + 1] = { text = o.text, count = quest.pct and i == 1 and Pct(quest.pct) or Count(o),
 			frac = quest.pct and i == 1 and quest.pct / 100 or QC.ObjFrac(o), dim = o.done }
 	end
 	if #out == 0 and quest.pct then out[1] = { text = "", count = Pct(quest.pct), frac = quest.pct / 100 } end
-	if quest.ends then
-		out[#out + 1] = { text = L["Quedan %s"]:format(QW.Clock(quest.ends - GetTime())), count = "" }
-	end
-	return out
+	return Time()
 end
 
 -- ZEN con varios objetivos: el círculo cuenta los terminados, así que cada línea
@@ -687,9 +698,10 @@ function View:PaintRow(r, quest, key, W)
 	local tm = math.max(1, get("titleSize"))
 	local ready = key == "ready"
 	local obj = not ready and Sorted(quest)[1] or nil
-	local note = ready and get("place") and quest.place or key == "zone" and obj and quest.state == "active" and obj.text or nil
+	local note = ready and get("place") and quest.place or (key == "zone" or key == "now") and obj and quest.state == "active" and obj.text or nil
 	if note == "" then note = nil end
-	if quest.ends and quest.state == "active" then note = L["Quedan %s"]:format(QW.Clock(quest.ends - GetTime())) end
+	local time, last = Left(quest)
+	if time then note = time .. (quest.state == "ready" and get("place") and quest.place and " · " .. quest.place or "") end
 	local used = W
 	local twoLines = self.pop and note and not ready
 	local h = math.floor((twoLines and S.rowNote or S.row) * tm + 0.5)
@@ -702,7 +714,7 @@ function View:PaintRow(r, quest, key, W)
 	self:Font(r.count, S.count, true, "titleSize")
 	self:Font(r.note, ready and S.place or S.note, false, "objSize")
 	self:Tone(r)
-	r.note:SetTextColor(unpack(C.dim))
+	r.note:SetTextColor(unpack(last and C.failed or C.dim))
 	local count = quest.state == "failed" and L["Fallida"] or ready and "" or quest.pct and Pct(quest.pct) or obj and Count(obj) or ""
 	r.count:SetText(count)
 	r.count:SetShown(count ~= "")
@@ -762,7 +774,7 @@ function View:PaintRow(r, quest, key, W)
 			r.ring:Hide()
 		else
 			self:Put(r.ring.base, r, S.axis / 2, mid, "CENTER")
-			r.ring:Set(quest.state == "failed" and 1 or frac, quest.state == "failed" and C.failed or C.accent, WHITE, 0.42)
+			r.ring:Set(quest.state == "failed" and 1 or frac, quest.state == "failed" and C.failed or quest.state == "ready" and C.ready or C.accent, WHITE, 0.42)
 			self:Put(r.count, r, x, mid)
 			if cw > 0 then x = x + cw + 7 end
 		end
@@ -869,12 +881,12 @@ function View:Paint(m, get)
 	local gap, by, n, nl = get("gap"), 0, 0, 0
 	for _, g in ipairs(groups) do
 		if g.key ~= "focus" then
-			if g.key == "ready" then
+			if g.key == "ready" or g.key == "now" then
 				nl = nl + 1
 				local fs = self:Label(nl)
 				self:Font(fs, S.label, true, "titleSize")
-				fs:SetText(L["Para entregar"])
-				fs:SetTextColor(unpack(C.ready))
+				fs:SetText(g.key == "now" and L["Ahora"] or L["Para entregar"])
+				fs:SetTextColor(unpack(g.key == "now" and (C.light or C.accent) or C.ready))
 				fs:Show()
 				fs:SetAlpha(1)
 				if by > 0 then by = by + 4 end

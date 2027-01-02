@@ -240,7 +240,7 @@ end
 ---------------------------------------------------------------------------
 -- Comodidades (2026-12-22): ideas sueltas, código propio
 --
---  Confirmaciones  ligado al recogerlo / al equiparlo / reemplazar encantamiento
+--  Confirmaciones  ligado al recogerlo
 --  Avisos          errores rojos (en combate o siempre), tutoriales, cartel de jefe
 --  Resurrección    aceptar sola (fuera de combate o siempre)
 --  Ventanas        Mayús + arrastrar = se queda ahí · Ctrl + arrastrar = hasta cerrarla
@@ -254,7 +254,7 @@ end
 --  Disfraces       bufos que se quitan solos fuera de combate (tu lista)
 ---------------------------------------------------------------------------
 local QDEF = {
-	confirmBoP = true, confirmBoE = true, confirmEnchant = true,
+	confirmBoP = true,
 	errors = "COMBAT", tutorials = true, bossBanner = false,
 	autoRes = "OOC", movePanels = true,
 	stats = "ALWAYS", range = "ON", deaths = "PARTY",
@@ -304,7 +304,9 @@ local function Call(fn, ...)
 end
 
 ---------------------------------------------------------------------------
--- Confirmaciones automáticas
+-- Confirmaciones automáticas: solo la del botín. Equipar, usar y reemplazar un
+-- encantamiento están reservados a la ventana del juego (2027-01-01): desde un
+-- addon se bloquean, y cerrar la ventana los cancela.
 ---------------------------------------------------------------------------
 function QL:ApplyConfirms()
 	if not self.confirmEv then
@@ -315,25 +317,11 @@ function QL:ApplyConfirms()
 			elseif e == "CONFIRM_LOOT_ROLL" then
 				Call(ConfirmLootRoll, a1, a2)
 				HidePopup("CONFIRM_LOOT_ROLL")
-			elseif e == "EQUIP_BIND_CONFIRM" or e == "EQUIP_BIND_TRADEABLE_CONFIRM" then
-				Call(EquipPendingItem or (C_Item and C_Item.EquipPendingItem), a1)
-				HidePopup("EQUIP_BIND", "EQUIP_BIND_TRADEABLE")
-			elseif e == "USE_BIND_CONFIRM" then
-				Call(ConfirmBindOnUse)
-				HidePopup("USE_BIND")
-			elseif e == "REPLACE_ENCHANT" then
-				Call(ReplaceEnchant)
-				HidePopup("REPLACE_ENCHANT")
-			elseif e == "REPLACE_TRADESKILL_ENCHANT" then
-				Call(ReplaceTradeskillEnchant)
-				HidePopup("REPLACE_TRADESKILL_ENCHANT")
 			end
 		end)
 	end
 	local f = self.confirmEv
 	Events(f, self:Get("confirmBoP"), "LOOT_BIND_CONFIRM", "CONFIRM_LOOT_ROLL")
-	Events(f, self:Get("confirmBoE"), "EQUIP_BIND_CONFIRM", "EQUIP_BIND_TRADEABLE_CONFIRM", "USE_BIND_CONFIRM")
-	Events(f, self:Get("confirmEnchant"), "REPLACE_ENCHANT", "REPLACE_TRADESKILL_ENCHANT")
 end
 
 ---------------------------------------------------------------------------

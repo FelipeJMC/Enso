@@ -9,7 +9,10 @@
 --   { id, title, level, zone = de tu zona, state = "active"|"ready"|"failed",
 --     objs = { { text, have, need, done }, ... }, pct = 0-100, ends = hora en que
 --     acaba, place = dónde se entrega, auto = se entrega a distancia,
---     item = { link, id, icon, charges, whenDone = también se usa terminada }, kind = "kill"|"loot"|"talk"|"other" }
+--     item = { link, id, icon, charges, whenDone = también se usa terminada }, kind = "kill"|"loot"|"talk"|"other",
+--     extra = sale sin que la sigas, task = evento de zona o misión del mundo (world; watched = la sigues),
+--     scenario = etapa de un evento o una mazmorra, stage = «Etapa 2 de 4 · Nombre» }
+-- Un objetivo puede llevar pct (0-100) en vez de cuenta.
 
 local _, ns = ...
 local HUI = ns.HUI
@@ -112,6 +115,7 @@ end
 ---------------------------------------------------------------------------
 local function ObjFrac(o)
 	if o.done then return 1 end
+	if o.pct then return math.max(0, math.min(1, o.pct / 100)) end
 	if o.need and o.need > 0 then return math.max(0, math.min(1, (o.have or 0) / o.need)) end
 	return 0
 end
@@ -140,6 +144,8 @@ end
 -- saved = { last, pin } se guarda por personaje.
 ---------------------------------------------------------------------------
 QC.HOLD = 8 -- segundos que una recién completada sigue arriba
+QC.SOON = 600 -- con menos tiempo que esto, se destaca sola
+QC.SCENARIO = -1000000 -- id de la etapa en curso (no es una misión)
 local MAX_ORDER = 25
 
 function QC.NewFocus(saved)
@@ -167,6 +173,7 @@ function QC.Advance(F, quests, now)
 	local cur = {}
 	for _, quest in ipairs(quests) do
 		local id, s = quest.id, Snapshot(quest)
+		if quest.scenario then s.n = 0 end -- una etapa manda siempre: ni avanza ni se recuerda
 		cur[id] = s
 		local p = F.prev[id]
 		if s.state ~= "ready" then F.doneAt[id] = nil
@@ -187,13 +194,20 @@ function QC.TogglePin(F, id)
 end
 
 function QC.Focus(F, quests, mode, now)
-	local byId = {}
-	for _, quest in ipairs(quests) do byId[quest.id] = quest end
-	-- (sin ninguna misión, el registro puede estar aún sin cargar)
-	if F.saved.pin and #quests > 0 and not byId[F.saved.pin] then F.saved.pin = nil end
+	local byId, loaded, soon = {}, false, nil
+	for _, quest in ipairs(quests) do
+		byId[quest.id] = quest
+		loaded = loaded or not quest.extra
+		local mine = not quest.task or quest.zone -- una del mundo que está lejos no
+		if mine and quest.ends and quest.state ~= "failed" and quest.ends - now < QC.SOON and not (soon and soon.ends <= quest.ends) then soon = quest end
+	end
+	-- (sin ninguna misión seguida, el registro puede estar aún sin cargar)
+	if F.saved.pin and loaded and not byId[F.saved.pin] then F.saved.pin = nil end
 	if mode == "NONE" then return nil end
+	if byId[QC.SCENARIO] then return QC.SCENARIO end
 	if F.saved.pin and byId[F.saved.pin] then return F.saved.pin end
 	if mode == "PIN" then return nil end
+	if soon then return soon.id end
 	for _, id in ipairs(F.order) do
 		local quest, t = byId[id], F.doneAt[id]
 		if quest and (quest.state == "active" or (quest.state == "ready" and t and now < t + QC.HOLD)) then return id end
@@ -220,16 +234,21 @@ end
 
 ---------------------------------------------------------------------------
 -- Grupos, en el orden en que se ven y sin los vacíos. opts = { ready, combat,
--- inCombat }. Dentro de cada uno se respeta el orden del juego.
+-- inCombat }. Dentro de cada uno se respeta el orden del juego, menos en «now»
+-- (lo que pasa ahora): la etapa, las que tienen tiempo y los eventos de donde estás.
 ---------------------------------------------------------------------------
 function QC.Groups(quests, focusID, opts)
 	local hide = opts.inCombat and opts.combat or "ALL"
 	if hide == "NONE" then return {} end
-	local G = { focus = {}, zone = {}, away = {}, ready = {} }
+	local G = { focus = {}, now = {}, zone = {}, away = {}, ready = {} }
+	local at = {}
 	local late = { zone = {}, away = {}, ready = {} } -- fallidas; listas de otras zonas
 	for _, quest in ipairs(quests) do
 		if quest.id == focusID then
 			table.insert(G.focus, quest)
+		elseif quest.state ~= "failed" and (quest.scenario or quest.task and quest.zone or quest.ends and not quest.task) then
+			table.insert(G.now, quest)
+			at[quest] = #G.now
 		elseif quest.state == "ready" then
 			table.insert(quest.zone and G.ready or late.ready, quest)
 		else
@@ -240,7 +259,13 @@ function QC.Groups(quests, focusID, opts)
 	for key, list in pairs(late) do
 		for _, quest in ipairs(list) do table.insert(G[key], quest) end
 	end
-	local order = opts.ready == "TOP" and { "focus", "ready", "zone", "away" } or { "focus", "zone", "away", "ready" }
+	local function Rank(quest) return quest.scenario and 0 or quest.ends or math.huge end
+	table.sort(G.now, function(a, b)
+		local ra, rb = Rank(a), Rank(b)
+		if ra ~= rb then return ra < rb end
+		return at[a] < at[b]
+	end)
+	local order = opts.ready == "TOP" and { "focus", "now", "ready", "zone", "away" } or { "focus", "now", "zone", "away", "ready" }
 	local out = {}
 	for _, key in ipairs(order) do
 		local skip = (key == "ready" and opts.ready == "HIDE") or (hide == "ZONE" and (key == "ready" or key == "away"))

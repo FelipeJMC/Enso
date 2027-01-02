@@ -389,7 +389,7 @@ function RM:Enable()
 		b:SetPoint("TOPLEFT", p, "TOPLEFT", 7 + (i - 1) * (SIZE + GAP), -22)
 		self.buttons[i] = b
 	end
-	HUI:MakeMovable(p, "reminders", { "TOP", "TOP", 0, -170 }, { label = "RM-1  ·  READY" })
+	HUI:MakeMovable(p, "reminders", { "TOP", "TOP", 0, -170 }, { mouseOnlyUnlocked = true, label = "RM-1  ·  READY" })
 	RegisterStateDriver(p, "visibility", "[combat][petbattle] hide; show")
 	p:Hide()
 

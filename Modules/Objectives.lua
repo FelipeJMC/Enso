@@ -613,18 +613,37 @@ end
 -- actualización, que contaminaría su código (acciones bloqueadas en combate).
 -- Se colocan por coordenadas y no ancladas a la lista: una sección con botones
 -- seguros la dejaría protegida.
+-- Además de esas dos, se van las que la lista cubra en cada momento (QL.taken), y
+-- vuelven cuando deja de hacerlo.
 local OUT = { QuestObjectiveTracker = true, CampaignQuestObjectiveTracker = true }
+local gone = {}
 local function Fixed(f) return InCombatLockdown() and f.IsProtected and f:IsProtected() end
 function Objectives.Tidy()
 	local tracker, QL = ObjectiveTrackerFrame, ns.QuestList
 	if not (tracker and tracker.modules and QL and QL.view) then return end
 	local out = {}
-	for name in pairs(OUT) do if _G[name] then out[_G[name]] = true end end
+	for _, names in ipairs({ OUT, QL.taken or {} }) do
+		for name in pairs(names) do if _G[name] then out[_G[name]] = true end end
+	end
+	-- El panel de un evento puede llegar después que su etapa: se decide otra vez
+	if ns.QuestData.OwnPanel() ~= QL.panel then QL:Queue() end
+	-- Forever pinta el tiempo de las misiones en un marco suyo, justo detrás de la lista
+	local timer = QuestTimerFrame
+	if timer then
+		timer:SetAlpha(0)
+		timer:ClearAllPoints()
+		timer:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", -5000, 0)
+	end
 	local collapsed = tracker:IsCollapsed()
 	local x, y = QL:Bottom()
 	local prev
 	for _, m in ipairs(tracker.modules) do
+		if gone[m] and not out[m] then
+			gone[m] = nil
+			m:SetAlpha(1)
+		end
 		if out[m] then
+			gone[m] = true
 			m:SetAlpha(0)
 			if not Fixed(m) then
 				m:ClearAllPoints()

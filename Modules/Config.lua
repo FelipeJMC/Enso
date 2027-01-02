@@ -6490,9 +6490,7 @@ function CF:BuildAuto(p)
 
 		Section(p, L["CONFIRMACIONES AUTOMÁTICAS"], y) y = y - 22
 		QRow(L["LIGADO AL RECOGERLO"], YN("confirmBoP"))
-		QRow(L["LIGADO AL EQUIPARLO / USARLO"], YN("confirmBoE"))
-		QRow(L["REEMPLAZAR ENCANTAMIENTO"], YN("confirmEnchant"))
-		QNote(L["Acepta sola la ventana de «¿seguro?» en esos casos. Las piezas reembolsables siguen preguntando."])
+		QNote(L["Acepta sola la ventana de «¿seguro?» del botín. Al equipar, usar o encantar pregunta siempre: el juego no deja confirmarlo a un addon."])
 
 		Section(p, L["AVISOS DE BLIZZARD"], y) y = y - 22
 		QRow(L["ERRORES ROJOS"], Choice(p, { { "SHOW", L["VER"] }, { "COMBAT", L["OCULTAR EN COMBATE"] }, { "ALWAYS", L["OCULTAR SIEMPRE"] } }, 130,

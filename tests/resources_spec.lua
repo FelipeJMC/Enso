@@ -1246,3 +1246,51 @@ test("ZEN: sin PODER sube la clase; el texto del poder (oculto) no se mueve", fu
 	eq(sk.pwText.points[1][5], pwY, "y en su sitio de siempre")
 	eq(sk.label.points[#sk.label.points][5], pwY, "la clase vuelve a su altura")
 end)
+
+-- ZEN, Target (2027-01-01): nivel, espadas y dragón cuelgan del principio del
+-- nombre; movidos a otro lado, un nombre largo los dejaba encima del texto
+local function zenTarget(off, name)
+	local w = new()
+	w.env.UnitName = function(u) return u == "player" and "Rattito" or name end
+	w.HUI.ReadPoints = function(_, r) local t = {} for i = 1, r:GetNumPoints() do t[i] = { r:GetPoint(i) } end return t end
+	w.HUI.RankIconSize = function() return 24 end
+	w.HUI.db.unitframes.textOff = { target = off }
+	local f, sk = stub.CreateFrame("Frame"), stub.CreateFrame("Frame")
+	f.unit, f.shape, f.mirror, f.skins = "target", "MINIMAL", true, { MINIMAL = sk }
+	sk.side = "RIGHT"
+	for _, k in ipairs({ "name", "level", "combat" }) do sk[k] = sk:CreateFontString() end
+	sk.name:SetPoint("BOTTOMRIGHT", sk, "TOPRIGHT", 0, 0)
+	sk.level:SetPoint("BOTTOMRIGHT", sk.name, "BOTTOMLEFT", -6, 1)
+	sk.combat:SetPoint("RIGHT", sk.level, "LEFT", -5, 0)
+	sk.name:SetText(name) sk.level:SetText("15")
+	w.UF:ApplyTextOffsets(f)
+	w.UF:ClassDragon(f, { key = "elite" })
+	-- borde derecho de una pieza, contado desde el del marco
+	local function right(r)
+		if r == sk then return 0 end
+		local _, rel, at, x = r:GetPoint(1)
+		return right(rel) - (at:find("LEFT") and rel:GetStringWidth() or 0) + (x or 0)
+	end
+	local _, _, _, dx = f.classDragon:GetPoint(1)
+	local _, rel = f.classDragon:GetPoint(1)
+	return { level = right(sk.level), combat = right(sk.combat), dragon = right(rel) - rel:GetStringWidth() + dx }
+end
+test("Target en ZEN: lo que mueves a otro lado queda fijo con cualquier nombre", function()
+	local off = { level = { 87, -39 }, elite = { 24, 39 }, combat = { 39, 18 } }
+	local mine, long = zenTarget(off, "Rattito"), zenTarget(off, "Searing Blade Enforcer")
+	for _, k in ipairs({ "level", "dragon", "combat" }) do eq(long[k], mine[k], k) end
+	eq(mine.level, -35 - 6 + 87, "como en el diseñador")
+	eq(mine.dragon, mine.level - 10 - 2 + 24, "con lo que ya tenías guardado")
+end)
+test("Target en ZEN: lo que sigue junto al nombre se corre con él", function()
+	for what, off in pairs({ serie = {}, poco = { level = { -3, 1 }, elite = { 2, 0 }, combat = { -4, 2 } } }) do
+		local mine, long = zenTarget(off, "Rattito"), zenTarget(off, "Searing Blade Enforcer")
+		for _, k in ipairs({ "level", "dragon", "combat" }) do eq(mine[k] - long[k], 75, what .. " " .. k) end
+	end
+	-- el nivel lejos y las espadas en su sitio: ocupan el hueco, sin pisar el nombre
+	local l = zenTarget({ level = { 87, -39 } }, "Searing Blade Enforcer")
+	eq(l.combat, -110 - 6)
+	-- solo el dragón lejos
+	local a, b = zenTarget({ elite = { 90, 0 } }, "Rattito"), zenTarget({ elite = { 90, 0 } }, "Searing Blade Enforcer")
+	eq(a.dragon, b.dragon) eq(a.level ~= b.level, true)
+end)

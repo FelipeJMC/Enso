@@ -1,3 +1,21 @@
+**1.9.1**
+
+- Quest list: timed quests now show in Ensō's own list, under “Now”, with their countdown. In WoW Forever the game's timer was hidden behind the list. They appear even if you don't track them, and with less than 10 minutes left they get highlighted on their own.
+- Zone events, nearby world quests and the stages of dungeons and scenarios are in the list too. Stages with a panel of their own, such as delves and keystones, stay in the game's tracker.
+- To see how it looks: `/enso test objectives`.
+- Fixed: using an item that binds when equipped gave a blocked action error and cancelled it. The game doesn't let addons accept that window or the replace enchant one, so those two options are gone. Accepting bind on pickup still works.
+- ZEN: the dragon, level and combat swords of the Target stay where you put them in the designer, whatever the length of the name.
+- The reminders panel no longer catches the mouse at the top of the screen while it is invisible.
+
+---
+
+- Lista de misiones: las misiones con tiempo salen ahora en la lista de Ensō, en «Ahora», con su cuenta atrás. En WoW Forever el reloj del juego quedaba tapado detrás de la lista. Salen aunque no las sigas, y con menos de 10 minutos se destacan solas.
+- También están los eventos de la zona, las misiones del mundo cercanas y las etapas de mazmorras y escenarios. Las etapas con panel propio, como las profundidades y las piedras angulares, siguen en el seguimiento del juego.
+- Para ver cómo queda: `/enso test objetivos`.
+- Corregido: usar un objeto que se liga al equiparlo daba un error de acción bloqueada y lo cancelaba. El juego no deja que un addon acepte esa ventana ni la de reemplazar encantamiento, así que esas dos opciones desaparecen. Aceptar el ligado al recoger sigue funcionando.
+- ZEN: el dragón, el nivel y las espadas de combate del Target se quedan donde los pones en el diseñador, mida lo que mida el nombre.
+- El panel de recordatorios ya no se queda con el ratón arriba de la pantalla mientras es invisible.
+
 **1.9.0**
 
 - New flight game: GRIFFIN, a 16-bit shoot 'em up. Ride a griffin against goblins and harpies, with four shot levels, bombs, a shield and a three-phase airship boss. Move with arrows, WASD or the mouse; it fires on its own, and Space or click drops a bomb.

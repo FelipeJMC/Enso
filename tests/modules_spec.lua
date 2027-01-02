@@ -853,3 +853,36 @@ test("globos de ayuda: se ocultan sin ejecutar funciones de Blizzard", function(
 	env.C_Timer.fire()
 	eq(mine.shown, true, "ya cerrado")
 end)
+
+-- Equipar, usar y reemplazar encantamiento solo los puede confirmar la ventana del
+-- juego (2027-01-01): hacerlo desde Enso se bloqueaba, y cerrarla lo cancelaba
+test("comodidades: solo se acepta sola la confirmación del botín", function()
+	local did, events, timers = {}, {}, {}
+	local function note(n) return function(...) did[#did + 1] = n .. ":" .. tostring((...)) end end
+	local G = { C_Item = {}, StaticPopup_Hide = note("cierra"), C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end } }
+	for _, n in ipairs({ "ConfirmLootSlot", "ConfirmLootRoll", "EquipPendingItem", "ConfirmBindOnUse", "ReplaceEnchant", "ReplaceTradeskillEnchant" }) do
+		G[n], G.C_Item[n] = note(n), note(n)
+	end
+	local HUI, env, modules = new({ files = { "Modules/QoL.lua" }, globals = G })
+	HUI.db.qol = { confirmBoE = true, confirmEnchant = true } -- guardado de antes
+	modules.QoL:ApplyConfirms()
+	local f = modules.QoL.confirmEv
+	for _, e in ipairs({ "LOOT_BIND_CONFIRM", "EQUIP_BIND_CONFIRM", "EQUIP_BIND_TRADEABLE_CONFIRM", "USE_BIND_CONFIRM", "REPLACE_ENCHANT", "REPLACE_TRADESKILL_ENCHANT" }) do
+		if f.events[e] then f.scripts.OnEvent(f, e, 3) end
+	end
+	for _, fn in ipairs(timers) do fn() end
+	eq(table.concat(did, " "), "ConfirmLootSlot:3 cierra:LOOT_BIND")
+end)
+
+-- El panel de recordatorios se queda visible y transparente cuando no falta
+-- nada: bloqueado, el ratón (girar la cámara) tiene que pasar a través
+test("Recordatorios: el panel bloqueado no se queda con el ratón", function()
+	local HUI, _, modules = new({ files = { "Modules/Reminders.lua" }, globals = { RegisterStateDriver = function() end } })
+	local got
+	rawset(HUI, "MakeMovable", function(_, _, key, _, o) if key == "reminders" then got = o end end)
+	rawset(HUI, "CreatePanel", function() return stub.CreateFrame("Frame") end)
+	local RM = modules.Reminders
+	RM.Update = function() end
+	RM:Enable()
+	eq(got and got.mouseOnlyUnlocked, true, "solo recibe el ratón en MOVE UI")
+end)
